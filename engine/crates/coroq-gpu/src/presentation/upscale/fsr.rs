@@ -13,6 +13,8 @@ use windows::core::Interface;
 
 use ahead::{Coming, Ready};
 
+use crate::host::middle::{Because, not_made};
+use crate::presentation::middle_image::{FSR4, FSR4_LIGHT, takes_regeneration};
 use crate::presentation::upscale::ffx::models::{self, Model, Refusal};
 use crate::presentation::upscale::ffx::{self, Header};
 use crate::device::object::This;
@@ -47,7 +49,7 @@ pub(super) struct DispatchUpscale {
     header: Header,
     pub(super) command_list: *mut c_void,
     pub(super) resources: [ffx::Resource; 7],
-    jitter: [f32; 2],
+    pub(super) jitter: [f32; 2],
     vectors_scale: [f32; 2],
     pub(super) render: [u32; 2],
     pub(super) upscale: [u32; 2],
@@ -71,6 +73,8 @@ const _: () = {
     assert!(std::mem::size_of::<DispatchUpscale>() == 0x1B0);
 };
 
+const DEPTH_SLOT: usize = 1;
+const VECTORS_SLOT: usize = 2;
 const EXPOSURE_SLOT: usize = 3;
 pub(super) const OUTPUT_SLOT: usize = 6;
 const INPUT_SLOTS: [usize; 3] = [0, 1, 2];
@@ -104,11 +108,33 @@ struct Running {
     light: bool,
 }
 
+impl Running {
+    fn named(&self) -> &'static str {
+        match self.provider.is_fsr4() {
+            true if self.light => FSR4_LIGHT,
+            true => FSR4,
+            false => "fsr",
+        }
+    }
+}
+
+pub fn named_by(version: Option<&str>) -> Option<&'static str> {
+    Some(match ffx::asked_version(version)?.model() {
+        Some(Model::Light) => FSR4_LIGHT,
+        Some(Model::Full) => FSR4,
+        None => "fsr",
+    })
+}
+
 static LAST_PROVIDER: Mutex<Option<Running>> = Mutex::new(None);
 static FSR4_REFUSED: AtomicBool = AtomicBool::new(false);
 
 fn last_provider() -> std::sync::MutexGuard<'static, Option<Running>> {
     LAST_PROVIDER.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+pub(crate) fn drawn_by() -> &'static str {
+    last_provider().as_ref().map_or("fsr", Running::named)
 }
 
 pub(super) fn asked_version() -> Option<&'static ffx::Asked> {
@@ -168,12 +194,62 @@ pub fn fsr4() -> ffx::Fsr4 {
 struct SharedContext {
     context: Mutex<Live>,
     dispatches: AtomicU64,
+    asked_again: AtomicBool,
     continuity: super::continuity::Continuity,
 }
 
 struct Live {
     drawing: Drawing,
     regeneration: Option<super::regeneration::Stage>,
+}
+
+struct Asked(DispatchUpscale);
+
+unsafe impl Send for Asked {}
+
+impl SharedContext {
+    fn called_again(
+        self: &Arc<SharedContext>,
+        api: &'static ffx::Api,
+        answer: u64,
+        asked: DispatchUpscale,
+        seen: Option<super::middle_motion::Seen>,
+        regenerated: Option<super::regeneration::Again>,
+    ) -> crate::host::middle::Call {
+        let (runtime, first) = (self.clone(), Asked(asked));
+        Box::new(move |list, asked| {
+            let first = &first;
+            let mut d = first.0;
+            let Some(mut context) = super::lock_if_free(&runtime.context) else { return not_made(Because::Held) };
+            if runtime.dispatches.load(Relaxed) != answer {
+                return not_made(Because::Answered);
+            }
+            if ffx::device_removed() {
+                return false;
+            }
+            d.command_list = list.as_raw();
+            let exact = seen.as_ref().and_then(|seen| seen.exact(list, asked.share, &asked.camera));
+            if let Some(again) = &regenerated {
+                let stage = context.regeneration.as_mut();
+                let Some(filtered) = stage.and_then(|stage| stage.called_again(list, again, exact.as_ref(), asked)) else {
+                    return false;
+                };
+                d.resources[0] = filtered;
+            }
+            match exact {
+                Some(vectors) => d.resources[VECTORS_SLOT] = ffx::resource(&vectors, ffx::STATE_COMPUTE_READ),
+                None => d.vectors_scale = d.vectors_scale.map(|scale| scale * asked.share),
+            }
+            d.frame_ms *= asked.by;
+            d.reset = 0;
+            let ok = unsafe { (api.dispatch)(&mut context.drawing.handle.0, &d.header) == ffx::OK };
+            if let Some(stage) = context.regeneration.as_mut().filter(|_| !ok) {
+                stage.skip();
+            }
+            runtime.asked_again.store(ok, Relaxed);
+            ok
+        })
+    }
 }
 
 struct Drawing {
@@ -443,6 +519,7 @@ pub(crate) fn create(desc: *const u8) -> (Context, u32) {
     let runtime = SharedContext {
         context: Mutex::new(live),
         dispatches: AtomicU64::new(0),
+        asked_again: AtomicBool::new(false),
         continuity: super::continuity::Continuity::new(),
     };
     (Context { runtime: Some(Arc::new(runtime)) }, ffx::OK)
@@ -560,9 +637,13 @@ pub(crate) fn dispatch(ctx: &Context, ctx_flags: u32, desc: *const u8, title_lis
     let mut code = ffx::ERROR;
     let mut ran = false;
     let mut let_go = Vec::new();
+    let asked_again = crate::host::middle::upscaled_too(drawn_by());
+    let between = asked_again.then(|| crate::submission::list::room_between(title_list)).flatten();
     crate::submission::list::with_state(title_list, |list, state| {
         ran = true;
         let _external = list.list.external_section();
+        let _apart = between.as_ref().map(|between| between.apart().list.external_section());
+        let on = std::cell::Cell::new(list);
         let named = title.resources.map(|r| r.resource as This);
         let now = super::continuity::now_us();
         let reset = title.reset != 0 || runtime.continuity.lost(dispatch, now);
@@ -573,7 +654,7 @@ pub(crate) fn dispatch(ctx: &Context, ctx_flags: u32, desc: *const u8, title_lis
                 _ => crate::presentation::upscale::dlss::input_resource(list, named[i]),
             },
             |i| !named[i].is_null() && crate::textures::resource::host_side(named[i]).is_some(),
-            |i, from, to| crate::submission::barriers::title_transition(list, named[i] as usize, u32::MAX, from, to),
+            |i, from, to| crate::submission::barriers::title_transition(on.get(), named[i] as usize, u32::MAX, from, to),
             |host, stated| {
                 let missing: Vec<usize> =
                     INPUT_SLOTS.into_iter().chain([OUTPUT_SLOT]).filter(|&i| host[i].is_none()).collect();
@@ -593,7 +674,14 @@ pub(crate) fn dispatch(ctx: &Context, ctx_flags: u32, desc: *const u8, title_lis
                 let marker = crate::diag::gpu_markers::enter_in(list, "FSR upscaling");
                 let mut d = title;
                 d.header.next = std::ptr::null_mut();
-                d.command_list = list.list.as_raw();
+                d.frame_ms *= crate::host::middle::time_since(runtime.asked_again.swap(false, Relaxed));
+                d.command_list = match &between {
+                    Some(between) => {
+                        crate::diag::card_time::own(between.apart(), "layer: FSR upscaling");
+                        between.apart().list.as_raw()
+                    }
+                    None => list.list.as_raw(),
+                };
                 for (i, resource) in d.resources.iter_mut().enumerate() {
                     *resource = match host[i] {
                         Some(h) => ffx::resource(h, stated[i]),
@@ -646,11 +734,12 @@ pub(crate) fn dispatch(ctx: &Context, ctx_flags: u32, desc: *const u8, title_lis
                             depth: named[1], vectors: named[2], render: title.render, output: title.upscale,
                             planes: title.planes, fov: title.fov,
                             depth_inverted: ctx_flags & DEPTH_INVERTED != 0,
-                            hdr, running: false,
+                            hdr, running: false, kept: false,
                         },
                         flags: ctx_flags, reset, jitter: title.jitter,
                     };
-                    if let Some(filtered) = stage.record(list, state, inputs) {
+                    let goes_on = between.as_ref().filter(|_| takes_regeneration()).map_or(list, |between| between.apart());
+                    if let Some(filtered) = stage.record([list, goes_on], state, inputs) {
                         d.resources[0] = filtered;
                         applied = true;
                     }
@@ -659,20 +748,45 @@ pub(crate) fn dispatch(ctx: &Context, ctx_flags: u32, desc: *const u8, title_lis
                 }
                 let result;
                 (result, let_go) = drawing.record(api, &mut d);
+                let mut regenerated = None;
                 if let Some(stage) = stage {
                     stage.complete(result == ffx::OK, applied);
+                    regenerated = stage.goes_again();
                 }
                 drop(context);
+                let once = result != ffx::OK || !let_go.is_empty() || regenerated.is_some() && !takes_regeneration();
+                let seen = || {
+                    let inputs = [host[DEPTH_SLOT]?, cleaned.1.as_ref().or(host[VECTORS_SLOT])?];
+                    super::middle_motion::Seen::of(inputs, title.render, title.vectors_scale, ctx_flags & DEPTH_INVERTED != 0)
+                        .filter(|_| ctx_flags & DISPLAY_RESOLUTION_MV == 0)
+                };
+                match between.as_ref().filter(|_| !once) {
+                    Some(between) => between.apart().note_called_again(runtime.called_again(
+                        api,
+                        dispatch,
+                        DispatchUpscale { frame_ms: title.frame_ms, ..d },
+                        seen(),
+                        regenerated,
+                    )),
+                    None => list.note_goes_only_once(),
+                }
+                if let Some(between) = &between {
+                    crate::diag::gpu_markers::exit_in(list, marker);
+                    on.set(between.goes_on(list, state));
+                }
                 if result == ffx::OK
                     && let Some(ready) = external
                 {
-                    crate::presentation::upscale::sharpen::record_ready(list, state, ready);
+                    crate::presentation::upscale::sharpen::record_ready(on.get(), state, ready);
                 }
-                crate::diag::gpu_markers::exit_in(list, marker);
+                if between.is_none() {
+                    crate::diag::gpu_markers::exit_in(list, marker);
+                }
                 Some(result)
             },
         );
         let Some(result) = result else { return };
+        let list = on.get();
         runtime.continuity.evaluated(dispatch, now, result == ffx::OK);
         state.after_foreign(list);
         list.hold(Box::new(runtime.clone()));
@@ -705,6 +819,9 @@ pub(crate) fn dispatch(ctx: &Context, ctx_flags: u32, desc: *const u8, title_lis
             },
         );
     });
+    if let Some(between) = between {
+        crate::submission::list::goes_between(title_list, between);
+    }
     if !ran {
         DISPATCHES_EMPTY.fetch_add(1, Relaxed);
     }

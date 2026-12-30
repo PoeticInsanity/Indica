@@ -14,8 +14,8 @@ using System.Windows.Media.Imaging;
 
 namespace Coroq {
 internal sealed partial class Shell {
-    static readonly string[] NamedLists = {"upscaler_mode","dlss_preset","rr_model","rt_tuning","cpu_placement","efficient_cores","overlay.corner","overlay.bench_position","on_foot.sprint_mode",
-        "mouse.vehicle_camera","mouse.car_camera","mouse.bike_camera","mouse.boat_camera","mouse.plane_camera","mouse.helicopter_camera","pad.ignore_kbm","pad.menu_open","prompts.style","dualsense.touchpad"};
+    static readonly string[] NamedLists = {"upscaler_mode","dlss_preset","middle_image_steps","mfg_unlocker_version","rr_reflections","rr_model","rt_tuning","cpu_placement","efficient_cores","overlay.corner","overlay.bench_position","on_foot.sprint_mode",
+        "mouse.vehicle_camera","mouse.car_camera","mouse.bike_camera","mouse.boat_camera","mouse.plane_camera","mouse.helicopter_camera","pad.ignore_kbm","pad.menu_open","prompts.style","dualsense.touchpad","dualsense.light_rest","dualsense.speaker"};
     static readonly string[] OtherLists = {"resolution","display.monitor","audio.device","keys.context","pad.context","language"};
 
     static List<ComboBoxItem> Entries(ComboBox box) { return box.Items.Cast<ComboBoxItem>().ToList(); }
@@ -140,7 +140,7 @@ internal sealed partial class Shell {
         try {
             shell.demoGraphics = GraphicsSettings.Defaults();
             shell.OpenTab(shell.prefs.library[0],"settings"); Settle();
-            foreach (string id in new[]{"gamma","water_quality"}) {
+            foreach (string id in new[]{"gamma","ambient_lighting_quality"}) {
                 need(shell.RowDrawn(id) != null,id + " has a row"); Settle();
                 Func<StepControl> step = () => shell.pane.Rows[id].Control as StepControl;
                 Func<string> value = () => shell.RowNow(id).Value;
@@ -156,8 +156,12 @@ internal sealed partial class Shell {
                 need(value() == shell.RowNow(id).Labels[0],id + ": right takes the first value (" + value() + ")");
             }
             shell.demoGraphics = GraphicsSettings.Defaults();
-            foreach (string id in new[]{"water_quality","volumetrics_quality"})
-                need(shell.OwnValue(shell.RowsFor(shell.current),id) == "4" && shell.RowNow(id).Value == shell.M("menu.hint.default"),id + ": a value of the game without a name is left to the game (" + shell.RowNow(id).Value + ")");
+            foreach (string id in new[]{"ambient_lighting_quality","lighting_quality"}) {
+                var now = shell.RowsFor(shell.current);
+                shell.consoleValues[now.Console][id] = "4";
+                string shown = shell.MakeRow(id,now).Value;
+                need(shell.OwnValue(now,id) == "4" && shown == shell.M("menu.hint.default"),id + ": a value of the game without a name is left to the game (" + shown + ")");
+            }
             foreach (string id in MenuMap.Pages.SelectMany(p => shell.RowsShown(p.Id)).Distinct()) {
                 var now = shell.RowNow(id);
                 need(now == null || now.Kind == RowKind.Act || now.Kind == RowKind.Own || !String.IsNullOrWhiteSpace(now.Value),id + " says its value");
@@ -165,7 +169,7 @@ internal sealed partial class Shell {
             foreach (bool up in new[]{false,true}) foreach (bool pad in new[]{false,true}) {
                 const string id = "ray_tracing_quality";
                 shell.demoGraphics = GraphicsSettings.Defaults();
-                foreach (var set in new[]{"bvh_quality:high","reflection_quality:low","rt_directional_shadows:low","rt_local_shadows:low","rt_lod_light_shadows:off","rt_dynamic_shadows:on"})
+                foreach (var set in new[]{"bvh_quality:high","rt_directional_shadows:low","rt_local_shadows:low","rt_lod_light_shadows:off","rt_dynamic_shadows:on"})
                     shell.demoGraphics.SetTitleChoice(set.Split(':')[0],set.Split(':')[1]);
                 need(shell.RowDrawn(id) != null && shell.RowNow(id).Value == shell.M("menu.mixed"),id + " is mixed"); Settle();
                 var step = (StepControl)shell.pane.Rows[id].Control;

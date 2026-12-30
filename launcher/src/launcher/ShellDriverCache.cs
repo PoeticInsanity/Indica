@@ -10,6 +10,7 @@ namespace Coroq {
 internal sealed partial class Shell {
     void DriverCacheAfterRun(GameEntry g) {
         if (demo) return;
+        DriverCacheFilled();
         var before = prefs.driverCacheFiles ?? new List<string>();
         string folder = DriverCache.Folder;
         var known = DriverCache.Learn(before,new[]{ g != null ? Path.Combine(TitleHome(g),"capabilities.json") : null, Path.Combine(home,"capabilities.json") },
@@ -30,18 +31,31 @@ internal sealed partial class Shell {
         var due = forced ? known.Where(n => size(n) > 0).ToList() : DriverCache.Due(known,size,cap,capChanged);
         bool all = FreeDriverCache(folder,due,forced ? ", by the player" : capChanged ? ", the cap changed to " + (cap >> 20) + " MB"
             : ", over the threshold of " + (cap >> 20) + " MB",done);
+        if (forced) driverCacheUnsaid = false;
+        SayDriverCache();
         if (all && prefs.driverCacheCap != cap) { prefs.driverCacheCap = cap; Guard(Persist); }
         return done;
     }
     internal List<string> DriverCacheNewKey(string folder) {
         var done = new List<string>();
-        if (demo || !DriverCache.Tiered || CacheKey == null || prefs.driverCacheKey == CacheKey) return done;
+        string key = ShaderKeys.Of(build,ShaderKeys.Nvidia);
+        if (demo || !DriverCache.Tiered || key == null || prefs.driverCacheKey == key) return done;
         var known = prefs.driverCacheFiles ?? new List<string>();
         bool filledAgain = prefs.driverCacheKey != null && prefs.library.Any(g => g.preload)
             && !(EnginePidsProbe != null ? EnginePidsProbe() : Product.EnginePids()).Any();
         if (filledAgain) FreeDriverCache(folder,known.Where(n => DriverCache.SizeIn(folder,n) > 0).ToList(),", the engine's shader cache key changed",done);
-        prefs.driverCacheKey = CacheKey; Guard(Persist);
+        prefs.driverCacheKey = key; Guard(Persist);
         return done;
+    }
+    void DriverCacheFilled() {
+        if (!prefs.driverCacheEmptied) return;
+        prefs.driverCacheEmptied = false; Guard(Persist);
+    }
+    bool driverCacheUnsaid;
+    void SayDriverCache() {
+        if (!driverCacheUnsaid || toastHost == null || pal == null || CliRun != null) return;
+        driverCacheUnsaid = false;
+        Toast(T("driverCacheEmptied"),T("driverCacheEmptiedBody"),"info");
     }
     bool FreeDriverCache(string folder,List<string> due,string why,List<string> done) {
         bool all = true;
@@ -61,6 +75,7 @@ internal sealed partial class Shell {
             Guard(Persist);
             Diagnostics.LauncherLog(home,"Driver cache: " + name + " renamed " + aside + why + ", deleted at the next start");
         }
+        if (done.Count > 0) { driverCacheUnsaid = true; if (!prefs.driverCacheEmptied) { prefs.driverCacheEmptied = true; Guard(Persist); } }
         if (given > 0) Diagnostics.LauncherLog(home,"Driver cache: " + given + " bytes (" + (given >> 20) + " MB) given back");
         return all;
     }

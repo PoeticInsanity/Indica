@@ -29,7 +29,7 @@ fn enabled() -> bool {
                 "has the kept ones of its size give way to the next, the oldest first and those asked for again last, and \
                  room held ready in their heaps while that goes on"
             } else {
-                "goes to the PC's memory while the kept ones stay for 10 s"
+                "goes to the PC's memory while the kept ones stay"
             }
         );
         on

@@ -216,14 +216,27 @@ pub(crate) fn small_priorities() -> bool {
     })
 }
 
+fn at_level(level: crate::memory::card_budget::Level) -> D3D12_RESIDENCY_PRIORITY {
+    D3D12_RESIDENCY_PRIORITY(level.priority() as i32)
+}
+
+pub(crate) fn shown() -> D3D12_RESIDENCY_PRIORITY {
+    use crate::memory::card_budget::{Kind, level_of};
+    at_level(level_of(Kind::StreamedLive, true))
+}
+
+pub(crate) fn top() -> D3D12_RESIDENCY_PRIORITY {
+    at_level(crate::memory::card_budget::Level::Top)
+}
+
 fn set_apart(pool: Option<Pool>, ordinary: bool, small: bool, rays_after: bool) -> Option<D3D12_RESIDENCY_PRIORITY> {
     match pool {
-        Some(Pool::RayTracing) if rays_after => Some(D3D12_RESIDENCY_PRIORITY_HIGH),
+        Some(Pool::RayTracing) if rays_after => Some(top()),
         _ if !small => None,
-        Some(Pool::Streamed) => Some(D3D12_RESIDENCY_PRIORITY_NORMAL),
-        Some(Pool::Textures) if ordinary => Some(D3D12_RESIDENCY_PRIORITY_NORMAL),
+        Some(Pool::Streamed) => Some(shown()),
+        Some(Pool::Textures) if ordinary => Some(shown()),
         None if rays_after => None,
-        None | Some(Pool::FedHeap) => Some(D3D12_RESIDENCY_PRIORITY_HIGH),
+        None | Some(Pool::FedHeap) => Some(top()),
         _ => None,
     }
 }
@@ -231,12 +244,12 @@ fn set_apart(pool: Option<Pool>, ordinary: bool, small: bool, rays_after: bool) 
 #[cfg(test)]
 #[test]
 fn smallcard_priorities_keep_card_heaps_above_textures() {
-    assert_eq!(set_apart(None, false, true, false), Some(D3D12_RESIDENCY_PRIORITY_HIGH));
+    assert_eq!(set_apart(None, false, true, false), Some(top()));
     assert_eq!(set_apart(Some(Pool::RayTracing), false, true, false), None);
     for rays_after in [false, true] {
-        assert_eq!(set_apart(Some(Pool::FedHeap), false, true, rays_after), Some(D3D12_RESIDENCY_PRIORITY_HIGH));
-        assert_eq!(set_apart(Some(Pool::Textures), true, true, rays_after), Some(D3D12_RESIDENCY_PRIORITY_NORMAL));
-        assert_eq!(set_apart(Some(Pool::Streamed), false, true, rays_after), Some(D3D12_RESIDENCY_PRIORITY_NORMAL));
+        assert_eq!(set_apart(Some(Pool::FedHeap), false, true, rays_after), Some(top()));
+        assert_eq!(set_apart(Some(Pool::Textures), true, true, rays_after), Some(shown()));
+        assert_eq!(set_apart(Some(Pool::Streamed), false, true, rays_after), Some(shown()));
         for pool in [Pool::Textures, Pool::FrameGen, Pool::AliasPool] {
             assert_eq!(set_apart(Some(pool), false, true, rays_after), None);
         }
@@ -260,12 +273,14 @@ pub(crate) fn under_seven_gigabytes(pool: Option<Pool>, ordinary: bool) -> u32 {
 fn every_card_gives_up_what_the_pc_can_hold_before_what_it_cannot() {
     use crate::memory::card_budget::{Kind, Level, level_of};
     let [cold, kept] = [Kind::ColdCopy, Kind::StreamedCold].map(|kind| level_of(kind, true).priority());
-    let high = D3D12_RESIDENCY_PRIORITY_HIGH.0 as u32;
+    let high = top().0 as u32;
     for small in [true, false] {
         let given = |pool, ordinary| given(pool, ordinary, small, true);
         let streamed = given(Some(Pool::Streamed), false);
+        let unnamed = D3D12_RESIDENCY_PRIORITY_NORMAL.0 as u32;
         assert!(cold < kept && kept < streamed, "small {small}");
-        assert!(streamed < Level::Middle.priority() && Level::Middle.priority() < high);
+        assert!(streamed < unnamed, "what the driver keeps on the card leaves after the textures, small {small}");
+        assert!(unnamed < Level::Middle.priority() && Level::Middle.priority() < high);
         for pool in [None, Some(Pool::Copies), Some(Pool::Geometry), Some(Pool::Bind)] {
             assert_eq!(given(pool, false), Level::Middle.priority(), "small {small}, {pool:?}");
         }
@@ -285,7 +300,7 @@ fn without_the_switch_the_structures_leave_as_readily_as_the_buffers() {
     assert_eq!(given(Some(Pool::RayTracing), false, false, false), middle);
     assert_eq!(given(None, false, false, false), middle);
     assert_eq!(given(Some(Pool::RayTracing), false, true, false), middle);
-    assert_eq!(given(None, false, true, false), D3D12_RESIDENCY_PRIORITY_HIGH.0 as u32);
+    assert_eq!(given(None, false, true, false), top().0 as u32);
 }
 
 fn priority_of(pool: Option<Pool>, ordinary: bool) -> D3D12_RESIDENCY_PRIORITY {
@@ -304,7 +319,7 @@ fn priority_of(pool: Option<Pool>, ordinary: bool) -> D3D12_RESIDENCY_PRIORITY {
         Level::Middle => add(LEVEL_MIDDLE, 1),
         _ => {}
     }
-    D3D12_RESIDENCY_PRIORITY(level.priority() as i32)
+    at_level(level)
 }
 
 fn prioritize_as(object: &impl Interface, place: Place, pool: Option<Pool>, ordinary: bool) {
@@ -344,7 +359,7 @@ fn cold_tier() -> D3D12_RESIDENCY_PRIORITY {
     } else {
         crate::memory::card_budget::Level::Normal
     };
-    D3D12_RESIDENCY_PRIORITY(level.priority() as i32)
+    at_level(level)
 }
 
 pub(crate) fn cold_priority(object: &impl Interface, high: bool) -> bool {
@@ -362,7 +377,7 @@ pub(crate) fn cold_priorities_of(objects: &[Option<ID3D12Pageable>], high: bool)
         return false;
     };
     let warm = if crate::memory::card_budget::levels_on() {
-        D3D12_RESIDENCY_PRIORITY(crate::memory::card_budget::Level::Middle.priority() as i32)
+        at_level(crate::memory::card_budget::Level::Middle)
     } else {
         D3D12_RESIDENCY_PRIORITY_HIGH
     };
@@ -382,7 +397,7 @@ pub(crate) fn set_level(objects: &[Option<ID3D12Pageable>], level: crate::memory
     let Some(device) = device1() else {
         return false;
     };
-    let priorities = vec![D3D12_RESIDENCY_PRIORITY(level.priority() as i32); objects.len()];
+    let priorities = vec![at_level(level); objects.len()];
     placed_guard::set(device, objects, &priorities).took()
 }
 

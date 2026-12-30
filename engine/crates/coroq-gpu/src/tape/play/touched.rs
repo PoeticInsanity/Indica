@@ -6,7 +6,7 @@ use std::ffi::c_void;
 use std::sync::atomic::{AtomicUsize, Ordering::{Acquire, Relaxed, Release}};
 use std::sync::{Mutex, MutexGuard, Once, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
-use anyhow::{Result, ensure};
+use anyhow::{Result, bail};
 use windows::Win32::Graphics::Direct3D12::{
     D3D12_HEAP_DESC, D3D12_HEAP_PROPERTIES, D3D12_HEAP_TYPE_DEFAULT, ID3D12Device, ID3D12Heap,
 };
@@ -17,6 +17,7 @@ use windows_sys::Win32::System::Memory::{
 
 use super::super::pack::Reader;
 use super::super::pages::BLOCK;
+use super::alone::with_the_others_stopped;
 use super::photograph::{self, Contents};
 use crate::memory::census;
 
@@ -163,6 +164,11 @@ fn lacks(at: usize, start: usize, end: usize) -> bool {
     committed(from, to) < to - from
 }
 
+fn half_there_for_a_while(at: usize, start: usize, end: usize, contents: &Contents) -> bool {
+    let (from, to) = part(at, start, end);
+    contents.has_some(from, to) && lacks(at, start, end)
+}
+
 fn taken(at: usize) -> bool {
     let Some((start, Place { end, of })) = place_of(at) else { return false };
     let none = Contents::NONE;
@@ -176,7 +182,11 @@ fn taken(at: usize) -> bool {
         READ_ALONE.fetch_add(usize::from(!contents.is_empty()), Relaxed);
         *last = (block, contents);
     }
-    let taken = opened(at, start, end, if last.0 == block { &last.1 } else { &none });
+    let contents = if last.0 == block { &last.1 } else { &none };
+    let taken = match half_there_for_a_while(at, start, end, contents) {
+        true => with_the_others_stopped(|| opened(at, start, end, contents)),
+        false => opened(at, start, end, contents),
+    };
     if taken {
         is_there(at, start, end);
     }
@@ -186,6 +196,7 @@ fn taken(at: usize) -> bool {
 pub(super) fn present(ranges: impl Iterator<Item = (usize, usize)>) -> Result<()> {
     let wanted: BTreeSet<usize> = ranges.flat_map(|(at, len)| grains(at, len)).collect();
     let mut blocks: BTreeMap<usize, Vec<[usize; 3]>> = BTreeMap::new();
+    let none_is_half_there = last_read();
     for grain in wanted {
         for (start, Place { end, .. }) in places_in(grain).into_iter().filter(|(_, place)| place.of == Of::TheTitle) {
             if lacks(grain, start, end) {
@@ -195,12 +206,18 @@ pub(super) fn present(ranges: impl Iterator<Item = (usize, usize)>) -> Result<()
             }
         }
     }
+    drop(none_is_half_there);
     photograph::of_each(&Vec::from_iter(blocks), |wanted, contents| {
-        let _alone = last_read();
-        for &[at, start, end] in wanted {
-            ensure!(opened(at, start, end, contents), "Windows gives no memory at {at:#x}, which the title had");
-            is_there(at, start, end);
+        let _one_at_a_time = last_read();
+        let open = || wanted.iter().find(|&&[at, start, end]| !opened(at, start, end, contents));
+        let refused = match wanted.iter().any(|&[at, start, end]| half_there_for_a_while(at, start, end, contents)) {
+            true => with_the_others_stopped(open),
+            false => open(),
+        };
+        if let Some([at, ..]) = refused {
+            bail!("Windows gives no memory at {at:#x}, which the title had");
         }
+        wanted.iter().for_each(|&[at, start, end]| is_there(at, start, end));
         Ok(())
     })
 }
@@ -374,6 +391,11 @@ mod tests {
     use super::*;
 
     const LEN: usize = 1 << 20;
+    static ONE_RECORDING: Mutex<()> = Mutex::new(());
+
+    fn one_recording() -> MutexGuard<'static, ()> {
+        ONE_RECORDING.lock().unwrap_or_else(PoisonError::into_inner)
+    }
 
     fn asked(at: usize, len: usize, kind: u32, protect: u32) -> usize {
         let made = unsafe { VirtualAlloc(at as *const _, len, kind, protect) } as usize;
@@ -475,8 +497,67 @@ mod tests {
         left(at);
     }
 
+    fn seen_half_there_by_several_at_once(asked_for: bool) -> usize {
+        use super::super::super::pack::{Kind, Writer};
+        use super::super::super::pages::PAGE;
+        const BLOCKS: usize = 12;
+        const READERS: usize = 8;
+        const SPINS: u32 = 200;
+        let start = [0x3b00_0000_0000, 0x3c00_0000_0000][usize::from(asked_for)];
+        let word = |page: usize| page as u64 * 0x9E37_79B9 | 1;
+        let path = std::env::temp_dir().join(format!("coroq-tape-touched-at-once-{}.bin", std::process::id()));
+        let writer = Writer::create(&path).expect("a file");
+        let each = BLOCK / PAGE;
+        for block in 0..BLOCKS {
+            let pages = block * each..(block + 1) * each;
+            let addresses = pages.clone().map(|page| (start + page * PAGE) as u64);
+            let words = std::iter::once(each as u64).chain(addresses).flat_map(u64::to_le_bytes);
+            let run: Vec<u8> = words.chain(pages.flat_map(|page| word(page).to_le_bytes().repeat(PAGE / 8))).collect();
+            writer.put(Kind::Memory, (start + block * BLOCK) as u64, 0, &run);
+        }
+        photographed_by(&Reader::open(&path).expect("a recording"));
+        assert_eq!(asked(start, BLOCKS * BLOCK, MEM_RESERVE, PAGE_READWRITE), start);
+        assert!(offered(start, start + BLOCKS * BLOCK));
+        let (come, wrong) = (AtomicUsize::new(0), AtomicUsize::new(0));
+        std::thread::scope(|threads| {
+            for reader in 0..READERS {
+                let (come, wrong) = (&come, &wrong);
+                threads.spawn(move || {
+                    for grain in 0..BLOCKS * BLOCK / GRAIN {
+                        come.fetch_add(1, Relaxed);
+                        let mut spins = 0;
+                        while come.load(Relaxed) < (grain + 1) * READERS {
+                            spins += 1;
+                            if spins < SPINS { std::hint::spin_loop() } else { std::thread::yield_now() }
+                        }
+                        let page = grain * GRAIN / PAGE + (GRAIN / PAGE - 1 - reader);
+                        if asked_for && reader == 0 {
+                            present(std::iter::once((start + grain * GRAIN, GRAIN))).expect("there");
+                        }
+                        while asked_for && committed(start + page * PAGE, start + (page + 1) * PAGE) == 0 {
+                            std::thread::yield_now();
+                        }
+                        let seen = unsafe { ((start + page * PAGE + 8 * reader) as *const u64).read_volatile() };
+                        wrong.fetch_add(usize::from(seen != word(page)), Relaxed);
+                    }
+                });
+            }
+        });
+        places_changed().remove(&start);
+        assert_ne!(unsafe { VirtualFree(start as *mut _, 0, MEM_RELEASE) }, 0);
+        std::fs::remove_file(&path).expect("removed");
+        wrong.into_inner()
+    }
+
+    #[test]
+    fn what_is_touched_by_several_at_once_is_never_seen_half_there() {
+        let _alone = one_recording();
+        assert_eq!([false, true].map(seen_half_there_by_several_at_once), [0; 2], "taken by a touch, then asked for by one of them");
+    }
+
     #[test]
     fn what_the_title_had_is_there_as_soon_as_it_is_touched() {
+        let _alone = one_recording();
         use super::super::super::pack::{Kind, Writer};
         use super::super::super::pages::{PAGE, read};
         const AT: usize = 0x3a00_0000_0000;

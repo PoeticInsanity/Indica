@@ -17,6 +17,7 @@ use windows_sys::Win32::System::Threading::GetCurrentProcess;
 
 use crate::memory::pager::region_of;
 
+pub(crate) mod early;
 mod slabs;
 #[cfg(test)]
 pub(crate) mod tests;
@@ -34,7 +35,13 @@ pub fn asked() -> bool {
 }
 
 pub fn memory_for_both(len: usize) -> *mut c_void {
-    slabs::Section::new(len).map_or(std::ptr::null_mut(), slabs::Section::kept)
+    let Some(section) = slabs::Section::new(len) else { return std::ptr::null_mut() };
+    early::open(&section, len);
+    section.kept()
+}
+
+pub fn memory_for_both_closed(section: *mut c_void) {
+    early::closed(section as usize);
 }
 
 static ON: AtomicBool = AtomicBool::new(false);

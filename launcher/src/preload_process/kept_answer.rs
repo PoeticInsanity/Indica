@@ -9,6 +9,9 @@ use std::time::UNIX_EPOCH;
 use windows::Win32::Graphics::Dxgi::{
     CreateDXGIFactory1, DXGI_ADAPTER_FLAG_SOFTWARE, IDXGIDevice, IDXGIFactory1,
 };
+use windows::Win32::System::SystemInformation::{
+    GetLogicalProcessorInformationEx, GlobalMemoryStatusEx, MEMORYSTATUSEX, RelationProcessorCore,
+};
 use windows::core::Interface;
 
 const SWITCH: &str = "COROQ_CHECK_ANSWER_KEPT";
@@ -37,6 +40,7 @@ struct Asked {
     console: String,
     manifest: String,
     variables: BTreeMap<String, OsString>,
+    pc: String,
 }
 
 impl Asked {
@@ -58,6 +62,7 @@ impl Asked {
             console: (*after("--console")?).to_owned(),
             manifest: after("--manifest").map_or_else(String::new, |path| (*path).to_owned()),
             variables,
+            pc: this_pc()?,
         })
     }
 
@@ -83,6 +88,7 @@ impl Asked {
             same(lines.next()?, &format!("var {name}={}", value.to_str()?))?;
         }
         same(lines.next()?, &format!("cards {}", cards()?.join(" ")))?;
+        same(lines.next()?, &format!("pc {}", self.pc))?;
         let (stamp, engine) = lines.next()?.strip_prefix("engine ")?.split_once(' ')?;
         same_place(engine, self.engine.to_str()?)?;
         same(stamp, &file_stamp(&self.engine)?)?;
@@ -172,6 +178,28 @@ fn folder(dir: &Path, kind: &str) -> Option<Vec<String>> {
     held.sort();
     held.insert(0, format!("{kind} {}", dir.to_str()?));
     Some(held)
+}
+
+fn this_pc() -> Option<String> {
+    let mut memory = MEMORYSTATUSEX { dwLength: size_of::<MEMORYSTATUSEX>() as u32, ..Default::default() };
+    unsafe { GlobalMemoryStatusEx(&mut memory) }.ok()?;
+    let mut len = 0;
+    let _ = unsafe { GetLogicalProcessorInformationEx(RelationProcessorCore, None, &mut len) };
+    let mut words = vec![0u64; (len as usize).div_ceil(8)];
+    unsafe { GetLogicalProcessorInformationEx(RelationProcessorCore, Some(words.as_mut_ptr().cast()), &mut len) }.ok()?;
+    let records: Vec<u8> = words.iter().flat_map(|word| word.to_le_bytes()).collect();
+    let cores = cores(records.get(..len as usize)?)?;
+    Some(format!("{} {cores}", (memory.ullTotalPhys + (1 << 29)) >> 30))
+}
+
+fn cores(mut records: &[u8]) -> Option<String> {
+    let mut classes = BTreeMap::<std::cmp::Reverse<u8>, usize>::new();
+    while !records.is_empty() {
+        let size = u32::from_le_bytes(records.get(4..8)?.try_into().ok()?) as usize;
+        *classes.entry(std::cmp::Reverse(*records.get(9)?)).or_default() += 1;
+        records = records.get(size.max(8)..)?;
+    }
+    (!classes.is_empty()).then(|| classes.values().map(usize::to_string).collect::<Vec<_>>().join("+"))
 }
 
 fn cards_present() -> Option<Vec<String>> {

@@ -6,6 +6,7 @@ use super::views::{
     A_CONE, A_LAMP, AT, BIT, HALF_WIDTH, HEIGHT, IN_USE, KIND, LAMP, LAMP_AT, LAMPS, LAMPS_OF_THE_VIEWS, Measure, OPENING,
     PERSPECTIVE, PHASES, POINTS, UPRIGHT, View,
 };
+use super::kept::{A_KEPT_ONE, HOW_MANY, NUMBERS, SEEN_BY};
 use super::*;
 
 static ONE_TITLE_AT_A_TIME: Mutex<()> = Mutex::new(());
@@ -289,6 +290,59 @@ fn the_objects_of_a_picture_are_looked_at_with_its_views_then_handed_to_the_titl
 }
 
 #[test]
+fn what_stands_near_the_camera_is_read_from_the_titles_own_lists() {
+    let _turn = held(&ONE_TITLE_AT_A_TIME);
+    let base = a_title();
+    unsafe { place(base) }.expect("a title that is as it was read");
+    *held(&LEFT_OUT) = (1.0, kinds(None).expect("every view"));
+    let picture = a_phase(PICTURE, 3, [100.0, 0.0, 0.0], 2000.0);
+    let _listed = list(base, &[&picture]);
+    near::ask(20.0);
+    unsafe { prepared() };
+    let shapes = [(1.0, 0.5), (2.0, 0.5), (3.0, 0.5), (4.0, 0.5), (500.0, 9.0), (6.0, 0.5), (7.0, 0.5), (8.0, 0.0005)];
+    let mut scene = Scene::of(shapes);
+    (scene.outside[1], scene.hidden[2]) = (1 << 3, 1 << 3);
+    let (mut walked, mut block, mut kept) = (Memory::<0x240>::empty(), Memory::<0x720>::empty(), Memory::<0x210>::empty());
+    block.0[BIT_OF_A_BLOCK] = 3;
+    walked.put(BLOCKS, &block.at().to_le_bytes());
+    walked.put(BLOCKS_OF_A_WALK, &1u32.to_le_bytes());
+    walked.0[sizes::HIDDEN_ONES_ARE_KNOWN] = 1;
+    let numbers: [u32; COUNT] = std::array::from_fn(|k| (COUNT - 1 - k) as u32);
+    let objects: [usize; COUNT] = std::array::from_fn(|number| 0x5000 + number);
+    let mut keeps = |one: usize, k: usize, seen_by: u64| {
+        kept.put(kept::FIRST + A_KEPT_ONE * one, &objects[numbers[k] as usize].to_le_bytes());
+        kept.put(kept::FIRST + A_KEPT_ONE * one + SEEN_BY, &seen_by.to_le_bytes());
+    };
+    let (picture_alone, another_view) = (1 << (8 + 3), 1 << (8 + 4));
+    keeps(0, 3, picture_alone | 0xFF);
+    keeps(1, 0, picture_alone | another_view | 0x01);
+    keeps(2, 5, another_view | 0xFF);
+    keeps(3, 6, picture_alone);
+    kept.put(HOW_MANY, &1u32.to_le_bytes());
+    write(base + KEPT[0].to, &[0xC7, 0x42, HOW_MANY as u8, 4, 0, 0, 0, 0xC3]);
+    let (mut as_found, mut arrays) = (scene.clone(), scene.arrays());
+    arrays[NUMBERS / 8] = numbers.as_ptr() as usize;
+    let of_the_first = [objects.as_ptr() as usize];
+    unsafe { keep::<0>(walked.at(), kept.at(), arrays.as_ptr() as usize, 8, of_the_first.as_ptr() as usize) };
+    as_found.outside[7] = 1 << 3;
+    assert_eq!(scene, as_found, "only what is under a pixel is marked");
+    let line = near::ended().expect("seven objects of the eight looked at");
+    assert!(line.starts_with("7 objects within 20 m of 100.00 0.00 0.00, 1 kept for the picture; 7 new or changed: "), "{line}");
+    for said in [
+        "101.00 0.00 0.00 (0.00 x 0.50 x 0.00),",
+        "100.00 2.00 0.00 (0.00 x 0.00 x 0.50) not in view",
+        "100.00 0.00 3.00 (0.50 x 0.00 x 0.00) not in view",
+        "104.00 0.00 0.00 (0.00 x 0.50 x 0.00) left out",
+        "100.00 0.00 6.00 (0.50 x 0.00 x 0.00) left out",
+        "107.00 0.00 0.00 (0.00 x 0.50 x 0.00) faded out",
+        "100.00 8.00 0.00 (0.00 x 0.00 x 0.00) left out by us",
+    ] {
+        assert!(line.contains(said), "{said}: {line}");
+    }
+    near::ask(0.0);
+}
+
+#[test]
 fn nothing_is_placed_in_another_program() {
     let _turn = held(&ONE_TITLE_AT_A_TIME);
     let base = a_title();
@@ -301,21 +355,38 @@ fn nothing_is_placed_in_another_program() {
 
 const SETTINGS: usize = 0x2_8690;
 const EVERY_LEVEL: usize = 0x2_8680;
+const LEVELS: usize = 0x2_8678;
+const FADES_OVER: usize = 0x2_85E4;
 
-fn kept_by_the_title<const WHICH: usize>(base: usize, scene: &mut Scene, views: u64) -> Vec<(u64, u64, u64)> {
+#[derive(Clone, Copy)]
+struct Drawn {
+    every_level: bool,
+    levels: [u32; COUNT],
+    away: [f32; COUNT],
+}
+
+const DRAWN: Drawn = Drawn { every_level: true, levels: [0; COUNT], away: [0.0; COUNT] };
+
+fn kept_by_the_title<const WHICH: usize>(base: usize, scene: &mut Scene, views: u64, drawn: Drawn) -> Vec<(u64, u64, u64)> {
     let mut settings = Memory::<SETTINGS>::empty();
-    settings.put(EVERY_LEVEL, &u64::MAX.to_le_bytes());
+    settings.put(EVERY_LEVEL, &if drawn.every_level { u64::MAX } else { 0 }.to_le_bytes());
+    settings.put(LEVELS, &1u32.to_le_bytes());
+    settings.put(FADES_OVER, &5.0f32.to_le_bytes());
     let (mut walked, mut kept, block) = (Memory::<0x268>::empty(), Memory::<0x210>::empty(), Memory::<0x720>::empty());
+    walked.put(BLOCKS, &block.at().to_le_bytes());
+    walked.put(BLOCKS_OF_A_WALK, &1u32.to_le_bytes());
     walked.put(0, &settings.at().to_le_bytes());
     walked.put(0x1D8, &block.at().to_le_bytes());
     walked.put(0x210, &views.to_le_bytes());
     let zeroes = [0u32; COUNT];
     let which: [u32; COUNT] = std::array::from_fn(|k| k as u32);
     let mut arrays = scene.arrays();
-    for at in [0x20, 0x28, 0x30, 0x88, 0x90] {
+    for at in [0x28, 0x30, 0x88] {
         arrays[at / 8] = zeroes.as_ptr() as usize;
     }
-    arrays[0xB8 / 8] = which.as_ptr() as usize;
+    let levels = drawn.levels.map(|level| level << 20);
+    (arrays[0x20 / 8], arrays[0x90 / 8]) = (levels.as_ptr() as usize, drawn.away.as_ptr() as usize);
+    arrays[NUMBERS / 8] = which.as_ptr() as usize;
     let objects: [u64; COUNT] = std::array::from_fn(|k| 0x1000 + k as u64);
     let mut records = Memory::<{ 0x50 * COUNT }>::empty();
     objects.iter().enumerate().for_each(|(k, object)| records.put(0x50 * k, &object.to_le_bytes()));
@@ -339,16 +410,55 @@ fn the_titles_own_code_keeps_an_object_out_of_the_views_it_left() {
     let as_found = scene.clone();
     let seen = [(0, 1), (1, 3), (3, 3), (4, 3), (5, 3), (6, 3), (7, 2)];
     let every = seen.map(|(k, seen)| (0x1000 + k, seen, 0xF)).to_vec();
-    assert_eq!(kept_by_the_title::<0>(base, &mut scene, 3), every);
-    assert_eq!(kept_by_the_title::<1>(base, &mut scene, 3), every);
+    assert_eq!(kept_by_the_title::<0>(base, &mut scene, 3, DRAWN), every);
+    assert_eq!(kept_by_the_title::<1>(base, &mut scene, 3, DRAWN), every);
     scene.looked(COUNT, false, 0, &View { limit: 2.0, ..FAR });
     scene.looked(COUNT, false, 1, &SUN);
     let marked = scene.outside.into_iter().zip(scene.cascades).zip(0x1000u64..);
     let marked = marked.map(|((outside, cascades), object)| (object, !outside & 3, u64::from(cascades)));
     let left: Vec<_> = marked.filter(|(_, seen, _)| *seen != 0).collect();
     assert_ne!((left.len(), &scene), (every.len(), &as_found));
-    assert_eq!(kept_by_the_title::<0>(base, &mut scene, 3), left);
-    assert_eq!(kept_by_the_title::<1>(base, &mut scene, 3), left);
+    assert_eq!(kept_by_the_title::<0>(base, &mut scene, 3, DRAWN), left);
+    assert_eq!(kept_by_the_title::<1>(base, &mut scene, 3, DRAWN), left);
+}
+
+#[test]
+fn the_titles_own_code_says_which_objects_near_the_camera_it_left_out() {
+    let _turn = held(&ONE_TITLE_AT_A_TIME);
+    let Some((base, _title)) = title_image::mapped_without_running() else { return };
+    READY.store(false, Release);
+    let mut views = NO_VIEW;
+    views[0] = Some(FAR);
+    let (mut levels, mut away) = (DRAWN.levels, DRAWN.away);
+    (levels[1], away[2], away[3]) = (3, 5.5, 2.5);
+    let drawn = Drawn { every_level: false, levels, away };
+    let mut scene = Scene::of([1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0].map(|away| (away, 0.5)));
+    scene.outside = [0, 0, 0, 0, 0x1, 0x3, 0, 0];
+    for apart in [true, false] {
+        near::ask(20.0);
+        near::picture(&views);
+        let kept = match apart {
+            true => kept_by_the_title::<0>(base, &mut scene, 3, drawn),
+            false => kept_by_the_title::<1>(base, &mut scene, 3, drawn),
+        };
+        assert_eq!(kept.iter().map(|(object, seen_by, _)| (object - 0x1000, *seen_by)).collect::<Vec<_>>(), [
+            (0, 3),
+            (2, 3),
+            (3, 3),
+            (4, 2),
+            (6, 3),
+            (7, 3)
+        ]);
+        let line = near::ended().expect("eight objects");
+        let begins = "8 objects within 20 m of 100.00 0.00 0.00, 4 kept for the picture; 8 new or changed: ";
+        assert!(line.starts_with(begins), "{line}");
+        for (said, how_many) in [(" left out", 1), (" faded out", 1), (" not in view", 2)] {
+            assert_eq!(line.matches(said).count(), how_many, "{said}: {line}");
+        }
+        assert!(line.contains("100.00 2.00 0.00 (0.00 x 0.00 x 0.50) left out"), "{line}");
+        assert!(line.contains("100.00 0.00 3.00 (0.50 x 0.00 x 0.00) faded out"), "{line}");
+    }
+    near::ask(0.0);
 }
 
 #[test]

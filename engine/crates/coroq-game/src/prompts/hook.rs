@@ -8,7 +8,7 @@ use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 
 use coroq_formats::ui_movie::{HEADER_LEN, Still};
 
-use super::keys::{Glyphs, Keycaps};
+use super::keys::{Glyphs, Keycaps, Place, PlacedKeys};
 use super::{NotDrawn, Pictures, Redrawn, keyboard_copy, playstation_copy};
 
 pub type Builder = unsafe extern "system" fn(*mut c_void, *mut usize, *const u8);
@@ -20,6 +20,8 @@ pub struct Wiring {
     pub assign_text: AssignText,
     pub pictures: fn() -> Pictures,
     pub keycaps: fn() -> Keycaps,
+    pub placed_keys: fn() -> PlacedKeys,
+    pub place: fn() -> Place,
     pub glyphs: fn() -> Option<Box<dyn Glyphs>>,
     pub frameless: fn() -> bool,
     pub trace: Option<fn(&str)>,
@@ -28,7 +30,7 @@ pub struct Wiring {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Report {
-    Layered { tag: String, icons: usize, bytes: usize },
+    Layered { tag: String, icons: usize, bytes: usize, layouts: usize },
     Drawn { pictures: Pictures, tag: String, bytes: usize, icons: usize, keys: Option<String> },
     NotDrawn(Pictures, NotDrawn),
     NotLive(NotDrawn),
@@ -80,7 +82,7 @@ enum Set {
     Title,
     PlayStation,
     Keyboard(Box<Keycaps>),
-    Live(Box<Keycaps>),
+    Live(Box<PlacedKeys>),
 }
 
 impl Set {
@@ -248,9 +250,8 @@ fn still(wiring: &Wiring) -> Still {
 }
 
 unsafe fn select(wiring: &Wiring, held: Held, pictures: Pictures, keep_title: bool, live: bool) -> Option<(&'static [u8], String)> {
-    let caps = std::cell::LazyCell::new(|| Box::new((wiring.keycaps)()));
     if live {
-        if let Some(movie) = unsafe { copy_for(wiring, held, &Set::Live(caps.clone())) } {
+        if let Some(movie) = unsafe { copy_for(wiring, held, &Set::Live(Box::new((wiring.placed_keys)()))) } {
             return Some(movie);
         }
     }
@@ -258,7 +259,7 @@ unsafe fn select(wiring: &Wiring, held: Held, pictures: Pictures, keep_title: bo
         Pictures::Title if !keep_title => return None,
         Pictures::Title => Set::Title,
         Pictures::PlayStation => Set::PlayStation,
-        Pictures::Keyboard => Set::Keyboard(caps.clone()),
+        Pictures::Keyboard => Set::Keyboard(Box::new((wiring.keycaps)())),
     };
     unsafe { copy_for(wiring, held, &set) }
 }
@@ -319,7 +320,7 @@ unsafe fn copy_for(wiring: &Wiring, held: Held, set: &Set) -> Option<(&'static [
             Set::Title => Err(NotDrawn::OtherMovie),
             Set::PlayStation => playstation_copy(&movie),
             Set::Keyboard(caps) => keyboard_copy(&movie, caps, wiring.glyphs),
-            Set::Live(caps) => super::live::movie(&movie, caps, wiring.glyphs, still(wiring)),
+            Set::Live(keys) => super::live::movie(&movie, keys, wiring.glyphs, still(wiring)),
         },
     };
     let mut seen = seen();
@@ -343,9 +344,10 @@ unsafe fn copy_for(wiring: &Wiring, held: Held, set: &Set) -> Option<(&'static [
             seen.kept.push(Kept { original, set: set.clone(), copy, tag: tag.clone() });
             seen.store = Some((held.address, held.len));
             drop(seen);
-            let report = match pictures {
-                Some(pictures) => Report::Drawn { pictures, tag: tag.clone(), bytes: copy.len(), icons, keys },
-                None => Report::Layered { tag: tag.clone(), icons, bytes: copy.len() },
+            let report = match (pictures, set) {
+                (_, Set::Live(keys)) => Report::Layered { tag: tag.clone(), icons, bytes: copy.len(), layouts: keys.differ() },
+                (Some(pictures), _) => Report::Drawn { pictures, tag: tag.clone(), bytes: copy.len(), icons, keys },
+                (None, _) => return Some((copy, tag)),
             };
             (wiring.report)(report);
             Some((copy, tag))

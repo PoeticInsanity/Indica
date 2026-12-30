@@ -346,6 +346,7 @@ extern "system" fn ready_extra_threads(list: usize, b: usize, c: usize, d: usize
     coroq_hle::platform::thread_policy::phase::run_phases_enter();
     phases::render_seat::settle();
     super::world_loader::picture();
+    super::frame_pages::more::picture();
     let result = original(list, b, c, d);
     coroq_hle::platform::thread_policy::phase::run_phases_exit();
     phases::after_phases();
@@ -657,7 +658,14 @@ fn lend_async_contexts(s: &'static RecordingThreadPatch, base: usize, threads: u
     lent.is_ok()
 }
 
+fn tell_threads(threads: usize) {
+    if std::env::var_os("COROQ_SUBRENDER_WORKERS").is_none() {
+        coroq_hle::diag::in_use::chose("recording_threads", threads);
+    }
+}
+
 pub fn recording_threads(blake3_hex: &str, base: usize) {
+    tell_threads(BUILT);
     let Some(s) = coroq_game::hooks::find_build_hooks(blake3_hex).and_then(|h| h.subrender) else {
         tracing::warn!("hook: none for this build (recording threads); the title keeps its {BUILT}");
         return;
@@ -700,9 +708,10 @@ pub fn recording_threads(blake3_hex: &str, base: usize) {
     match apply_extra_threads(s, base, tls, threads) {
         Ok(replayed) => {
             tracing::info!("recording threads: {threads} (index bytes {added:?} for the added ones), {replayed} setters reach each");
+            tell_threads(threads);
             phases::install(&s.phases, base, threads, (blake3_hex, s.run_phases), || true);
             if !lend_async_contexts(s, base, threads) {
-                coroq_hle::settings::hold_async_compute_off();
+                coroq_hle::settings::take_async_compute();
                 tracing::info!("recording threads: async compute off");
             }
         }

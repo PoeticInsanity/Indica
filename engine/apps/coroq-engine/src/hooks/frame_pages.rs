@@ -1,12 +1,15 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+pub(super) mod more;
+
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use coroq_game::hooks::{GuestFunction, TransientPagePool};
-use coroq_hle::memory::fed_heap::frame_pages::{self, CARD_AT, LASTING, LEN_AT, SIDES, TITLE_AT};
-use coroq_hle::memory::fed_heap::lasting::in_card;
+use coroq_hle::memory::fed_heap::frame_pages::{self, BLOCK, CARD_AT, LEN_AT, TITLE_AT};
+use coroq_hle::memory::fed_heap::image_heaps::in_card as image_heaps;
+use coroq_hle::memory::fed_heap::lasting::in_card as lasting;
 
 static PLACED: OnceLock<(TransientPagePool, usize)> = OnceLock::new();
 
@@ -62,28 +65,19 @@ extern "system" fn table_taken<const WHICH: usize>(context: usize, out: *mut usi
 }
 
 macro_rules! on_the_titles_side {
-    ($($name:ident $register:literal $first:ident $second:ident $original:ident;)*) => {$(
+    ($($name:ident $register:literal $block:ident $original:ident;)*) => {$(
         #[unsafe(naked)]
         extern "system" fn $name() {
             core::arch::naked_asm!(
                 concat!("mov rax, ", $register),
-                "sub rax, qword ptr [rip + {first} + {card}]",
-                "cmp rax, qword ptr [rip + {first} + {len}]",
+                "sub rax, qword ptr [rip + {block} + {card}]",
+                "cmp rax, qword ptr [rip + {block} + {len}]",
                 "jae 2f",
-                "add rax, qword ptr [rip + {first} + {title}]",
-                "jmp 3f",
-                "2:",
-                concat!("mov rax, ", $register),
-                "sub rax, qword ptr [rip + {second} + {card}]",
-                "cmp rax, qword ptr [rip + {second} + {len}]",
-                "jae 4f",
-                "add rax, qword ptr [rip + {second} + {title}]",
-                "3:",
+                "add rax, qword ptr [rip + {block} + {title}]",
                 concat!("mov ", $register, ", rax"),
-                "4:",
+                "2:",
                 "jmp qword ptr [rip + {original}]",
-                first = sym $first,
-                second = sym $second,
+                block = sym $block,
                 card = const CARD_AT,
                 len = const LEN_AT,
                 title = const TITLE_AT,
@@ -94,13 +88,13 @@ macro_rules! on_the_titles_side {
 }
 
 on_the_titles_side! {
-    block_offset "rcx" SIDES LASTING BLOCK_OFFSET;
-    block_view "r8" SIDES LASTING BLOCK_VIEW;
-    block_view_beside "r8" SIDES LASTING BLOCK_VIEW_BESIDE;
+    block_offset "rcx" BLOCK BLOCK_OFFSET;
+    block_view "r8" BLOCK BLOCK_VIEW;
+    block_view_beside "r8" BLOCK BLOCK_VIEW_BESIDE;
 }
 
 pub(super) fn install(pool: &TransientPagePool, base: usize) -> bool {
-    if !frame_pages::wanted() && !in_card::wanted() {
+    if !frame_pages::wanted() && !lasting::wanted() && !image_heaps::wanted() {
         return false;
     }
     let s = &pool.sites;

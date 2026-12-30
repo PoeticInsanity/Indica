@@ -9,7 +9,7 @@ using System.Linq;
 
 namespace Coroq {
 internal static class CliResults {
-    internal static readonly string[] RunKeys = {"id","kind","parent","at","status","fps","low1","over100","worst","zones","route","marks","game","folder"};
+    internal static readonly string[] RunKeys = {"id","kind","parent","at","status","fps","low1","over100","worst","rendered_fps","rendered_low_1pct_fps","zones","route","marks","game","folder"};
     internal static readonly string[] ZoneKeys = {"zone","fps","low1","over100","worst"};
     internal static readonly string[] MarkKeys = {"origin","automated","sweep","step","job_id","throwaway","first_after_prep","prep_incomplete","driver_busy","pc_busy","env_overrides","sendable"};
     internal static readonly string[] FramesKeys = {"event","schema","command","id","zone","step_ms","slices","histogram","stutters","clocks","probe","frames","offset","next_offset"};
@@ -38,7 +38,7 @@ internal static class CliResults {
                 var doc = json(Path.Combine(dir,CliBench.SweepFile)) ?? json(Path.Combine(dir,MatrixFile));
                 var result = doc.Get("result") as Dictionary<string,object>;
                 list.Add(new Dictionary<string,object> { {"id",id}, {"kind","sweep"}, {"parent",null}, {"at",doc.Get("started_utc")}, {"status",result.Get("status") ?? "running"},
-                    {"fps",null}, {"low1",null}, {"over100",null}, {"worst",null}, {"zones",null}, {"route",null}, {"marks",Marks(home,dir)}, {"game",result.Get("game")}, {"folder",AgentStore.Masked(home,dir)} });
+                    {"fps",null}, {"low1",null}, {"over100",null}, {"worst",null}, {"rendered_fps",null}, {"rendered_low_1pct_fps",null}, {"zones",null}, {"route",null}, {"marks",Marks(home,dir)}, {"game",result.Get("game")}, {"folder",AgentStore.Masked(home,dir)} });
                 foreach (var step in Steps(home,dir,"step-")) {
                     if (list.Count >= most) break;
                     var one = Row(home,step,id); if (one != null) list.Add(one);
@@ -72,7 +72,7 @@ internal static class CliResults {
         var settings = doc.Get("settings") as Dictionary<string,object>;
         return new Dictionary<string,object> { {"id",AgentStore.IdOf(home,folder)}, {"kind",parent == null ? "run" : "step"}, {"parent",parent},
             {"at",rec.At.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'",CultureInfo.InvariantCulture)}, {"status",rec.Status}, {"fps",Round(rec.Fps)}, {"low1",Round(rec.Low1)},
-            {"over100",rec.Over100}, {"worst",Round(rec.Worst)}, {"zones",Zones(doc)}, {"route",rec.Route}, {"marks",Marks(home,folder)}, {"game",settings.Get("game") as string},
+            {"over100",rec.Over100}, {"worst",Round(rec.Worst)}, {"rendered_fps",Round(rec.Rendered.Fps)}, {"rendered_low_1pct_fps",Round(rec.Rendered.Low1)}, {"zones",Zones(doc)}, {"route",rec.Route}, {"marks",Marks(home,folder)}, {"game",settings.Get("game") as string},
             {"folder",AgentStore.Masked(home,folder)} };
     }
     static List<object> Zones(Dictionary<string,object> results) {
@@ -113,6 +113,11 @@ internal static class CliResults {
         if (d["automated"] == null) d["automated"] = (string)d["origin"] != "window";
         if (d["prep_incomplete"] == null) d["prep_incomplete"] = home != null && BenchPrepMark.Read(RunNote.Home(folder),f => Confined.ReadJson(home,f,64 * 1024));
         if (d["sendable"] == null) d["sendable"] = !(bool)d["automated"];
+        if (d["env_overrides"] == null && home != null) {
+            var settings = Confined.ReadJson(home,Path.Combine(folder,Benchmark.SettingsFile),AgentStore.MostResults)
+                ?? (parent == null ? null : Confined.ReadJson(home,Path.Combine(parent,Benchmark.SettingsFile),AgentStore.MostResults));
+            if (settings != null) d["env_overrides"] = settings.Get(BenchState.ByHand) != null;
+        }
         return d;
     }
     internal static Dictionary<string,object> Origin(string folder) {
@@ -209,7 +214,7 @@ internal static class CliResults {
         var ka = BenchHistory.Read(a.Folder,json,false); var kb = BenchHistory.Read(b.Folder,json,false);
         string keyA = CliMatrix.Comparable(ra), keyB = CliMatrix.Comparable(rb);
         var diff = BenchHistory.AllDifferences(ka,kb);
-        var said = new Dictionary<string,object> { {"schema",Cli.Schema}, {"command","results"}, {"a",a.Id}, {"b",b.Id}, {"comparable",keyA == keyB}, {"differences",diff.Cast<object>().ToList()} };
+        var said = new Dictionary<string,object> { {"schema",Cli.Schema}, {"command","results"}, {"a",a.Id}, {"b",b.Id}, {"comparable",keyA == keyB}, {"differences",diff.Cast<object>().ToList()}, {"settings_known",BenchHistory.Told(ka,kb)} };
         if (keyA != keyB) {
             var fields = CliMatrix.ComparedFields.Where(f => Field(ra,f) != Field(rb,f)).ToList();
             Cli.Error("not comparable: " + String.Join(", ",fields) + " differ (another route, save, version, driver, console or output); compare runs of one bench",
@@ -226,7 +231,7 @@ internal static class CliResults {
         said["verdict"] = beyond ? CliBench.Effect : CliBench.NoEffect;
         said["reason"] = beyond ? null : "the change stays within the known spread of two identical runs (" + noise + " %): measure the noise with a sweep's references to tell less";
         Cli.Say("result",said,b.Id + " against " + a.Id + ": " + fps.ToString("+0.0;-0.0;0.0",CultureInfo.InvariantCulture) + " % fps" + (beyond ? "" : " (within the noise, " + noise + " %)")
-            + (diff.Count > 0 ? "; they differ by " + String.Join(", ",diff) : ""));
+            + (diff.Count > 0 ? "; they differ by " + String.Join(", ",diff) : "") + (BenchHistory.Told(ka,kb) ? "" : "; some settings unknown: an older version did not note them all"));
         return Cli.Ok;
     }
     static string Field(Dictionary<string,object> results,string f) {
@@ -282,7 +287,7 @@ internal static class CliResults {
             if (!Int32.TryParse(c[5],out pass)) pass = 0;
             int zone = zoneOf(pass);
             if (r.Zone.HasValue && zone != r.Zone.Value) continue;
-            if (c[7].Trim() == "1" || !Double.TryParse(c[4],NumberStyles.Float,CultureInfo.InvariantCulture,out ms)) continue;
+            if (Benchmark.Inserted(c[7].Trim()) || !Double.TryParse(c[4],NumberStyles.Float,CultureInfo.InvariantCulture,out ms)) continue;
             if (Double.IsNaN(first)) first = at;
             n++;
             if (r.Limit > 0 && n > r.Offset && page.Count < r.Limit)

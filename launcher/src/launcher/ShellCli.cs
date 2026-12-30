@@ -141,11 +141,11 @@ internal sealed partial class Shell {
         }
         try {
             if (JobHalt()) return CliPrepEnd(g,r,console,reading,"paused",null,Cli.Interrupted);
-            if (g.shaders != "ready" || reads) {
+            if (g.shaders != "ready" || reads || RenewedShaders.Left(g) || RenewedDue(g)) {
                 string failure = await CliWarm(g,false);
                 reading = cliRead;
                 if (failure != null) return CliPrepEnd(g,r,console,reading,"failed",failure,Cli.Failed);
-                if (g.shaders != "ready" || (reading != null && reading.Paused) || warmSkip) return CliPrepEnd(g,r,console,reading,"paused",null,Cli.Interrupted);
+                if (g.shaders != "ready" || RenewedShaders.Left(g) || (reading != null && reading.Paused) || warmSkip) return CliPrepEnd(g,r,console,reading,"paused",null,Cli.Interrupted);
             }
             if (JobHalt()) return CliPrepEnd(g,r,console,reading,"paused",null,Cli.Interrupted);
             if (r.Level == "complete" && (g.fullLeft > 0 || !g.fullChecked)) {
@@ -198,27 +198,35 @@ internal sealed partial class Shell {
             (status == "done" ? "Read the game's shaders" : status == "paused" ? "Reading the game's shaders paused" : "Reading the game's shaders failed")
             + ": " + read.Pipelines + " pipelines in " + read.Spent + " s" + (status == "failed" && read.Exit.HasValue ? ", engine exit code " + read.Exit.Value : ""));
     }
+    const string DriverStage = "driver";
+    string CliStage() {
+        if (warmReading) return "reading";
+        if (warmChecking) return "counting";
+        return WarmFinishing && !warmSkip && !warmValue.Finishing && StillNow() >= ShaderState.StillAfter ? DriverStage : warmFull ? "complete" : "essential";
+    }
     DispatcherTimer CliProgress(GameEntry g) {
         int lastDone = -1; string lastStage = null;
         var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
         timer.Tick += delegate {
             if (warmGame != g) return;
-            string stage = warmReading ? "reading" : warmChecking ? "counting" : warmFull ? "complete" : "essential";
+            string stage = CliStage();
             int done = warmReading ? warmRead : warmValue.Done, total = warmReading || warmChecking ? 0 : warmValue.Total;
-            if (done == lastDone && stage == lastStage) return;
+            if (done == lastDone && (stage == lastStage || lastStage == DriverStage)) return;
             lastDone = done; lastStage = stage;
             Cli.Say("progress",new Dictionary<string,object> { {"stage",stage}, {"done",done}, {"total",total} },
-                stage + " " + done + (total > 0 ? "/" + total + " (" + (100L * done / total) + "%)" : ""));
+                stage == DriverStage ? "every shader is made; the graphics driver is still working in the background" : stage + " " + done + (total > 0 ? "/" + total + " (" + (100L * done / total) + "%)" : ""));
         };
         timer.Start();
         return timer;
     }
     int CliPrepEnd(GameEntry g,Cli.Request r,string console,CliRead reading,string status,string failure,int code) {
-        Cli.Say("result",new Dictionary<string,object> { {"schema",Cli.Schema}, {"command",r.Command}, {"game",g.Title}, {"level",r.Level}, {"console",console}, {"status",status},
+        var said = new Dictionary<string,object> { {"schema",Cli.Schema}, {"command",r.Command}, {"game",g.Title}, {"level",r.Level}, {"console",console}, {"status",status},
             {"read",reading != null ? reading.Status : null}, {"shaders",g.shaders ?? "never"}, {"prepared",g.prepared}, {"pipelines",g.pipelines}, {"complete_left",g.fullChecked ? (object)g.fullLeft : null},
-            {"failure",failure} },
+            {"failure",failure} };
+        if (RenewedShaders.Left(g)) said["renewed_left"] = g.renewed;
+        Cli.Say("result",said,
             (status == "done" ? "Done" : status == "paused" ? "Paused (what was made is kept)" : "Failed: " + failure) + ": " + g.Title + ", "
-            + g.prepared + "/" + g.pipelines + " pipelines" + (g.fullChecked && g.fullLeft > 0 ? ", " + g.fullLeft + " left for Complete" : ""));
+            + g.prepared + "/" + g.pipelines + " pipelines" + (RenewedShaders.Left(g) ? ", " + g.renewed + " still to make again" : "") + (g.fullChecked && g.fullLeft > 0 ? ", " + g.fullLeft + " left for Complete" : ""));
         if (code == Cli.Interrupted && agentStopReason == "budget_exceeded") Cli.Error("the job stopped: budget exceeded",agentStopReason,Cli.Interrupted);
         return code;
     }
@@ -296,6 +304,10 @@ internal sealed partial class Shell {
         if (r.Resume != null && r.Game == null) AgentGate.Resumed(r,home,prefs);
         var g = CliGame(r.Game);
         if (g == null || CliBusy()) return CliRefuse(g,r.Game);
+        string unknown = Benchmark.UnknownRoute();
+        if (unknown != null) return Cli.Fail(Cli.Usage,"not_found",unknown,"usage.unknown-route");
+        string other = AgentGate.Kept(r,home,g,prefs);
+        if (other != null) return Cli.Fail(Cli.Refused,"not_comparable",other);
         await CliHardware();
         string console = r.Console ?? g.console ?? prefs.console ?? "series-x";
         string refused = null;
@@ -337,6 +349,7 @@ internal sealed partial class Shell {
                 destination = Confined.Reserve(home,Benchmark.Runs(home),stamp);
                 folder = destination.Path;
                 if (preset != null) graphics = Presets.WriteCopy(playerFile,folder,preset,DateTime.UtcNow);
+                else if (Confined.CardStandsIn()) graphics = BenchConfigs.WriteGraphics(playerFile,folder,(Action<GraphicsSettings>)null);
                 if (!CliMark(folder)) return Cli.Failed;
             } catch (IOException e) { return Cli.Fail(Cli.Refused,"outside_root","benchmarks is not a plain folder of the Indica folder: " + e.Message); }
             var plan = CliBench.Plan(r.Zones,r.Warm,route.Zones.Length);
@@ -416,20 +429,30 @@ internal sealed partial class Shell {
             case "frame_generation":
             case "frame_generator": {
                 var offer = Offered(fsr,reference);
-                var words = new Locale("en");
-                if (s.Key == "frame_generation") return v => { string key = offer != null ? offer.Locked(v,reference.FrameGenerator) : null; return key != null ? words.T(key) : null; };
+                var words = new Locale("en"); string box = GameMenu.Tr("en","menu.mfg_unlocker");
+                if (s.Key == "frame_generation") return v => { string key = offer != null ? offer.Locked(v,reference.FrameGenerator) : null; return key != null ? words.T(key,box) : null; };
                 return v => {
                     string key = offer == null ? null : v == "xess" && offer.XessWarped ? FrameGen.WarpKey : offer.Locked(reference.FrameGeneration,v);
-                    return key != null ? words.T(key) : upscaler(v);
+                    return key != null ? words.T(key,box) : upscaler(v);
                 };
             }
             case "resolution": return v => { string other = OutputShapes.Untested(console,v); return other != null ? "not tested yet on " + other : null; };
             case "reflex": return v => NvidiaCard() ? null : LowLatency.Refusal(SettingsGpu == null ? 0 : SettingsGpu.vendor,v);
-            default: return null;
+            default: {
+                string why = s.Switch ? CliSwitchRests(SwitchKeys.Find(s.Key),reference) : null;
+                return why == null ? (Func<string,string>)null : v => why;
+            }
         }
     }
+    string CliSwitchRests(SwitchKey s,GraphicsSettings reference) {
+        var n = RowsFor(null,reference);
+        if (SwitchLine(n,s) != null) return null;
+        if (!SwitchShown(s) && !Fsr4Elsewhere(n,s.Key)) return "not offered on this card or in this package";
+        var hidden = HiddenRow(s.Key,n);
+        return "it does nothing with the reference's settings" + (hidden != null ? ", because of " + hidden.HiddenBy : "") + ": give a --profile that uses it";
+    }
     internal async Task<int> CliSweepRun(Cli.Request r,GameEntry g,string console,BenchRoute route,Presets.Preset preset,string stem,string playerFile) {
-        var s = GameMenu.Find(r.Sweep);
+        var s = GameMenu.Swept(r.Sweep);
         string baseFile = preset != null ? Presets.WriteCopy(playerFile,Path.Combine(Path.GetDirectoryName(playerFile),"reference"),preset,DateTime.UtcNow) : playerFile;
         var reference = GraphicsSettings.LoadFile(baseFile);
         if (!reference.Exists) reference = GraphicsSettings.Defaults();
@@ -450,7 +473,7 @@ internal sealed partial class Shell {
                 if (!CliMark(session)) { destination.Dispose(); Guard(delegate { Confined.DeleteTree(home,session); }); return Cli.Failed; }
             } catch (IOException e) { return Cli.Fail(Cli.Refused,"outside_root","benchmarks is not a plain folder of the Indica folder: " + e.Message); }
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            var plan = CliBench.Plan(r.Zones ?? BenchConfigs.ShortZones,false,route.Zones.Length);
+            var plan = CliBench.Plan(CliBench.ZonesOf(r,route.Zones.Length),false,route.Zones.Length);
             var zones = plan.Select(p => p.Zone).Distinct().ToList();
             string profile = preset != null ? preset.Name : null;
             var started = DateTime.UtcNow;
@@ -487,7 +510,9 @@ internal sealed partial class Shell {
             }
             var noise = CliBench.NoiseOf(CliBench.ReferenceRunsOf(steps,measures));
             var rows = CliBench.Rows(values,steps,measures,noise);
-            bool? placebo = CliBench.Placebo(rows);
+            if (s.Key == SwitchKeys.MiddleImage) CliBench.SayNoFlow(rows);
+            bool undrawn = s.Key == SwitchKeys.MiddleImage && own != "off" && !noise.Flow;
+            bool? placebo = undrawn && rows.All(x => x.Verdict != CliBench.Effect) ? null : CliBench.Placebo(rows);
             string status = ended == "cancelled" || ended == "budget" ? "interrupted" : measures.Count == steps.Count && measures.All(x => x.Complete) ? "done" : "failed";
             var result = CliBench.SweepJson(head,s.Key,session,zones,status,own,noise,rows,placebo);
             CliSweepSave(session,s.Key,zones,started,steps,measures,result);

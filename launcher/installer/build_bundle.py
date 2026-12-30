@@ -3,10 +3,10 @@
 """Indica Setup = the launcher-styled front-end (IndicaSetup.exe) carrying the Inno Setup
 installer (installer/indica.iss) as a resource, which it runs silently.
 
-  1. python installer/build_bundle.py light --tree TREE --version "0.3.3"
+  1. python installer/build_bundle.py light --tree TREE --version "0.4.0-alpha.1"
      Builds the front-end without payload and puts it in the release tree as IndicaSetup.exe
      (installed beside the launcher, it opens from Windows' Apps list to uninstall).
-  2. python installer/build_bundle.py full --tree TREE --version "0.3.3"
+  2. python installer/build_bundle.py full --tree TREE --version "0.4.0-alpha.1"
      Builds the silent installer from the tree, then the front-end carrying it, and writes
      target/dist/IndicaSetup.exe, unsigned. Every release publishes it under that one name
      beside the backend Indica-Setup-<semver>.exe.
@@ -44,12 +44,17 @@ def check_qol_tree(tree):
 
 def version_parts(version):
     text = version.strip().replace(" RC.", "-rc.")
-    match = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)(?:-(test|beta|rc)\.(\d+))?", text)
+    match = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)(?:-(alpha|test|beta|rc)\.(\d+))?", text)
     if not match:
         raise ValueError(f"unsupported version: {version}")
     core = ".".join(match.group(i) for i in (1, 2, 3))
     kind, number = match.group(4), match.group(5)
-    display = f"{core} RC.{number}" if kind == "rc" else (f"{core}-{kind}.{number}" if kind else core)
+    if kind == "alpha":
+        display = f"{core} Alpha {number}"
+    elif kind == "rc":
+        display = f"{core} RC.{number}"
+    else:
+        display = f"{core}-{kind}.{number}" if kind else core
     numeric = core + "." + (number if kind == "test" else "0")
     return text, display, numeric
 

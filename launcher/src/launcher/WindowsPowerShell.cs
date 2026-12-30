@@ -4,17 +4,14 @@ using System;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
-using System.Text;
 
 namespace Coroq {
 internal static class WindowsPowerShell {
-    internal static string Arguments(string script) {
-        return "-NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand " + Convert.ToBase64String(Encoding.Unicode.GetBytes(script));
-    }
-    internal static string Decoded(string arguments) {
-        string marker = "-EncodedCommand ";
-        int at = arguments.IndexOf(marker,StringComparison.Ordinal);
-        return at < 0 ? null : Encoding.Unicode.GetString(Convert.FromBase64String(arguments.Substring(at + marker.Length)));
+    internal const string Options = "-NoProfile -NonInteractive -Command ";
+    internal const string Strict = "$ErrorActionPreference = 'Stop'; $env:PSModulePath = $PSHOME + '\\Modules'; ";
+    internal static string Arguments(string command) {
+        if (command.IndexOfAny(new[]{ '"','\r','\n' }) >= 0 || command.EndsWith("\\",StringComparison.Ordinal)) throw new ArgumentException("a command that does not stay in one piece");
+        return Options + "\"" + command + "\"";
     }
     internal static string Executable { get { return Path.Combine(Environment.SystemDirectory,"WindowsPowerShell","v1.0","powershell.exe"); } }
 
@@ -30,8 +27,7 @@ internal static class WindowsPowerShell {
     }
 
     internal static ProcessStartInfo StartInfo(string program,string arguments) {
-        return new ProcessStartInfo(program,arguments) { UseShellExecute = true, Verb = "runas", WindowStyle = ProcessWindowStyle.Hidden,
-            WorkingDirectory = Environment.SystemDirectory };
+        return new ProcessStartInfo(program,arguments) { UseShellExecute = true, Verb = "runas", WorkingDirectory = Environment.SystemDirectory };
     }
 }
 }

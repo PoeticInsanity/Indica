@@ -56,7 +56,7 @@ fn a_program_that_counts_rays_adds_to_the_same_cells_as_bytes() {
     let tables = Tables { title, layouts, kept: Vec::new() };
     tables.settle();
     let layout = &tables.layouts[0];
-    let stage = |counters| Stage { counters, ..Stage::of(shader(false), vec![read_table(0, Named::every(&layout.entries))]) };
+    let stage = |counters| Stage { counters, ..Stage::of(empty_shader(false), vec![read_table(0, Named::every(&layout.entries))]) };
     let mut side = Side::new(&tables.title, false);
     side.set_table(&tables.title, 0, tables.title.at(0), Some(layout.at));
     let mut seen = |stage: &Stage| {

@@ -52,7 +52,7 @@ internal sealed partial class Shell {
             string key = offer != null ? offer.Locked(choice,gen) : null;
             bool experimental = offer != null ? offer.ExperimentalOn(choice,gen) : FrameGen.Experimental(choice);
             list.Add(new ConfigOption { Label = BenchFgWords(choice,null,gen) + (experimental ? " (" + T("fgExperimental") + ")" : ""),
-                Lock = key != null ? T(key) : null,
+                Lock = key != null ? T(key,M("menu.mfg_unlocker")) : null,
                 Set = c => { c.FrameGeneration = choice; c.Generator = gen; }, Is = c => c.FrameGeneration == choice && (c.Generator ?? "dlss") == gen });
         }
         return list;

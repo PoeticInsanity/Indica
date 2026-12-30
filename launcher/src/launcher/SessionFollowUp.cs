@@ -34,7 +34,7 @@ internal static class SessionFollowUp {
 
     internal static bool MfgFallBack(Shell.Crash crash,string titleHome,bool on,bool forced,JournalSession journal,DateTime started,string home,Hardware hardware,Action touched) {
         var gpu = hardware == null ? null : hardware.Preferred;
-        if (gpu != null && DlssFgRtx2030.Card(null,gpu.RtxSeries)) return false;
+        if (gpu != null && (DlssFgRtx2030.Card(null,gpu.RtxSeries) || gpu.RtxSeries >= 50)) return false;
         string cause = MfgUnlocker.FallbackCause(true,on,forced,journal.MfgAsked,journal.SceneAt,started + crash.Duration);
         if (cause == null) return false;
         try {

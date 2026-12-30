@@ -45,7 +45,7 @@ const LAUNCHER: &[Cmd] = &[
     c("crash", &["list", "show"], &["--limit"]),
     c("logs", &[], &["--launcher", "--engine", "--tail"]),
     c("saves", &["list", "snapshot", "restore"], &[]),
-    c("mods", &["list", "enable", "disable"], &[]),
+    c("mods", &["list", "check", "add", "enable", "disable", "status"], &["--dry-run", "--replace"]),
     c("shaders", &["status", "clear"], &[]),
     c("controls", &["export", "import"], &[]),
     c("version", &[], &[]),
@@ -230,6 +230,6 @@ mod tests {
         let ps = script("powershell", true).unwrap();
         assert!(ps.contains("'settings' = @('catalogue', 'get', 'validate', 'apply', 'restore', 'set', 'reset')"));
         assert!(ps.contains("'--install' = @('claude-desktop', 'claude-code', 'cursor', 'vscode', 'windsurf', 'codex', 'gemini', 'lmstudio', 'opencode')"));
-        assert!(ps.contains("'mods' = @('list', 'enable', 'disable')"));
+        assert!(ps.contains("'mods' = @('list', 'check', 'add', 'enable', 'disable', 'status')"));
     }
 }

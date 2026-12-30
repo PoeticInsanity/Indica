@@ -7,9 +7,11 @@ use std::sync::atomic::{AtomicU32, AtomicU64, Ordering::Relaxed};
 use std::sync::{Mutex, OnceLock};
 
 use windows::Win32::Foundation::{E_FAIL, E_OUTOFMEMORY};
-use windows::Win32::Graphics::Direct3D12::{D3D12_RESOURCE_DESC, D3D12_RESOURCE_STATES, ID3D12Resource};
+use windows::Win32::Graphics::Direct3D12::{D3D12_HEAP_DESC, D3D12_RESOURCE_DESC, D3D12_RESOURCE_STATES, ID3D12Resource};
 use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory2, DXGI_CREATE_FACTORY_FLAGS, IDXGIAdapter, IDXGIFactory4};
 use windows::core::{HRESULT, Interface};
+
+type HeapMaker = extern "C" fn(*mut c_void, *const D3D12_HEAP_DESC, *mut *mut c_void) -> HRESULT;
 
 unsafe extern "C" {
     fn coroq_d3d12ma_create(
@@ -34,8 +36,11 @@ unsafe extern "C" {
     ) -> HRESULT;
     fn coroq_d3d12ma_bytes(heaps: *mut c_void, all: *mut u64, taken: *mut u64);
     fn coroq_d3d12ma_drain(heaps: *const *mut c_void, n: u32);
+    fn coroq_d3d12ma_leaving(heap: *mut c_void);
+    fn coroq_d3d12ma_avoid(sorted: *const usize, n: usize);
     fn coroq_d3d12ma_blocks(heaps: *mut c_void, count: *mut u64, bytes: *mut u64);
     fn coroq_d3d12ma_on_create(callback: Option<extern "C" fn(u32, u64)>);
+    fn coroq_d3d12ma_heap_maker(maker: Option<HeapMaker>);
     fn coroq_d3d12ma_pool(heaps: *mut c_void, at: i32, block: *mut u64, held: *mut u64, taken: *mut u64, ahead: *mut i32);
     fn coroq_d3d12ma_room(heaps: *mut c_void, at: i32, free: *mut u64) -> i32;
     fn coroq_d3d12ma_make_ahead(heaps: *mut c_void, at: i32, made: *mut i32) -> HRESULT;
@@ -219,8 +224,10 @@ fn make_allocator(host: &crate::host::Host) -> Option<Allocator> {
             coroq_d3d12ma_set_tight(i32::from(tight));
             refused::set_tight(tight);
             let levels = crate::memory::card_budget::levels_on() || crate::memory::host_pools::small_priorities();
-            let low = i32::from(!levels && streamed_low())
-                | (i32::from(crate::memory::card_budget::pressure::on() || levels) << 1);
+            let by_class = levels && crate::memory::card_budget::by_class();
+            let low = i32::from(by_class || !levels && streamed_low())
+                | (i32::from(crate::memory::card_budget::pressure::on() || levels) << 1)
+                | (i32::from(by_class) << 2);
             coroq_d3d12ma_create(
                 host.device.as_raw(),
                 adapter.as_raw(),
@@ -233,6 +240,9 @@ fn make_allocator(host: &crate::host::Host) -> Option<Allocator> {
             pc::open(allocator);
             if crate::host::create_times::on() {
                 coroq_d3d12ma_on_create(Some(crate::host::create_times::from_allocator));
+            }
+            if crate::memory::heaps::later::apart_asked() {
+                coroq_d3d12ma_heap_maker(Some(crate::memory::heaps::later::for_the_allocator));
             }
             Ok(Allocator(allocator))
         })()
@@ -322,7 +332,9 @@ pub(crate) fn texture(
     let held_back = !required && !moving && crate::memory::card_budget::world_targets::holds_back(room);
     let hold = if gate && !held_back && !moving { crate::memory::card_budget::gate_hold(room) } else { None };
     let past_cap = !moving && ((gate && hold.is_none()) || held_back);
-    let grow = if moving {
+    let grow = if is_afresh() {
+        3
+    } else if moving {
         2
     } else if held_back {
         crate::memory::card_budget::held_at_gate();
@@ -620,6 +632,22 @@ pub(crate) fn textures_in(heap: usize) -> crate::host::FastSet<usize> {
     })
 }
 
+pub(crate) fn pieces_in(heap: usize) -> crate::host::FastMap<usize, u64> {
+    pieces().as_ref().map_or_else(Default::default, |p| {
+        p.by_texture.iter().filter(|(_, (h, _))| *h == heap).map(|(&t, &(_, bytes))| (t, bytes)).collect()
+    })
+}
+
+pub(crate) fn held_and_filled() -> Vec<(windows::Win32::Graphics::Direct3D12::ID3D12Heap, u64)> {
+    pieces().as_ref().map_or_else(Vec::new, |p| {
+        p.by_heap
+            .iter()
+            .filter(|(heap, _)| !p.targets.contains(heap))
+            .filter_map(|(heap, &taken)| Some((p.held.get(heap)?.clone(), taken)))
+            .collect()
+    })
+}
+
 pub(crate) fn heaps_filled() -> Vec<(usize, u64, u64)> {
     pieces().as_ref().map_or_else(Vec::new, |p| {
         p.by_heap
@@ -649,6 +677,33 @@ pub(crate) fn moving<T>(place: impl FnOnce() -> T) -> T {
     }
     let _before = Before(MOVING.replace(true));
     place()
+}
+
+thread_local! {
+    static AFRESH: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+pub(crate) fn afresh<T>(old: &[usize], place: impl FnOnce() -> T) -> T {
+    struct Over;
+    impl Drop for Over {
+        fn drop(&mut self) {
+            AFRESH.set(false);
+            unsafe { coroq_d3d12ma_avoid(std::ptr::null(), 0) };
+        }
+    }
+    debug_assert!(old.is_sorted());
+    let _over = Over;
+    unsafe { coroq_d3d12ma_avoid(old.as_ptr(), old.len()) };
+    AFRESH.set(true);
+    moving(place)
+}
+
+fn is_afresh() -> bool {
+    AFRESH.get()
+}
+
+pub(crate) fn leaving(heap: Option<usize>) {
+    unsafe { coroq_d3d12ma_leaving(heap.map_or(std::ptr::null_mut(), |heap| heap as *mut c_void)) };
 }
 
 #[cfg(test)]
@@ -713,13 +768,22 @@ pub(crate) fn drain(heaps: &[usize]) {
 }
 
 pub(crate) fn living(all: &mut crate::memory::host_pools::Living) {
-    use windows::Win32::Graphics::Direct3D12::{D3D12_RESIDENCY_PRIORITY_HIGH, D3D12_RESIDENCY_PRIORITY_NORMAL};
+    use crate::memory::host_pools::{shown, top};
     let pieces = pieces();
     let Some(p) = pieces.as_ref() else { return };
     for (at, heap) in &p.held {
-        let made_at = if p.targets.contains(at) { D3D12_RESIDENCY_PRIORITY_HIGH } else { D3D12_RESIDENCY_PRIORITY_NORMAL };
+        let made_at = if p.targets.contains(at) { top() } else { shown() };
         all.add_unless_told(heap, p.sizes.get(at).copied().unwrap_or(0), Some(made_at));
     }
+}
+
+pub(crate) fn taken_and_size(heaps: &[usize]) -> Vec<[u64; 2]> {
+    let p = pieces();
+    let of = |heap: &usize| {
+        let p = p.as_ref()?;
+        Some([*p.by_heap.get(heap)?, p.sizes.get(heap).copied().unwrap_or(0)])
+    };
+    heaps.iter().map(|heap| of(heap).unwrap_or_default()).collect()
 }
 
 pub(crate) fn taken_in(heaps: &[usize]) -> Vec<u64> {
@@ -745,7 +809,7 @@ fn track(texture: &ID3D12Resource, heap: usize, bytes: u64, target: bool) {
         if crate::memory::card_budget::tiers_on() {
             p.retier(heap);
         }
-        if crate::memory::card_budget::levels_on() && !p.held.contains_key(&heap) {
+        if (crate::memory::card_budget::levels_on() || super::mips::moved_back::on()) && !p.held.contains_key(&heap) {
             let raw = heap as *mut c_void;
             if let Some(held) =
                 unsafe { windows::Win32::Graphics::Direct3D12::ID3D12Heap::from_raw_borrowed(&raw) }.cloned()

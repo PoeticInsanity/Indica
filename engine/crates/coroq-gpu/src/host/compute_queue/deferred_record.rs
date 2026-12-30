@@ -6,6 +6,7 @@ use crate::host::arc::commands;
 use crate::host::lists::{KeptByList, Lent};
 use crate::host::vendor_profile::{self, Lever};
 use crate::submission::barriers::coalesce::{self, Held};
+use crate::submission::barriers::origins::{self, Joins, Taken};
 use crate::submission::barriers::stages;
 use crate::submission::barriers::{GlobalBarrier, TextureBarrier};
 use crate::submission::draw::Execution;
@@ -17,14 +18,24 @@ use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Condvar, MutexGuard};
 use windows::core::Interface;
 
+pub(in crate::host) mod again;
+pub(crate) mod behind;
+pub(crate) mod beside_present;
+pub(crate) mod constant_rows;
+pub(crate) mod copy_rows;
 pub(crate) mod depth_first;
 pub(super) mod draw_runs;
-pub(super) mod first_bind;
+pub(crate) mod first_bind;
+pub(crate) mod launch_runs;
+mod ordered;
+pub(crate) mod put_back;
 mod spares;
 #[cfg(test)]
 mod tests;
 
 type Call = Box<dyn Fn(&ID3D12GraphicsCommandList7) + Send>;
+
+const UNICODE_MARKER: u32 = 0;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Pipe {
@@ -69,6 +80,9 @@ pub(super) enum Command {
     StencilRef(u32),
     DepthBounds(f32, f32),
     ShadingRate(u32),
+    LeftOut(Option<crate::host::middle::Word>),
+    Apart(Option<crate::host::middle::Word>),
+    Reach(Span),
     Global(GlobalBarrier),
     Barriers(Box<Held>),
     Copy(ID3D12Resource, u64, ID3D12Resource, u64, u64),
@@ -78,6 +92,8 @@ pub(super) enum Command {
     Twins(Arc<depth_first::Twins>),
     Indirect(&'static ID3D12CommandSignature, ID3D12Resource, Option<ID3D12Resource>, Span),
     IndirectKept(&'static ID3D12CommandSignature, Lent<ID3D12Resource>, Option<Lent<ID3D12Resource>>, Span),
+    Marker(Span),
+    Named(bool, Option<Span>),
     Call(Call),
 }
 
@@ -115,13 +131,37 @@ impl Command {
             | Command::StencilRef(_)
             | Command::DepthBounds(..)
             | Command::ShadingRate(_)
+            | Command::LeftOut(_)
+            | Command::Apart(_)
+            | Command::Reach(_)
             | Command::Mark(_)
+            | Command::Named(..)
             | Command::Twins(_) => 0,
             Command::Dispatch(..) | Command::Draw(..) | Command::DrawIndexed(..) | Command::Mesh(..) => work::DRAW,
             Command::Copy(..) => work::COPY,
             Command::Global(_) | Command::Barriers(_) | Command::Transition(..) => work::BARRIER,
-            Command::Indirect(..) | Command::IndirectKept(..) | Command::Targets(_) | Command::Call(_) => work::OTHER,
+            Command::Indirect(..)
+            | Command::IndirectKept(..)
+            | Command::Targets(_)
+            | Command::Marker(_)
+            | Command::Call(_) => work::OTHER,
         }
+    }
+
+    pub(super) fn can_be_left_out(&self) -> bool {
+        use Command::*;
+        matches!(
+            self,
+            Dispatch(..)
+                | Draw(..)
+                | DrawIndexed(..)
+                | Mesh(..)
+                | Copy(..)
+                | Indirect(..)
+                | IndirectKept(..)
+                | Marker(_)
+                | Call(_)
+        )
     }
 }
 
@@ -130,6 +170,7 @@ pub(super) struct Chunk {
     commands: Vec<Command>,
     data: Vec<u64>,
     together: usize,
+    names: usize,
     marked: bool,
 }
 
@@ -145,12 +186,27 @@ impl Chunk {
     }
 
     fn calls(&self) -> usize {
-        self.commands.len() + self.together
+        self.commands.len() + self.together - self.names
+    }
+
+    fn last_but_names(&self) -> Option<usize> {
+        self.commands.iter().rposition(|command| !matches!(command, Command::Named(..)))
+    }
+
+    fn named(&mut self, ends: bool, name: Option<&[u8]>) -> Command {
+        self.names += 1;
+        Command::Named(ends, name.map(|name| self.stash(name)))
     }
 
     fn ends(&self) -> bool {
         self.calls() >= record_workers::chunk()
-            && !matches!(self.commands.last(), Some(Command::Global(_) | Command::Barriers(_)))
+            && !self
+                .last_but_names()
+                .is_some_and(|at| matches!(self.commands[at], Command::Global(_) | Command::Barriers(_) | Command::Reach(_)))
+    }
+
+    pub(super) fn put(&mut self, command: Command) {
+        self.commands.push(command);
     }
 
     fn arguments(&mut self, pipe: Pipe, arguments: &RootArguments) -> Command {
@@ -177,8 +233,11 @@ impl Chunk {
         if draw_runs::on() {
             draw_runs::count(self);
         }
-        for command in &self.commands {
-            self.issue_one(command, list);
+        let mut written = put_back::Written::default();
+        for (at, command) in self.commands.iter().enumerate() {
+            if !written.left_to_the_wait(command, &self.commands[at + 1..]) && !written.given_back(command, list) {
+                self.issue_one(command, list);
+            }
         }
     }
 
@@ -190,8 +249,8 @@ impl Chunk {
                 InlineHeaps(heaps, n) => l.SetDescriptorHeaps(&heaps[..*n]),
                 Root(Pipe::Compute, root) => l.SetComputeRootSignature(&**root),
                 Root(Pipe::Graphics, root) => l.SetGraphicsRootSignature(&**root),
-                Pipeline(pso) => first_bind::run(pso, || l.SetPipelineState(&**pso)),
-                OwnPipeline(pso) => first_bind::run(pso, || l.SetPipelineState(pso)),
+                Pipeline(pso) => first_bind::set(l, pso),
+                OwnPipeline(pso) => first_bind::set(l, pso),
                 View(pipe, kind, p, v) => match (pipe, kind) {
                     (Pipe::Compute, Arg::Srv) => l.SetComputeRootShaderResourceView(*p, *v),
                     (Pipe::Compute, Arg::Cbv) => l.SetComputeRootConstantBufferView(*p, *v),
@@ -231,6 +290,7 @@ impl Chunk {
                 StencilRef(reference) => l.OMSetStencilRef(*reference),
                 DepthBounds(min, max) => l.OMSetDepthBounds(*min, *max),
                 ShadingRate(rate) => super::rate::issue(l, *rate),
+                LeftOut(word) => super::left_out::issue(l, *word),
                 Global(barrier) => crate::submission::barriers::record_global(l, *barrier),
                 Barriers(b) => b.record(l),
                 Copy(dst, at, src, from, len) => l.CopyBufferRegion(dst, *at, src, *from, *len),
@@ -248,7 +308,12 @@ impl Chunk {
                     }
                 }
                 Targets(set) => set.record(l),
-                Mark(_) | Twins(_) => {}
+                Marker(text) => {
+                    let text = self.items::<u16>(*text);
+                    l.SetMarker(UNICODE_MARKER, Some(text.as_ptr().cast()), 2 * text.len() as u32);
+                }
+                Named(ends, name) => crate::diag::card_time::named::turns(l, *ends, name.map(|name| self.items(name))),
+                Apart(_) | Reach(_) | Mark(_) | Twins(_) => {}
                 Call(call) => call(l),
             }
         }
@@ -258,11 +323,13 @@ impl Chunk {
         self.commands.clear();
         self.data.clear();
         self.together = 0;
+        self.names = 0;
         self.marked = false;
     }
 
     fn merge_barriers(&mut self, globals: &[GlobalBarrier], textures: &[TextureBarrier]) -> bool {
-        let Some(last) = self.commands.last_mut() else { return false };
+        let Some(at) = self.last_but_names() else { return false };
+        let last = &mut self.commands[at];
         let prior = match last {
             Command::Barriers(held) => return held.merge(globals, textures),
             Command::Global(prior) => *prior,
@@ -275,6 +342,23 @@ impl Chunk {
         *last = Command::Barriers(Box::new(held));
         true
     }
+
+    fn leave_wait(&mut self, at: usize) -> Joins {
+        let Some((wait, later)) = self.commands.get_mut(at..).and_then(<[Command]>::split_first_mut) else {
+            return Joins::BarrierBetween;
+        };
+        if !matches!(wait, Command::Global(_)) {
+            return Joins::BarrierBetween;
+        }
+        match later.iter().fold(0, |all, command| all | command.work()) {
+            0 => {
+                *wait = Command::Barriers(Box::default());
+                Joins::Yes
+            }
+            super::recording::work::BARRIER => Joins::BarrierBetween,
+            _ => Joins::WorkBetween,
+        }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
@@ -282,8 +366,16 @@ enum Mode {
     #[default]
     Direct,
     Capturing,
+    Held,
     Closing,
     Unopened,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Hand {
+    Packet,
+    Rest,
+    Close,
 }
 
 #[derive(Default)]
@@ -292,9 +384,15 @@ struct Front {
     open: Chunk,
     captured: u64,
     native: u32,
+    keeps_open: bool,
     wakes_at: usize,
     fold: FoldLog,
     run: Option<Box<depth_first::Ahead>>,
+    wait: Option<usize>,
+    apart: again::Apart,
+    row: copy_rows::Row,
+    constants: Option<Arc<constant_rows::Row>>,
+    launches: Option<launch_runs::Last>,
 }
 
 pub(super) fn deferred_lean() -> bool {
@@ -397,12 +495,10 @@ fn note_fold(fold: &mut FoldLog, command: &Command) {
     if !fold.open() {
         return;
     }
-    match command {
-        Command::Global(barrier) => fold.push(Folded::Batch(Held::new(&[*barrier], &[]))),
-        Command::Barriers(held) => fold.push(Folded::Batch((**held).clone())),
-        Command::Transition(resource, before, after) => fold.push(Folded::Transition(resource.clone(), *before, *after)),
-        other if other.work() == 0 => {}
-        _ => fold.lose(),
+    match command.folded() {
+        Some(barrier) => fold.push(barrier),
+        None if command.work() == 0 => {}
+        None => fold.lose(),
     }
 }
 
@@ -486,9 +582,15 @@ struct Back {
     closed: Option<Box<dyn FnOnce() + Send>>,
     retained: Vec<Chunk>,
     spare: Vec<Chunk>,
+    own: Option<Arc<again::Own>>,
+    writes_it: bool,
 }
 
 impl Back {
+    fn left(&self) -> bool {
+        !self.queued.is_empty() || matches!(self.close, Close::Asked)
+    }
+
     fn restock(&mut self, emptied: &mut Vec<Chunk>) {
         let room = SPARE_CHUNKS.saturating_sub(self.spare.len()).min(emptied.len());
         self.spare.extend(emptied.drain(..room));
@@ -503,8 +605,11 @@ pub(super) struct Stream {
     back: Mutex<Back>,
     run: Mutex<depth_first::Run>,
     running: std::sync::atomic::AtomicBool,
+    order: Mutex<ordered::Run>,
+    ordered: std::sync::atomic::AtomicBool,
     idle: Condvar,
     sensitive: std::sync::atomic::AtomicBool,
+    shown: std::sync::atomic::AtomicBool,
     failed: std::sync::atomic::AtomicBool,
     #[cfg(test)]
     fail_next: std::sync::atomic::AtomicBool,
@@ -521,8 +626,11 @@ impl Stream {
             back: Mutex::default(),
             run: Mutex::default(),
             running: std::sync::atomic::AtomicBool::new(false),
+            order: Mutex::default(),
+            ordered: std::sync::atomic::AtomicBool::new(false),
             idle: Condvar::new(),
             sensitive: std::sync::atomic::AtomicBool::new(false),
+            shown: std::sync::atomic::AtomicBool::new(false),
             failed: std::sync::atomic::AtomicBool::new(false),
             #[cfg(test)]
             fail_next: std::sync::atomic::AtomicBool::new(false),
@@ -544,7 +652,10 @@ impl Stream {
 
     fn wait_idle<'a>(&'a self, mut back: MutexGuard<'a, Back>) -> MutexGuard<'a, Back> {
         loop {
-            if !back.queued.is_empty() && back.owner.waiter_alone() {
+            if back.left() && back.owner.waiter_alone() {
+                if matches!(back.close, Close::Asked) {
+                    behind::tally::add(behind::tally::IN_PLACE);
+                }
                 self.drain_taken(back);
                 back = self.back();
                 continue;
@@ -610,13 +721,35 @@ impl Stream {
         front.open.clear();
         front.fold.begin();
         front.run = None;
+        front.wait = None;
+        front.constants = None;
+        front.launches = None;
+        front.apart = again::Apart::NotYet;
     }
 
     pub(super) fn begin(&self) {
         let mut front = self.front();
         self.start(&mut front);
+        self.shown.store(false, std::sync::atomic::Ordering::Relaxed);
         self.sensitive.store(false, std::sync::atomic::Ordering::Relaxed);
+        self.order_begins(crate::host::pass_order::now());
         record_workers::begun();
+    }
+
+    fn order_begins(&self, way: crate::host::pass_order::Way) {
+        let ordered = way != crate::host::pass_order::Way::Title;
+        self.ordered.store(ordered, std::sync::atomic::Ordering::Relaxed);
+        if ordered {
+            self.order().begins(way);
+        }
+    }
+
+    fn order(&self) -> MutexGuard<'_, ordered::Run> {
+        self.order.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub(super) fn ordered(&self) -> bool {
+        self.ordered.load(std::sync::atomic::Ordering::Relaxed)
     }
 
     pub(super) fn capturing(&self) -> bool {
@@ -630,6 +763,12 @@ impl Stream {
         }
     }
 
+    pub(super) fn mark_shown(&self) {
+        if !self.shown.swap(true, std::sync::atomic::Ordering::Relaxed) {
+            record_workers::shown_in_packets();
+        }
+    }
+
     pub(super) fn capture(self: &Arc<Self>, make: impl FnOnce(&mut Chunk) -> Command) -> bool {
         let mut front = self.front();
         if front.mode != Mode::Capturing || front.native > 0 {
@@ -640,23 +779,91 @@ impl Stream {
         true
     }
 
+    #[cfg(test)]
     pub(super) fn capture_barriers(self: &Arc<Self>, globals: &[GlobalBarrier], textures: &[TextureBarrier]) -> bool {
+        self.takes_barriers(globals, textures) != Taken::Refused
+    }
+
+    pub(super) fn takes_barriers(self: &Arc<Self>, globals: &[GlobalBarrier], textures: &[TextureBarrier]) -> Taken {
         let mut front = self.front();
         if front.mode != Mode::Capturing || front.native > 0 {
-            return false;
+            return Taken::Refused;
         }
         if front.open.merge_barriers(globals, textures) {
             if front.fold.open() {
                 front.fold.push(Folded::Batch(Held::new(globals, textures)));
             }
-            return true;
+            return Taken::Merged;
         }
         let command = match (globals, textures) {
             ([global], []) => Command::Global(*global),
             _ => Command::Barriers(Box::new(Held::new(globals, textures))),
         };
         self.push(&mut front, command);
-        true
+        Taken::Alone
+    }
+
+    pub(super) fn capture_name(self: &Arc<Self>, ends: bool, name: Option<&[u8]>) -> bool {
+        self.capture(|chunk| chunk.named(ends, name))
+    }
+
+    pub(super) fn reach_wanted(&self) -> bool {
+        self.ordered() || crate::submission::draw::reach::measured()
+    }
+
+    pub(super) fn ends_launch(&self) {
+        let mut front = self.front();
+        let last = front.open.commands.len().checked_sub(1);
+        front.wait = last.filter(|&at| matches!(front.open.commands[at], Command::Global(_)));
+    }
+
+    #[cfg(test)]
+    pub(super) fn joins_launch(&self) -> bool {
+        self.how_a_launch_joins() == Joins::Yes
+    }
+
+    pub(super) fn how_a_launch_joins(&self) -> Joins {
+        let mut front = self.front();
+        if front.mode != Mode::Capturing || front.native > 0 {
+            front.wait = None;
+            return Joins::WrittenInPlace;
+        }
+        let Some(at) = front.wait.take() else { return Joins::First };
+        front.open.leave_wait(at)
+    }
+
+    pub(super) fn copy_joins(&self, copy: &copy_rows::Copied, after: GlobalBarrier) -> bool {
+        let mut front = self.front();
+        if front.mode != Mode::Capturing || front.native > 0 || front.run.is_some() {
+            return false;
+        }
+        let Front { open, row, captured, .. } = &mut *front;
+        let answer = row.takes(open, copy, after);
+        copy_rows::count(answer);
+        let joins = answer == copy_rows::Answer::Joins;
+        *captured += u64::from(joins);
+        joins
+    }
+
+    pub(super) fn copy_begins(&self, copy: &copy_rows::Copied) {
+        self.front().row.begins(copy);
+    }
+
+    pub(super) fn constants_begin(&self, row: &Arc<constant_rows::Row>) -> bool {
+        let mut front = self.front();
+        let there = front.mode == Mode::Capturing
+            && front.native == 0
+            && front.open.last_but_names().is_some_and(|at| matches!(front.open.commands[at], Command::Call(_)));
+        front.constants = there.then(|| Arc::clone(row));
+        there
+    }
+
+    pub(super) fn constants_join(&self, copied: constant_rows::Copied) -> Result<(), constant_rows::Copied> {
+        let front = self.front();
+        match &front.constants {
+            Some(row) if front.mode == Mode::Capturing && front.native == 0 => row.takes(copied),
+            _ => Err(copied),
+        }
     }
 
     pub(super) fn run_begins(&self) {
@@ -673,15 +880,17 @@ impl Stream {
 
     fn push(self: &Arc<Self>, front: &mut Front, command: Command) {
         note_fold(&mut front.fold, &command);
+        front.captured += u64::from(!matches!(command, Command::Named(..)));
         front.open.commands.push(command);
-        front.captured += 1;
         if front.open.ends() {
-            self.hand(front, false);
+            self.hand(front, Hand::Packet);
         }
     }
 
-    fn hand(self: &Arc<Self>, front: &mut Front, close: bool) {
+    fn hand(self: &Arc<Self>, front: &mut Front, how: Hand) {
         front.run.take_if(|run| !run.leaves(&front.open));
+        front.wait = None;
+        front.constants = None;
         let start = {
             let mut back = self.back();
             let next = back.spare.pop().unwrap_or_else(|| Chunk::fresh(self.front.lean));
@@ -691,11 +900,11 @@ impl Stream {
             } else {
                 back.spare.push(chunk);
             }
-            if close {
+            if how == Hand::Close {
                 back.close = Close::Asked;
             }
-            let enough = close || back.queued.len() >= front.wakes_at;
-            enough && (!back.queued.is_empty() || matches!(back.close, Close::Asked)) && back.owner.handed()
+            let enough = how != Hand::Packet || back.queued.len() >= front.wakes_at;
+            enough && back.left() && back.owner.handed()
         };
         if start {
             let stream = Arc::clone(self);
@@ -765,7 +974,16 @@ impl Stream {
     }
 
     fn issue(&self, chunk: Chunk, done: &mut Vec<Chunk>) -> Option<Chunk> {
-        if !chunk.marked && !self.running.load(std::sync::atomic::Ordering::Relaxed) {
+        let marked = chunk.marked || self.running.load(std::sync::atomic::Ordering::Relaxed);
+        if self.ordered() {
+            let mut order = self.order();
+            if !marked {
+                order.take(chunk, &self.list, done);
+                return None;
+            }
+            order.finish(true, &self.list, done);
+        }
+        if !marked {
             chunk.issue(&self.list);
             return Some(chunk);
         }
@@ -776,6 +994,9 @@ impl Stream {
     }
 
     fn finish_run(&self, goes_on: bool, done: &mut Vec<Chunk>) {
+        if self.ordered() {
+            self.order().finish(goes_on, &self.list, done);
+        }
         if self.running.load(std::sync::atomic::Ordering::Relaxed) {
             self.running.store(false, std::sync::atomic::Ordering::Relaxed);
             self.run.lock().unwrap_or_else(|e| e.into_inner()).finish(goes_on, &self.list, done);
@@ -791,13 +1012,16 @@ impl Stream {
         }
     }
 
-    fn sync(&self, front: &mut Front) {
+    fn sync(&self, front: &mut Front) -> std::time::Duration {
         let started = std::time::Instant::now();
         let mut back = self.wait_idle(self.back());
         let next = back.spare.pop().unwrap_or_else(|| Chunk::fresh(self.front.lean));
         drop(back);
         self.open_now();
         front.run = None;
+        front.wait = None;
+        front.constants = None;
+        front.apart.written_past();
         let chunk = std::mem::replace(&mut front.open, next);
         let mut done = Vec::new();
         let issued = if chunk.commands.is_empty() {
@@ -812,10 +1036,11 @@ impl Stream {
         let mut back = self.back();
         issued.into_iter().chain(done).for_each(|chunk| Self::keep(&mut back, chunk));
         drop(back);
-        record_workers::synced(started);
+        record_workers::synced(started)
     }
 
     fn settle(&self, front: &mut Front) {
+        self.ends(front);
         if front.mode == Mode::Closing {
             drop(self.wait_idle(self.back()));
         }
@@ -825,12 +1050,12 @@ impl Stream {
         let mut front = self.front();
         match front.mode {
             Mode::Capturing if front.native == 0 => {
-                self.sync(&mut front);
+                let took = self.sync(&mut front);
                 front.mode = Mode::Direct;
                 front.fold.lose();
-                record_workers::fallback(site, front.captured);
+                record_workers::fallback(site, front.captured, took);
             }
-            Mode::Closing => self.settle(&mut front),
+            Mode::Held | Mode::Closing => self.settle(&mut front),
             _ => {}
         }
     }
@@ -840,14 +1065,14 @@ impl Stream {
         match front.mode {
             Mode::Capturing => {
                 if front.native == 0 {
-                    self.sync(&mut front);
-                    record_workers::native_section(site);
+                    let took = self.sync(&mut front);
+                    record_workers::native_section(site, took);
                 }
                 front.native += 1;
                 front.fold.lose();
                 true
             }
-            Mode::Closing => {
+            Mode::Held | Mode::Closing => {
                 self.settle(&mut front);
                 false
             }
@@ -860,30 +1085,43 @@ impl Stream {
         front.native = front.native.saturating_sub(1);
     }
 
+    #[cfg(test)]
     pub(super) fn close(self: &Arc<Self>, closed: Option<Box<dyn FnOnce() + Send>>) -> bool {
+        self.closes(closed, false)
+    }
+
+    pub(super) fn closes(self: &Arc<Self>, closed: Option<Box<dyn FnOnce() + Send>>, may_be_held: bool) -> bool {
         let mut front = self.front();
         if front.mode != Mode::Capturing || front.native > 0 {
             return false;
         }
         if front.captured == 0 {
-            let mut back = self.back();
-            if back.opening.is_none() {
+            if self.back().opening.is_none() {
+                if !front.open.commands.is_empty() {
+                    self.sync(&mut front);
+                }
                 front.mode = Mode::Direct;
                 return false;
             }
-            back.closed = closed;
+            front.open.clear();
+            self.back().closed = closed;
             front.mode = Mode::Unopened;
             return true;
         }
         self.back().closed = closed;
-        self.hand(&mut front, true);
-        front.mode = Mode::Closing;
+        front.mode = if may_be_held && self.waits_for_what_follows(&mut front) {
+            Mode::Held
+        } else {
+            self.hand(&mut front, Hand::Close);
+            Mode::Closing
+        };
         record_workers::closed_deferred();
         true
     }
 
     pub(super) fn join(&self) -> bool {
         let mut front = self.front();
+        self.ends(&mut front);
         match front.mode {
             Mode::Closing => {
                 let closed = std::mem::take(&mut self.wait_idle(self.back()).close);
@@ -917,7 +1155,7 @@ impl Stream {
     }
 
     pub(super) fn unopened(&self) -> bool {
-        self.front().mode == Mode::Unopened
+        self.front().is_unopened()
     }
 
     fn did_not_close(&self, e: &windows::core::Error) {
@@ -929,7 +1167,7 @@ impl Stream {
 
     fn stays_unopened(&self) {
         let mut front = self.front();
-        if front.mode == Mode::Unopened {
+        if front.is_unopened() {
             front.mode = Mode::Direct;
             let mut back = self.back();
             back.opening = None;
@@ -953,9 +1191,13 @@ impl Stream {
     pub(super) fn clear(&self) {
         self.stays_unopened();
         self.join();
-        self.front().fold.lose();
+        {
+            let mut front = self.front();
+            front.fold.lose();
+            front.open.clear();
+        }
         self.failed.store(false, std::sync::atomic::Ordering::Relaxed);
-        let mut emptied = std::mem::take(&mut self.back().retained);
+        let mut emptied = std::mem::take(&mut self.not_written_again(self.back()).retained);
         emptied.iter_mut().for_each(Chunk::clear);
         self.back().restock(&mut emptied);
         spares::give(&mut emptied);
@@ -969,8 +1211,11 @@ impl Stream {
     }
 
     pub(super) fn quiesce(&self) {
-        let _front = self.front();
-        drop(self.wait_idle(self.back()));
+        let mut front = self.front();
+        if !front.is_unopened() {
+            self.ends(&mut front);
+        }
+        drop(self.not_written_again(self.wait_idle(self.back())));
     }
 }
 
@@ -1129,6 +1374,19 @@ impl Recording<ID3D12GraphicsCommandList> {
         }
     }
 
+    pub(crate) fn copy_joins(&self, copy: &copy_rows::Copied, after: GlobalBarrier) -> bool {
+        if !copy_rows::on() || !self.capture_in_row(copy, after) {
+            return false;
+        }
+        self.spend(commands::COPY);
+        self.notes().work(stages::COPIED, true);
+        true
+    }
+
+    pub(crate) fn copy_begins(&self, copy: &copy_rows::Copied) {
+        self.row_begins(copy);
+    }
+
     #[track_caller]
     pub(crate) fn transition_buffer(
         &self,
@@ -1191,7 +1449,7 @@ impl Recording<ID3D12GraphicsCommandList> {
     fn graphics_pipeline_kept(&self, pso: KeptByList<ID3D12PipelineState>) {
         if !self.capture_wide(|_| Command::Pipeline(pso.lent())) {
             let list = self.raw_kept(Location::caller());
-            first_bind::run(pso.object(), || unsafe { list.SetPipelineState(pso.object()) });
+            first_bind::set(list, pso.object());
         }
     }
 
@@ -1373,7 +1631,11 @@ impl Recording<ID3D12GraphicsCommandList> {
         );
         coalesce::tally::add(coalesce::tally::ASKED, 1);
         if coalesce::list_on() {
-            if !self.capture_barriers(true, globals, textures) {
+            let taken = self.capture_barriers(true, globals, textures);
+            if origins::on() && stages::waits(globals, textures) {
+                origins::note(Location::caller(), taken);
+            }
+            if taken == Taken::Refused {
                 self.queue_barriers(Location::caller(), globals, textures);
             }
             return;
@@ -1490,21 +1752,11 @@ impl Recording<ID3D12GraphicsCommandList> {
     #[track_caller]
     pub(crate) fn marker(&self, text: Vec<u16>) {
         self.spend(commands::STATE);
-        const PIX_EVENT_UNICODE_VERSION: u32 = 0;
-        let set = |l: &ID3D12GraphicsCommandList, text: &[u16]| unsafe {
-            l.SetMarker(PIX_EVENT_UNICODE_VERSION, Some(text.as_ptr().cast()), 2 * text.len() as u32)
-        };
         let _kept = self.keep_contents();
         self.mirror_wide(
             false,
-            |_| {
-                let owned = text.clone();
-                Command::Call(Box::new(move |l| {
-                    let l: &ID3D12GraphicsCommandList = l;
-                    set(l, &owned)
-                }))
-            },
-            |l| set(l, &text),
+            |chunk| Command::Marker(chunk.stash(&text)),
+            |l| unsafe { l.SetMarker(UNICODE_MARKER, Some(text.as_ptr().cast()), 2 * text.len() as u32) },
         );
     }
 

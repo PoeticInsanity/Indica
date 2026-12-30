@@ -40,6 +40,8 @@ pub(crate) struct Model {
     pub(crate) kept_percent: f64,
     pub(crate) series_s: [i64; 2],
     pub(crate) series_x: [i64; 2],
+    pub(crate) rays_s: i64,
+    pub(crate) rays_x: i64,
     pub(crate) pro: [i64; 2],
     pub(crate) amd: [i64; 2],
     pub(crate) texture_one: [i64; 2],
@@ -63,6 +65,7 @@ pub(crate) struct Settings {
     pub(crate) upscaler: String,
     pub(crate) upscaler_mode: String,
     pub(crate) scaling_mode: String,
+    pub(crate) rays_off: bool,
     pub(crate) ray_reconstruction: bool,
     pub(crate) int8: bool,
     pub(crate) frame_generation: String,
@@ -88,6 +91,7 @@ pub(crate) struct Adapter {
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct Costs {
     pub(crate) base: i64,
+    pub(crate) rays: i64,
     pub(crate) pro: i64,
     pub(crate) output: i64,
     pub(crate) internal: i64,
@@ -99,7 +103,7 @@ pub(crate) struct Costs {
 
 impl Costs {
     pub(crate) fn total(&self) -> i64 {
-        self.base + self.pro + self.output + self.internal + self.rr + self.neural + self.fg + self.warp
+        self.base + self.rays + self.pro + self.output + self.internal + self.rr + self.neural + self.fg + self.warp
     }
 }
 
@@ -188,6 +192,10 @@ impl Model {
         self.neural_base + (self.neural_rate * pixels / self.output_pixels).round() as i64
     }
 
+    pub(crate) fn rays_mib(&self, x: bool) -> i64 {
+        if x { self.rays_x } else { self.rays_s }
+    }
+
     pub(crate) fn costs(&self, s: &Settings, budget: i64, adapter: Adapter) -> Costs {
         let Adapter { nvidia, amd, .. } = adapter;
         let tier = usize::from(budget >= self.split);
@@ -224,8 +232,10 @@ impl Model {
             let auto = (budget / self.kept_divisor).clamp(self.kept_min, self.kept_max);
             base += ((s.kept_mips_mb as f64 - auto as f64) * self.kept_percent / 100.0).round() as i64;
         }
+        let rays = self.rays_mib(x);
         let mut c = Costs {
-            base,
+            base: base - rays,
+            rays: if s.rays_off { 0 } else { rays },
             pro: if s.pro_detail { self.pro[tier] } else { 0 },
             output: output.max(0),
             internal: internal.max(0),
@@ -279,12 +289,30 @@ mod tests {
     fn the_embedded_model_reads_the_calibrated_figures() {
         let m = model();
         assert_eq!((m.reserve_percent, m.reserve_min, m.reserve_max, m.split), (12, 960, 1600, 10240));
-        assert_eq!((m.series_s, m.series_x, m.fg), ([6400, 6150], [7300, 7200], [290, 340, 390]));
+        assert_eq!((m.series_s, m.series_x, m.fg), ([5980, 6150], [6780, 7200], [290, 340, 390]));
         assert_eq!(m.scale("balanced"), Some([58.0, 100.0]));
         assert_eq!(m.budget(8192, 0, 0), 7209);
         assert_eq!(m.budget(16384, 0, 0), 14784);
         assert_eq!(m.budget(8192, 6900, 0), 6900);
         assert_eq!(m.budget(8192, 0, 5500), 5500);
+    }
+
+    #[test]
+    fn ray_tracing_has_a_line_of_its_own_and_the_total_stays() {
+        let m = model();
+        for (x, whole) in [(false, m.series_s), (true, m.series_x)] {
+            for (gib, budget, tier) in [(8, 7200, 0), (16, 14_784, 1)] {
+                let card = Adapter { dedicated_bytes: gib << 30, nvidia: true, ..Adapter::default() };
+                let on = Settings { stream_mib: if gib == 8 { 3600 } else { 0 }, ..plain(x, [1920, 1080]) };
+                let off = Settings { rays_off: true, ..on.clone() };
+                let (with, without) = (m.costs(&on, budget, card), m.costs(&off, budget, card));
+                let what = format!("series x {x}, {gib} GB");
+                assert_eq!(with.total(), whole[tier], "{what}: the calibrated figure holds ray tracing");
+                assert_eq!((with.rays, without.rays), (m.rays_mib(x), 0), "{what}");
+                assert!(with.rays > 0 && with.base == without.base, "{what}: only its own line goes");
+                assert_eq!(with.total() - without.total(), with.rays, "{what}");
+            }
+        }
     }
 
     #[test]
@@ -307,13 +335,36 @@ mod tests {
         x.ray_reconstruction = true;
         x.frame_generation = "2x".into();
         x.frame_generator = "dlss".into();
-        assert_eq!(m.costs(&x, budget, card).total(), 8481);
+        assert_eq!(m.costs(&x, budget, card).total(), 8976);
         let mut warp = plain(true, [3840, 2160]);
         warp.upscaler_mode = "dlaa".into();
         warp.ray_reconstruction = true;
         warp.frame_generation = "4x".into();
         warp.frame_warp = true;
-        assert_eq!(m.costs(&warp, budget, card).total(), 11456);
+        assert_eq!(m.costs(&warp, budget, card).total(), 14539);
+    }
+
+    #[test]
+    fn a_picture_counts_what_the_card_was_asked_for_at_three_sizes() {
+        const LESS_THAN_SHARED: i64 = 420;
+        let m = model();
+        let card = |gib: u64| Adapter { dedicated_bytes: gib << 30, nvidia: true, ..Adapter::default() };
+        for (gib, budget, x, output, render, asked, fit) in [
+            (10, 9_283, true, [3840, 2160], [2560, 1440], Some([9_950 - LESS_THAN_SHARED, 10_870 - LESS_THAN_SHARED]), "over"),
+            (12, 11_176, true, [3840, 2160], [2560, 1440], Some([10_200 - LESS_THAN_SHARED, 11_300 - LESS_THAN_SHARED]), "tight"),
+            (8, 7_209, true, [2560, 1440], [1712, 960], Some([7_880 - LESS_THAN_SHARED, 8_135 - LESS_THAN_SHARED]), "over"),
+            (8, 7_209, false, [1920, 1080], [1280, 720], Some([6_300 - LESS_THAN_SHARED, 6_770 - LESS_THAN_SHARED]), "fits"),
+            (10, 9_283, true, [3840, 2160], [1920, 1080], None, "fits"),
+            (12, 11_176, true, [3840, 2160], [1920, 1080], None, "fits"),
+            (8, 7_209, false, [2560, 1440], [1712, 960], None, "tight"),
+            (8, 7_209, false, [2560, 1440], [1280, 720], None, "fits"),
+        ] {
+            let stream_mib = m.auto_stream_mib(budget, card(gib), x) as u64;
+            let total = m.costs(&Settings { render, stream_mib, ..plain(x, output) }, budget, card(gib)).total();
+            let what = format!("{gib} GB, {output:?} from {render:?}: {total} of {budget}");
+            assert!(asked.is_none_or(|[least, most]| (least..=most).contains(&total)), "{what}, {asked:?} asked for");
+            assert_eq!(m.verdict(total, budget, false), fit, "{what}");
+        }
     }
 
     #[test]
@@ -338,11 +389,11 @@ mod tests {
         let card = Adapter { dedicated_bytes: 8 << 30, nvidia: true, ..Adapter::default() };
         let mut s = plain(false, [1920, 1080]);
         s.stream_mib = 3600;
-        assert_eq!(m.costs(&s, 7200, card).total(), 6400);
+        assert_eq!(m.costs(&s, 7200, card).total(), 5980);
         s.stream_mib = 2400;
-        assert_eq!(m.costs(&s, 7200, card).total(), 6400 - 360);
+        assert_eq!(m.costs(&s, 7200, card).total(), 5980 - 360);
         s.stream_mib = 0;
-        assert_eq!(m.costs(&s, 7200, card).total(), 6400 + 113);
+        assert_eq!(m.costs(&s, 7200, card).total(), 5980 + 113);
         let big = Adapter { dedicated_bytes: 16 << 30, nvidia: true, ..Adapter::default() };
         let mut x = plain(true, [1920, 1080]);
         x.stream_mib = 0;

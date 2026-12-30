@@ -33,17 +33,13 @@ impl Views {
     }
 }
 
-pub(crate) fn aliases_of_block(block: usize) -> Vec<usize> {
+pub(crate) fn aliases_of_block(block: usize, under: usize) -> Option<Vec<usize>> {
     let v = views();
-    let Some((&base, &(_, section, offset))) = v.views.range(..=block).next_back().filter(|(b, w)| **b + w.0 > block)
-    else {
-        return Vec::new();
-    };
-    let key = (section, offset + (block - base) as u64);
-    v.by_bytes
-        .get(&key)
-        .map(|set| set.iter().copied().filter(|&a| a != block).collect())
-        .unwrap_or_default()
+    let shown = v.views.range(..=block).next_back().filter(|(b, w)| **b + w.0 > block);
+    let set = shown.and_then(|(base, &(_, section, offset))| v.by_bytes.get(&(section, offset + (block - base) as u64)));
+    let Some(set) = set else { return Some(Vec::new()) };
+    let others = set.len() - usize::from(set.contains(&block));
+    (others < under).then(|| set.iter().copied().filter(|&a| a != block).collect())
 }
 
 fn views() -> std::sync::MutexGuard<'static, Views> {
@@ -92,6 +88,16 @@ pub(crate) fn views_gone(at: usize, len: usize) {
     }
 }
 
+pub(crate) fn view_holding(at: usize, len: usize) -> Option<(usize, usize)> {
+    let end = at + len.max(1);
+    if crate::tape::replaying() {
+        return Some((at / ALIAS_BLOCK * ALIAS_BLOCK, end.next_multiple_of(ALIAS_BLOCK)));
+    }
+    let v = views();
+    let (&base, &(bytes, ..)) = v.views.range(..=at).next_back()?;
+    (end <= base + bytes).then_some((base, base + bytes))
+}
+
 pub(crate) fn shown(at: usize, len: usize) -> bool {
     if crate::tape::replaying() {
         return true;
@@ -110,3 +116,6 @@ pub(crate) fn shown(at: usize, len: usize) -> bool {
     }
     true
 }
+
+#[cfg(test)]
+mod tests;

@@ -2,12 +2,15 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Build and test the portable x64 Windows distribution. Run with Python 3.11+.
 
-Every Indica 0.3.3 package also bundles the pinned qol/ folder from the external
+Every Indica 0.4.0 package also bundles the pinned qol/ folder from the external
 payload cache (--qol-cache, $INDICA_QOL_CACHE or ../payload-cache/indica-0.3.1-qol).
-The cache is verified by size/SHA-256 before packaging; nothing is downloaded here.
+The cache is verified by size/SHA-256 before packaging. 0.4.0 RC.1 is a private
+release-candidate build on the Coroq 1.6.1 base using the frozen verified optimized
+engine and watch from Alpha 1; packaging never records or reuses a profdata profile.
 """
 
 import argparse
+import contextlib
 import hashlib
 import json
 import os
@@ -82,6 +85,8 @@ STREAMLINE = {
 }
 ENGINE_SWITCHES = "native/engine-switches.txt"
 ENGINE_SWITCH_LINE = re.compile(r"^COROQ_[A-Z0-9_]+=0$")
+SHADER_GENERATION = "shader-generation.txt"
+SHADER_KEY_MAKERS = ("nvidia", "amd", "intel")
 
 
 def engine_switches(path=None):
@@ -169,7 +174,7 @@ def xess_files(folder):
 VIRAGE_VERSION = "0.7.2"
 VIRAGE_COMMIT = "18d6a998f0f63286424ff59c19e451301256f6d9"
 VIRAGE_PATCH = "launcher/scripts/virage-0.7.2.patch"
-VIRAGE_DLL = "824ffbe36466f6ec666bc3c4ae9b6c4a9d74ee97f8b20637f91b2da64fdcd383"
+VIRAGE_DLL = "cc62529df90b02be45dfd3ca439cbf1c16a5b84a32a63879b25fef887aa3be52"
 VIRAGE_NOTICES = {
     "licenses/VIrage.txt": "230184f60bae2feaf244f10a8bac053c8ff33a183bcc365b4d8b876d2b7f4809",
     "licenses/windows-sys.txt": "9906940f61b1f0b533fa7d99baf55178b2808fbe113ea51dfbfad8572ccd5f2b",
@@ -181,7 +186,7 @@ VIRAGE_LICENCES = {
 VIRAGE_NATIVES = ("ScriptHookVI-Natives-CC-BY-4.0.txt", "9ba9550ad48438d0836ddab3da480b3b69ffa0aac7b7878b5a0039e7ab429411")
 VIRAGE_BUNDLE = ROOT.parent / "bin/native/benchmark/virage"
 
-THIRD_PARTY_HEAD = ('Indica — Copyright (C) 2026 the Indica contributors. Indica is an Indica-branded fork derived from Coroq 1.5.0 (commit 1310262253fb54141a884a5586e1d89a81fd2211; canonical Radicle project https://oak.radicle.garden/z4UZCHMaBaq3yLXwHoG1q5DXVQL5U); the upstream Coroq copyright, trademark terms and third-party licence notices below are preserved.')
+THIRD_PARTY_HEAD = ('Indica — Copyright (C) 2026 the Indica contributors. Indica is an Indica-branded fork derived from Coroq 1.6.1 (commit 169824f2a324403f9921888d823331c2b6419e31; canonical Radicle project https://oak.radicle.garden/z4UZCHMaBaq3yLXwHoG1q5DXVQL5U); the upstream Coroq copyright, trademark terms and third-party licence notices below are preserved.')
 GPL_OFFER = (
     "\n----------------------------------------------------------------------------\n\n"
     "La source correspondante est fournie aux destinataires de ce logiciel sur demande ou via leur espace de "
@@ -198,7 +203,7 @@ MODS_DOCS = ("docs/mods.md", "docs/mods.fr.md")
 SETTINGS_DOCS = ("docs/settings.md", "docs/settings.fr.md")
 MIGRATION_DOCS = ("docs/manual-migration.md",)
 CLI_DOC = "docs/cli.md"
-COROQ_151_FILES = (
+COROQ_161_FILES = (
     "src/launcher/TrueKeys.cs",
     "src/launcher/EmptiedCache.cs",
     "src/launcher/contract/graphics-contract.json",
@@ -207,43 +212,74 @@ COROQ_151_FILES = (
     "docs/f10-controls.fr.md",
     "docs/f10-quick.md",
     "docs/f10-quick.fr.md",
+    "docs/skills/coroq-mods/SKILL.md",
+)
+COROQ_161_KEYS = (
+    "display.color_filter",
+    "display.hdr_look",
+    "dlss_int8",
+    "gi_hold",
+    "mfg_unlocker_version",
+    "middle_image",
+    "middle_image_steps",
+    "rr_grain_filter",
 )
 
 
-def check_coroq_151(root=ROOT):
-    """Require the Coroq 1.5.1 binaries' source assets/contracts and TrueKeys docs."""
+def check_coroq_161(root=ROOT):
+    """Require the upstream 1.6.1 base assets, contracts and TrueKeys docs."""
     root = Path(root)
-    for name in COROQ_151_FILES:
+    for name in COROQ_161_FILES:
         if not (root / name).is_file():
-            raise ValueError(f"Coroq 1.5.1 base file is missing: {name}")
+            raise ValueError(f"upstream 1.6.1 base file is missing: {name}")
     contract = json.loads((root / "src/launcher/contract/graphics-contract.json").read_text(encoding="utf-8"))
     if contract.get("format") != "coroq-graphics-contract":
-        raise ValueError("graphics-contract.json is not the Coroq graphics contract")
+        raise ValueError("graphics-contract.json is not the graphics contract")
     keys = contract.get("keys")
-    truekeys = keys.get("truekeys") if isinstance(keys, dict) else None
+    if not isinstance(keys, dict):
+        raise ValueError("graphics-contract.json has no keys")
+    missing_keys = [key for key in COROQ_161_KEYS if key not in keys]
+    if missing_keys:
+        raise ValueError("graphics-contract.json lacks upstream 1.6.1 keys: " + ", ".join(missing_keys))
+    if "rr_hit_water" in keys:
+        raise ValueError("graphics-contract.json still has rr_hit_water removed by upstream 1.6.1")
+    if "sun_shadow_full" not in keys:
+        raise ValueError("graphics-contract.json lacks sun_shadow_full retained by Classic decision")
+    truekeys = keys.get("truekeys")
     if not isinstance(truekeys, dict) or "truekeys" not in (truekeys.get("values") or []):
-        raise ValueError("graphics-contract.json has no Coroq 1.5.1 truekeys setting")
-    cap = keys.get("frame_rate_cap") if isinstance(keys, dict) else None
-    if not isinstance(cap, dict) or not {75, 90, 144}.issubset(set(cap.get("values") or [])):
-        raise ValueError("graphics-contract.json has no Coroq 1.5.1 frame-rate limit values (75/90/144)")
+        raise ValueError("graphics-contract.json has no TrueKeys setting")
+    cap = keys.get("frame_rate_cap")
+    if not isinstance(cap, dict) or [0, 20, 30, 40, 60, 75, 80, 90, 120, 144] != list(cap.get("values") or []):
+        raise ValueError("graphics-contract.json does not have the upstream 1.6.1 frame-rate limits (with 80)")
+    if keys["mfg_unlocker"].get("default") is not False or keys["xefg_mfg"].get("default") is not False:
+        raise ValueError("graphics-contract.json does not default its unofficial MFG settings to off")
+    if "sharp" not in (keys.get("rr_reflections") or {}).get("values", []):
+        raise ValueError("graphics-contract.json has no Sharp Ray Reconstruction reflections")
+    if "rcas" not in (keys.get("dlss_sharpener") or {}).get("values", []):
+        raise ValueError("graphics-contract.json has no RCAS sharpening")
+    if "16:10" not in (keys.get("display.shape") or {}).get("values", []):
+        raise ValueError("graphics-contract.json has no 16:10 display aspect")
     pages = (contract.get("menu") or {}).get("pages") if isinstance(contract.get("menu"), dict) else None
     rows = [row for page in pages or [] if isinstance(page, dict) and page.get("page") == "controls"
             for group in page.get("groups") or [] if isinstance(group, dict) for row in group.get("rows") or []]
     if "truekeys" not in rows:
-        raise ValueError("graphics-contract.json has no Coroq 1.5.1 truekeys Controls row")
+        raise ValueError("graphics-contract.json has no TrueKeys Controls row")
     for name in ("docs/f10-controls.md", "docs/f10-controls.fr.md"):
         if "TrueKeys" not in (root / name).read_text(encoding="utf-8"):
-            raise ValueError(f"{name} does not document Coroq 1.5.1 TrueKeys")
+            raise ValueError(f"{name} does not document TrueKeys")
+    for name in ("docs/f10-quick.md", "docs/f10-quick.fr.md", "docs/recommendations.md", "docs/recommendations.fr.md"):
+        if "Series S" not in (root / name).read_text(encoding="utf-8"):
+            raise ValueError(f"{name} does not document the curated presets")
     launcher_vram = (root / "src/launcher/contract/vram-model.json").read_bytes()
     engine_vram = root.parent / "engine/assets/vram-model.json"
     if not engine_vram.is_file():
-        raise ValueError("Coroq 1.5.1 base file is missing: engine/assets/vram-model.json")
+        raise ValueError("upstream 1.6.1 base file is missing: engine/assets/vram-model.json")
     if engine_vram.read_bytes() != launcher_vram:
-        raise ValueError("launcher and engine vram-model.json copies differ (Coroq 1.5.1 contract)")
+        raise ValueError("launcher and engine vram-model.json copies differ (upstream 1.6.1 contract)")
     vram = json.loads(launcher_vram)
-    if vram.get("series_s") != [6400, 6150] or vram.get("series_x") != [7300, 7200]:
-        raise ValueError("vram-model.json is not the Coroq 1.5.1 model")
-
+    if (vram.get("series_s") != [5980, 6150] or vram.get("series_x") != [6780, 7200]
+            or vram.get("rays_s") != 610 or vram.get("rays_x") != 780 or vram.get("internal_rate") != 950):
+        raise ValueError("vram-model.json is not the upstream 1.6.1 model")
 
 def guide_docs(root=ROOT):
     found = re.search(r"\bTopics = \{([^}]*)\}", (root / "src/launcher/Guides.cs").read_text(encoding="utf-8"))
@@ -338,6 +374,20 @@ def cli_doc(root=ROOT):
 
 
 MCP_DOCS = ("docs/mcp.md", "docs/mcp.fr.md")
+MODS_SKILL = "docs/skills/coroq-mods/SKILL.md"
+
+
+def mods_skill(root=ROOT):
+    path = root / MODS_SKILL
+    if not path.is_file():
+        raise ValueError(f"{MODS_SKILL} is missing: the skill for mods ships with the MCP server's guide")
+    data = path.read_bytes()
+    if not data.startswith(b"---\nname: coroq-mods\ndescription: "):
+        raise ValueError(f"{MODS_SKILL} does not start with its name and description")
+    unsaid = [w for w in ("check_mod", "install_mod", "get_mods_status", "coroq_on_title_mapped") if w.encode() not in data]
+    if unsaid:
+        raise ValueError(f"{MODS_SKILL} does not say {', '.join(unsaid)}")
+    return data
 
 
 def mcp_docs(root=ROOT):
@@ -352,16 +402,18 @@ def mcp_docs(root=ROOT):
         if b"coroq-cli mcp" not in data or b"--print-config" not in data:
             raise ValueError(f"{name} does not say coroq-cli mcp and --print-config")
         found[name] = data
+    found[MODS_SKILL] = mods_skill(root)
     return found
 
 
 WATCH = ("coroq-watch.exe",)
 SDL3 = ("SDL3.dll", "LICENSE-SDL3.txt", "gamecontrollerdb.txt")
-MFG_UNLOCKER_VERSION = "1.7.3"
 MFG_UNLOCKER = {
     "mfg-unlocker/MFGUnlocker.dll": "ae31d1d40ad47c017e7a61c94b40ee828475ebc544bf4a84711c70b7fa46db7c",
     "RTX40MFG-UI.ini": "b9fc6ab0cdea7c4d7d96abef16b237706a18d9516b342952ea803f003cd6f4d1",
+    "mfg-unlocker/RTX40MFG-UI.ini": "808e8dbbbf9671af466fa640d23153d60da63d0ed3b2491b9504ad466e2276fa",
 }
+MFG_UNLOCKER_FOR_RTX_20_AND_30 = "mfg-unlocker-1.8.1/MFGUnlocker.dll"
 MFG_UNLOCKER_LICENCES = (
     "MFG-Unlocker-MIT.txt",
     "MFG-Unlocker-NOTICE.md",
@@ -369,6 +421,20 @@ MFG_UNLOCKER_LICENCES = (
     "MFG-Unlocker-MinHook-BSD-2-Clause.txt",
     "MFG-Unlocker-Ultimate-ASI-Loader-MIT.txt",
 )
+
+
+DLSS_INT8 = "dlss-int8/kernels.bin"
+DLSS_INT8_LICENCES = ("DLSS-INT8-NOTICE.md", "NVIDIA-DLSS.txt")
+
+
+def outside_files(folder, name):
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("release_tree", Path(__file__).resolve().with_name("release_tree.py"))
+    tree = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(tree)
+    data = tree.outside_file(folder / name, "native/" + name)
+    return {} if data is None else {name: data}
 
 
 def mfg_unlocker_files(folder):
@@ -411,23 +477,71 @@ def pinned(folder, sums, name):
     return data
 
 
-def shader_key(files):
-    with tempfile.TemporaryDirectory(prefix="coroq-key-") as native:
+@contextlib.contextmanager
+def shader_files(files):
+    with tempfile.TemporaryDirectory(prefix="coroq-key-") as folder:
+        native = Path(folder)
         for name, data in {**files, PurePosixPath(ENGINE_SWITCHES).name: engine_switches()}.items():
-            if name in ("coroq-engine.exe", "engine-switches.txt") or name.startswith("shader-replace/"):
-                path = Path(native) / name
+            if name in ("coroq-engine.exe", "engine-switches.txt", SHADER_GENERATION) or name.startswith("shader-replace/"):
+                path = native / name
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_bytes(data)
-        plain = {name: value for name, value in os.environ.items() if not name.upper().startswith("COROQ_")}
-        said = subprocess.run([str(Path(native) / "coroq-engine.exe"), "shader-key", "--print"], cwd=native, env=plain,
-                              capture_output=True, text=True)
-    key = said.stdout.strip()
-    if said.returncode != 0 or not re.fullmatch(r"[0-9a-f]{64}", key):
-        raise ValueError(f"coroq-engine.exe does not say the key of its shaders (shader-key --print): {said.stderr.strip()[-400:]}")
-    return key
+        yield native
 
 
-def engine_files(folder):
+def plain_environment(**settings):
+    return {**{name: value for name, value in os.environ.items() if not name.upper().startswith("COROQ_")}, **settings}
+
+
+def said_key(native, lines, *more, **settings):
+    said = subprocess.run([str(native / "coroq-engine.exe"), "shader-key", "--print", *more], cwd=native,
+                          env=plain_environment(**settings), capture_output=True, text=True)
+    if said.returncode != 0 or not re.fullmatch(lines, said.stdout.strip()):
+        asked = " ".join(("shader-key --print", *more))
+        raise ValueError(f"coroq-engine.exe does not say the key of its shaders ({asked}): {said.stderr.strip()[-400:]}")
+    return said.stdout.split()
+
+
+def printed_key(native, **settings):
+    return said_key(native, r"[0-9a-f]{64}", **settings)[0]
+
+
+def printed_keys(native, **settings):
+    words = said_key(native, r"\s+".join(maker + " [0-9a-f]{64}" for maker in SHADER_KEY_MAKERS), "--by-maker", **settings)
+    return dict(zip(words[::2], words[1::2]))
+
+
+def shader_keys(files):
+    with shader_files(files) as native:
+        return {"cache_digest": printed_key(native), "cache_digests": printed_keys(native)}
+
+
+def kept_shaders(files, kept, measured, caches, title):
+    with shader_files(files) as native:
+        command = [str(native / "coroq-engine.exe"), "shader-generation", "write", "--kept", str(kept.resolve()),
+                   "--measured", str(measured.resolve())]
+        for cache in caches:
+            command += ["--cache", str(cache.resolve())]
+        said = subprocess.run([*command, "--", str(title.resolve())], cwd=native, env=plain_environment())
+        if said.returncode != 0:
+            raise ValueError("the shaders of the version before cannot be kept (shader-generation write)")
+        written = [native / SHADER_GENERATION, *sorted((native / "shader-replace/before").rglob("*"))]
+        return {path.relative_to(native).as_posix(): path.read_bytes() for path in written if path.is_file()}
+
+
+def check_shader_key(native):
+    recorded = json.loads((native / "build.json").read_text(encoding="utf-8"))
+    for name, printed in {"cache_digest": printed_key, "cache_digests": printed_keys}.items():
+        if recorded.get(name) is not None and printed(native) != recorded[name]:
+            raise ValueError(f"the package's shaders are not those of its build.json ({name})")
+    if (native / SHADER_GENERATION).is_file():
+        lines = (native / SHADER_GENERATION).read_text(encoding="utf-8").splitlines()
+        before = next(line.split(" ", 1)[1] for line in lines if line.startswith("base "))
+        if printed_key(native, COROQ_SHADER_GENERATION="1") != before:
+            raise ValueError(f"{SHADER_GENERATION} is not in force: a file it speaks for moved after it was written")
+
+
+def engine_files(folder, kept=None):
     shaders = folder / "shader-replace"
     sums = engine_sums(folder)
     files = {
@@ -460,6 +574,8 @@ def engine_files(folder):
             files[name] = pinned(folder, sums, name)
     files.update(vc_runtime_files())
     files.update(mfg_unlocker_files(folder))
+    files.update(outside_files(folder, MFG_UNLOCKER_FOR_RTX_20_AND_30))
+    files.update(outside_files(folder, DLSS_INT8))
     files.update(xess_files(folder))
     manifests = folder / "manifest"
     if manifests.is_dir():
@@ -509,6 +625,12 @@ def engine_files(folder):
         missing = [name for name in MFG_UNLOCKER_LICENCES if name not in licences]
         if missing:
             raise ValueError(f"MFG Unlocker's licence texts are missing from the engine's licenses/: {', '.join(missing)}")
+    if kept is not None:
+        files.update(kept_shaders(files, *kept))
+    if DLSS_INT8 in files:
+        missing = [name for name in DLSS_INT8_LICENCES if name not in licences]
+        if missing:
+            raise ValueError(f"The notices of the lighter DLSS are missing from the engine's licenses/: {', '.join(missing)}")
     revision = None
     for note in ("COMMIT.txt", "BUILD.txt"):
         if (folder / note).is_file():
@@ -528,7 +650,7 @@ def engine_files(folder):
         "patches": [],
         "sha256": {name: hashlib.sha256(data).hexdigest() for name, data in sorted(files.items())},
     }
-    receipt["cache_digest"] = shader_key(files)
+    receipt.update(shader_keys(files))
     return files, source.read_bytes(), json.dumps(receipt, indent=2).encode(), streamline_files(folder / "streamline"), licences
 
 
@@ -736,7 +858,7 @@ def qol_payload_tool():
 
 
 def qol_package_files(cache=None):
-    """Verified qol/ release-tree files that every 0.3.3 portable package carries."""
+    """Verified qol/ release-tree files that every 0.4.0 portable package carries."""
     module = qol_payload_tool()
     root = Path(cache) if cache is not None else module.default_cache_root()
     try:
@@ -748,13 +870,13 @@ def qol_package_files(cache=None):
 def package(archive, release, cache, metadata, native, streamline, engine=None, virage=None, qol=None):
     import importlib.util
 
-    check_coroq_151(ROOT)
+    check_coroq_161(ROOT)
     spec = importlib.util.spec_from_file_location("check_shipped_text", Path(__file__).resolve().with_name("check_shipped_text.py"))
     checker = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(checker)
     found = checker.findings(ROOT)
     if found:
-        raise ValueError("shipped texts name the benchmark tool: " + "; ".join(found[:5]))
+        raise ValueError("shipped text checks failed: " + "; ".join(found[:5]))
     mapping = {
         "coroq-launcher.exe": "Indica.exe",
         "coroq-desktop.exe": "coroq-desktop.exe",
@@ -857,7 +979,7 @@ def package(archive, release, cache, metadata, native, streamline, engine=None, 
                     )
     rust_notices(archive, metadata)
     if qol is None:
-        raise ValueError("QoL payload entries were not supplied: every 0.3.3 package bundles qol/")
+        raise ValueError("QoL payload entries were not supplied: every 0.4.0 package bundles qol/")
     for name, data in sorted(qol.items()):
         put(archive, name, data)
 
@@ -892,7 +1014,7 @@ def verify(path):
             "uc=unicorn.Uc(unicorn.UC_ARCH_X86,unicorn.UC_MODE_64);"
             "cs=capstone.Cs(capstone.CS_ARCH_X86,capstone.CS_MODE_64);"
             "assert next(cs.disasm_lite(bytes([0xc3]),0))[2]=='ret';"
-            "import ctypes; ctypes.CDLL(str(base.parent/'coroq_simd.dll'))"
+            "import ctypes; ctypes.CDLL(str(base.parent/'coroq_simd.dll')).coroq_vex_filter"
         )
         subprocess.run([*worker, "-c", check], check=True, cwd=tmp, env=env)
         if not (copied / CLI_DOC).is_file():
@@ -913,12 +1035,12 @@ def verify(path):
                 [str(copied / "Indica.exe"), "--ui-demo", "--capture", str(Path(tmp) / "screens")],
                 check=True, cwd=tmp, env=env,
             )
-        for name in MODS_DOCS + SETTINGS_DOCS + guide_docs():
+        for name in MODS_DOCS + SETTINGS_DOCS + guide_docs() + tuple(mcp_docs()):
             if not (copied / name).is_file():
                 raise ValueError(f"the package has no {name}")
         for name in ("docs/f10-controls.md", "docs/f10-controls.fr.md"):
             if b"TrueKeys" not in (copied / name).read_bytes():
-                raise ValueError(f"the package's {name} does not document Coroq 1.5.1 TrueKeys")
+                raise ValueError(f"the package's {name} does not document TrueKeys")
         subprocess.run(
             [str(copied / "native/coroq-engine.exe"), "run", "--help"],
             check=True,
@@ -926,6 +1048,7 @@ def verify(path):
             env=env,
             stdout=subprocess.DEVNULL,
         )
+        check_shader_key(copied / "native")
 
 
 def main():
@@ -953,7 +1076,7 @@ def main():
         type=Path,
         default=os.environ.get("COROQ_PACKAGE_ENGINE"),
         help="the engine's release folder: coroq-engine.exe, shader-replace, D3D12, "
-        "streamline and source.zip (mfg-unlocker and RTX40MFG-UI.ini when it has MFG Unlocker)",
+        "streamline and source.zip (mfg-unlocker, mfg-unlocker-1.8.1 and RTX40MFG-UI.ini when it has MFG Unlocker)",
     )
     parser.add_argument(
         "--virage-dir",
@@ -970,6 +1093,32 @@ def main():
         "native/benchmark/virage/tracks.json (pinned); without either, no tracks.json",
     )
     parser.add_argument(
+        "--shaders-kept",
+        type=Path,
+        default=os.environ.get("COROQ_PACKAGE_SHADERS_KEPT"),
+        help="what `coroq-engine shader-generation keep` wrote for the version whose shaders players keep; without it, "
+        "a new shader key has them prepare every shader again",
+    )
+    parser.add_argument(
+        "--shaders-measured",
+        type=Path,
+        default=os.environ.get("COROQ_PACKAGE_SHADERS_MEASURED"),
+        help="what `coroq-engine shader-generation measure` wrote with this very engine",
+    )
+    parser.add_argument(
+        "--shaders-cache",
+        type=Path,
+        action="append",
+        default=[],
+        help="the launcher's folder of a console's shaders, as given to `shader-generation keep` (only read)",
+    )
+    parser.add_argument(
+        "--title",
+        type=Path,
+        default=os.environ.get("COROQ_PACKAGE_TITLE"),
+        help="the game's folder, whose shaders are compared with those of the version kept (only read)",
+    )
+    parser.add_argument(
         "--qol-cache",
         type=Path,
         default=os.environ.get("INDICA_QOL_CACHE"),
@@ -980,16 +1129,21 @@ def main():
     if sys.platform != "win32":
         parser.error("the package build and portable smoke test require Windows")
     try:
-        check_coroq_151(ROOT)
+        check_coroq_161(ROOT)
         qol = qol_package_files(args.qol_cache)
     except Exception as exc:
         parser.error(str(exc))
     native = TARGET / "release/native"
+    kept = None
+    if args.shaders_kept is not None:
+        if args.engine_dir is None or args.shaders_measured is None or args.title is None:
+            parser.error("--shaders-kept goes with --engine-dir, --shaders-measured and --title")
+        kept = (Path(args.shaders_kept), Path(args.shaders_measured), args.shaders_cache, Path(args.title))
     engine = None
     if args.engine_dir is not None:
         if args.no_streamline or args.streamline is not None:
             parser.error("--engine-dir takes the engine folder's own streamline folder")
-        engine = engine_files(Path(args.engine_dir))
+        engine = engine_files(Path(args.engine_dir), kept)
     elif not (native / "build.json").is_file():
         parser.error(
             "give the engine's release folder with --engine-dir (or COROQ_PACKAGE_ENGINE)"
@@ -1020,7 +1174,7 @@ def main():
     release = Path(args.prebuilt) if args.prebuilt is not None else release_build()
     out = TARGET / "dist"
     out.mkdir(exist_ok=True)
-    target = out / f"Coroq-{version}-windows-x64.zip"
+    target = out / f"Indica-{version}-windows-x64.zip"
     with tempfile.TemporaryDirectory(dir=out) as staging:
         candidate = Path(staging) / target.name
         with zipfile.ZipFile(candidate, "w") as archive:

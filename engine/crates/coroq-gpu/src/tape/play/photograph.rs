@@ -27,6 +27,10 @@ impl Contents {
         self.0.is_empty()
     }
 
+    pub(super) fn has_some(&self, from: usize, to: usize) -> bool {
+        self.0.iter().flat_map(|run| pages::pages(run)).any(|(at, _)| (from..to).contains(&at))
+    }
+
     pub(super) fn put(&self, from: usize, to: usize) {
         for (at, page) in self.0.iter().flat_map(|run| pages::pages(run)).filter(|(at, _)| (from..to).contains(at)) {
             unsafe { std::ptr::copy_nonoverlapping(page.as_ptr(), at as *mut u8, page.len()) };

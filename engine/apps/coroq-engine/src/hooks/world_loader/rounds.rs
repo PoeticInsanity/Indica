@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 pub(super) const LATE: Duration = Duration::from_millis(33);
 const TOLD_EVERY: Duration = Duration::from_secs(10);
 const LEAST_TOLD: Duration = Duration::from_secs(1);
-pub(super) const ROOM_FROM: usize = 16;
+pub(super) const ROOM_FROM: usize = 24;
 const NORMAL: i32 = 0;
 const MOST: i32 = 2;
 
@@ -186,13 +186,13 @@ mod tests {
     }
 
     #[test]
-    fn unset_it_is_raised_while_it_is_late_where_the_fast_cores_have_fewer_than_sixteen_threads() {
+    fn unset_it_is_raised_while_it_is_late_where_the_fast_cores_have_fewer_than_twenty_four_threads() {
         let one = |asked, fast| Seat::all_of(asked, fast).unwrap();
-        for fast in [4, 8, 12, 15] {
+        for fast in [4, 8, 12, 16, 20, 23] {
             assert_eq!(one("", fast), one("late", fast), "{fast}");
             assert_eq!(one("-1", fast), [Seat::AsAsked], "{fast}");
         }
-        for fast in [16, 24, 32] {
+        for fast in [24, 32] {
             assert_eq!(one(" ", fast), [Seat::AsAsked], "{fast}");
             assert_eq!(one("late", fast)[0], Seat::WhileLate, "{fast}");
         }

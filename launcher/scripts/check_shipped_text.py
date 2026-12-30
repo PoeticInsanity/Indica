@@ -8,8 +8,8 @@ from pathlib import Path
 
 FORBIDDEN = (("the benchmark tool's name", re.compile("vi" + "rage", re.IGNORECASE)),)
 FILES = ("RELEASE_NOTES.md", "changelog.json")
-FOLDERS = (("docs", "*.md"), ("src/launcher/locales", "*.json"), ("src/launcher/menu", "*.json"))
-FINAL_VERSION = "0.3.3"
+FOLDERS = (("docs", "*.md"), ("docs/skills", "*/*.md"), ("src/launcher/locales", "*.json"), ("src/launcher/menu", "*.json"))
+FINAL_VERSION = "0.4.0-rc.1"
 CHANGELOG_LANGUAGES = ("en", "fr", "es", "de", "it", "pt-BR", "ru", "pl", "zh-CN")
 CURATED_PRESETS = ("Series S", "Series X", "PS5 Pro", "Ultra", "Ultrawide", "Ultrawide Max")
 PRESET_DOCS = ("docs/f10-quick.md", "docs/f10-quick.fr.md", "docs/recommendations.md", "docs/recommendations.fr.md")
@@ -20,6 +20,17 @@ STALE_PRESET_LINE = re.compile(
     r"\*\*(?:From Balanced|Depuis Équilibré)|"
     r"(?:preset|préréglage) \*\*Performance\*\*"
 )
+
+
+def display_version(version):
+    """Render the canonical semantic version as the display form (0.4.0-alpha.1 -> 0.4.0 Alpha 1)."""
+    match = re.fullmatch(r"(\d+\.\d+\.\d+)-alpha\.(\d+)", version)
+    if match:
+        return f"{match.group(1)} Alpha {match.group(2)}"
+    match = re.fullmatch(r"(\d+\.\d+\.\d+)-rc\.(\d+)", version)
+    if match:
+        return f"{match.group(1)} RC.{match.group(2)}"
+    return version
 
 
 def shipped_texts(root):
@@ -77,8 +88,9 @@ def version_findings(root):
     notes = root / "RELEASE_NOTES.md"
     if notes.is_file():
         first = notes.read_text(encoding="utf-8").splitlines()[:1]
-        if first != [f"# Indica {FINAL_VERSION}"]:
-            found.append(f"RELEASE_NOTES.md:1: the release notes must start with # Indica {FINAL_VERSION}")
+        expected = f"Indica {display_version(FINAL_VERSION)}"
+        if first != [f"# {expected}"]:
+            found.append(f"RELEASE_NOTES.md:1: the release notes must start with # {expected}")
     changelog = root / "changelog.json"
     if changelog.is_file():
         doc = json.loads(changelog.read_text(encoding="utf-8"))
@@ -105,8 +117,21 @@ def version_findings(root):
     return found
 
 
+def locale_findings(root):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("check_locale_parity", Path(__file__).resolve().with_name("check_locale_parity.py"))
+    if spec is None or spec.loader is None:
+        return ["check_locale_parity.py is missing"]
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    project = Path(root).resolve()
+    if (project / "src" / "launcher").is_dir() and (project / "engine").is_dir() is False:
+        project = project.parent
+    return module.findings(project)
+
+
 def findings(root):
-    found = code_findings(root) + preset_findings(root) + version_findings(root)
+    found = code_findings(root) + preset_findings(root) + version_findings(root) + locale_findings(root)
     for path in shipped_texts(root):
         for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
             for what, pattern in FORBIDDEN:

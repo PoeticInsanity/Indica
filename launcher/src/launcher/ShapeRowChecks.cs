@@ -85,6 +85,12 @@ internal sealed partial class Shell {
             shell.RowChoose("display.monitor",0);
             shell.RowPick("display.shape",shape("16_9"));
             layout("back on the wide monitor");
+            shell.RowPick("display.shape",shape("16_10"));
+            layout("16:10 on the wide monitor");
+            need(size().Value == text(1280,800) && size().Labels.Contains(text(2304,1440)) && !size().Labels.Contains(text(2560,1440)),"16:10 sizes only (" + String.Join(" | ",size().Labels) + ", " + size().Value + ")");
+            need(g.Resolution == stored && shell.RowNow("display.wide_ui") == null,"16:10 keeps the stored resolution, without the wide interface's row");
+            shell.RowPick("display.shape",shape("16_9"));
+            layout("16:9 after 16:10");
             string why = GameMenu.Format(shell.M("resolution.untested"),shell.ConsoleName("series-s"));
             need(shell.RowSaid("display.shape").Any(t => t.Contains(why)),"untested 32:9 names the console in the shape's help (" + String.Join(" | ",shell.RowSaid("display.shape")) + ")");
             g.SetDisplay("shape",null); g.SetDisplay("aspect",null);

@@ -4,7 +4,7 @@
 
 Connecter un client d’IA à Indica avec `coroq-cli mcp` : ce que fait le serveur, ses outils, et ce que le joueur garde.
 
-**Sur cette page :** [Utilisation](#utilisation) · [Ce que c’est](#ce-que-c-est) · [Installer](#installer) · [Ce que le joueur garde](#ce-que-le-joueur-garde) · [Outils](#outils) · [Tâches longues](#tâches-longues) · [Images](#images) · [Ressources et prompts](#ressources-et-prompts) · [Erreurs](#erreurs) · [Exemple de session](#exemple-de-session)
+**Sur cette page :** [Utilisation](#utilisation) · [Ce que c’est](#ce-que-c-est) · [Installer](#installer) · [Ce que le joueur garde](#ce-que-le-joueur-garde) · [Outils](#outils) · [Tâches longues](#tâches-longues) · [Images](#images) · [Ressources et prompts](#ressources-et-prompts) · [Les mods avec une IA](#les-mods-avec-une-ia) · [Erreurs](#erreurs) · [Exemple de session](#exemple-de-session)
 
 English: [mcp.md](mcp.md)
 
@@ -42,7 +42,7 @@ code de sortie du lanceur (voir [Erreurs](#erreurs)).
   agent`. Le lanceur est le `Indica.exe` à côté de `coroq-cli.exe`, jamais un autre.
 - Le lanceur démarre avec un environnement nettoyé : `COROQ_*`, `BENCHMARK_*`, `COR_*`, `CORECLR_*`, `DOTNET_*` et
   `__COMPAT_LAYER` sont retirés.
-- Le serveur n’ouvre aucun fichier. Le lanceur ne lit que le dossier de Indica (`%APPDATA%\Indica`). Les identifiants sont vérifiés avant tout chemin,
+- Le serveur n’ouvre aucun fichier. Le lanceur lit le dossier de Indica (`%APPDATA%\Indica`), et un mod qui est sur ce PC quand `check_mod` ou `install_mod` le nomme. Les identifiants sont vérifiés avant tout chemin,
   les liens sont refusés, et les dossiers du joueur sont masqués dans ce que reçoit l’IA (`%COROQ%`,
   `%LOCALAPPDATA%`, `%APPDATA%`, `%USERPROFILE%`).
 
@@ -184,7 +184,7 @@ Les garde-fous sont dans le lanceur, pas dans le client d’IA. La confirmation 
 - Avant chaque tâche et chaque changement, Indica demande au joueur dans son propre dialogue : un benchmark, des
   shaders à préparer, le lancement du jeu, son arrêt, un changement ou une remise à zéro des paramètres, le conseil appliqué, une
   restauration des paramètres, un profil enregistré, remplacé ou supprimé, une copie des sauvegardes ou une
-  restauration, un mod activé ou désactivé, le cache de shaders vidé, les touches importées. Le dialogue montre le jeu,
+  restauration, un mod installé, activé ou désactivé, le cache de shaders vidé, les touches importées. Le dialogue montre le jeu,
   les paramètres changés, le profil et son contenu, la copie, le mod, les parties et les minutes, et que le jeu
   prend l’écran. Refuser est le choix par défaut. Sans réponse dans le temps choisi par le joueur, c’est un refus
   (`consent_timeout`, code 7). Ce qui se fait est ce que le dialogue a montré : ce qui a changé (ou est apparu) après la
@@ -269,7 +269,10 @@ longue, voir plus bas). Consentement : le joueur est interrogé dans Indica.
 | `list_saves` | Les instantanés des sauvegardes d’un jeu. | lecture | non |
 | `snapshot_save` | Prend un instantané des sauvegardes. | écriture | oui |
 | `restore_save` | Remet un instantané, après avoir gardé les sauvegardes actuelles comme instantané. | écriture | oui |
-| `list_mods` | Les mods et si chacun est activé. | lecture | non |
+| `list_mods` | Les mods et les script hooks, et si chacun est activé. | lecture | non |
+| `check_mod` | Lit un mod qui est sur ce PC, un `.dll`, un `.asi` ou un dossier extrait, sans le lancer : ce qu’il est, le chargeur qu’il lui faut, les bibliothèques qui manquent, où il va, les signes qu’il dessine par-dessus le jeu (`path`). | lecture | non |
+| `install_mod` | Met ce mod à sa place et l’active. Avec `dry_run` à vrai (par défaut), il dit seulement ce qu’il ferait. Un autre fichier du même nom est laissé tel quel, sauf si `replace` est vrai. | écriture | oui, quand `dry_run` est faux |
+| `get_mods_status` | Ce que la dernière partie a fait de chaque mod : chargé, ou refusé et pourquoi. | lecture | non |
 | `set_mod_enabled` | Active ou désactive un mod (dès le prochain lancement). | écriture | oui |
 | `shader_cache_status` | Les shaders de chaque jeu et la taille du cache. | lecture | non |
 | `clear_shader_cache` | Vide le cache de shaders console d’un jeu : le prochain lancement prépare de nouveau. | écriture | oui |
@@ -290,6 +293,9 @@ longue, voir plus bas). Consentement : le joueur est interrogé dans Indica.
 >   (faux : rien ne sort du PC) et, sauf `get_shot` et `compare_shots` (images), un `outputSchema` pour son
 >   `structuredContent`.
 > - Une famille que le joueur a coupée répond code 6 avec `reason_id` `permission_off` : ne jamais réessayer.
+> - `check_mod` et `install_mod` prennent un chemin complet de ce PC : il commence par une lettre de lecteur, ou par
+>   `%USERPROFILE%`, `%APPDATA%` ou `%LOCALAPPDATA%`. Rien n’est téléchargé, aucune archive n’est ouverte, et rien du mod
+>   n’est lancé.
 > - `job_stop` déclare un `job_id` obligatoire. Le serveur exécute `stop --job` du lanceur : cette tâche seulement, et
 >   seulement si cette session l’a lancée. `job_status` et `job_wait` ne lisent qu’une tâche de cette session (`not_found`
 >   sinon).
@@ -378,6 +384,8 @@ Prompts :
 | `compare_runs` | `a`, `b` | Deux passages comparés : chiffres au-delà du bruit, images, captures. |
 | `diagnose_crash` | `id` (facultatif) | La cause d’un plantage et sa correction, d’après le rapport, le journal du moteur et les vérifications du PC. |
 | `check_this_pc` | aucun | Ce qu’il faut corriger sur ce PC, le plus important d’abord. |
+| `install_a_mod` | `path` | Vérifier un mod qui est sur ce PC, montrer le plan, puis l’installer si le joueur est d’accord. |
+| `port_a_mod` | `path` (facultatif) | Transformer en script hook un mod écrit pour un autre chargeur, à partir de ses sources. |
 
 Règles que chaque prompt répète :
 
@@ -390,6 +398,43 @@ Règles que chaque prompt répète :
 5. Ne jamais déclarer un paramètre sans effet avant d’avoir comparé ses captures avec `compare_shots`.
 6. Le joueur est interrogé avant chaque tâche et chaque changement : attendre avec `job_wait`, ne jamais réessayer après
    un refus (code 7), et s’arrêter quand une famille est coupée (code 6, `permission_off`).
+
+## Les mods avec une IA
+
+Téléchargez vous-même le mod sur la page de son auteur, et extrayez-le dans un dossier à part. Fermez le jeu et la
+fenêtre de Indica : tant que l’un des deux est ouvert, Indica n’installe rien. Tapez ensuite, avec le chemin de ce
+dossier :
+
+> Vérifie le mod qui est dans `C:\Mods\MonMod` avec Indica, dis-moi ce qui manque, puis installe-le si je suis d’accord.
+
+L’IA lit les fichiers sans les lancer, dit quel chargeur ou quelle bibliothèque manque, et montre où irait chaque
+fichier. Indica ouvre ensuite sa propre fenêtre pour vous demander votre accord : rien n’est copié avant que vous
+choisissiez **Autoriser**. Après votre prochaine partie, demandez :
+
+> Est-ce que mes mods se sont chargés dans Indica ? Sinon, pourquoi ?
+
+`install_mod` refuse :
+
+- une archive : extrayez-la d’abord ;
+- un fichier du dossier d’un jeu, et un fichier qui porte le nom d’une des bibliothèques de Indica ;
+- un lecteur réseau, un lien, et un chemin qui remonte avec `..` ;
+- un fichier qui n’est pas une bibliothèque 64 bits, et un mod dont le chargeur n’est pas encore dans Indica ;
+- un autre fichier du même nom, sauf si `replace` est vrai. L’ancien va alors avec les mods retirés.
+
+Il ne change jamais un fichier du jeu : il n’écrit que dans le dossier des mods et dans les paramètres de Indica. Ce que
+le mod fait une fois le jeu lancé dépend de son auteur : n’installez que ce qui vous inspire confiance. Pour les sortes
+de mods, voir [Mods](mods.fr.md).
+
+Nous ne l’avons encore essayé en jeu ni avec ViceHook ou ScriptHook, ni avec aucun mod.
+
+### Le skill
+
+Indica est livré avec un skill, `coroq-mods`, écrit en anglais : la méthode qu’une IA suit pour vérifier un mod,
+l’installer, et transformer en script hook un mod écrit pour un autre chargeur, avec un exemple en C et en Rust. Un skill
+est un dossier qui contient un `SKILL.md`. Copiez le dossier `docs\skills\coroq-mods`, qui est à côté de
+`coroq-cli.exe`, dans le dossier des skills de votre client, puis relancez-le : la documentation du client nomme ce
+dossier. À un client qui ne lit pas les skills, donnez le fichier lui-même. Les exemples ont été compilés et appelés hors
+du jeu, jamais dedans.
 
 ## Erreurs
 

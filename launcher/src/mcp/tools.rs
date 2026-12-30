@@ -14,6 +14,7 @@ pub enum Kind {
     CrashId,
     SaveId,
     ModName,
+    LocalPath,
     Version,
     Int(i64, i64),
     Bool,
@@ -71,6 +72,7 @@ const MATRIX: &[Param] = &[
     p("profile", Kind::ProfileName, false, "A profile's name (profile_list) as the base instead of the game's own settings."),
     p("shots", Kind::Enum(&["default", "all", "off"]), false, "The captures taken (12 at most)."),
 ];
+const MOD_PATH: Param = p("path", Kind::LocalPath, true, "Where the mod is on this PC, whole: a .dll, a .asi, or the folder its archive was extracted into (C:\\..., or %USERPROFILE%\\... as Indica shows it). An archive is extracted first, by the player.");
 const LIST: Output = &[("items", A), ("result", O)];
 const STARTED: Output = &[("job_id", S), ("state", S), ("plan", O), ("eta_s", N), ("result", O), ("message", S)];
 const CHANGED: Output = &[("command", S), ("mode", S), ("game", X), ("changed", X), ("backup", X)];
@@ -119,7 +121,10 @@ pub const TOOLS: &[Tool] = &[
     Tool { name: "list_saves", title: "Save snapshots", about: "A game's save snapshots, newest first: id, time, reason, size.", read_only: true, destructive: false, idempotent: true, params: &[GAME], output: Some(LIST) },
     Tool { name: "snapshot_save", title: "Snapshot the saves", about: "Copies a game's saves into a new snapshot (list_saves lists them). The player is asked first in Indica.", read_only: false, destructive: false, idempotent: false, params: &[GAME], output: Some(&[("game", X), ("id", S)]) },
     Tool { name: "restore_save", title: "Restore a save snapshot", about: "Puts a snapshot of a game's saves back, after a backup of the saves it replaces. The player is asked first in Indica.", read_only: false, destructive: true, idempotent: true, params: &[GAME, p("id", Kind::SaveId, true, "save:<name> from list_saves.")], output: Some(&[("game", X), ("restored", X), ("backup", X)]) },
-    Tool { name: "list_mods", title: "Mods", about: "The library's mods: name, on or off, kind.", read_only: true, destructive: false, idempotent: true, params: &[], output: Some(LIST) },
+    Tool { name: "check_mod", title: "Check a mod's files", about: "Reads a mod already on this PC, a file or a folder, without ever running it: for each .dll and .asi, its kind (mod, script, hook, plugin, not_64_bit, not_a_library), the loader it needs and whether Indica has it, the libraries missing here, where it goes, and signs that it draws over the game. The programs found beside it are named: never run them.", read_only: true, destructive: false, idempotent: true, params: &[MOD_PATH], output: Some(LIST) },
+    Tool { name: "install_mod", title: "Install a mod", about: "Puts a mod already on this PC in its place: copied into Indica's mods folder and turned on, or used where it is when it is a script hook. By default it only shows the plan (dry_run): tell the player what it says, then call again with dry_run false once they agree. Indica then asks the player in its own window. Downloads nothing, opens no archive, writes only in Indica's mods folder and settings. Takes nothing from a game's folder, nothing named like one of Indica's own libraries, and replaces a different file only with replace, keeping the old one.", read_only: false, destructive: true, idempotent: true, params: &[MOD_PATH, p("dry_run", Kind::Bool, false, "true (default): the plan only, nothing written; false: install."), p("replace", Kind::Bool, false, "true: put this file in place of a different one of the same name, kept with the removed mods (default false).")], output: Some(&[("command", S), ("mode", S), ("dry_run", B), ("applied", B), ("action", S), ("name", S), ("kind", S), ("from", S), ("to", S), ("files", N), ("replaces", B), ("loader", S), ("needs", A), ("draws", B), ("programs", A), ("own_lists", A), ("blocked", S)]) },
+    Tool { name: "get_mods_status", title: "What the mods did", about: "What the last session did with each mod, from its log: loaded, left_to_loader, failed (with why, and the libraries it needs), conflict, not_in_last_start, off, or unknown when the log of a long game no longer holds its start; when that game started, and whether one runs now.", read_only: true, destructive: false, idempotent: true, params: &[], output: Some(LIST) },
+    Tool { name: "list_mods", title: "Mods", about: "The library's mods and script hooks: name, on or off, load order, kind, folder.", read_only: true, destructive: false, idempotent: true, params: &[], output: Some(LIST) },
     Tool { name: "set_mod_enabled", title: "Turn a mod on or off", about: "Turns a mod on or off; it applies at the game's next start. The player is asked first in Indica.", read_only: false, destructive: true, idempotent: true, params: &[p("name", Kind::ModName, true, "The mod's name (list_mods)."), p("enabled", Kind::Bool, true, "true: on; false: off.")], output: Some(&[("name", S), ("enabled", B)]) },
     Tool { name: "shader_cache_status", title: "Shader caches", about: "Each game's shader cache, or one game's: shaders' state, prepared, pipelines, what is left for complete, its size.", read_only: true, destructive: false, idempotent: true, params: &[p("game", Kind::Game, false, "One game's number (default: all).")], output: Some(LIST) },
     Tool { name: "clear_shader_cache", title: "Clear a shader cache", about: "Deletes a game's shader cache: the game compiles its shaders again until prep_start prepares them. The player is asked first in Indica.", read_only: false, destructive: true, idempotent: true, params: &[GAME], output: Some(&[("game", X), ("cleared_mb", N)]) },
@@ -175,7 +180,8 @@ fn schema_of(kind: Kind, about: &str) -> Value {
         Kind::ProfileName => json!({"type": "string", "minLength": 1, "maxLength": 40, "pattern": "^[\\p{L}\\p{N} _-]+$"}),
         Kind::CrashId => json!({"type": "string", "pattern": "^crash:[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$"}),
         Kind::SaveId => json!({"type": "string", "pattern": "^save:[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$"}),
-        Kind::ModName => json!({"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9 ._()+-]{0,79}$"}),
+        Kind::ModName => json!({"type": "string", "pattern": "^[^\\u0000-\\u001f\\\\/:*?\"<>|; .-][^\\u0000-\\u001f\\\\/:*?\"<>|;]{0,127}$"}),
+        Kind::LocalPath => json!({"type": "string", "maxLength": sandbox::MOST_PATH, "pattern": "^([A-Za-z]:|%(LOCALAPPDATA|APPDATA|USERPROFILE)%)[\\\\/][^*?\"<>|:]+$"}),
         Kind::Version => json!({"type": "string", "maxLength": 40, "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(-[a-z]+\\.[0-9]+)?$"}),
         Kind::Int(a, b) => json!({"type": "integer", "minimum": a, "maximum": b}),
         Kind::Bool => json!({"type": "boolean"}),
@@ -265,6 +271,7 @@ pub fn check(t: &Tool, args: &Value) -> Result<(), String> {
             Kind::CrashId => v.as_str().is_some_and(sandbox::crash_id),
             Kind::SaveId => v.as_str().is_some_and(sandbox::save_id),
             Kind::ModName => v.as_str().is_some_and(sandbox::mod_name),
+            Kind::LocalPath => v.as_str().is_some_and(sandbox::local_path),
             Kind::Version => v.as_str().is_some_and(sandbox::version),
             Kind::Int(a, b) => v.as_i64().is_some_and(|n| n >= a && n <= b),
             Kind::Bool => v.is_boolean(),
@@ -353,6 +360,8 @@ pub fn read_args(name: &str, a: &Value) -> Option<Vec<String>> {
         ],
         "list_saves" => vec!["saves".into(), "list".into(), s("game")],
         "list_mods" => w(&["mods", "list"]),
+        "check_mod" => vec!["mods".into(), "check".into(), s("path")],
+        "get_mods_status" => w(&["mods", "status"]),
         "shader_cache_status" => optional(w(&["shaders", "status"]), a, "game", None),
         "get_bindings" => w(&["controls", "export"]),
         "get_version" => w(&["version"]),
@@ -420,6 +429,16 @@ pub fn change_args(name: &str, a: &Value) -> Option<Vec<String>> {
         "snapshot_save" => vec!["saves".into(), "snapshot".into(), s("game")],
         "restore_save" => vec!["saves".into(), "restore".into(), s("game"), s("id")],
         "set_mod_enabled" => vec!["mods".into(), if a["enabled"] == true { "enable" } else { "disable" }.into(), s("name")],
+        "install_mod" => {
+            let mut v = vec!["mods".into(), "add".into(), s("path")];
+            if a["dry_run"] != false {
+                v.push("--dry-run".into());
+            }
+            if a["replace"] == true {
+                v.push("--replace".into());
+            }
+            v
+        }
         "clear_shader_cache" => vec!["shaders".into(), "clear".into(), s("game")],
         _ => return None,
     })

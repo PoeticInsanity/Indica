@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use super::*;
+use crate::diag::long_send::{self, Call};
 use crate::overlay::bench::drain;
 
 mod clock;
@@ -39,6 +40,7 @@ unsafe impl Sync for OwnQueue {}
 
 static COMPUTE: OnceLock<Option<OwnQueue>> = OnceLock::new();
 static GRAPHICS: OnceLock<Option<OwnQueue>> = OnceLock::new();
+static COPY: OnceLock<Option<OwnQueue>> = OnceLock::new();
 
 pub(crate) fn own_compute(host: &Host, priority: Priority) -> Option<&'static OwnQueue> {
     COMPUTE.get_or_init(|| OwnQueue::made(host, D3D12_COMMAND_LIST_TYPE_COMPUTE, priority)).as_ref()
@@ -48,13 +50,17 @@ pub(crate) fn own_graphics(host: &Host) -> Option<&'static OwnQueue> {
     GRAPHICS.get_or_init(|| OwnQueue::made(host, D3D12_COMMAND_LIST_TYPE_DIRECT, Priority::High)).as_ref()
 }
 
+pub(crate) fn own_copy(host: &Host) -> Option<&'static OwnQueue> {
+    COPY.get_or_init(|| OwnQueue::made(host, D3D12_COMMAND_LIST_TYPE_COPY, Priority::Normal)).as_ref()
+}
+
 #[cfg(test)]
 pub(crate) fn compute_made() -> Option<&'static OwnQueue> {
     COMPUTE.get().and_then(Option::as_ref)
 }
 
 pub(super) fn drained() -> bool {
-    [&COMPUTE, &GRAPHICS].into_iter().filter_map(|own| own.get()?.as_ref()).all(OwnQueue::drained)
+    [&COMPUTE, &GRAPHICS, &COPY].into_iter().filter_map(|own| own.get()?.as_ref()).all(OwnQueue::drained)
 }
 
 impl Host {
@@ -105,7 +111,11 @@ impl OwnQueue {
     }
 
     fn word(&self) -> &'static str {
-        if self.kind == D3D12_COMMAND_LIST_TYPE_COMPUTE { "compute" } else { "graphics" }
+        match self.kind {
+            D3D12_COMMAND_LIST_TYPE_COMPUTE => "compute",
+            D3D12_COMMAND_LIST_TYPE_COPY => "copy",
+            _ => "graphics",
+        }
     }
 
     fn place(&self) -> usize {
@@ -141,12 +151,16 @@ impl OwnQueue {
                         queue_trail::wait(&self.queue, fence, value);
                     }
                 }
-                queue_lock::serial_apart(true, || self.queue.ExecuteCommandLists(&one));
+                queue_lock::serial_apart(true, || {
+                    let _long = long_send::inside(Call::Execute, "beside", "ours", 1);
+                    self.queue.ExecuteCommandLists(&one);
+                });
+                let _long = long_send::inside(Call::Signal, "beside", "ours", 0);
                 self.queue.Signal(fence, then)?;
             }
             queue_trail::signal(&self.queue, fence, then);
         }
-        let queue = if self.kind == D3D12_COMMAND_LIST_TYPE_COMPUTE { drain::Queue::Compute } else { drain::Queue::Graphics };
+        let queue = if self.kind == D3D12_COMMAND_LIST_TYPE_DIRECT { drain::Queue::Graphics } else { drain::Queue::Compute };
         drain::signalled(queue, fence, then);
         Ok(())
     }

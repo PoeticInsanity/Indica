@@ -6,6 +6,7 @@ here=$(cd "$(dirname "$0")" && { pwd -W 2>/dev/null || pwd; })
 . "$here/common.sh"
 
 package=${COROQ_PGO_PACKAGE:-}
+launcher=
 seconds=0
 args=()
 while [ $# -gt 0 ]; do
@@ -36,10 +37,13 @@ game_running() {
 }
 
 need_package() {
-    [ -n "$package" ] || die "give the package folder: --package <folder with Coroq.exe and native\\>"
+    [ -n "$package" ] || die "give the package folder: --package <folder with Indica.exe and native\\>"
     package=$(cygpath -m "$package" 2>/dev/null || printf '%s' "$package")
-    [ -f "$package/Coroq.exe" ] && [ -f "$package/native/coroq-engine.exe" ] ||
-        die "$package is not a Coroq package (Coroq.exe and native/coroq-engine.exe)"
+    if [ -f "$package/Indica.exe" ]; then launcher=Indica.exe
+    elif [ -f "$package/Coroq.exe" ]; then launcher=Coroq.exe
+    else die "$package is not an Indica package (Indica.exe and native/coroq-engine.exe)"; fi
+    [ -f "$package/native/coroq-engine.exe" ] ||
+        die "$package is not an Indica package ($launcher and native/coroq-engine.exe)"
 }
 
 scenes() {
@@ -110,14 +114,15 @@ start_launcher() {
     export COROQ_PGO_STOP_FILE=$stop_file
     export COROQ_LAUNCHER_UPDATES=0
     unset COROQ_PGO_CHECKPOINT_S COROQ_EXIT_AFTER_SECONDS
-    if running Coroq.exe || running coroq-desktop.exe; then
+    if running Indica.exe || running Coroq.exe || running coroq-desktop.exe; then
         if [ -f "$runs/launcher-run" ] && [ "$(cat "$runs/launcher-run")" = "$run" ]; then
             return 0
         fi
-        die "close Coroq first: a launcher started outside this recording does not pass its settings to the game"
+        die "close Indica first: a launcher started outside this recording does not pass its settings to the game"
     fi
+    [ -n "$launcher" ] || { [ -f "$package/Indica.exe" ] && launcher=Indica.exe || launcher=Coroq.exe; }
     printf '%s' "$run" >"$runs/launcher-run"
-    (cd "$package" && exec ./Coroq.exe </dev/null >/dev/null 2>&1) &
+    (cd "$package" && exec "./$launcher" </dev/null >/dev/null 2>&1) &
     echo "pgo: the launcher is starting" >&2
 }
 
@@ -207,8 +212,8 @@ coverage() {
 record_all() {
     local run name weight description answer
     need_package
-    if running Coroq.exe || running coroq-desktop.exe; then
-        die "close Coroq first: the launcher must start with the recording's settings"
+    if running Indica.exe || running Coroq.exe || running coroq-desktop.exe; then
+        die "close Indica first: the launcher must start with the recording's settings"
     fi
     build
     run=$(new_run)

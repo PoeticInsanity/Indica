@@ -50,9 +50,9 @@ internal sealed partial class Shell {
 
     internal static void AboutClean46Checks() {
         Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("aboutClean46: " + what); };
-        need(Product.Version == "0.3.3","the semantic app version is 0.3.3 (" + Product.Version + ")");
-        need(Product.DisplayVersion == "0.3.3","the visible app version is 0.3.3 (" + Product.DisplayVersion + ")");
-        need(Product.ForDisplay("0.3.0-rc.2") == "0.3.0 RC.2" && Product.ForDisplay("0.3.3") == "0.3.3" && Product.ForDisplay("1.4.2") == "1.4.2","the version display helper");
+        need(!String.IsNullOrEmpty(Product.Version) && !String.IsNullOrEmpty(Product.DisplayVersion) && Product.DisplayVersion == Product.ForDisplay(Product.Version),
+            "the semantic and visible app versions are set (" + Product.Version + " / " + Product.DisplayVersion + ")");
+        need(Product.ForDisplay("0.3.0-rc.2") == "0.3.0 RC.2" && Product.ForDisplay("0.4.0-alpha.1") == "0.4.0 Alpha 1" && Product.ForDisplay("0.3.3") == "0.3.3" && Product.ForDisplay("1.4.2") == "1.4.2","the version display helper");
         string en = new Locale("en","en").T("trademarkNotice");
         need(en == TrademarkNoticeEn,"en: the notice word for word (" + en + ")");
         foreach (string code in Locale.Codes) {
@@ -69,7 +69,7 @@ internal sealed partial class Shell {
             foreach (var pair in l.Strings) {
                 need(FormerNameIn(pair.Value) == null,code + ": " + pair.Key + " names " + FormerNameIn(pair.Value));
                 need(!WebAddress.IsMatch(pair.Value),code + ": " + pair.Key + " carries an external link or community host: " + pair.Value);
-                need(pair.Key == "licenceIndica" || pair.Key == "trademarkNotice" || VisibleCoroq(pair.Value) == null,
+                need(pair.Key == "licenceIndica" || pair.Key == "trademarkNotice" || pair.Key == "aboutCreditCoroq" || pair.Key == "aboutCreditCoroqText" || VisibleCoroq(pair.Value) == null,
                     code + ": " + pair.Key + " names " + VisibleCoroq(pair.Value) + " outside the legal notices");
             }
             foreach (var pair in GameMenu.Texts(code)) {
@@ -136,7 +136,7 @@ internal sealed partial class Shell {
                     need(!WebAddress.IsMatch(said),code + ": About shows an external address or community name: " + said);
                 }
                 need(!words.Any(w => w.IndexOf("Fluxer",StringComparison.OrdinalIgnoreCase) >= 0),code + ": About still names Fluxer");
-                need(words.Any(w => w.Contains("0.3.3")) && !words.Any(w => w.Contains("0.3.1")) && !words.Any(w => w.Contains("0.3.0")) && !words.Any(w => w.Contains("0.3.0-rc.2")) && !words.Any(w => w.Contains("1.4.2")),code + ": About shows the 0.3.3 app version and no old or prerelease product version");
+                need(words.Any(w => w.Contains(Product.DisplayVersion)) && !words.Any(w => w.Contains("0.3.1")) && !words.Any(w => w.Contains("0.3.0")) && !words.Any(w => w.Contains("0.3.0-rc.2")) && !words.Any(w => w.Contains("1.4.2")),code + ": About shows the " + Product.DisplayVersion + " app version and no old or prerelease product version");
                 var buttons = LogicalAll<Button>(about).ToList();
                 foreach (var b in buttons) {
                     string name = NameOf(b);

@@ -404,10 +404,6 @@ fn asked() -> Option<std::path::PathBuf> {
     std::env::var_os("COROQ_INPUT_SCRIPT").filter(|path| !path.is_empty()).map(std::path::PathBuf::from)
 }
 
-pub(super) fn plays() -> bool {
-    asked().is_some()
-}
-
 pub(super) fn wrap(host: Box<dyn Source>) -> Box<dyn Source> {
     let Some(path) = asked() else {
         return host;

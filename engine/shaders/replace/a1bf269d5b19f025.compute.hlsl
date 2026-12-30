@@ -1,6 +1,8 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include "counted.hlsli"
+
 cbuffer UserData : register(b0, space0) { uint4 ud[2]; };
 
 ByteAddressBuffer table_lists : register(t252, space1);
@@ -34,7 +36,7 @@ void main(uint3 group : SV_GroupID, uint index : SV_GroupIndex)
     RWByteAddressBuffer counts = ResourceDescriptorHeap[min(ce, NULL_SLOT)];
     uint off = g << 5u;
     uint at = off + shift;
-    uint n = counts.Load((min(at < shift ? off : at, MAX_BYTE) >> 2u) << 2u);
+    uint n = counted(counts.Load((min(at < shift ? off : at, MAX_BYTE) >> 2u) << 2u), 256u);
     uint list_a = min(table_entry(ud[1].y, 0x20u), NULL_SLOT);
     uint list_b = min(table_entry(ud[1].y, 0x40u), NULL_SLOT);
     GroupMemoryBarrierWithGroupSync();

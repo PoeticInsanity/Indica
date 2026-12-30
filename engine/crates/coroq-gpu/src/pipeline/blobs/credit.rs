@@ -22,6 +22,10 @@ pub(in crate::pipeline) fn on_compiler_thread() {
     COMPILER.set(true);
 }
 
+pub(super) fn compiler_thread() -> bool {
+    COMPILER.get()
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Limit {
     Fixed(u64),

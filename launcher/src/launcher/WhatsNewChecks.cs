@@ -165,6 +165,7 @@ internal sealed partial class Shell {
     static void CliNotes(string home,ChangelogFile file,string shipped,string installed) {
         string cache = Path.Combine(home,Changelog.CacheName);
         if (File.Exists(cache)) File.Delete(cache);
+        FinishCheckWrites(checkWrites);
         new Preferences { language = "fr", channel = "stable", agentOn = false }.Write(home);
         Func<Dictionary<string,object>,string,bool> same = (doc,lang) => {
             var r = file.releases.First(x => x.version == (string)doc["version"]);
@@ -186,7 +187,8 @@ internal sealed partial class Shell {
         var cached = CliChangelogChecks.Read(home,Cli.Ok,null,"9.9.9");
         NeedNews((string)cached["version"] == "9.9.9" && (string)((IList)((Dictionary<string,object>)cached["groups"])["new"])[0] == "Cache note","the CLI: a newer cache wins");
         File.WriteAllText(cache,"{");
-        NeedNews(same(CliChangelogChecks.Read(home,Cli.Ok,null,newest),"fr"),"the CLI: a bad cache falls back to the packaged notes");
+        var fallen = CliChangelogChecks.Read(home,Cli.Ok,null,newest);
+        NeedNews(same(fallen,"fr"),"the CLI: a bad cache falls back to the packaged notes (" + fallen["version"] + " in " + fallen["language"] + ")");
         File.WriteAllText(cache,ChangelogText("beta",null,newer));
         NeedNews(same(CliChangelogChecks.Read(home,Cli.Ok,null,newest),"fr"),"the CLI: a cache of another channel falls back to the packaged notes");
         File.Delete(cache);

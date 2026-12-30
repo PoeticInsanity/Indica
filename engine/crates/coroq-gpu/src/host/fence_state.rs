@@ -6,7 +6,7 @@ use std::sync::{MutexGuard, TryLockError};
 use std::time::{Duration, Instant};
 
 use super::flights::{
-    BATCH_RETIRED, Flight, LINE, LINE_MOVED, Late, Line, RELAY_MOVED, say_flights,
+    BATCH_RETIRED, Flight, LINE, LINE_MOVED, Late, Line, RELAY_MOVED, oldest, say_lost,
 };
 use super::removal::thread_id;
 use super::*;
@@ -204,10 +204,14 @@ fn notify() {
 }
 
 pub(super) fn line_within(most: Duration) -> Option<MutexGuard<'static, Line>> {
+    within(&LINE, most)
+}
+
+pub(super) fn within<T>(lock: &Mutex<T>, most: Duration) -> Option<MutexGuard<'_, T>> {
     let until = Instant::now() + most;
     loop {
-        match LINE.try_lock() {
-            Ok(line) => return Some(line),
+        match lock.try_lock() {
+            Ok(held) => return Some(held),
             Err(TryLockError::Poisoned(e)) => return Some(e.into_inner()),
             Err(TryLockError::WouldBlock) if Instant::now() < until => {
                 std::thread::sleep(Duration::from_millis(1));
@@ -291,19 +295,14 @@ pub(super) fn report_with(
         Some(e) => reporting(e),
         None => turn(DRED_WAIT),
     };
-    let items = if turn.note.is_some() {
-        Vec::new()
-    } else {
-        match line_within(LINE_WAIT) {
-            Some(mut line) => std::mem::take(&mut line.line),
-            None => {
-                tracing::error!(target: "coroq_gpu::host", "device removal: flights unavailable");
-                Vec::new()
-            }
-        }
-    };
+    let items = turn.note.is_none().then(|| line_within(LINE_WAIT).map(|mut line| std::mem::take(&mut line.line)));
+    if matches!(items, Some(None)) {
+        oldest::not_read();
+    }
+    let items = items.flatten();
     let flights: Vec<&Flight> = items
         .iter()
+        .flatten()
         .filter_map(|item| match item {
             Late::Run(flight) => Some(flight),
             _ => None,
@@ -311,8 +310,8 @@ pub(super) fn report_with(
         .collect();
     let flying = flights.iter().flat_map(|f| f.order.iter().map(|&i| f.lists[i].host()));
     let runs: Vec<&HostList> = in_hand.iter().copied().chain(flying).collect();
-    if !flights.is_empty() {
-        say_flights(&flights, "in the line at the loss", 3, true);
+    if items.is_some() {
+        say_lost(&flights, oldest::Seen::AtLoss, "in the line at the loss");
     }
     let text = format!(
         "{what}; {} submissions in flight of {} lists; threads of ours stopped at it: {}",
@@ -339,4 +338,4 @@ impl Host {
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

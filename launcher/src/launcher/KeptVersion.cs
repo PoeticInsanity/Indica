@@ -171,6 +171,7 @@ internal static class KeptVersion {
             foreach (string folder in Folders(install)) {
                 var kept = Open(folder,waits);
                 if (kept == null || kept.Version == current || !Present(kept,install)) continue;
+                if (!PortableMode.Knows(kept.Version)) continue;
                 return Updater.Writable(install) ? kept : null;
             }
         } catch (Exception e) { if (waits && e is Updater.LockedFile || !(Expected(e) || e is InvalidOperationException)) throw; }
@@ -331,9 +332,8 @@ internal static class VersionSwitch {
             Files.NoLinks(into);
             if (Directory.Exists(into)) Updater.Retry(Path.GetFileName(into),() => Files.RemoveTree(into,false));
             r.helper = Process.GetCurrentProcess().Id; r.state = "switching"; Save(store,r);
-            string main = ProductNames.LauncherIn(store.Install);
-            var until = DateTime.UtcNow.AddSeconds(30);
-            while (!Updater.Free(main) && DateTime.UtcNow < until) Thread.Sleep(200);
+            string held = Updater.Held(store.Install);
+            if (held != null) throw new Updater.LockedFile(held,null);
             Move(r,store);
         } catch (Exception e) {
             if (!Diagnostics.Unavailable(e)) throw;

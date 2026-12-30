@@ -39,8 +39,11 @@ internal sealed partial class Shell {
         var contexts = Enumerable.Range(0,GameMenu.ContextsOn ? GameMenu.Contexts.Length : 1).Select(c => KeysIn(c)).ToList();
         var holder = GameMenu.KeyHolder(contexts,vk);
         if (holder != null) return T("nativeKeyHeld",M("bind." + GameMenu.Actions[holder[1]]),M("menu.keys.context." + GameMenu.Contexts[holder[0]]));
-        int side = contexts.Count > GameMenu.Aircraft ? Array.FindIndex(GameMenu.YawKeys(OverlayText()),pair => pair.Contains(vk)) : -1;
-        return side < 0 ? null : T("nativeKeyHeld",M("bind." + GameMenu.YawExtras[side]),M("menu.keys.context." + GameMenu.Contexts[GameMenu.Aircraft]));
+        foreach (int context in new[]{0,GameMenu.Aircraft}.Where(c => c < contexts.Count)) {
+            string extra = (context == 0 ? FootExtras : GameMenu.YawExtras).FirstOrDefault(name => GameMenu.ReadExtraKeys(OverlayText(),context,name).Contains(vk));
+            if (extra != null) return T("nativeKeyHeld",M("bind." + extra),M("menu.keys.context." + GameMenu.Contexts[context]));
+        }
+        return null;
     }
     internal void PressurePressed(int vk) {
         string why = PressureRefusal(vk);

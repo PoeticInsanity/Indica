@@ -96,7 +96,7 @@ fn note(of: impl FnOnce(&mut Side)) {
     of(&mut lates().sides[usize::from(CRITICAL.load(Relaxed))]);
 }
 
-pub(in super::super) fn shown(by: Duration) {
+pub(in crate::presentation::framegen) fn shown(by: Duration) {
     note(|side| side.add(by));
 }
 

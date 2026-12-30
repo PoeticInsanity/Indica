@@ -9,6 +9,7 @@ enum Test {
     Exception,
     StackOverflow,
     Abort,
+    FastFail,
     DeviceRemoved,
     Hang,
     OutOfMemory,
@@ -28,6 +29,7 @@ pub fn arm() {
         "exception" => Test::Exception,
         "stack-overflow" => Test::StackOverflow,
         "abort" => Test::Abort,
+        "fast-fail" => Test::FastFail,
         "device-removed" => Test::DeviceRemoved,
         "hang" => Test::Hang,
         "out-of-memory" => Test::OutOfMemory,
@@ -37,7 +39,7 @@ pub fn arm() {
         _ => {
             tracing::warn!(
                 "crash test: COROQ_CRASH_TEST={asked} names no test (panic, exception, stack-overflow, abort, \
-                 device-removed, hang, out-of-memory, pagefile, heap, heap-end); none is run"
+                 fast-fail, device-removed, hang, out-of-memory, pagefile, heap, heap-end); none is run"
             );
             return;
         }
@@ -67,6 +69,10 @@ fn run(test: Test) {
                 fn abort() -> !;
             }
             unsafe { abort() }
+        }
+        Test::FastFail => {
+            const FATAL_APP_EXIT: u32 = 7;
+            unsafe { std::arch::asm!("int 0x29", in("ecx") FATAL_APP_EXIT, options(noreturn, nostack)) }
         }
         Test::DeviceRemoved => {
             if !gpu::remove_device_for_test() {

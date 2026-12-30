@@ -7,7 +7,8 @@ use std::process::Command;
 use std::ptr::{null, null_mut};
 use std::time::{Duration, Instant};
 
-use super::{COMPILED_WITHIN, Context, Kind, PATIENCE, SMALL_LINES};
+use super::{COMPILED_WITHIN, Context, Kind, SMALL_LINES};
+use crate::presentation::upscale::ahead::PATIENCE;
 use crate::presentation::upscale::dlss::{self, FFX_AUTO_EXPOSURE, FFX_DEPTH_INVERTED, FFX_HDR, FFX_OK};
 
 const PART: &str = "COROQ_TEST_DLSS_START";

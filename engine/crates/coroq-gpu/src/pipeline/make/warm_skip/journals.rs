@@ -115,10 +115,20 @@ fn select(dir: &Path, host: &str) -> io::Result<Journal> {
         }
         return Err(io::Error::other("all warm journals are busy"));
     }
+    drop_renewed_alone(&folder);
     Ok(Journal {
         path,
         _lease: lease,
     })
+}
+
+fn drop_renewed_alone(folder: &Path) {
+    let entries = fs::read_dir(folder).into_iter().flatten().flatten().map(|entry| entry.path());
+    for renewed in entries.filter(|path| path.extension().is_some_and(|v| v == "renewed")) {
+        if matches!(renewed.with_extension("keys").try_exists(), Ok(false)) {
+            let _ = fs::remove_file(renewed);
+        }
+    }
 }
 
 fn take_selection(path: &Path) -> io::Result<File> {
@@ -163,4 +173,33 @@ fn seed(dir: &Path, target: &Path, host: &str) -> io::Result<()> {
         let _ = fs::remove_file(tmp);
     }
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+
+    #[test]
+    fn what_was_renewed_goes_with_its_journal_and_never_alone() {
+        let dir = std::env::temp_dir().join(format!("coroq-warm-journals-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let folder = dir.join(DIRECTORY);
+        fs::create_dir_all(&folder).unwrap();
+        let file = |n: usize, kind: &str| folder.join(format!("{n:032x}.{kind}"));
+        for n in 0..LIMIT {
+            fs::write(file(n, "keys"), "x\n").unwrap();
+            fs::write(file(n, "renewed"), "x\n").unwrap();
+            let last = SystemTime::now() - Duration::from_secs(3600 - n as u64);
+            File::options().write(true).open(file(n, "keys")).unwrap().set_modified(last).unwrap();
+        }
+        fs::write(file(99, "renewed"), "x\n").unwrap();
+        let journal = select(&dir, &format!("{:032x}", 50)).unwrap();
+        assert_eq!(journal.path, file(50, "keys"));
+        assert!(!file(0, "keys").exists() && !file(0, "renewed").exists(), "the oldest goes whole");
+        assert!((1..LIMIT).all(|n| file(n, "keys").exists() && file(n, "renewed").exists()));
+        assert!(!file(99, "renewed").exists(), "its journal went with an older version");
+        drop(journal);
+        fs::remove_dir_all(&dir).unwrap();
+    }
 }

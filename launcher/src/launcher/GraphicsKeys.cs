@@ -14,7 +14,7 @@ internal sealed partial class GraphicsSettings {
     internal static readonly string[] Anisotropies = {"auto","2","4","8","16"};
     internal static readonly string[] TextureSharpnesses = {"off","soft","sharp"};
     internal const string TextureSharpnessDefault = "sharp";
-    internal static readonly string[] DlssSharpeners = {"nis","cas"};
+    internal static readonly string[] DlssSharpeners = {"nis","cas","rcas"};
     internal static readonly string[] RtOffLights = {"uniform","off"};
     internal static readonly string[] ProcessPriorities = {"normal","above_normal"};
     internal static readonly string[] CpuPlacements = {"fast","title","free","auto","no-lpe"};
@@ -40,7 +40,7 @@ internal sealed partial class GraphicsSettings {
         {"mfg_unlocker","next_start"}, {"dlss_fg_rtx2030","next_start"}, {"xefg_mfg","next_start"}, {"frame_generation_auto","live"}, {"dlss_rr","live"}, {"fsr_rr","live"},
         {"frame_warp","live"}, {"frame_warp_reach","live"}, {"frame_warp_edges","live"},
         {"process_priority","live"}, {"cpu_placement","next_start"}, {"efficient_cores","next_start"}, {"pipeline_workers","next_start"}, {"keep_awake","next_start"},
-        {"display.mode","live"}, {"display.aspect","live"}, {"display.shape","next_start"}, {"display.lines","next_start"}, {"display.wide_ui","next_start"}, {"display.hdr","next_start"}, {"display.hdr_peak","next_start"}, {"display.hdr_paper_white","live"}, {"display.hdr_black","next_start"}, {"display.monitor","next_start"}, {"display.monitor_id","next_start"},
+        {"display.mode","live"}, {"display.aspect","live"}, {"display.shape","next_start"}, {"display.lines","next_start"}, {"display.wide_ui","next_start"}, {"display.color_filter","live"}, {"display.hdr","next_start"}, {"display.hdr_look","live"}, {"display.hdr_peak","next_start"}, {"display.hdr_paper_white","live"}, {"display.hdr_black","next_start"}, {"display.monitor","next_start"}, {"display.monitor_id","next_start"},
         {"display.width","next_start"}, {"display.height","next_start"}, {"display.refresh","next_start"}, {"display.tearing","next_start"},
         {"audio.device","live"}, {"audio.device_name","live"}, {"audio.volume","live"}, {"audio.mute_unfocused","live"},
         {"audio.channels","live"}, {"audio.latency","live"} });
@@ -50,7 +50,7 @@ internal sealed partial class GraphicsSettings {
         "draw_distance","crowd_density","traffic_density","dlss_preset","vram_limit_mb","alias_share","texture_budget","mfg_unlocker","dlss_fg_rtx2030","xefg_mfg","frame_generation_auto","dlss_rr","fsr_rr",
         "process_priority","cpu_placement","efficient_cores","pipeline_workers","keep_awake","frame_warp","frame_warp_reach","frame_warp_edges",
         "frame_rate_cap_frames","frame_rate_vrr","background_frame_cap","first_person","first_person_fov","rain_fix","fov_on_foot","fov_vehicle","vignette","depth_of_field","heat_haze","dark_edges","aim_vignette","speed_vignette","film_grain","lens_flares","rt_off_light"}.Concat(SwitchKeys.Keys).ToArray();
-    static readonly string[] DisplayKeys = {"mode","monitor","monitor_id","width","height","refresh","aspect","shape","lines","wide_ui","tearing","hdr","hdr_peak","hdr_paper_white","hdr_black"};
+    static readonly string[] DisplayKeys = {"mode","monitor","monitor_id","width","height","refresh","aspect","shape","lines","wide_ui","tearing","color_filter","hdr","hdr_look","hdr_peak","hdr_paper_white","hdr_black"};
     static readonly string[] AudioKeys = {"device","device_name","volume","mute_unfocused","channels","latency"};
     static readonly object Bad = new object();
 
@@ -87,6 +87,11 @@ internal sealed partial class GraphicsSettings {
         return word == null || word == "custom" ? "quality" : word;
     }
     internal string ModeAtRest() { return ModeAtRest(PanelField("recommended")); }
+    internal string ModeAdvised() {
+        if (modeChosen || modeLeft == null && Known(PanelField("dlss_mode"),DlssModes) != null || !Product.Enabled("COROQ_MODE_ADVISED")) return null;
+        var word = Known((PanelField("recommended") as Dictionary<string,object>).Get("dlss_mode"),DlssModes);
+        return word == "custom" ? null : word;
+    }
     bool modeChosen; string modeLeft;
     internal void ChooseMode(string mode) {
         modeChosen = mode != null;
@@ -117,6 +122,11 @@ internal sealed partial class GraphicsSettings {
         return "off";
     }
 
+    internal static Dictionary<string,object> BoxLeft(Dictionary<string,object> fields,bool ticked) {
+        if (fields != null && !(fields.Get(MfgUnlocker.Field) is bool) && MfgUnlocker.Multipliers.Contains(FrameGenerationOf(fields,null))) fields[MfgUnlocker.Field] = ticked;
+        return fields;
+    }
+
     static object Absent(string key) {
         switch (key) {
             case "upscaler": case "reflex": return "off";
@@ -137,15 +147,17 @@ internal sealed partial class GraphicsSettings {
             case "frame_warp_edges": return "mirror";
             case "frame_rate_cap_frames": return "displayed";
             case "draw_distance": case "crowd_density": case "traffic_density": return 100;
-            case "display.tearing": case "anti_lag": case "mfg_unlocker": case "dlss_fg_rtx2030": case "xefg_mfg": case "keep_awake": case "vignette": case "depth_of_field": case "heat_haze":
+            case "display.tearing": case "anti_lag": case "dlss_fg_rtx2030": case "keep_awake": case "vignette": case "depth_of_field": case "heat_haze":
             case "dark_edges": case "aim_vignette": case "speed_vignette": case "film_grain": case "lens_flares": case "rain_fix": return true;
-            case "frame_generation_auto": case "dlss_rr": case "fsr_rr": case "audio.mute_unfocused": case "frame_warp": case "vendor_latency": case "frame_rate_vrr": case "first_person": return false;
+            case "frame_generation_auto": case "mfg_unlocker": case "xefg_mfg": case "dlss_rr": case "fsr_rr": case "audio.mute_unfocused": case "frame_warp": case "vendor_latency": case "frame_rate_vrr": case "first_person": return false;
             case "dlss_preset": return "default";
             case "alias_share": case "audio.channels": case "audio.latency": return "auto";
             case "display.mode": return "borderless";
             case "display.aspect": return "screen";
             case "display.shape": return "screen";
+            case "display.color_filter": return 0;
             case "display.hdr": return "off";
+            case "display.hdr_look": return HdrLooks[0];
             case "display.hdr_peak": return 0;
             case "display.hdr_paper_white": return 200;
             case "display.hdr_black": return 0;
@@ -159,7 +171,7 @@ internal sealed partial class GraphicsSettings {
                 case "upscaler": return Auto;
                 case "dlss_mode": return "quality";
                 case "reflex": return "on";
-                case "display.tearing": case "anti_lag": case "dlss_preset": case "vram_limit_mb": case "alias_share": case "display.mode": case "display.aspect": case "display.shape": case "display.hdr": case "display.hdr_peak": case "display.hdr_paper_white": case "display.hdr_black":
+                case "display.tearing": case "anti_lag": case "dlss_preset": case "vram_limit_mb": case "alias_share": case "display.mode": case "display.aspect": case "display.shape": case "display.color_filter": case "display.hdr": case "display.hdr_look": case "display.hdr_peak": case "display.hdr_paper_white": case "display.hdr_black":
                 case "texture_budget": case "anisotropic_filtering": case "texture_sharpness": case "rt_off_light": case "dlss_sharpener":
                 case "process_priority": case "cpu_placement": case "efficient_cores": case "pipeline_workers": case "keep_awake":
                 case "frame_warp": case "frame_warp_reach": case "frame_warp_edges":
@@ -223,7 +235,9 @@ internal sealed partial class GraphicsSettings {
             case "display.shape": return WordOf(v,OutputShapes.Shapes);
             case "display.lines": n = Whole(v); return n >= 720 && n <= 2160 ? (object)(int)n.Value : Bad;
             case "display.wide_ui": return WordOf(v,OutputShapes.WideUis);
+            case "display.color_filter": n = Whole(v); return n.HasValue && ColorFilters.Any(p => p == n.Value) ? (object)(int)n.Value : Bad;
             case "display.hdr": return WordOf(v,HdrModes);
+            case "display.hdr_look": return WordOf(v,HdrLooks);
             case "display.hdr_peak": n = Whole(v); return n.HasValue && HdrPeaks.Any(p => p == n.Value) ? (object)(int)n.Value : Bad;
             case "display.hdr_paper_white": n = Whole(v); return n.HasValue && HdrPaperWhites.Any(p => p == n.Value) ? (object)(int)n.Value : Bad;
             case "display.hdr_black": n = Whole(v); return n.HasValue && HdrBlacks.Any(p => p == n.Value) ? (object)(int)n.Value : Bad;

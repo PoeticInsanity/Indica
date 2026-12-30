@@ -465,33 +465,8 @@ pub(super) const EDITS: &[Edits] = &[
     },
 ];
 
-#[cfg(test)]
-thread_local! {
-    pub(super) static TEST_EDITS: std::cell::Cell<Option<&'static [Edits]>> = const { std::cell::Cell::new(None) };
-}
-
-#[cfg(test)]
-pub(super) static TEST_EDITS_EVERYWHERE: std::sync::OnceLock<&'static [Edits]> =
-    std::sync::OnceLock::new();
-
-fn listed() -> &'static [Edits] {
-    #[cfg(test)]
-    if let Some(edits) = TEST_EDITS
-        .get()
-        .or_else(|| TEST_EDITS_EVERYWHERE.get().copied())
-    {
-        return edits;
-    }
-    EDITS
-}
-
 pub(super) fn for_code(code: &[u8]) -> impl Iterator<Item = &'static Edits> {
     let len = code.len();
-    let fnv = listed()
-        .iter()
-        .any(|e| e.len == len)
-        .then(|| coroq_shader::emit::code_key(code));
-    listed()
-        .iter()
-        .filter(move |e| e.len == len && Some(e.fnv) == fnv)
+    let fnv = EDITS.iter().any(|e| e.len == len).then(|| coroq_shader::emit::code_key(code));
+    EDITS.iter().filter(move |e| e.len == len && Some(e.fnv) == fnv)
 }

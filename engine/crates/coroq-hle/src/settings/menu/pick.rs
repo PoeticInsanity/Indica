@@ -1,5 +1,9 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
+// IndicaFX and CandyBody integration adapted from Candy v1.5.1 source stand
+// be98f993ba31daf14b76654d35b8aee0ebde0852 (archive SHA-256
+// 82321c38155c4743efe7db6423adbe64db52c33305745cf5e59459c7e6652936). Candy credits its
+// Candy-LARP build, larp-more-better v0.8.1 and Beer by Foxhound via larp-more-better.
 
 use std::io;
 use std::path::Path;
@@ -8,7 +12,7 @@ use std::time::Instant;
 use coroq_game::settings::Target;
 use serde_json::{Map, Value, json};
 
-use super::super::bindings::{Bindings, Context};
+use super::super::bindings::{Base, Bindings, Context};
 use super::super::padmap::PAD_CONTEXTS;
 use super::super::profile_text::{MenuOpen, MouseSettings, OnFootSettings, PadEffectSettings, PresetFlag, PresetSignature, Profile, PromptStyle, VehicleCamera};
 use super::super::quality_change::{self, Stage};
@@ -23,7 +27,7 @@ use super::refused;
 use coroq_gpu::overlay::{self, menu::Timing};
 use coroq_gpu::presentation::framegen::offer::Tier;
 use coroq_gpu::presentation::{
-    antilag,
+    antilag, color_filter,
     display::{self, Aspect, Mode, Shape, WideUi},
     hdr,
     low_latency::Row,
@@ -187,6 +191,8 @@ pub(super) fn of(s: &State, item: Item, k: usize) -> Option<Change> {
             Some(change)
         }
         Item::Hdr => Some(Change::display(editor::hdr_field(*hdr::Mode::ALL.get(k)?))),
+        Item::ColorFilter => Some(Change::display(editor::color_filter_field(*color_filter::PERCENTS.get(k)?))),
+        Item::HdrLook => Some(Change::display(editor::hdr_look_field(*hdr::Look::ALL.get(k)?))),
         Item::HdrPeak => Some(Change::display(editor::hdr_peak_field(*hdr::PEAKS.get(k)?))),
         Item::HdrPaper => Some(Change::display(editor::hdr_paper_white_field(*hdr::PAPER_WHITES.get(k)?))),
         Item::HdrBlack => Some(Change::display(editor::hdr_black_field(*hdr::BLACKS.get(k)?))),
@@ -262,10 +268,11 @@ pub(super) fn of(s: &State, item: Item, k: usize) -> Option<Change> {
     }
 }
 
-/// Applies one of the two control presets in full: Indica (k == 0) or Modern
-/// (k == 1), matching the launcher's ControlPresets.Apply effective maps.
-/// On-foot keys, the Walk extra, the vehicle and boat RB keys and the legacy
-/// aircraft extras are preset-owned; user extras and unrelated settings stay.
+/// Applies a control layout in full: Indica (k == 0) or Modern (k == 1).
+/// Both match the launcher's ControlPresets.Apply effective maps on the
+/// Action base. On-foot keys, the Walk extra, the vehicle and boat RB keys
+/// and the legacy aircraft extras are preset-owned; user extras and
+/// unrelated settings stay.
 fn layout(p: &mut Profile, k: usize) {
     let modern = k == 1;
     let before = p.keys;
@@ -276,6 +283,7 @@ fn layout(p: &mut Profile, k: usize) {
         let base = if modern { Bindings::of_context(context) } else { Bindings::indica_context(context) };
         *p.layout_mut(context) = base.with_preset_extras_of(&from);
     }
+    p.base = Base::Action;
     p.on_foot.walk = OnFootSettings::WALK;
     p.mouse.enabled = true;
     p.preset_signature = PresetSignature(true);
@@ -291,9 +299,11 @@ pub(super) fn in_profile(p: &mut Profile, item: Item, k: usize) -> bool {
         Item::View => p.advanced = on,
         Item::Corner => p.corner = k.min(3),
         Item::LargeFigure => p.large_rendered = on,
+        Item::FlowShown => p.flow_shown = on,
         Item::SimpleClose => p.simple_close = on,
         Item::SimpleBackground => p.simple_background = on,
         Item::SimpleTopCenter => p.simple_top_center = on,
+        Item::SimpleFps => p.simple_fps = on,
         Item::Opacity => p.opacity = at(&choices::opacity_steps(p.opacity), k),
         Item::PanelScale => p.scale = at(&PANEL_SCALES, k),
         Item::Section(n) => p.hidden = if on { p.hidden & !(1 << n) } else { p.hidden | 1 << n },
@@ -361,6 +371,14 @@ fn already(s: &State, item: Item, k: usize) -> bool {
 }
 
 pub(super) fn choose(s: &mut State, item: Item, k: usize) -> bool {
+    if item == Item::AchFilter {
+        if k >= 4 {
+            return false;
+        }
+        s.menu.note = None;
+        s.menu.ach_filter = k as u8;
+        return true;
+    }
     if let Some(why) = model::reason(s, item).or_else(|| model::choice_reason(s, item, k)) {
         s.menu.note = Some(why);
         return false;
@@ -376,7 +394,14 @@ pub(super) fn choose(s: &mut State, item: Item, k: usize) -> bool {
     done
 }
 
-fn put(s: &mut State, item: Item, k: usize) -> bool {
+pub(super) fn put(s: &mut State, item: Item, k: usize) -> bool {
+    if item == Item::AchFilter {
+        if k >= 4 {
+            return false;
+        }
+        s.menu.ach_filter = k as u8;
+        return true;
+    }
     match item {
         Item::Perf => {
             if overlay::perf::visible() != (k == 1) {
@@ -387,6 +412,16 @@ fn put(s: &mut State, item: Item, k: usize) -> bool {
         Item::KeyContext => {
             s.menu.key_context = Context::ALL[k.min(Context::ALL.len() - 1)];
             s.menu.slot = 0;
+        }
+        Item::BodyWho => s.menu.body_who = k.min(1),
+        Item::Body(at) => {
+            let at = usize::from(at);
+            return body(s, &[(at, k as i16 - crate::body_shape::BODY[at].limit)]);
+        }
+        Item::Fx(at) => {
+            let at = usize::from(at);
+            let value = crate::candyfx::ROWS[at].steps().get(k).copied();
+            return value.is_some_and(|value| candyfx(s, &[(at, value)]));
         }
         Item::PadContext => s.menu.pad_context = PAD_CONTEXTS[k.min(PAD_CONTEXTS.len() - 1)],
         Item::Display => {
@@ -406,6 +441,25 @@ fn put(s: &mut State, item: Item, k: usize) -> bool {
                 in_profile(p, item, k);
             });
         }
+    }
+    true
+}
+
+/// CandyBody's values, kept in a file of their own.
+pub(super) fn body(s: &mut State, changes: &[(usize, i16)]) -> bool {
+    use crate::body_shape;
+    if let Err(e) = body_shape::change(s.menu.body_who, changes) {
+        s.menu.note = Some(refused(body_shape::file(), &e));
+        return false;
+    }
+    true
+}
+
+/// IndicaFX's, likewise.
+fn candyfx(s: &mut State, changes: &[(usize, i16)]) -> bool {
+    if let Err(e) = crate::candyfx::change(changes) {
+        s.menu.note = Some(refused(crate::candyfx::file(), &e));
+        return false;
     }
     true
 }
@@ -514,7 +568,7 @@ pub(super) fn commit(s: &mut State, why: &str) -> bool {
 pub(super) fn offered(s: &State) -> (Vec<(usize, Pick)>, Vec<(usize, String)>) {
     let (mut picks, mut locked) = (Vec::new(), Vec::new());
     for (i, to) in s.menu.staged.pending().filter(|&(i, to)| s.opts[i].wanted != to) {
-        match model::reason(s, Item::Setting(i)).or_else(|| model::locks::setting_choice(s, i, to?)) {
+        match model::fixed(s, Item::Setting(i)).or_else(|| model::locks::setting_choice(s, i, to?)) {
             Some(why) => locked.push((i, why)),
             None => picks.push((i, to)),
         }
@@ -597,12 +651,14 @@ fn default_in(s: &State, item: Item, p: &mut Profile) -> bool {
     match item {
         Item::Bind(action) => {
             let context = placement::steering_context(s.menu.key_context, action);
-            p.layout_mut(context).reset_action_in(action, context);
+            let base = p.base;
+            p.layout_mut(context).reset_action_in(action, base, context);
         }
         Item::PadButton(button) => p.reset_pad_button(s.menu.pad_context, button),
         Item::CycleKey => p.cycle_key = Profile::default().cycle_key,
         Item::Hotkey => p.hotkey = Profile::default().hotkey,
         Item::Input(InputRow::Camera(kind)) => p.mouse.cameras[kind.index()] = None,
+        Item::KeyLayout => layout(p, 0),
         _ => {
             let Some(k) = choices::choices_in(s, &Profile::default(), item).and_then(|c| c.now) else { return false };
             return in_profile(p, item, choices::stored(item, k));
@@ -612,17 +668,22 @@ fn default_in(s: &State, item: Item, p: &mut Profile) -> bool {
 }
 
 pub(super) fn reset(s: &mut State, items: &[Item]) -> bool {
-    let free: Vec<Item> = items.iter().copied().filter(|&item| model::reason(s, item).is_none()).collect();
+    let free: Vec<Item> = items.iter().copied().filter(|&item| model::fixed(s, item).is_none()).collect();
     if let ([item], []) = (items, free.as_slice()) {
-        s.menu.note = model::reason(s, *item);
+        s.menu.note = model::fixed(s, *item);
         return false;
     }
     s.menu.undo = None;
     let tuned = free.iter().any(|&item| tunes(s, item));
     let mut change = Change::default();
     let mut others = Vec::new();
+    let mut parts = Vec::new();
+    let mut looks = Vec::new();
     for item in free {
         match (item, default_of(s, item)) {
+            (Item::Body(at), _) => parts.push((usize::from(at), 0)),
+            (Item::Fx(at), _) => looks.push((usize::from(at), crate::candyfx::ROWS[usize::from(at)].default())),
+            (Item::BodyWho | Item::BodyReset, _) => {}
             (_, Some(one)) => change.join(one),
             (Item::Display, _) => return choose(s, item, 1),
             (Item::KeyContext | Item::PadContext, _) if items.len() > 1 => {}
@@ -631,6 +692,8 @@ pub(super) fn reset(s: &mut State, items: &[Item]) -> bool {
         }
     }
     let mut done = change.is_empty() || give(s, change);
+    done &= parts.is_empty() || body(s, &parts);
+    done &= looks.is_empty() || candyfx(s, &looks);
     let mut p = profile::current();
     if others.into_iter().filter(|&item| default_in(s, item, &mut p)).count() > 0 {
         done &= edit_profile(s, |now| *now = p);
@@ -725,6 +788,9 @@ mod tests {
         let legacy_unrelated = profile_text::parse("[mouse]\nsensitivity = 2\n");
         assert_eq!(legacy_unrelated.keys.keys(Action::DpadDown), [0x28, 0]);
         assert_eq!(key_layout(&legacy_unrelated), None, "legacy overlay without explicit Modern signature is Custom");
+        let pc_standard = profile_text::parse("[keys]\nlayout = \"pc\"\n");
+        assert_eq!(pc_standard.base, Base::Pc, "PC standard files still parse for compatibility");
+        assert_eq!(key_layout(&pc_standard), None, "PC standard is Custom, not a third layout choice");
         let explicit_modern = profile_text::parse(&written.replace("DpadDown = \"Down, Z\"", "DpadDown = \"Down\"")
             .replace("LS = \"LShift, CapsLock\"", "LS = \"LShift, \"")
             .replace("RS = \"C, CapsLock\"", "RS = \"C, Mouse3\"")
@@ -784,6 +850,44 @@ mod tests {
         let modern_text = profile_text::write("", &modern);
         assert!(modern_text.contains("Walk = \", \"") && modern_text.contains("RB = \"Mouse1, Mouse5\""));
         assert_eq!(key_layout(&profile_text::parse(&modern_text)), Some(1), "Modern apply over legacy persists");
+    }
+
+    #[test]
+    fn a_key_layout_picked_is_the_one_shown_and_a_reset_stays_with_the_layout_of_the_file() {
+        use super::super::super::bindings::Action;
+        use crate::settings::profile_text;
+        let s = super::super::tests::menu();
+        let mut p = Profile::default();
+        let shown = |p: &Profile| {
+            let layouts = choices::choices_in(&s, p, Item::KeyLayout).unwrap();
+            assert_eq!(layouts.names.len(), 2);
+            assert_eq!(layouts.names, [model::tr("menu.keys.layout.classic"), model::tr("menu.keys.layout.action")]);
+            (layouts.now, layouts.value().to_owned())
+        };
+        assert_eq!(shown(&p), (Some(0), model::tr("menu.keys.layout.classic")));
+        for (k, name) in [(1, "action"), (0, "classic"), (1, "action")] {
+            p.mouse.enabled = false;
+            assert!(in_profile(&mut p, Item::KeyLayout, k));
+            assert_eq!(shown(&p), (Some(k), model::tr(&format!("menu.keys.layout.{name}"))));
+            assert!(p.mouse.enabled, "{name}");
+        }
+        assert!(p.keys.read_line("A", "T"));
+        assert_eq!(shown(&p), (None, model::tr("menu.keys.layout.custom")));
+        assert!(default_in(&s, Item::Bind(Action::A), &mut p));
+        assert_eq!((p.keys.keys(Action::A), shown(&p).0), ([0x0D, 0x20], Some(1)));
+        assert!(p.keys.read_line("A", "T"));
+        assert!(default_in(&s, Item::KeyLayout, &mut p));
+        assert_eq!((shown(&p).0, p.base), (Some(0), Base::Action));
+        let mut pc = profile_text::parse("[keys]\nlayout = \"pc\"\n");
+        assert_eq!(pc.base, Base::Pc);
+        assert_eq!(shown(&pc), (None, model::tr("menu.keys.layout.custom")));
+        assert!(default_in(&s, Item::KeyLayout, &mut pc));
+        assert_eq!((shown(&pc).0, pc.base), (Some(0), Base::Action));
+        let mut unknown = profile_text::parse("[keys]\nlayout = \"other\"\n");
+        assert_eq!(unknown.base, Base::Unknown);
+        assert_eq!(shown(&unknown), (None, model::tr("menu.keys.layout.unknown")));
+        assert!(default_in(&s, Item::KeyLayout, &mut unknown));
+        assert_eq!((shown(&unknown).0, unknown.base), (Some(0), Base::Action));
     }
 
     #[test]

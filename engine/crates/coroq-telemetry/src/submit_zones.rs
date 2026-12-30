@@ -1,5 +1,9 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
+//
+// Indica integration: selective Candy v1.5.1 port adding the finish-recording zone (source
+// stand be98f993ba31daf14b76654d35b8aee0ebde0852; archive SHA-256
+// 82321c38155c4743efe7db6423adbe64db52c33305745cf5e59459c7e6652936).
 
 mod stage_times;
 
@@ -59,6 +63,8 @@ zone_table! {
         SmallSend = "submit: small_send";
         FedHeap = "submit: heap announcements sent";
         CardBefore = "submit: card_before";
+        FinishRecording = "submit: finish pending command lists";
+        Recordings = "submit: lists still being recorded";
         Execute = "submit: execute and signal";
         After = "submit: after the send";
         Sync = "submit: waited-for submission";

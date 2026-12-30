@@ -6,3 +6,10 @@ rustflags = ["-C", "target-cpu=x86-64-v3"]
 
 [env]
 TRACY_CLIENT_SYS_CXXFLAGS = "-DTRACY_NO_CALLSTACK"
+
+[profile.quick]
+inherits = "release"
+lto = "off"
+codegen-units = 16
+incremental = true
+debug = false

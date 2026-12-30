@@ -80,32 +80,36 @@ internal static class Product {
     internal static string ForDisplay(string version) {
         if (String.IsNullOrEmpty(version)) return version;
         int dash = version.IndexOf('-');
-        if (dash > 0 && version.Substring(dash + 1).StartsWith("rc.",StringComparison.OrdinalIgnoreCase)) return version.Substring(0,dash) + " RC." + version.Substring(dash + 4);
+        if (dash > 0) {
+            string pre = version.Substring(dash + 1);
+            if (pre.StartsWith("rc.",StringComparison.OrdinalIgnoreCase)) return version.Substring(0,dash) + " RC." + pre.Substring(3);
+            if (pre.StartsWith("alpha.",StringComparison.OrdinalIgnoreCase)) return version.Substring(0,dash) + " Alpha " + pre.Substring(6);
+        }
         return version;
     }
+#if LOCAL_BENCH
+    // Keep the desktop process name for AgentStore.Alive and the install root for native assets.
+    internal static readonly string Base = Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,@"..\"));
+#else
     internal static readonly string Base = AppDomain.CurrentDomain.BaseDirectory;
+#endif
     internal static bool Enabled(string key) { return Environment.GetEnvironmentVariable(key) != "0"; }
-    internal static string ProfileDir {
-        get {
-            string dir = Environment.GetEnvironmentVariable("COROQ_PROFILE_DIR");
-            if (String.IsNullOrWhiteSpace(dir)) return null;
-            dir = dir.Trim();
-            bool absolute = dir.Length > 2 && ((Char.IsLetter(dir[0]) && dir[1] == ':' && (dir[2] == '\\' || dir[2] == '/')) || dir.StartsWith(@"\\"));
-            if (!absolute) return null;
-            try { return Path.GetFullPath(dir).TrimEnd('\\'); } catch (Exception e) { if (e is ArgumentException || e is NotSupportedException || e is PathTooLongException || e is System.Security.SecurityException) return null; throw; }
-        }
-    }
+    internal const string ProfileCode = "usage.profile-folder",
+        ProfileSaid = "COROQ_PROFILE_DIR does not hold the full path of a folder, and Indica does not open the usual profile in its place";
+    internal static string ProfileDir { get { return ProfileFolder.From(ProfileFolder.Said); } }
     internal static bool TestHeadless { get { return ProfileDir != null && Environment.GetEnvironmentVariable("COROQ_TEST_HEADLESS") == "1"; } }
-    internal static string Roaming { get { string d = ProfileDir; return d != null ? Path.Combine(d,"Roaming") : Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData); } }
-    internal static string Local { get { string d = ProfileDir; return d != null ? Path.Combine(d,"Local") : Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData); } }
+    internal static string PcRoaming { get { string d = ProfileDir; return d != null ? Path.Combine(d,"Roaming") : Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData); } }
+    internal static string PcLocal { get { string d = ProfileDir; return d != null ? Path.Combine(d,"Local") : Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData); } }
+    internal static string Roaming { get { return PortableMode.On ? Path.Combine(PortableMode.Root,"Roaming") : PcRoaming; } }
+    internal static string Local { get { return PortableMode.On ? Path.Combine(PortableMode.Root,"Local") : PcLocal; } }
     internal static void Isolate(ProcessStartInfo start) {
         if (ProfileDir == null) return;
-        Directory.CreateDirectory(Roaming); Directory.CreateDirectory(Local);
-        start.EnvironmentVariables["APPDATA"] = Roaming; start.EnvironmentVariables["LOCALAPPDATA"] = Local;
+        Directory.CreateDirectory(PcRoaming); Directory.CreateDirectory(PcLocal);
+        start.EnvironmentVariables["APPDATA"] = PcRoaming; start.EnvironmentVariables["LOCALAPPDATA"] = PcLocal;
     }
     internal static string Shown(string path) {
         if (String.IsNullOrEmpty(path)) return path;
-        foreach (var pair in new[]{ new KeyValuePair<string,string>(Local,"%LOCALAPPDATA%"), new KeyValuePair<string,string>(Roaming,"%APPDATA%"),
+        foreach (var pair in new[]{ new KeyValuePair<string,string>(PcLocal,"%LOCALAPPDATA%"), new KeyValuePair<string,string>(PcRoaming,"%APPDATA%"),
                                     new KeyValuePair<string,string>(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),"%USERPROFILE%") }) {
             if (String.IsNullOrEmpty(pair.Key)) continue;
             string root = pair.Key.TrimEnd('\\');
@@ -116,7 +120,7 @@ internal static class Product {
     }
     internal sealed class Patch { public string name { get; set; } }
     internal sealed class Receipt { public string revision { get; set; } public string name { get; set; } public string patched_tree { get; set; } public Patch[] patches { get; set; }
-        public string cache_digest { get; set; } }
+        public string cache_digest { get; set; } public Dictionary<string,string> cache_digests { get; set; } }
     internal static readonly string[] EngineNames = {"coroq-engine.exe","coroq-engine-znver5.exe","coroq-engine-znver4.exe"};
     internal static EngineState Engines() {
         var state = EngineState.None;
@@ -193,10 +197,7 @@ internal static class Product {
             return null;
         }
     }
-    internal static string CacheKeyIn(string folder) {
-        var receipt = ReceiptIn(folder);
-        return receipt == null || String.IsNullOrEmpty(receipt.cache_digest) ? null : receipt.cache_digest;
-    }
+    internal static string CacheKeyIn(string folder,string maker = null) { return ShaderKeys.Of(ReceiptIn(folder),maker); }
     internal static bool PreloadAllowed { get { return Enabled("COROQ_PIPELINE_PRECOMPILE"); } }
     internal static string Arguments(Installation game, string console) {
         return "play --console " + (console == "series-s" ? "series-s" : "series-x") + " -- \"" + game.Image + "\"";
@@ -207,6 +208,18 @@ internal static class Product {
     internal static void HandForeground() { if (TestHeadless) return; try { AllowSetForegroundWindow(-1); } catch (Exception) {} }
     internal const string DredVariable = "COROQ_D3D12_DRED";
     internal const string HdrUiWhiteVariable = "COROQ_HDR_UI_NITS";
+    internal static readonly string[] LauncherSets = {HdrUiWhiteVariable,Mods.Variable,"COROQ_LOAD_DLLS","COROQ_STREAM_BUDGET_MB","COROQ_CARD_BUDGET_MB","COROQ_PIPELINE_SHARE","COROQ_PIPELINE_PRECOMPILE",
+        "COROQ_CACHE_DIR","COROQ_DATA_DIR","COROQ_GRAPHICS_FILE"};
+    static readonly string[] LauncherPaths = {Mods.Variable,"COROQ_LOAD_DLLS","COROQ_CACHE_DIR","COROQ_DATA_DIR","COROQ_GRAPHICS_FILE"};
+    internal static string Replaced(ProcessStartInfo command,Func<string,string> onThisPc) {
+        var said = new List<string>();
+        foreach (string name in LauncherSets) {
+            string typed = onThisPc(name), given = command.EnvironmentVariables[name];
+            if (String.IsNullOrEmpty(typed) || typed == given || name == "COROQ_CACHE_DIR" && new[]{"series-s","series-x"}.Any(c => Files.Names.Equals(given,Engine.CacheFor(typed,c)))) continue;
+            said.Add(name + (String.IsNullOrEmpty(given) ? " left out" : Array.IndexOf(LauncherPaths,name) >= 0 ? " replaced" : " now " + given));
+        }
+        return said.Count == 0 ? null : "Variables of this PC that the launcher's own settings replace in this game: " + String.Join(", ",said);
+    }
     internal const string MipTimingVariable = "COROQ_MIP_TIMING";
     internal static void SetMipTiming(ProcessStartInfo start,bool on) {
         if (on && String.IsNullOrEmpty(start.EnvironmentVariables[MipTimingVariable])) start.EnvironmentVariables[MipTimingVariable] = "1";
@@ -226,10 +239,6 @@ internal static class Product {
         if (!asked) return;
         foreach (string name in CardDiagnosticVariables)
             if (String.IsNullOrEmpty(start.EnvironmentVariables[name])) start.EnvironmentVariables[name] = "1";
-    }
-    internal static void ApplyMarkersAfterLoss(ProcessStartInfo start,bool lost) {
-        if (!lost || CleanEngineEnvironment) return;
-        if (String.IsNullOrEmpty(start.EnvironmentVariables[GpuMarkersVariable])) start.EnvironmentVariables[GpuMarkersVariable] = "1";
     }
     internal static ProcessStartInfo Command(Installation game, Preferences p, Locale locale, bool dark, Hardware hardware, string console = null) {
         string cli = Path.Combine(Base,"coroq-cli.exe");
@@ -264,6 +273,10 @@ internal static class Product {
         start.EnvironmentVariables["COROQ_GAME_DIR"] = game.Root;
         start.EnvironmentVariables["COROQ_CACHE_DIR"] = Engine.CacheFor(p.ActiveCache,console);
         start.EnvironmentVariables["COROQ_DATA_DIR"] = p.ActiveData;
+        if (PortableMode.On) {
+            start.EnvironmentVariables["COROQ_MODS_DIR"] = Mods.Folders()[0];
+            start.EnvironmentVariables["COROQ_SCREENSHOTS"] = Shell.ScreenshotsFolder();
+        }
         start.EnvironmentVariables["COROQ_PIPELINE_SHARE"] = "0";
         if (String.IsNullOrEmpty(start.EnvironmentVariables["COROQ_ALLOCATOR"])) start.EnvironmentVariables["COROQ_ALLOCATOR"] = "auto";
         start.EnvironmentVariables["COROQ_AUTO_SEND"] = "0";
@@ -307,6 +320,7 @@ internal static class Engine {
     internal static bool HasDlss(string folder) { return File.Exists(Path.Combine(folder,"streamline","nvngx_dlss.dll")); }
     internal static bool HasFsr(string folder) { return Directory.Exists(Path.Combine(folder,"fsr")); }
     internal static bool HasXess(string folder) { return Directory.Exists(Path.Combine(folder,"xess")); }
+    internal static bool HasLighterDlss(string folder) { return File.Exists(Path.Combine(folder,"dlss-int8","kernels.bin")); }
     internal static string CacheFor(string cache,string console) {
         return Path.Combine(cache,console == "series-s" ? "series-s" : "series-x");
     }
@@ -345,11 +359,11 @@ internal static class Engine {
     }
 }
 internal static class Session {
-    internal static int Run(Preferences prefs,string history,string build,bool snapshots,Func<int> play,Action<string,Exception> missed = null) {
-        if (snapshots) Try("beforeLaunch",missed,() => Snapshot(prefs,history,build,"beforeLaunch"));
+    internal static int Run(Preferences prefs,string history,string build,bool snapshots,Func<int> play,Action<string,Exception> missed = null,Func<bool> held = null) {
+        if (snapshots) Try("beforeLaunch",missed,() => Snapshot(prefs,history,build,"beforeLaunch",held));
         int status = play();
         if ((status == 0 || status == SessionEnd.RestartCode) && snapshots) {
-            string written = Try("afterExit",missed,() => Snapshot(prefs,history,build,"afterExit"));
+            string written = Try("afterExit",missed,() => Snapshot(prefs,history,build,"afterExit",held));
             if (written != null) Try("saveCopy",missed,() => SaveCopy.Put(written,prefs.saveCopy));
         }
         return status;
@@ -362,20 +376,38 @@ internal static class Session {
             return null;
         }
     }
-    static string Snapshot(Preferences prefs,string history,string build,string reason) {
-        if (Archives.Unchanged(prefs.ActiveData,history)) return null;
-        string written = Archives.Write(prefs.ActiveData,history,build,reason,null);
-        Archives.Prune(history,prefs);
-        return written;
+    static string Snapshot(Preferences prefs,string history,string build,string reason,Func<bool> held) {
+        return AutoSaveBackup.Backup(prefs,history,build,reason,held);
     }
 }
-internal static class App {
+internal static partial class App {
+    static partial void SelfTest(string[] args,ref int? status);
+    internal static int ProfileNotOpened(string[] args,string said) {
+        if (args.Length > 0 && args[0] == "--cli") {
+            Cli.AttachParent();
+            Cli.Utf8Console();
+            Cli.AsJson = Cli.JsonSaid(args);
+            return Cli.Fail(Cli.Usage,null,Product.ProfileSaid + ": \"" + said + "\"",Product.ProfileCode);
+        }
+        var locale = new Locale(null);
+        string line = locale.T("profileDirRefused",said);
+        if (Environment.GetEnvironmentVariable("COROQ_TEST_HEADLESS") == "1") { Console.Error.WriteLine(line); return Cli.Usage; }
+        FontPlace.Temporary = true;
+        GlassDialog.Show(null,Shell.SystemDark(),GlassDialog.Tone.Error,GlassDialog.Words.Of(line,locale.T("ok")));
+        return Cli.Usage;
+    }
     [STAThread] internal static int Main(string[] args) {
         LauncherIdentity.Start(args);
         string oldWindows = CompatLayer.Drop(), lostTemp = TempFolder.Settle();
+        int? tested = null;
+        SelfTest(args,ref tested);
+        if (tested.HasValue) return tested.Value;
+        if (args.Length > 0 && args[0] == "--self-test") return 2;
+        string noProfile = ProfileFolder.Refused;
+        if (noProfile != null) return ProfileNotOpened(args,noProfile);
+        FontPlace.Local = () => Product.Local;
         bool plainStart = args.Length == 0;
         if (args.Length == 1 && Shell.StartOptions.Contains(args[0])) { Shell.StartAs = args[0].Substring(2); args = new string[0]; }
-        if (args.Length >= 2 && args[0] == "--stand-in-engine") return Checks.StandInEngine(args);
         if (args.Length == 1 && args[0] == "--rebar-probe") { try { return RebarProbe.Run(); } catch (Exception) { return 1; } }
         Cli.Request cliRun = null;
         string[] cliArgs = null;
@@ -403,9 +435,6 @@ internal static class App {
             args = new string[0];
         }
         bool demo = args.Length > 0 && args[0] == "--ui-demo";
-        bool test = args.Length == 2 && args[0] == "--self-test";
-        string testProfile = test && Product.ProfileDir == null ? Files.Unique(Path.GetTempPath()) : null;
-        if (testProfile != null) Environment.SetEnvironmentVariable("COROQ_PROFILE_DIR",testProfile);
         if (Product.TestHeadless) System.Windows.Media.RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
         GlassWindow.Headless = Product.TestHeadless;
         GlassDialog.Fitted = TextSize.Fit;
@@ -415,7 +444,7 @@ internal static class App {
         int launcher;
         if (args.Length > 0 && args[0] == "--apply-update") {
             if (args.Length != 4 || !Int32.TryParse(args[2],out launcher)) return 2;
-            try { return Updater.Helper(args[1],launcher,args[3]); }
+            try { PortableMode.Look(args[1]); return Updater.Helper(args[1],launcher,args[3]); }
             catch (Exception ex) {
                 try { locale = Locale.At(Path.Combine(Product.Roaming,"Indica")); } catch (Exception) {}
                 GlassDialog.Show(null,Shell.SystemDark(),GlassDialog.Tone.Error,GlassDialog.Words.Of(locale.T("updateHelperFailed") + "\n" + ex.Message,locale.T("ok")));
@@ -424,7 +453,7 @@ internal static class App {
         }
         if (args.Length > 0 && args[0] == "--switch-version") {
             if (args.Length != 4 || !Int32.TryParse(args[2],out launcher)) return 2;
-            try { return VersionSwitch.Helper(args[1],launcher,args[3]); }
+            try { PortableMode.Look(args[1]); return VersionSwitch.Helper(args[1],launcher,args[3]); }
             catch (Exception ex) {
                 try { locale = Locale.At(Path.Combine(Product.Roaming,"Indica")); } catch (Exception) {}
                 GlassDialog.Show(null,Shell.SystemDark(),GlassDialog.Tone.Error,GlassDialog.Words.Of(locale.T("rollbackHelperFailed") + "\n" + ex.Message,locale.T("ok")));
@@ -444,11 +473,18 @@ internal static class App {
             Shell.ReopenPage = args[1]; Shell.ReopenQuiet = true;
             args = new string[0];
         }
-        string home = demo || test ? Files.Unique(Path.GetTempPath()) : RoamingHome;
+        Exception stayed = null;
+        if (args.Length == 2 && args[0] == PortableMode.LeaveArgument && Int32.TryParse(args[1],out agentFrom)) {
+            try { using (var old = Process.GetProcessById(agentFrom)) old.WaitForExit(60000); } catch (Exception) {}
+            stayed = PortableMode.Leave();
+            Shell.ReopenPage = "settings:storage"; Shell.ReopenQuiet = true;
+            args = new string[0];
+        }
+        string home = demo ? Files.Unique(Path.GetTempPath()) : RoamingHome;
         string wanted = home, refused = null;
         try {
-            if (!demo && !test) try { locale = Locale.At(home); } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; }
-            if (!demo && !test && !dump) home = Home(home,out refused);
+            if (!demo) try { locale = Locale.At(home); } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; }
+            if (!demo && !dump) home = Home(home,out refused);
             if (dump) {
                 var settings = Preferences.LoadForReport(home);
                 locale = new Locale(settings.language);
@@ -459,10 +495,6 @@ internal static class App {
                 return 0;
             }
             Directory.CreateDirectory(home);
-            if (test) {
-                StoreClean.Automatic = false;
-                UpdateSource.TestRun = true;
-                Shell.JoinCheckWrites(() => Checks.Run(args[1],home)); return 0; }
             if (!demo && Updater.AtWork(UpdateStore.Current,Product.Version)) return cliRun == null ? 0 : AtWork();
             if (cliRun != null && cliRun.Command == "bench" && cliRun.DryRun) return CliSend.DryRun(cliRun,home,cliArgs);
             bool isolatedProcess = demo || Product.TestHeadless;
@@ -506,7 +538,7 @@ internal static class App {
                     bool canAsk = FolderConflict.Interactive(plainStart,Product.TestHeadless,Environment.UserInteractive)
                         && !File.Exists(Shell.StartMinimizedPath);
                     bool interactive = help && canAsk;
-                    string start = "Launcher started " + Product.Version + " " + FolderConflict.Variable + "=" + (help ? "1" : "0")
+                    string start = "Launcher started " + Product.Version + (PortableMode.On ? " in portable mode" : "") + " " + FolderConflict.Variable + "=" + (help ? "1" : "0")
                         + " " + AgentPolicy.StaSetting + " " + SegmentTrack.Switch + "=" + (SegmentTrack.Enabled ? "1" : "0")
                         + " " + CliChangelog.Variable + "=" + (CliChangelog.Enabled ? "1" : "0")
                         + " " + Shell.PrimaryLauncherSwitch + "=" + (primaryLauncher ? "1" : "0")
@@ -530,6 +562,7 @@ internal static class App {
                 if (lostTemp != null && Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Temporary folder " + Product.Shown(lostTemp) + " refused: " + Product.Shown(Path.GetTempPath()) + " taken instead");
                 locale = new Locale(prefs.language);
                 if (!demo && !FolderPath.Enabled) Archives.Recover(prefs.ActiveData,PlayerProfiles.HistoryOf(prefs,home));
+                if (!demo) try { prefs = CoroqImport.Recover(prefs,home); } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; }
                 bool undone = false;
                 if (!demo) try { undone = Updater.RecoverIfInterrupted(UpdateStore.Current,Product.Version,cliRun == null); } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; }
                 if (!demo) try { undone |= VersionSwitch.Recover(UpdateStore.Current,Product.Version); } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; }
@@ -546,6 +579,7 @@ internal static class App {
                 Shell.CliRun = cliRun;
                 if (steamPlay != null && !demo) return HeadlessPlay.Run(home,prefs,steamPlay);
                 var window = new Shell(home,prefs,demo);
+                if (!demo) AchievementsIntegration.Install(home,prefs);
                 if (cliRun != null) window.Loaded += delegate { window.RunCli(); };
                 if (setAside != null) window.Loaded += delegate { window.SettingsSetAside(setAside); };
                 foreach (string aside in graphicsAside) { string kept = aside; window.Loaded += delegate { window.GraphicsSetAside(kept); }; }
@@ -558,6 +592,7 @@ internal static class App {
                 if (selections.Length > 1) throw new Problem("selectExe");
                 if (selections.Length == 1 && !demo) window.Loaded += delegate { window.OpenArgument(selections[0]); };
                 if (Shell.ReopenPage != null && !demo) window.Loaded += delegate { window.ReopenOn(Shell.ReopenPage); };
+                if (stayed != null) window.Loaded += delegate { window.StillPortable(stayed); };
                 window.PrepareOpening(cliRun != null || Product.TestHeadless,primaryLauncher && !demo,LauncherMonitor.Read);
                 var app = new Application();
                 var failures = new List<DateTime>();
@@ -574,19 +609,18 @@ internal static class App {
                 System.Threading.Tasks.TaskScheduler.UnobservedTaskException += (s,e) => { LogFiles.LauncherCrash(e.Exception,"task"); e.SetObserved(); };
                 app.Run(window);
                 if (!demo) System.Threading.Tasks.Task.Run(() => window.FinishSettings()).GetAwaiter().GetResult();
+                if (!demo) AchievementsIntegration.StopWatch();
                 return window.ExitStatus;
             }
         } catch (Exception ex) {
             if (cliRun != null) return Cli.Fail(Cli.Failed,null,ex is Problem ? locale.Error(ex) : ex.GetType().Name + ": " + ex.Message,ex is Problem ? "failed.run" : "failed.unexpected");
-            if (test || (demo && args.Length > 1)) Console.Error.WriteLine(ex);
+            if (demo && args.Length > 1) Console.Error.WriteLine(ex);
             else if (dump && Console.IsErrorRedirected && Console.OpenStandardError() != Stream.Null) Console.Error.WriteLine(locale.Error(ex));
             else if (ex is Problem) GlassDialog.Show(null,Shell.SystemDark(),GlassDialog.Tone.Error,GlassDialog.Words.Of(locale.Error(ex),locale.T("ok")));
             else OfferCrash(ex,"start",locale);
             return 1;
         } finally {
-            bool swept = !(demo || test) || Swept(home);
-            if (testProfile != null) Swept(testProfile);
-            if (test && !swept) Environment.Exit(1);
+            if (demo) Swept(home);
         }
     }
     static bool Swept(string folder) {
@@ -691,7 +725,7 @@ internal static class App {
     }
     internal static readonly string ConsentHome = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData,Environment.SpecialFolderOption.DoNotVerify),"Indica");
-    internal static string RoamingHome { get { return Product.ProfileDir == null ? ConsentHome : Path.Combine(Product.Roaming,"Indica"); } }
+    internal static string RoamingHome { get { return Product.ProfileDir == null && !PortableMode.On ? ConsentHome : Path.Combine(Product.Roaming,"Indica"); } }
     static string ProbeHome(string folder) {
         if (FolderPath.Enabled) {
             try {
@@ -707,14 +741,14 @@ internal static class App {
         Files.Probe(folder,"homeUnwritable");
         return folder;
     }
+    static string NearHome { get { string local = Product.Local; return String.IsNullOrEmpty(local) ? null : Path.Combine(local,"Indica","settings"); } }
     internal static string Home(string wanted,out string refused) {
         refused = null;
         if (Path.IsPathRooted(wanted)) {
             try { return ProbeHome(wanted); }
             catch (Problem p) { refused = (string)p.Args[1]; }
         } else refused = "%APPDATA%";
-        string local = Product.Local;
-        foreach (var other in new[]{ String.IsNullOrEmpty(local) ? null : Path.Combine(local,"Indica","settings"), Path.Combine(Path.GetTempPath(),"Indica") }) {
+        foreach (var other in new[]{ NearHome, TempHome }) {
             if (other == null) continue;
             try { return ProbeHome(other); } catch (Problem) {}
         }
@@ -728,11 +762,13 @@ internal static class App {
     }
     internal static string[] LockFolders {
         get {
-            return new[]{ ConsentHome,
+            var folders = new[]{ ConsentHome,
                 Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData,Environment.SpecialFolderOption.DoNotVerify),"Indica","settings"),
-                Path.Combine(Path.GetTempPath(),"Indica") };
+                TempHome };
+            return PortableMode.On ? new[]{ RoamingHome }.Concat(folders).ToArray() : folders;
         }
     }
+    static string TempHome { get { return Path.Combine(Path.GetTempPath(),"Indica"); } }
     internal static string LockHome(string[] folders) {
         string reason = null;
         foreach (string folder in folders) {
@@ -746,15 +782,32 @@ internal static class App {
         folder = LockHome(folders);
         return Lock(folder,folders);
     }
-    static FileStream Lock(string home) {
-        try { return new FileStream(Path.Combine(home,"session.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None); }
+    sealed class PairedLock : FileStream {
+        readonly FileStream other;
+        internal PairedLock(string file,FileStream other) : base(file,FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None) { this.other = other; }
+        protected override void Dispose(bool disposing) {
+            base.Dispose(disposing);
+            if (disposing && other != null) other.Dispose();
+        }
+    }
+    static FileStream Lock(string home,FileStream other = null) {
+        try { return new PairedLock(Path.Combine(home,"session.lock"),other); }
         catch (IOException) { return null; }
+    }
+    static FileStream Seen(FileStream session) {
+        try { Directory.CreateDirectory(TempHome); }
+        catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; return session; }
+        FileStream both = null;
+        try { both = Lock(TempHome,session); }
+        catch (UnauthorizedAccessException) { return session; }
+        if (both == null) session.Dispose();
+        return both;
     }
     internal static FileStream Lock(string folder,string[] folders) {
         var session = Lock(folder);
         if (session != null && folders.Any(other => !Files.Names.Equals(other,folder) &&
             !(FolderPath.Enabled && Files.Names.Equals(Confined.FinalFolder(other),folder)) && ProfileFile.Held(other))) { session.Dispose(); return null; }
-        return session;
+        return session != null && PortableMode.On && !Files.Names.Equals(folder,TempHome) ? Seen(session) : session;
     }
     [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr hwnd);
     [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool ShowWindow(IntPtr hwnd,int command);

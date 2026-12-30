@@ -53,7 +53,9 @@ pub(super) fn handed_over() {
     let Some(joined) = JOINED.take() else {
         return;
     };
-    let lead = LEAD.get().after(u32::try_from(joined.elapsed().as_micros()).unwrap_or(MOST_US));
+    let waited = joined.elapsed();
+    coroq_hle::middle_image::update_waited(waited);
+    let lead = LEAD.get().after(u32::try_from(waited.as_micros()).unwrap_or(MOST_US));
     LEAD.set(lead);
     MEAN_US.store(lead.sum / FRAMES, Relaxed);
     HAS_TIME.store(lead.has_time, Relaxed);

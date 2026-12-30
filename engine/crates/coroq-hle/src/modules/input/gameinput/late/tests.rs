@@ -377,7 +377,7 @@ const CASES: [Case; 6] = [
     (&[], false),
     (&[(SWITCH, "0")], false),
     (&[(SWITCH, "1"), ("COROQ_NATIVE_KBM", "0")], false),
-    (&[(SWITCH, "1"), ("COROQ_INPUT_SCRIPT", "a script")], false),
+    (&[(SWITCH, "1"), ("COROQ_INPUT_SCRIPT", "a script")], true),
     (&[(SWITCH, "1"), ("BENCHMARK_RUN_DIR", "a run")], false),
 ];
 

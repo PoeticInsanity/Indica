@@ -192,17 +192,9 @@ mod tests {
 
     #[test]
     fn should_count_an_object_only_for_its_last_holder() {
-        use windows::Win32::Graphics::Direct3D::D3D_FEATURE_LEVEL_11_0;
         use windows::Win32::Graphics::Direct3D12::*;
-        use windows::Win32::Graphics::Dxgi::*;
 
-        let device = unsafe {
-            let factory: IDXGIFactory4 = CreateDXGIFactory2(DXGI_CREATE_FACTORY_FLAGS(0)).expect("factory");
-            let adapter: IDXGIAdapter = factory.EnumWarpAdapter().expect("WARP");
-            let mut device: Option<ID3D12Device> = None;
-            D3D12CreateDevice(&adapter, D3D_FEATURE_LEVEL_11_0, &mut device).expect("WARP device");
-            device.expect("WARP device")
-        };
+        let device = crate::host::software_device();
         let desc = D3D12_HEAP_DESC {
             SizeInBytes: 4 << 20,
             Properties: D3D12_HEAP_PROPERTIES { Type: D3D12_HEAP_TYPE_DEFAULT, ..Default::default() },

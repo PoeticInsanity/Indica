@@ -4,6 +4,7 @@
 use coroq_shader::{ResourceType, RootType};
 
 use crate::device::object::This;
+#[cfg(feature = "diagnostics")]
 use crate::host::HostList;
 use crate::submission::descriptor::View;
 
@@ -99,16 +100,20 @@ impl State {
         self.views = views;
     }
 
-    #[cfg(feature = "diagnostics")]
     pub(super) fn unordered_textures(&self, compute: bool) -> Vec<usize> {
-        let mut keys = Vec::new();
-        self.collect_uav_targets(compute, &mut keys);
-        keys.into_iter()
-            .filter_map(|k| match k {
-                UavTarget::Texture(resource) => Some(resource),
-                UavTarget::Range(..) => None,
-            })
-            .collect()
+        let Some(p) = crate::pipeline::host_pipeline(self.pipeline as This) else {
+            return Vec::new();
+        };
+        let roots = self.roots_ref(compute);
+        let of_a_table = |u: &&coroq_shader::UsedResource| u.root == RootType::Table && u.kind == ResourceType::Uav;
+        let texture = |u: &coroq_shader::UsedResource| {
+            let &Root::Table(table) = roots.get(usize::from(u.slot))? else { return None };
+            match crate::submission::descriptor::view(table + u64::from(u.table_offset_dwords) * 4)? {
+                View::Unordered(r, ..) if crate::textures::resource::buffer_bytes(r as This).is_none() => Some(r),
+                _ => None,
+            }
+        };
+        p.stages.iter().flat_map(|stage| stage.translated().used.iter().filter(of_a_table).filter_map(texture)).collect()
     }
 
     #[cfg(feature = "diagnostics")]

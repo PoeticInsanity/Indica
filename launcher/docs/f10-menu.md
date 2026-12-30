@@ -4,7 +4,7 @@
 
 Change the game's settings while you play: open the menu, find a row, and know when your change applies.
 
-**On this page:** [The pages](#the-pages) · [Open and close the menu](#open-and-close-the-menu) · [Move and change](#move-and-change) · [Find a setting](#find-a-setting) · [When a change applies](#when-a-change-applies) · [See the game](#see-the-game) · [Restart or quit](#restart-or-quit) · [Language](#language)
+**On this page:** [The pages](#the-pages) · [Achievements](#achievements) · [Open and close the menu](#open-and-close-the-menu) · [Move and change](#move-and-change) · [Find a setting](#find-a-setting) · [When a change applies](#when-a-change-applies) · [See the game](#see-the-game) · [Restart or quit](#restart-or-quit) · [Language](#language)
 
 ## The pages
 
@@ -16,6 +16,7 @@ Change the game's settings while you play: open the menu, find a row, and know w
 | [Controls](f10-controls.md) | The keyboard, the mouse, the controller, steering |
 | [Sound](f10-sound.md) | The output, the volume, the speakers, the latency |
 | [Overlay](f10-overlay.md) | The performance panel (F9), its keys, the alerts |
+| [Achievements](#achievements) | When offline achievements are enabled: local progress, filters, 54 base achievements and the completion trophy |
 | [System](f10-system.md) | The language, the console, the DLC, the processor, restarting the game |
 
 - To set all the graphics at once, pick a **Preset** on Quick settings.
@@ -23,16 +24,23 @@ Change the game's settings while you play: open the menu, find a row, and know w
 - A row that means nothing on this PC is not shown. A row fixed for this session stays and says by what: "Set by … for this session; your choice is kept."
 - The launcher's **Game settings** writes the same files: a change made on one side shows on the other. At the first launch, the launcher writes the [recommended settings](recommendations.md) for this PC.
 
+## Achievements
+
+The **Achievements** tab is a dedicated Purple Haze trophy page. It appears only when offline achievements are enabled; existing opt-outs, quiet sync, unlock notifications and the direct `--play` launch are unchanged.
+
+- It shows the same launcher catalog, progress and active profile through a safe read-only bridge view; the engine never writes it. Progress is local only: nothing is uploaded or imported, and there is no network access.
+- Filter the 54 base achievements with **All**, **In progress**, **Unlocked** or **Locked**; the completion trophy is a distinct pinned section above the filtered list and is never counted among the 54. Each row shows its name, full description, percentage and progress bar, with honest status and local dates: unlocked rows show a date or **Unlock date unknown** when it is missing, and locked or in-progress rows show no date. Hidden achievements stay masked until unlocked; missing, invalid or partial data shows a clear state or warning and never invents progress or dates.
+
 ## Open and close the menu
 
 | From | Opens and closes the menu |
 | --- | --- |
 | Keyboard | **F10** |
-| Controller | hold the PS or Home button 0.5 s, or View + Menu together 1 s |
+| Controller | hold the PS or Home button 0.5 s, or View + Menu together 1 s; one may go down before the other |
 
 - The list of pages is at the left. The menu reopens on the page you left.
 - **Open F10 with a controller**, on [Controls](f10-controls.md), picks the gesture.
-- While the menu is open, the game receives no keys and no buttons. The controller's gesture never reaches the game: View or Menu pressed alone reaches it 80 ms later.
+- While the menu is open, the game receives no keys and no buttons. View or Menu pressed alone reaches the game 80 ms later. Pressed at the same moment to open the menu, neither reaches it. If one goes down first, the game gets that one only, as a press.
 - **F9** shows the performance panel. F11 and Alt+Enter switch the window.
 
 ## Move and change

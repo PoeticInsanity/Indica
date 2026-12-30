@@ -248,6 +248,12 @@ struct Parts {
     cap: u64,
 }
 
+impl Parts {
+    fn at_the_start(&self) -> u64 {
+        lower(lower(self.launch, self.rule), self.cap)
+    }
+}
+
 fn parts(
     mode: Option<Mode>,
     automatic: bool,
@@ -317,7 +323,7 @@ fn refill(start: &[u64; CATEGORIES], fit: u64, pool: u64) -> u64 {
     start.iter().sum::<u64>().saturating_sub(under)
 }
 
-pub(super) fn apply(title: &Title, asked: u64) {
+fn parts_now(process: impl FnOnce() -> u64, asked: u64) -> (Parts, u64, u64) {
     let automatic = std::env::var("COROQ_SMALL_CARD_STREAM")
         .ok()
         .is_none_or(|s| s.trim() != "0");
@@ -326,11 +332,26 @@ pub(super) fn apply(title: &Title, asked: u64) {
     let (dedicated, process) = if !automatic && choice.unwrap_or_default() == Mode::Game {
         (0, 0)
     } else {
-        let process = crate::memory::card_budget::figures().map_or(0, |f| f.system);
         let limit = crate::memory::card_budget::requested();
-        (card_size(crate::memory::ballast::effective_size(), limit, third), process)
+        (card_size(crate::memory::ballast::effective_size(), limit, third), process())
     };
-    let p = parts(choice, automatic, third, dedicated, process, asked);
+    (parts(choice, automatic, third, dedicated, process, asked), dedicated, process)
+}
+
+pub(super) fn target_at_the_start(process: u64, asked: u64) -> u64 {
+    parts_now(|| process, asked).0.at_the_start()
+}
+
+#[cfg(test)]
+pub(super) fn target_on_a_card(dedicated: u64, process: u64) -> u64 {
+    parts(None, true, true, dedicated, process, 0).at_the_start()
+}
+
+pub(super) fn apply(title: &Title, asked: u64) {
+    let third = third_on();
+    let choice = forced().or(SETTING.get().copied());
+    let system = || crate::memory::card_budget::figures().map_or(0, |f| f.system);
+    let (p, dedicated, process) = parts_now(system, asked);
     let mode = p.mode;
     super::lower_budget(p.cap);
     let pool_now = unsafe { (title.budget as *const u64).read_volatile() };

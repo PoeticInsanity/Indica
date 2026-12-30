@@ -1,5 +1,9 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
+// IndicaFX and CandyBody integration adapted from Candy v1.5.1 source stand
+// be98f993ba31daf14b76654d35b8aee0ebde0852 (archive SHA-256
+// 82321c38155c4743efe7db6423adbe64db52c33305745cf5e59459c7e6652936). Candy credits its
+// Candy-LARP build, larp-more-better v0.8.1 and Beer by Foxhound via larp-more-better.
 
 use std::sync::LazyLock;
 
@@ -16,6 +20,9 @@ pub(in crate::overlay) enum Icon {
     Sound,
     Panel,
     System,
+    Fx,
+    Body,
+    Trophy,
     Close,
     Quit,
     Previous,
@@ -43,9 +50,19 @@ pub(in crate::overlay) enum Icon {
 }
 
 impl Icon {
+    #[allow(dead_code)]
     pub(in crate::overlay) fn page(i: usize) -> Option<Icon> {
+        Icon::for_tabs(i, 9)
+    }
+
+    pub(in crate::overlay) fn for_tabs(i: usize, tabs: usize) -> Option<Icon> {
         use Icon::*;
-        [Quick, Picture, Screen, Controls, Sound, Panel, System].get(i).copied()
+        let all: &[Icon] = if tabs > 9 {
+            &[Quick, Picture, Screen, Controls, Sound, Panel, Fx, Body, Trophy, System]
+        } else {
+            &[Quick, Picture, Screen, Controls, Sound, Panel, Fx, Body, System]
+        };
+        all.get(i).copied()
     }
 
     pub(in crate::overlay) fn symbol(c: char) -> Option<Icon> {
@@ -71,6 +88,8 @@ impl Icon {
             Icon::Sound => "volume-2",
             Icon::Panel => "gauge",
             Icon::System => "settings",
+            Icon::Fx => "contrast",
+            Icon::Body => "user",
             Icon::Close => "x",
             Icon::Quit => "log-out",
             Icon::Previous => "chevron-left",
@@ -91,7 +110,7 @@ impl Icon {
             Icon::Search => "search",
             Icon::Erase => "delete",
             Icon::Space => "space",
-            Icon::Cross | Icon::Circle | Icon::Triangle | Icon::Square => return None,
+            Icon::Cross | Icon::Circle | Icon::Triangle | Icon::Square | Icon::Trophy => return None,
         })
     }
 }
@@ -99,8 +118,8 @@ impl Icon {
 static SHAPES: LazyLock<Vec<(Icon, Vec<Vec<Point>>)>> = LazyLock::new(|| {
     use Icon::*;
     let all = [
-        Quick, Picture, Screen, Controls, Sound, Panel, System, Close, Quit, Previous, Next, Down, Check, Left, Right, Up, Below,
-        Restart, Loader, Download, Flag, Timer, Activity, Warning, Search, Erase, Space,
+        Quick, Picture, Screen, Controls, Sound, Panel, System, Fx, Body, Trophy, Close, Quit, Previous, Next, Down, Check, Left, Right, Up,
+        Below, Restart, Loader, Download, Flag, Timer, Activity, Warning, Search, Erase, Space,
     ];
     all.into_iter()
         .map(|icon| {
@@ -128,6 +147,13 @@ pub(in crate::overlay) fn turned(out: &mut DrawList, icon: Icon, x: f32, y: f32,
         Icon::Circle => p.ring([12.0, 12.0], 6.5),
         Icon::Triangle => p.path(&[[12.0, 5.0], [19.0, 17.5], [5.0, 17.5], [12.0, 5.0]]),
         Icon::Square => p.path(&[[6.0, 6.0], [18.0, 6.0], [18.0, 18.0], [6.0, 18.0], [6.0, 6.0]]),
+        Icon::Trophy => {
+            p.path(&[[6.0, 4.0], [18.0, 4.0], [18.0, 8.0], [15.0, 11.5], [12.0, 13.0], [9.0, 11.5], [6.0, 8.0], [6.0, 4.0]]);
+            p.path(&[[6.0, 5.0], [3.0, 5.0], [3.0, 8.0], [6.0, 10.0]]);
+            p.path(&[[18.0, 5.0], [21.0, 5.0], [21.0, 8.0], [18.0, 10.0]]);
+            p.path(&[[12.0, 13.0], [12.0, 18.0]]);
+            p.path(&[[8.0, 20.0], [16.0, 20.0]]);
+        }
         _ => {
             if let Some((_, lines)) = SHAPES.iter().find(|(i, _)| *i == icon) {
                 for line in lines {

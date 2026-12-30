@@ -377,6 +377,12 @@ const PAGE: usize = 64 << 10;
 
 struct PhysicalAllocation(OwnedHandle, Box<[std::sync::atomic::AtomicU64]>, usize, Mutex<SlotMap>, bool);
 
+impl Drop for PhysicalAllocation {
+    fn drop(&mut self) {
+        coroq_gpu::memory::unified::memory_for_both_closed(self.0.as_raw_handle());
+    }
+}
+
 static ALIAS_POOL_LEN: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 static ALIAS_POOL_FAULTS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 

@@ -13,13 +13,16 @@ macro_rules! once {
     }};
 }
 
+mod beer;
 mod bind;
+mod bins;
 #[cfg(test)]
 mod canvas_for_test;
 pub(crate) mod census;
 #[cfg(test)]
 pub(crate) mod city;
 mod constants;
+pub(crate) mod depth_again;
 pub(crate) mod depth_first;
 #[cfg(feature = "diagnostics")]
 mod diffuse_views;
@@ -27,6 +30,7 @@ pub(crate) mod drops;
 mod emulated;
 mod entries;
 mod fixed_states;
+mod for_a_lamp;
 mod heap;
 mod indirect;
 pub(crate) use indirect::{Execution, draw_stride, find_signature};
@@ -34,24 +38,33 @@ mod interior;
 pub(crate) use interior::{keeps_translation, takes_listed_words};
 mod left_out;
 mod listing;
+pub(crate) mod launch_runs;
+pub(crate) mod lists;
 mod memo;
 mod mesh_inputs;
+mod middle_carried;
 pub(crate) mod off_256;
+mod picked;
+mod pieces;
 #[cfg(feature = "diagnostics")]
 mod probes;
 mod program_memory;
+pub(crate) use program_memory::{prefetch, prefetch_all};
 mod promoted;
 mod proved;
 mod quad;
 mod rayless_light;
+pub(crate) mod reach;
 mod readable;
 mod record;
 pub(super) mod record_census;
 mod record_stand;
+mod rested;
 mod rr_reads;
 pub(super) use record_stand::enabled as stand_enabled;
 mod roots;
 pub(crate) mod shading_rate;
+pub(crate) mod sheet;
 mod stale_slots;
 mod state;
 mod tables;
@@ -59,11 +72,12 @@ mod tables;
 pub(crate) use tables::ray_counters_for_test;
 #[cfg(test)]
 pub(crate) mod title_for_test;
-#[cfg(feature = "diagnostics")]
 mod unordered;
 mod water;
 #[cfg(test)]
 mod weights_tests;
+mod writer;
+pub(crate) use writer::Writer;
 
 #[cfg(feature = "diagnostics")]
 pub(crate) use self::diffuse_views::{Via, ViewFacts};
@@ -241,7 +255,11 @@ pub(crate) struct State {
     posed: fixed_states::Posed,
     promoted: promoted::Promoted,
     raw_chains: crate::presentation::upscale::raw_shadows::Chains,
+    hits: rested::Hits,
     marks: depth_first::Marks,
+    depth_map: depth_again::Due,
+    lists_here: lists::Here,
+    launch_runs: launch_runs::Launches,
 }
 
 type InputKey = ((u64, u64), u64, u64, u32);
@@ -319,6 +337,7 @@ impl State {
 #[derive(Default)]
 struct Scratch {
     values: Vec<u32>,
+    first: (u64, Vec<u32>),
     made: Vec<(u8, u32)>,
     addresses: Vec<u64>,
     constants: Vec<u32>,
@@ -332,6 +351,7 @@ struct Scratch {
     table: Vec<[u32; 8]>,
     own: Vec<tables::OfItsOwn>,
     wanted: Vec<u32>,
+    reach: Vec<reach::Touch>,
     starved: bool,
 }
 
@@ -340,6 +360,7 @@ impl Scratch {
         use crate::host::Reuse;
         let Scratch {
             values,
+            first,
             made,
             addresses,
             constants,
@@ -353,9 +374,11 @@ impl Scratch {
             table,
             own,
             wanted,
+            reach,
             starved,
         } = self;
         values.reuse();
+        first.1.reuse();
         made.reuse();
         addresses.reuse();
         constants.reuse();
@@ -369,6 +392,7 @@ impl Scratch {
         table.reuse();
         own.reuse();
         wanted.reuse();
+        reach.reuse();
         *starved = false;
     }
 }

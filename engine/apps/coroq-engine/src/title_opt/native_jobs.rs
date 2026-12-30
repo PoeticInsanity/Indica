@@ -1,3 +1,4 @@
+mod used_counts;
 mod visibility;
 
 use std::arch::x86_64::*;
@@ -132,6 +133,7 @@ fn kept(job: &str, placed: Result<(), String>) -> bool {
 }
 
 pub(super) fn install(base: usize, info: &coroq_image::Image, loops: bool) {
+    used_counts::ask();
     let mut placed = Vec::with_capacity(6);
     if place(base, info, &INDEX_LOOKUP, lookup as *const () as usize) {
         placed.push(INDEX_LOOKUP.name);
@@ -469,14 +471,24 @@ const STRIDE: usize = 0x220;
 #[target_feature(enable = "avx2")]
 unsafe extern "win64" fn release_dependencies(graph: *mut u8, job: i16) {
     unsafe {
-        update_dependencies::<false>(graph, job as u32);
+        if used_counts::only(graph) {
+            update_dependencies::<false, true>(graph, job as u32);
+        } else {
+            update_dependencies::<false, false>(graph, job as u32);
+        }
         graph.add(0x1850).write(1);
     }
 }
 
 #[target_feature(enable = "avx2")]
 unsafe extern "win64" fn add_dependencies(graph: *mut u8, job: u32) {
-    unsafe { update_dependencies::<true>(graph, job) };
+    unsafe {
+        if used_counts::only(graph) {
+            update_dependencies::<true, true>(graph, job);
+        } else {
+            update_dependencies::<true, false>(graph, job);
+        }
+    }
 }
 
 #[target_feature(enable = "avx2")]
@@ -491,7 +503,7 @@ unsafe extern "win64" fn merge_pending(out: *mut u8, pending: *const u8) {
 }
 
 #[inline(always)]
-unsafe fn update_dependencies<const ADD: bool>(graph: *mut u8, job: u32) {
+unsafe fn update_dependencies<const ADD: bool, const USED: bool>(graph: *mut u8, job: u32) {
     unsafe {
         let rows = graph.add(0x1aa0).cast::<*const u8>().read();
         let row = rows.add(job as usize * STRIDE);
@@ -513,7 +525,11 @@ unsafe fn update_dependencies<const ADD: bool>(graph: *mut u8, job: u32) {
             };
             let mut carry = load(row.add(offset));
             let mut pending = _mm256_setzero_si256();
-            let unchanged = _mm256_testz_si256(carry, carry) != 0;
+            let none = |bits| _mm256_testz_si256(bits, bits) != 0;
+            let mut unchanged = none(carry);
+            if USED && unchanged {
+                return;
+            }
             for bit in 0..7 {
                 let plane = counts.add(bit * STRIDE + offset);
                 let old = load(plane);
@@ -525,6 +541,7 @@ unsafe fn update_dependencies<const ADD: bool>(graph: *mut u8, job: u32) {
                 carry = if ADD { _mm256_and_si256(old, carry) } else { _mm256_andnot_si256(old, carry) };
                 pending = _mm256_or_si256(pending, next);
                 store(plane, next);
+                unchanged = USED && bit == 3 && none(carry);
             }
             store(counts.add(7 * STRIDE + offset), pending);
         };
@@ -1206,6 +1223,168 @@ mod tests {
                 release_dependencies(g, j);
             }));
             assert!(before == after, "case {n}");
+        }
+    }
+
+    fn case_with_what_waits_in_step(rng: &mut Rng) -> ReleaseCase {
+        let mut case = release_case(rng);
+        let counts = unsafe { case.graph.as_mut_ptr().cast::<u8>().add(case.shift + 0x310) };
+        for byte in 0..ROW {
+            unsafe {
+                let waits = (0..7).fold(0, |all, plane| all | counts.add(plane * ROW + byte).read());
+                counts.add(7 * ROW + byte).write(waits);
+            }
+        }
+        case
+    }
+
+    #[target_feature(enable = "avx2")]
+    unsafe fn used_only<const ADD: bool>(graph: *mut u8, job: i16) {
+        unsafe { update_dependencies::<ADD, true>(graph, job as u32) };
+    }
+
+    #[test]
+    fn only_the_blocks_a_task_uses_are_written_and_all_are_right() {
+        if !avx2() {
+            return;
+        }
+        let mut rng = Rng(0x4e53_ad01_0bad_f00d);
+        for n in 0..1_500 {
+            let case = case_with_what_waits_in_step(&mut rng);
+            let want = release_run(&case, |g, j| update_reference(g, j, u8::wrapping_sub));
+            assert!(want == release_run(&case, |g, j| unsafe { used_only::<false>(g, j) }), "release {n}");
+            let want = release_run(&case, add_reference);
+            assert!(want == release_run(&case, |g, j| unsafe { used_only::<true>(g, j) }), "add {n}");
+        }
+    }
+
+    #[test]
+    fn a_block_no_task_waits_in_is_left_alone() {
+        if !avx2() {
+            return;
+        }
+        let mut rng = Rng(0x4e53_ad02_0bad_f00d);
+        let mut case = release_case(&mut rng);
+        case.rows.iter_mut().for_each(|chunk| chunk.0.fill(0));
+        let before = release_run(&case, |_, _| {});
+        assert!(before == release_run(&case, |g, j| unsafe { used_only::<true>(g, j) }));
+        assert!(before != release_run(&case, |g, j| unsafe { add_dependencies(g, j as u32) }));
+    }
+
+    #[test]
+    fn a_graph_keeps_its_counts_right_task_after_task_and_a_wrong_one_is_put_right() {
+        if !avx2() {
+            return;
+        }
+        const TASKS: usize = 40;
+        const NAMED_BY_NONE: usize = 9 * 32 + 5;
+        const TIMES: usize = 200_000;
+        let mut rng = Rng(0x4e53_ad04_0bad_f00d);
+        let mut rows = aligned_bytes(TASKS * ROW);
+        for half in rows.iter_mut().flat_map(|chunk| chunk.0.chunks_exact_mut(16)) {
+            if rng.below(3) == 0 {
+                half.fill_with(|| rng.next() as u8 & rng.next() as u8);
+            }
+        }
+        let named = unsafe { std::slice::from_raw_parts_mut(rows.as_mut_ptr().cast::<u8>(), TASKS * ROW) };
+        named.chunks_exact_mut(ROW).for_each(|row| row[8 * 32..11 * 32].fill(0));
+        let mut graphs = [(); 2].map(|()| aligned_bytes(GRAPH_LEN + 64));
+        let [ours, whole] = graphs.each_mut().map(|graph| graph.as_mut_ptr().cast::<u8>());
+        for graph in [ours, whole] {
+            unsafe {
+                std::ptr::write_bytes(graph, 0, GRAPH_LEN + 64);
+                graph.add(0x1aa0).cast::<*const u8>().write(rows.as_ptr().cast());
+                graph.add(0x1aa8).cast::<u16>().write(TASKS as u16);
+            }
+        }
+        let all = |graph: *mut u8| unsafe { std::slice::from_raw_parts(graph, GRAPH_LEN + 8) };
+        let mut runs = [false; TASKS];
+        let mut step = || {
+            let task = rng.below(TASKS as u64) as usize;
+            runs[task] = !runs[task];
+            unsafe {
+                if runs[task] {
+                    add_dependencies(ours, task as u32);
+                    add_reference(whole, task as i16);
+                } else {
+                    release_dependencies(ours, task as i16);
+                    release_reference(whole, task as i16);
+                }
+            }
+        };
+        used_counts::LIT_FOR_TEST.set(true);
+        for n in 0..5_000 {
+            step();
+            assert!(all(ours) == all(whole), "step {n}");
+        }
+        let wrong = unsafe { ours.add(0x310 + 7 * ROW + NAMED_BY_NONE) };
+        let put_right = [(); 4].map(|()| {
+            unsafe { wrong.write(1) };
+            (0..TIMES).position(|_| {
+                step();
+                all(ours) == all(whole)
+            })
+        });
+        used_counts::LIT_FOR_TEST.set(false);
+        println!("put right after {put_right:?} tasks");
+        assert!(put_right.iter().all(Option::is_some) && put_right.iter().any(|after| *after > Some(0)), "{put_right:?}");
+    }
+
+    #[test]
+    #[ignore = "a bench: a task that starts and one that ends, two threads in turn on the same counts"]
+    fn used_counts_bench() {
+        use std::sync::atomic::AtomicUsize;
+        use windows_sys::Win32::System::Threading::{GetCurrentThread, SetThreadAffinityMask};
+        const JOBS: usize = 2048;
+        const TIMES: usize = 40_000;
+        assert!(avx2());
+        for (processors, share) in [[4u32, 8], [6, 22]].into_iter().flat_map(|p| [5, 30, 100].map(|share| (p, share))) {
+            let mut rng = Rng(0x4e53_ad03_0bad_f00d);
+            let mut rows = aligned_bytes(JOBS * ROW);
+            for chunk in &mut rows {
+                if rng.below(100) < share {
+                    chunk.0.fill_with(|| rng.next() as u8 & rng.next() as u8 & rng.next() as u8);
+                }
+            }
+            let mut graph = aligned_bytes(GRAPH_LEN + 32);
+            let at = graph.as_mut_ptr() as usize;
+            unsafe { ((at + 0x1aa0) as *mut *const u8).write_unaligned(rows.as_ptr().cast()) };
+            for (name, used) in [("all", false), ("used", true)].repeat(3) {
+                let turn = &AtomicUsize::new(0);
+                let ticks = std::thread::scope(|scope| {
+                    let threads = [0, 1].map(|me| {
+                        scope.spawn(move || unsafe {
+                            assert_ne!(SetThreadAffinityMask(GetCurrentThread(), 1 << processors[me]), 0);
+                            let graph = at as *mut u8;
+                            let mut spent = 0;
+                            for time in (me..TIMES).step_by(2) {
+                                while turn.load(Ordering::Acquire) != time {
+                                    std::hint::spin_loop();
+                                }
+                                let (ends, starts) = (time % JOBS, (time + 8) % JOBS);
+                                let from = _rdtsc();
+                                if used {
+                                    if time >= 8 {
+                                        used_only::<false>(graph, ends as i16);
+                                    }
+                                    used_only::<true>(graph, starts as i16);
+                                } else {
+                                    if time >= 8 {
+                                        release_dependencies(graph, ends as i16);
+                                    }
+                                    add_dependencies(graph, starts as u32);
+                                }
+                                spent += _rdtsc() - from;
+                                turn.store(time + 1, Ordering::Release);
+                            }
+                            spent
+                        })
+                    });
+                    threads.map(|thread| thread.join().unwrap()).iter().sum::<u64>()
+                });
+                println!("{processors:?}, {share} % of the blocks used, {name}: {} ticks", ticks / TIMES as u64);
+                unsafe { std::ptr::write_bytes((at + 0x310) as *mut u8, 0, 8 * ROW) };
+            }
         }
     }
 

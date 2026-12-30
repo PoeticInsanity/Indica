@@ -607,7 +607,7 @@ mod tests {
     #[test]
     fn each_instruction_is_told_once_a_zone_and_a_thread_with_the_functions_it_is_in() {
         let module = |base: usize, path: &str| Module { base, end: base + 0x1000, table: null(), count: 0, path: path.into() };
-        let modules = [module(0x10000, "D:\\images\\title.dll"), module(0x40000, "driver.dll")];
+        let modules = [module(0x10000, "C:\\images\\title.dll"), module(0x40000, "driver.dll")];
         let place = |functions: &[u32]| Rc::new(Place { module: 0, functions: functions.to_vec(), line: String::new() });
         let (title, driver) = (place(&[4, 9]), place(&[7]));
         let look = |at: u64, phase: u8, group: u16, cycles: u64, blocked: bool| Stack {

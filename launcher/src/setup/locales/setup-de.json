@@ -115,5 +115,6 @@
   "closeAndUninstall": "Indica schließen und deinstallieren",
   "lockedAtRestart": "Diese Dateien werden beim nächsten Neustart von Windows entfernt:",
   "failInUse": "Beenden Sie Indica über sein Fenster oder das Symbol neben der Uhr und klicken Sie auf „Erneut versuchen“",
-  "ok": "OK"
+  "ok": "OK",
+  "failProfileDir": "Es wurde nichts installiert oder entfernt. Die Variable COROQ_PROFILE_DIR muss den vollständigen Pfad eines Ordners enthalten, etwa C:\\Indica-test, sie enthält aber „{0}“. Korrigieren oder entfernen Sie die Variable und versuchen Sie es erneut."
 }

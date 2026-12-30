@@ -4,6 +4,7 @@
 use std::ops::Range;
 use std::sync::OnceLock;
 
+use coroq_shader::emit::HostShader;
 use windows::Win32::Graphics::Direct3D12::D3D12_GPU_DESCRIPTOR_HANDLE;
 
 use crate::device::object::This;
@@ -59,7 +60,7 @@ pub(in crate::submission::draw) fn on_now() -> bool {
 const TABLES_MOST: usize = 12;
 
 #[derive(Debug)]
-struct TableRead {
+pub(in crate::submission::draw) struct TableRead {
     slot: u8,
     every_slot: bool,
     base: i32,
@@ -75,6 +76,39 @@ pub(super) struct Recipe {
     direct: Box<[(u32, u32, usize)]>,
     words: u32,
     before: u32,
+}
+
+#[derive(Clone, Copy)]
+pub(in crate::submission::draw) struct OnePass<'a> {
+    pub(in crate::submission::draw) tables: &'a [TableRead],
+    pub(in crate::submission::draw) bits: &'a [u64],
+    pub(in crate::submission::draw) direct: &'a [(u32, u32, usize)],
+    pub(in crate::submission::draw) words: u32,
+    pub(in crate::submission::draw) before: u32,
+    pub(in crate::submission::draw) constants: u16,
+    pub(in crate::submission::draw) packed: bool,
+    pub(in crate::submission::draw) direct_rows: bool,
+}
+
+impl<'a> OnePass<'a> {
+    pub(in crate::submission::draw) fn of(
+        host: &HostShader,
+        direct_rows: bool,
+        reads: &'a ListReads,
+        plans: &[TablePlan],
+    ) -> Option<Self> {
+        let recipe = reads.recipe(plans)?;
+        Some(OnePass {
+            tables: &recipe.tables,
+            bits: &recipe.bits,
+            direct: &recipe.direct,
+            words: recipe.words,
+            before: recipe.before,
+            constants: u16::try_from(host.direct_cbvs.len()).ok()?,
+            packed: host.packed_shifts,
+            direct_rows,
+        })
+    }
 }
 
 #[derive(Default)]
@@ -174,11 +208,11 @@ struct Counted {
 }
 
 impl State {
-    pub(super) fn in_one_pass(
+    pub(super) fn in_one_pass<'p>(
         &mut self,
         list: &HostList,
-        program: &Program<'_>,
-        recipe: &Recipe,
+        program: &impl Fn() -> Program<'p>,
+        pass: OnePass<'_>,
         compute: bool,
         made: &mut Vec<(u8, u32)>,
     ) -> Passed {
@@ -189,7 +223,7 @@ impl State {
         let Some((host, region)) = heap.host().and_then(|host| Some((host, stage::region_in(&host.heap)?))) else {
             return Passed::Refused;
         };
-        let Some(tables) = self.tables_to_read(heap, recipe, compute) else {
+        let Some(tables) = self.tables_to_read(heap, pass.tables, compute) else {
             return Passed::Refused;
         };
         let live = self.live.begin();
@@ -202,21 +236,21 @@ impl State {
         let ground = Ground {
             host,
             heap_key: std::ptr::from_ref(heap) as usize,
-            packed: program.host.packed_shifts,
-            shifted: program.direct_rows && in_place(),
+            packed: pass.packed,
+            shifted: pass.direct_rows && in_place(),
         };
         self.scratch.fills.clear();
         let mut words = std::mem::take(&mut self.scratch.words);
-        words.open(recipe.words as usize, host.title_null());
-        let lists = self.lists_read_there(list, program, recipe, (&tables, compute), &ground, once, &mut words.words, made);
+        words.open(pass.words as usize, host.title_null());
+        let lists = self.lists_read_there(list, program, pass, (&tables, compute), &ground, once, &mut words.words, made);
         self.scratch.words = words;
         lists.map_or(Passed::Dropped, Passed::Made)
     }
 
-    fn tables_to_read(&self, heap: &Heap, recipe: &Recipe, compute: bool) -> Option<[Table; TABLES_MOST]> {
+    fn tables_to_read(&self, heap: &Heap, reads: &[TableRead], compute: bool) -> Option<[Table; TABLES_MOST]> {
         let mut tables = [Table::Unset; TABLES_MOST];
         let (roots, slots) = (self.roots_ref(compute), &self.table_slots[usize::from(compute)]);
-        for (read, to) in recipe.tables.iter().zip(&mut tables) {
+        for (read, to) in reads.iter().zip(&mut tables) {
             let slot = usize::from(read.slot);
             let Some(&Root::Table(table)) = roots.get(slot) else { continue };
             let Some(first) = heap.index(table) else {
@@ -235,11 +269,11 @@ impl State {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn lists_read_there(
+    fn lists_read_there<'p>(
         &mut self,
         list: &HostList,
-        program: &Program<'_>,
-        recipe: &Recipe,
+        program: &impl Fn() -> Program<'p>,
+        pass: OnePass<'_>,
         (tables, compute): (&[Table; TABLES_MOST], bool),
         ground: &Ground<'_>,
         mut once: AtOnce,
@@ -247,14 +281,14 @@ impl State {
         made: &mut Vec<(u8, u32)>,
     ) -> Option<D3D12_GPU_DESCRIPTOR_HANDLE> {
         let (host, heap_key) = (ground.host, ground.heap_key);
-        let (chunk, offset, to) = self.room_for(list, recipe, ground)?;
+        let (chunk, offset, to) = self.room_for(list, (pass.words, pass.before), ground)?;
         self.scratch.starts.clear();
         let mut counted = Counted::default();
-        for ((read, table), plan) in recipe.tables.iter().zip(tables).zip(program.tables) {
+        for (n, (read, table)) in pass.tables.iter().zip(tables).enumerate() {
             let (table, first, layout, runs, count) = match *table {
                 Table::Unset => continue,
                 Table::Elsewhere => {
-                    for used in &plan.used {
+                    for used in &program().tables[n].used {
                         if !self.past_host(used, compute) {
                             self.table_entry(list, used, compute);
                         }
@@ -263,14 +297,14 @@ impl State {
                 }
                 Table::At { table, first, layout, runs, count } => (table, first, layout, runs, count),
             };
-            let bits = within(&recipe.bits, &read.bits);
+            let bits = within(pass.bits, &read.bits);
             if bits.is_empty() {
                 tablefill::add(N::Unlisted, 1);
                 made.push((read.slot, 0));
                 continue;
             }
-            let alone = within(&recipe.bits, &read.alone);
-            let direct = within(&recipe.direct, &read.direct);
+            let alone = within(pass.bits, &read.alone);
+            let direct = within(pass.direct, &read.direct);
             let mut named = layout + 24;
             for (class, named_there) in (0..).zip(runs) {
                 for _ in 0..named_there {
@@ -312,9 +346,12 @@ impl State {
                 }
             }
             #[cfg(feature = "diagnostics")]
-            self.constant_reads_told(program, plan, table, |k| {
-                words.get(usize::try_from(read.base + k as i32).ok()?).copied().filter(|_| holds(bits, k as u32))
-            });
+            {
+                let program = program();
+                self.constant_reads_told(&program, &program.tables[n], table, |k| {
+                    words.get(usize::try_from(read.base + k as i32).ok()?).copied().filter(|_| holds(bits, k as u32))
+                });
+            }
             made.push((read.slot, ((offset as i64 + 4 * i64::from(read.base)) * 8) as u32));
         }
         once.settle(list);
@@ -332,8 +369,8 @@ impl State {
         self.list_views.get(&(heap_key, chunk)).map(|&view| host.gpu_handle(view))
     }
 
-    fn room_for(&mut self, list: &HostList, recipe: &Recipe, ground: &Ground<'_>) -> Option<(usize, u64, *mut u32)> {
-        let (words, before) = (recipe.words as usize, u64::from(recipe.before));
+    fn room_for(&mut self, list: &HostList, (words, before): (u32, u32), ground: &Ground<'_>) -> Option<(usize, u64, *mut u32)> {
+        let (words, before) = (words as usize, u64::from(before));
         if words == 0
             && let Some(chunk) = self.list_room.chunk((self.part, list.id(), ground.heap_key))
             && self.list_views.contains_key(&(ground.heap_key, chunk))

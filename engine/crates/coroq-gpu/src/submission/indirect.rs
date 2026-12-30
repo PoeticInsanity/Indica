@@ -6,12 +6,20 @@ use windows::Win32::Graphics::Direct3D::ID3DBlob;
 use windows::Win32::Graphics::Direct3D12::*;
 use windows::core::s;
 
+use crate::host::compute_queue::first_bind;
 use crate::host::{HostList, host};
 
+pub(crate) mod bins;
+pub(crate) mod counted;
 pub(crate) mod emulated;
 pub(crate) mod group;
 pub(crate) mod guard;
+pub(crate) mod held;
+pub(crate) mod lists;
+pub(crate) mod numbers;
+pub(crate) mod together;
 pub(crate) mod unwritten;
+pub(crate) mod whole;
 
 const CLAMP_HLSL: &str = r#"
 cbuffer Record : register(b0) {
@@ -19,30 +27,19 @@ cbuffer Record : register(b0) {
     uint stride;
     uint records;
     uint args_offset;
-    // Bit 0: a count buffer bounds the records. Bit 2: one dispatch,
-    // written as SPLIT records of at most 65,535 groups in x each. Bit 3:
-    // the check below. Bit 4: records bounded for the indirect guard,
-    // which charge nothing to the budget.
     uint has_count;
-    // (In the check: the program's tag.)
     uint count_offset;
 };
 StructuredBuffer<uint> src_args : register(t0);
 StructuredBuffer<uint> count_buf : register(t1);
 RWStructuredBuffer<uint> dst_args : register(u0);
-// The list's work so far (vertex instances, threads): past the budget,
-// records run empty.
 RWStructuredBuffer<uint> budget : register(u1);
+#ifdef HELD
+RWStructuredBuffer<uint> past : register(u2);
+#endif
 static const uint BUDGET = 1u << 27;
-// Groups of one dispatch; more run empty.
 static const uint GROUPS = 1u << 20;
 static const uint SPLIT = 4;
-// Each group charges the budget once: the costs of its records go here,
-// one thread charges their sum, saturating as each record would in lane
-// order, and every thread then reads whether its own record fitted. A
-// compare and swap per record, 64 threads racing for one word, cost a
-// round for each record, and in memory the CPU maps (where the
-// budget was) every atomic crosses the bus on a card of its own.
 groupshared uint costs[64];
 groupshared uint fits[64];
 groupshared uint largest_asked;
@@ -50,17 +47,13 @@ groupshared uint all_asked;
 [numthreads(64, 1, 1)]
 void main(uint3 id : SV_DispatchThreadID, uint gi : SV_GroupIndex) {
     uint eff_count = records;
-    // Bit 3: the check of one dispatch record executed as made (one group,
-    // diagnostics): budget word 7 counts a record that asks more than
-    // 65,535 groups in a dimension, word 8 takes the largest x, word 9 the
-    // tag of a program whose record did. No record is active then: nothing
-    // else is charged or written.
     if ((has_count & 8u) != 0) {
         if (id.x == 0) {
             uint at = args_offset / 4u;
             uint3 given = uint3(src_args[at], src_args[at + 1u], src_args[at + 2u]);
             uint was;
-            if (max(given.x, max(given.y, given.z)) > 65535u) {
+            uint across = max(given.y, given.z);
+            if (given.x > records || across > (records > 65535u ? 1u : 65535u)) {
                 InterlockedAdd(budget[7], 1u, was);
                 InterlockedMax(budget[9], count_offset, was);
             }
@@ -69,15 +62,23 @@ void main(uint3 id : SV_DispatchThreadID, uint gi : SV_GroupIndex) {
         eff_count = 0;
     }
     bool split = (has_count & 4u) != 0;
+    bool asked_later = (has_count & 512u) != 0;
+    uint how = has_count;
     if ((has_count & 1u) != 0) {
         eff_count = min(eff_count, count_buf[count_offset / 4u]);
     }
-    // Threads past the records take part in the group's charge (cost 0)
-    // and store nothing.
     bool active = id.x < eff_count;
     uint stride_words = stride / 4u;
     uint src_at = (args_offset / 4u) + id.x * stride_words;
     uint dst_at = id.x * stride_words;
+    [branch]
+    if (asked_later) {
+        eff_count = min(eff_count, count_buf[0]);
+        active = id.x < eff_count;
+        src_at = count_buf[1u + 2u * id.x];
+        how = count_buf[2u + 2u * id.x];
+        dst_at = id.x * SPLIT * 3u;
+    }
     uint rkind = kind;
     uint cost = 0;
     uint asked = 0;
@@ -88,10 +89,7 @@ void main(uint3 id : SV_DispatchThreadID, uint gi : SV_GroupIndex) {
         all_asked = 0;
     }
     if (active && rkind <= 1) {
-        // Draws: vertex or index count, then instances.
         uint2 want = uint2(src_args[src_at], src_args[src_at + 1u]);
-        // A record of 2^23 vertices or indices an instance, or more, is a slot the title has not
-        // filled (it leaves all ones there): it runs empty and charges nothing.
         if (want.x >= (1u << 23)) {
             want = uint2(0, 0);
         }
@@ -101,26 +99,24 @@ void main(uint3 id : SV_DispatchThreadID, uint gi : SV_GroupIndex) {
         draw_counts = uint2(count, instances);
     } else if (active && rkind == 2) {
         uint3 given = uint3(src_args[src_at], src_args[src_at + 1u], src_args[src_at + 2u]);
+#ifdef HELD
+        uint3 g = min(given, (how & 1024u) != 0 ? OF_THE_PARTICLES : 65535u);
+        if ((how & 2048u) != 0 && g.z <= 1u && g.y <= 1u && given.x <= GROUPS) {
+            g.x = given.x;
+        }
+#else
         uint3 g = min(given, uint3(65535u, 65535u, 65535u));
-        // In parts: one dimension, and not the garbage of an argument
-        // nothing wrote.
-        bool split_2d = (has_count & 256u) != 0;
+        bool split_2d = (how & 256u) != 0;
         if (split && g.z <= 1u && (split_2d || g.y <= 1u) && given.x <= SPLIT * 65535u) {
             g.x = given.x;
         }
+#endif
         if (g.z != 0 && g.y != 0 && g.x > (GROUPS / g.z) / g.y) {
             g = uint3(0, 0, 0);
         }
-        // A dispatch in parts is not charged to the list's budget: it is
-        // bounded above (GROUPS, and SPLIT times 65,535 in x), and a list with
-        // many of them at a large render size must not run the last empty.
         cost = split ? 0u : g.x * g.y * g.z * 64u;
         groups = g;
     } else if (active) {
-        // Mesh dispatches: the console's are one-dimensional. A record over
-        // the most a dispatch runs is a slot the title has not filled (all
-        // ones): it runs empty, as 65,535 groups would read past every
-        // buffer beside it.
         uint3 g = uint3(src_args[src_at], src_args[src_at + 1u], src_args[src_at + 2u]);
         if ((has_count & 32u) != 0 && g.y == 0u && g.z == 0u) {
             g = g.x > 65535u ? uint3(0, 0, 0) : uint3(g.x, min(g.x, 1u), min(g.x, 1u));
@@ -134,27 +130,16 @@ void main(uint3 id : SV_DispatchThreadID, uint gi : SV_GroupIndex) {
         cost = g.x * g.y * g.z * 128u;
         groups = g;
     }
-    // The budget is sized for the records run in parts: guarded records
-    // are bounded alone.
     costs[gi] = (has_count & 16u) != 0 ? 0u : cost;
     GroupMemoryBarrierWithGroupSync();
     if (active && rkind > 2) {
-        // Diagnostics, in the budget buffer's next words (below): the
-        // largest group count a mesh record asked for, and the groups
-        // asked in all.
         uint was;
         InterlockedMax(largest_asked, asked, was);
         InterlockedAdd(all_asked, min(asked, 1u << 24), was);
     }
-    // The group's own records: none for a group past a count buffer's
-    // count (an execution may ask for thousands and count a few), which
-    // touches the budget not at all, as its threads did not before.
     uint first = id.x - gi;
     uint n = eff_count > first ? min(64u, eff_count - first) : 0u;
     if (gi == 0 && n > 0) {
-        // What the records charge, from `before` on, in lane order: a
-        // record that does not fit whole runs empty and takes the rest.
-        // Only the group's own records are walked.
         uint before;
         InterlockedOr(budget[0], 0, before);
         while (before < BUDGET) {
@@ -193,8 +178,6 @@ void main(uint3 id : SV_DispatchThreadID, uint gi : SV_GroupIndex) {
     }
     bool over = fits[gi] == 0;
     {
-        // Diagnostics, budget words 5 and 6: the records whose counts
-        // leave here other than the title wrote them (5), all (6).
         bool changed;
         if (rkind <= 1) {
             uint2 out2 = over ? uint2(0, 0) : draw_counts;
@@ -208,13 +191,23 @@ void main(uint3 id : SV_DispatchThreadID, uint gi : SV_GroupIndex) {
         if (changed) {
             InterlockedAdd(budget[5], 1u, noted);
         }
-        uint watched = has_count >> 16;
+        uint watched = how >> 16;
         if (watched != 0) {
             uint3 given = uint3(src_args[src_at], src_args[src_at + 1u], rkind <= 1 ? 1u : src_args[src_at + 2u]);
+#ifdef HELD
+            uint side = max(given.x, max(given.y, given.z));
+            if ((how & 4096u) != 0 && side > past[watched * 2u]) {
+                InterlockedMax(past[watched * 2u], side, noted);
+            }
+            if (any(given > groups) && side > past[watched * 2u + 1u]) {
+                InterlockedMax(past[watched * 2u + 1u], side, noted);
+            }
+#else
             uint3 kept = rkind <= 1 ? uint3(draw_counts, 1u) : groups;
             if (all(given != 0u) && (over || any(kept == 0u))) {
                 InterlockedAdd(budget[watched], 1u, noted);
             }
+#endif
         }
     }
     if (rkind <= 1) {
@@ -233,7 +226,11 @@ void main(uint3 id : SV_DispatchThreadID, uint gi : SV_GroupIndex) {
         if (split) {
             for (uint part = 0; part < SPLIT; part++) {
                 uint before = part * 65535u;
+#ifdef HELD
+                uint x = groups.x;
+#else
                 uint x = groups.x > before ? min(groups.x - before, 65535u) : 0u;
+#endif
                 dst_args[dst_at + part * 3u] = x;
                 dst_args[dst_at + part * 3u + 1u] = groups.y;
                 dst_args[dst_at + part * 3u + 2u] = groups.z;
@@ -253,6 +250,7 @@ void main(uint3 id : SV_DispatchThreadID, uint gi : SV_GroupIndex) {
 struct ClampPipeline {
     root: ID3D12RootSignature,
     pso: ID3D12PipelineState,
+    told: Option<u64>,
 }
 
 unsafe impl Send for ClampPipeline {}
@@ -264,6 +262,7 @@ fn clamp() -> Option<&'static ClampPipeline> {
 
 pub(crate) fn warm_clamp() -> bool {
     let (within, _) = parts_mode().counts();
+    held::warm();
     clamp().is_some() && clamp_for(within).is_some()
 }
 
@@ -287,23 +286,25 @@ fn build_clamp(parts: u32) -> windows::core::Result<ClampPipeline> {
 }
 
 fn build_clamp_on(device: &ID3D12Device, parts: u32) -> windows::core::Result<ClampPipeline> {
-    compile_clamp(device, &clamp_source(parts))
+    let told = if parts == held::PARTS { Some(held::told().ok_or_else(windows::core::Error::empty)?) } else { None };
+    compile_clamp(device, &clamp_source(parts), told)
 }
 
 fn clamp_source(parts: u32) -> std::borrow::Cow<'static, str> {
     if parts == SPLIT {
         return std::borrow::Cow::Borrowed(CLAMP_HLSL);
     }
-    std::borrow::Cow::Owned(CLAMP_HLSL.replacen(
+    let source = CLAMP_HLSL.replacen(
         CLAMP_SPLIT_LINE,
         &format!("static const uint SPLIT = {parts};"),
         1,
-    ))
+    );
+    std::borrow::Cow::Owned(if parts == held::PARTS { held::defines() + &source } else { source })
 }
 
 const CLAMP_SPLIT_LINE: &str = "static const uint SPLIT = 4;";
 
-fn compile_clamp(device: &ID3D12Device, source: &str) -> windows::core::Result<ClampPipeline> {
+fn compile_clamp(device: &ID3D12Device, source: &str, told: Option<u64>) -> windows::core::Result<ClampPipeline> {
     let mut code: Option<ID3DBlob> = None;
     let mut errors: Option<ID3DBlob> = None;
     let compiled = unsafe {
@@ -334,7 +335,7 @@ fn compile_clamp(device: &ID3D12Device, source: &str) -> windows::core::Result<C
         return Err(e);
     }
     let code = code.ok_or_else(windows::core::Error::empty)?;
-    let root = clamp_root_signature(device)?;
+    let root = clamp_root_signature(device, told.is_some())?;
     unsafe {
         let bytes =
             std::slice::from_raw_parts(code.GetBufferPointer().cast::<u8>(), code.GetBufferSize());
@@ -346,21 +347,20 @@ fn compile_clamp(device: &ID3D12Device, source: &str) -> windows::core::Result<C
             },
             ..Default::default()
         }))?;
-        Ok(ClampPipeline { root, pso })
+        Ok(ClampPipeline { root, pso: first_bind::born(pso), told })
     }
 }
 
-fn clamp_root_signature(device: &ID3D12Device) -> windows::core::Result<ID3D12RootSignature> {
-    crate::host::root_signature_from_params(
-        device,
-        &[
-            crate::host::root_param_constants(0, 6),
-            crate::host::root_param_descriptor(D3D12_ROOT_PARAMETER_TYPE_SRV, 0),
-            crate::host::root_param_descriptor(D3D12_ROOT_PARAMETER_TYPE_SRV, 1),
-            crate::host::root_param_descriptor(D3D12_ROOT_PARAMETER_TYPE_UAV, 0),
-            crate::host::root_param_descriptor(D3D12_ROOT_PARAMETER_TYPE_UAV, 1),
-        ],
-    )
+fn clamp_root_signature(device: &ID3D12Device, told: bool) -> windows::core::Result<ID3D12RootSignature> {
+    let params = [
+        crate::host::root_param_constants(0, 6),
+        crate::host::root_param_descriptor(D3D12_ROOT_PARAMETER_TYPE_SRV, 0),
+        crate::host::root_param_descriptor(D3D12_ROOT_PARAMETER_TYPE_SRV, 1),
+        crate::host::root_param_descriptor(D3D12_ROOT_PARAMETER_TYPE_UAV, 0),
+        crate::host::root_param_descriptor(D3D12_ROOT_PARAMETER_TYPE_UAV, 1),
+        crate::host::root_param_descriptor(D3D12_ROOT_PARAMETER_TYPE_UAV, 2),
+    ];
+    crate::host::root_signature_from_params(device, &params[..if told { 6 } else { 5 }])
 }
 
 pub(crate) fn stride_floor(kind: u32) -> Option<u32> {
@@ -395,7 +395,7 @@ pub(crate) const MOST_TILES: u32 = tiles_in(SPLIT);
 pub(crate) const SPLIT_SIX: u32 = 6;
 pub(crate) const SPLIT_WIDE: u32 = 8;
 pub(crate) const MOST_TILES_WIDE: u32 = tiles_in(SPLIT_WIDE);
-const PART_COUNTS: [u32; 3] = [SPLIT, SPLIT_SIX, SPLIT_WIDE];
+const PART_COUNTS: [u32; 4] = [held::PARTS, SPLIT, SPLIT_SIX, SPLIT_WIDE];
 
 pub(crate) const fn tiles_in(parts: u32) -> u32 {
     parts * GROUPS_PER_PART / 8
@@ -491,32 +491,45 @@ pub(crate) fn parts() -> u32 {
 
 pub(crate) fn clamp_into_parts(
     list: &HostList,
-    src: (&ID3D12Resource, u64),
+    (src, address): ((&ID3D12Resource, u64), u64),
     parts: u32,
-    flags: u32,
+    (flags, program): (u32, &str),
     watched: Option<u32>,
     read_by: &dyn Fn(&HostList),
-) -> Option<(ID3D12Resource, u64)> {
+) -> Option<(ID3D12Resource, u64, bool)> {
     let spec = (2, 12, 1);
     let flags = flags | watched.unwrap_or(0) << WATCHED_BIT;
     check_record_layout(spec, src.1, None)?;
+    let run = together::bound(list, &together::Launch { records: src, address, parts, how: flags, program });
+    if let together::Bounded::Together { records, at, first } = run {
+        return Some((records, at, first));
+    }
     let c = clamp_for(parts)?;
     let bytes = u64::from(parts) * PART_STRIDE;
     if let Some(before) = group::prelude(list)
-        && let Some(budget) = before.budget()
+        && let Some(budget) = budget_of(before, flags)
         && let Some((dst, at)) = list.indirect_slot(bytes)
     {
         read_by(before);
-        let unwatched = flags & ((1 << WATCHED_BIT) - 1);
+        let unwatched = if parts == held::PARTS { flags } else { flags & ((1 << WATCHED_BIT) - 1) };
         let recorded = encode_clamp(c, before, (&dst, at), budget, src, None, spec, unwatched);
         if recorded {
             group::clamped(list);
         }
-        return recorded.then_some((dst, at));
+        return recorded.then_some((dst, at, true));
     }
-    let budget = list.budget()?;
+    let budget = budget_of(list, flags)?;
     let (dst, at) = list.indirect_slot(bytes)?;
-    clamp_with_barrier(list, c, (&dst, at), budget, src, None, spec, flags).then_some((dst, at))
+    let recorded = clamp_with_barrier(list, c, (&dst, at), budget, src, None, spec, flags);
+    if recorded && matches!(run, together::Bounded::AloneInARun) {
+        together::goes_on(list);
+    }
+    recorded.then_some((dst, at, true))
+}
+
+fn budget_of(list: &HostList, flags: u32) -> Option<u64> {
+    let read = flags & FLAG_IN_PARTS == 0 || flags >> WATCHED_BIT != 0;
+    if read { list.budget() } else { list.budget_nobody_reads() }
 }
 
 pub(crate) fn split_flags(hash: &str) -> u32 {
@@ -551,8 +564,8 @@ const FLAG_SPLIT_2D: u32 = 256;
 const FLAG_GUARDED: u32 = 16;
 const FLAG_ONE_D: u32 = 32;
 const FLAG_AS_MADE: u32 = 64;
+const FLAG_ASKED_LATER: u32 = 512;
 const WATCHED_BIT: u32 = 16;
-#[cfg(feature = "diagnostics")]
 const FLAG_RANGE_CHECK: u32 = 8;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -562,19 +575,44 @@ pub(crate) enum Bound {
     Screen = 2,
     Unread = 3,
     HalfReflections = 4,
+    ScreenTiles = 5,
 }
 
 impl Bound {
     #[cfg(any(test, feature = "diagnostics"))]
-    pub(crate) const KINDS: usize = 5;
+    pub(crate) const KINDS: usize = 6;
 
     pub(crate) fn holds(self) -> bool {
-        self != Self::HalfReflections || !reflections_past_the_limit()
+        match self {
+            Self::HalfReflections => !reflections_past_the_limit(),
+            Self::ScreenTiles => !tiles_past_the_limit(),
+            _ => true,
+        }
     }
 }
 
+fn tiles_past_the_limit() -> bool {
+    if !tile_forms_split() {
+        return false;
+    }
+    let (_, render) = crate::presentation::upscale::dlss::render_now();
+    let past = past_the_limit(render);
+    if past {
+        static SAID: std::sync::Once = std::sync::Once::new();
+        SAID.call_once(|| {
+            tracing::info!(
+                render = format_args!("{}x{}", render[0], render[1]),
+                "indirect: the title's diffuse light and hair may ask more than 65,535 groups at this render size: the \
+                 {} forms not already in parts run so too (COROQ_INDIRECT_SPLIT_TILE_FORMS; said once)",
+                TILE_FORMS.len()
+            );
+        });
+    }
+    past
+}
+
 fn reflections_past_the_limit() -> bool {
-    if !crate::raytracing::reflections::full_resolution() || !uhd_split() {
+    if !crate::raytracing::reflections::some_in_full() || !uhd_split() {
         return false;
     }
     let (_, render) = crate::presentation::upscale::dlss::render_now();
@@ -648,14 +686,59 @@ const RAY_FORMS: &[&str] = &[
     "f76abe011ea678b3",
 ];
 
+pub(crate) const LAMP_FORMS: &[&str] = &[
+    "002e93a6cc2aa355",
+    "04e36794ef6fdf63",
+    "07c93bfb77fecebb",
+    "0e64f14fae060d04",
+    "1963cfb471a3cf19",
+    "4e816e1ef600ddcf",
+    "96ccb14ef981fd85",
+    "a7ea75e2653e54d1",
+    "b1eb5db361c10621",
+    "c07823591d4c66c0",
+    "dbdbf36298727135",
+    "e6ac855a4cddb16d",
+    "eb9a057a81d18c42",
+];
+
+pub(crate) const TILE_FORMS: &[&str] = &[
+    "0c0380d9ec648626",
+    "0ccc14877cbec21e",
+    "1990de5f0da40d2e",
+    "1c8165626a581de4",
+    "20b29129b7ef19a1",
+    "280ca1bc1c661b09",
+    "4ffbe3ba14ce55f2",
+    "50d8d611c254e5ed",
+    "54bcc8478432ba15",
+    "6a6ba6d64dfab671",
+    "6f2179fb967ad15a",
+    "6f6258015564a908",
+    "738350c1a01b713a",
+    "743d27046a4314fb",
+    "a83a0864ccef9b67",
+    "c940b98b5601d7a8",
+    "d0e2a82c01b3fdf1",
+    "d19c3febe49c9d35",
+    "d240837d597ce9d1",
+    "dcfecfae48dceed5",
+    "f7fecc64e2b98ed5",
+    "fbfcd5cf080a1ed0",
+];
+
 const REFLECTIONS: &[&str] = &[
     "049459e0c78e0d50",
+    "06bb6e728c7c99bf",
     "0ffd3b911e35e7d0",
+    "1069ceb574bc92ca",
     "11276d0c8bbe180a",
+    "130d3d04172e5456",
     "2d16a9b30ad8b6bb",
     "3257f01e42c55983",
     "381b0f5373ee35d4",
     "3b91b8b7fbd36f87",
+    "441c0b3940ddfa2d",
     "63381c3250b287fa",
     "6547aeeef562cc81",
     "6fad2980c2774c90",
@@ -712,6 +795,24 @@ fn ray_forms_split() -> bool {
     })
 }
 
+fn tile_forms_split() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = uhd_split_wanted(std::env::var("COROQ_INDIRECT_SPLIT_TILE_FORMS").ok().as_deref());
+        tracing::info!(
+            on,
+            "indirect: {} (COROQ_INDIRECT_SPLIT_TILE_FORMS)",
+            if on {
+                "every form of the title's lamp shadows runs in parts, and every form of its diffuse light and hair at \
+                 a render size where it may pass 65,535 groups"
+            } else {
+                "only two forms of the title's lamp shadows and two of its diffuse light run in parts"
+            }
+        );
+        on
+    })
+}
+
 const BOUNDED: &[(&str, Bound)] = &[
     ("0184869d6e47e5fa", Bound::Writer),
     ("037ba4fa5aecbf89", Bound::Writer),
@@ -721,11 +822,15 @@ const BOUNDED: &[(&str, Bound)] = &[
     ("13f18b271bfdaca6", Bound::Writer),
     ("1ac5f63486c4698b", Bound::Writer),
     ("20ab5ea44cad8dca", Bound::Writer),
+    ("24da8a76ee9d2bda", Bound::Writer),
     ("26cf79a814c4a7c8", Bound::Writer),
     ("2854b7f2e22168ed", Bound::Screen),
     ("2862e80ae0bfbd1f", Bound::Writer),
+    ("29cb081b31c4db70", Bound::Writer),
     ("2d1a812e23c2b70f", Bound::Writer),
     ("2dc1a06791036e46", Bound::Writer),
+    ("321cc098721d9ca3", Bound::Writer),
+    ("36f04a4ed0ad1d9b", Bound::Writer),
     ("374e035a642e7955", Bound::Screen),
     ("38c735dff962d023", Bound::Writer),
     ("3b471c122be79b3e", Bound::Cpu),
@@ -738,14 +843,17 @@ const BOUNDED: &[(&str, Bound)] = &[
     ("5b919f378a79b1a1", Bound::Writer),
     ("5d31643ffcd84085", Bound::Writer),
     ("5d6ccbb896943e8f", Bound::Screen),
+    ("5dc3b25986622949", Bound::Screen),
     ("5e197ce95da2d6ad", Bound::Writer),
     ("6697dff15287e544", Bound::Writer),
+    ("6f225b641c5b0708", Bound::Screen),
     ("6f47c21364591991", Bound::Screen),
     ("7398df71d31fc190", Bound::Writer),
     ("756fa3f4e4b4e935", Bound::Writer),
     ("764ca63daec9c616", Bound::Cpu),
     ("776d835da5ffa646", Bound::Writer),
     ("782e8e19cfa21ce1", Bound::Writer),
+    ("78c04f8d197a2904", Bound::Writer),
     ("7a071f906f98311b", Bound::Writer),
     ("7c1419b5888b6d38", Bound::Writer),
     ("7cd148448c6f5f5e", Bound::Screen),
@@ -762,6 +870,7 @@ const BOUNDED: &[(&str, Bound)] = &[
     ("95233550c259a69e", Bound::Writer),
     ("962a7cfc5520cf4f", Bound::Writer),
     ("982f3cccd5c04294", Bound::Writer),
+    ("9a33a94e28209a2f", Bound::Screen),
     ("9c15f00bc28065f6", Bound::Writer),
     ("9c6637ef8c1f1d96", Bound::Writer),
     ("a76402b7158613cf", Bound::Writer),
@@ -776,6 +885,7 @@ const BOUNDED: &[(&str, Bound)] = &[
     ("bc6ca78d5425c179", Bound::Writer),
     ("c33149466b5352ed", Bound::Writer),
     ("c5c4a7e31b5aa399", Bound::Writer),
+    ("c7fd991b910dc7fe", Bound::Screen),
     ("c7feccae4e01e454", Bound::Writer),
     ("ce30cb330ef34306", Bound::Writer),
     ("d1934235b4c1a802", Bound::Writer),
@@ -787,11 +897,13 @@ const BOUNDED: &[(&str, Bound)] = &[
     ("dd1a1a8167ae636e", Bound::Writer),
     ("df3aef23e6df0b24", Bound::Writer),
     ("e1efefa86dc88889", Bound::Writer),
+    ("e24dff38794241ab", Bound::Writer),
     ("e5008781a83e9e6d", Bound::Writer),
     ("e510f34f4e2abadb", Bound::Writer),
     ("e71c92f2a86c8760", Bound::Writer),
     ("e8dae012dd07a9ba", Bound::Cpu),
     ("ede59e0c382bd4d9", Bound::Writer),
+    ("f607780aa8e502d0", Bound::Writer),
     ("fb251bdc3c450bd3", Bound::Writer),
     ("fc5e66f8f873d3bb", Bound::Cpu),
 ];
@@ -803,19 +915,30 @@ pub(crate) fn bounded(hash: &str) -> Option<Bound> {
     if RAY_FORMS.binary_search(&hash).is_ok() && ray_forms_split() {
         return None;
     }
+    if LAMP_FORMS.binary_search(&hash).is_ok() && tile_forms_split() {
+        return None;
+    }
     if SPLIT_2D_PROGRAMS.contains(&hash) && split_2d() {
         return None;
     }
     if REFLECTIONS.binary_search(&hash).is_ok() {
         return Some(Bound::HalfReflections);
     }
+    if TILE_FORMS.binary_search(&hash).is_ok() {
+        return Some(Bound::ScreenTiles);
+    }
     Some(BOUNDED.binary_search_by(|(h, _)| (*h).cmp(hash)).map_or(Bound::Unread, |i| BOUNDED[i].1))
 }
 
-#[cfg(feature = "diagnostics")]
-pub(crate) fn record_check(list: &HostList, (src, src_offset): (&ID3D12Resource, u64), tag: u32) -> bool {
+pub(crate) fn record_check(
+    list: &HostList,
+    (src, src_offset): (&ID3D12Resource, u64),
+    budget: u64,
+    most: u32,
+    tag: u32,
+) -> bool {
     let Some(bytes) = check_record_layout((2, 12, 1), src_offset, None) else { return false };
-    let (Some(c), Some(budget)) = (clamp(), list.budget()) else { return false };
+    let Some(c) = clamp() else { return false };
     let base = unsafe { src.GetGPUVirtualAddress() };
     let (src_gpu, args_offset) = match src_offset.checked_add(bytes).filter(|&end| end <= u64::from(u32::MAX)) {
         Some(_) => (base, src_offset as u32),
@@ -824,12 +947,13 @@ pub(crate) fn record_check(list: &HostList, (src, src_offset): (&ID3D12Resource,
     if !src_gpu.is_multiple_of(4) || !budget.is_multiple_of(4) {
         return false;
     }
+    #[cfg(feature = "diagnostics")]
     list.note_op(|| "check (ours, the group counts of a record executed as made by its count's bound)".to_owned());
-    let constants = [2u32, 12, 1, args_offset, FLAG_RANGE_CHECK, tag];
+    let constants = [2u32, 12, most, args_offset, FLAG_RANGE_CHECK, tag];
     unsafe {
         let l = &list.list;
         l.SetComputeRootSignature(&c.root);
-        l.SetPipelineState(&c.pso);
+        first_bind::set(l, &c.pso);
         l.SetComputeRootUnorderedAccessView(4, budget);
         l.SetComputeRoot32BitConstants(0, 6, constants.as_ptr().cast(), 0);
         l.SetComputeRootShaderResourceView(1, src_gpu);
@@ -928,13 +1052,16 @@ fn encode_clamp_dispatches(c: &ClampPipeline, list: &HostList, budget: u64, pass
     if passes.is_empty() {
         return;
     }
-    let (root, pso) = (c.root.clone(), c.pso.clone());
+    let (root, pso, told) = (c.root.clone(), c.pso.clone(), c.told);
     crate::diag::card_time::own(list, crate::diag::card_time::CLAMPS);
     list.list.notes().next_call(crate::submission::barriers::stages::DISPATCHED);
     list.list.call(move |l| unsafe {
         l.SetComputeRootSignature(&root);
-        l.SetPipelineState(&pso);
+        first_bind::set(l, &pso);
         l.SetComputeRootUnorderedAccessView(4, budget);
+        if let Some(told) = told {
+            l.SetComputeRootUnorderedAccessView(5, told);
+        }
         for &(src_gpu, count_gpu, dst_gpu, constants, records) in &passes {
             l.SetComputeRoot32BitConstants(0, 6, constants.as_ptr().cast(), 0);
             l.SetComputeRootShaderResourceView(1, src_gpu);
@@ -966,6 +1093,16 @@ mod tests {
             assert!(REFLECTIONS.binary_search(&h).is_err(), "{h}");
             assert!(BOUNDED.binary_search_by(|(b, _)| (*b).cmp(h)).is_err(), "{h}");
         }
+        for forms in [LAMP_FORMS, TILE_FORMS] {
+            assert!(forms.windows(2).all(|w| w[0] < w[1]));
+            for &h in forms {
+                assert_eq!(h.len(), 16, "{h}");
+                assert!(OVER.binary_search(&h).is_err() && OVER_UHD.binary_search(&h).is_err(), "{h}");
+                assert!(RAY_FORMS.binary_search(&h).is_err() && REFLECTIONS.binary_search(&h).is_err(), "{h}");
+                assert!(BOUNDED.binary_search_by(|(b, _)| (*b).cmp(h)).is_err(), "{h}");
+            }
+        }
+        assert!(LAMP_FORMS.iter().all(|h| TILE_FORMS.binary_search(h).is_err()));
         assert!(REFLECTIONS.windows(2).all(|w| w[0] < w[1]));
         for &h in REFLECTIONS {
             assert_eq!(h.len(), 16, "{h}");
@@ -1002,8 +1139,69 @@ mod tests {
     }
 
     #[test]
+    fn the_light_the_lamp_shadows_and_the_hair_run_in_parts_whichever_form_the_title_takes() {
+        const LIGHT: [(&str, &str); 16] = [
+            ("280ca1bc1c661b09", "0_0_0_0"),
+            ("4ffbe3ba14ce55f2", "0_0_0_1"),
+            ("6f2179fb967ad15a", "0_0_1_0"),
+            ("6a6ba6d64dfab671", "0_0_1_1"),
+            ("50d8d611c254e5ed", "0_1_0_0"),
+            ("d0e2a82c01b3fdf1", "0_1_0_1"),
+            ("2dc364df5d3278b8", "0_1_1_0"),
+            ("d19c3febe49c9d35", "0_1_1_1"),
+            ("fbfcd5cf080a1ed0", "1_0_0_0"),
+            ("dcfecfae48dceed5", "1_0_0_1"),
+            ("6f6258015564a908", "1_0_1_0"),
+            ("743d27046a4314fb", "1_0_1_1"),
+            ("1990de5f0da40d2e", "1_1_0_0"),
+            ("c940b98b5601d7a8", "1_1_0_1"),
+            ("940c2635dc1312f4", "1_1_1_0"),
+            ("20b29129b7ef19a1", "1_1_1_1"),
+        ];
+        const LAMPS: [(&str, &str); 15] = [
+            ("04e36794ef6fdf63", "DenoiseShadowMask"),
+            ("a7ea75e2653e54d1", "DenoiseShadowMaskLDS"),
+            ("0ea6fac38d096770", "DenoiseShadowMaskLDSPacked"),
+            ("1963cfb471a3cf19", "DenoiseShadowMaskPacked"),
+            ("b1eb5db361c10621", "DenoiseShadowMaskPoissonDisc"),
+            ("c07823591d4c66c0", "DenoiseShadowMaskPoissonDiscPacked"),
+            ("559d9f0184e15fe3", "TraceShadowRays_Checkerboard"),
+            ("96ccb14ef981fd85", "TraceShadowRays_Eighth"),
+            ("07c93bfb77fecebb", "TraceShadowRays_Full"),
+            ("dbdbf36298727135", "TraceShadowRays_FullAdaptive"),
+            ("4e816e1ef600ddcf", "TraceShadowRays_Fullres"),
+            ("002e93a6cc2aa355", "TraceShadowRays_Half"),
+            ("0e64f14fae060d04", "TraceShadowRays_Quarter"),
+            ("e6ac855a4cddb16d", "TraceShadowRays_ScreenSpaceOnlyCheckerboard"),
+            ("eb9a057a81d18c42", "TraceShadowRays_ScreenSpaceOnlyFullRes"),
+        ];
+        const HAIR: [(&str, &str); 8] = [
+            ("1c8165626a581de4", "ResolveToGBufferTiled_0"),
+            ("0ccc14877cbec21e", "ResolveToGBufferTiled_1"),
+            ("a83a0864ccef9b67", "ResolveToGBufferTiled_2"),
+            ("738350c1a01b713a", "ResolveToGBufferTiled_3"),
+            ("d240837d597ce9d1", "ResolveToGBufferTiled_4"),
+            ("f7fecc64e2b98ed5", "ResolveToGBufferTiled_5"),
+            ("0c0380d9ec648626", "ResolveToGBufferTiled_6"),
+            ("54bcc8478432ba15", "ResolveToGBufferTiled_7"),
+        ];
+        for (hash, form) in LAMPS {
+            assert_eq!(bounded(hash), None, "{form}");
+        }
+        for (hash, form) in LIGHT.iter().chain(&HAIR) {
+            let bound = if OVER.contains(hash) { None } else { Some(Bound::ScreenTiles) };
+            assert_eq!(bounded(hash), bound, "{form}");
+        }
+        for (hash, form) in LIGHT.iter().chain(&LAMPS).chain(&HAIR) {
+            assert_eq!(split_flags(hash), FLAG_IN_PARTS, "{form}");
+        }
+        assert_eq!(LAMP_FORMS.len() + 2, LAMPS.len());
+        assert_eq!(TILE_FORMS.len() + 2, LIGHT.len() + HAIR.len());
+    }
+
+    #[test]
     fn a_program_runs_in_parts_only_when_its_records_may_pass_the_limit() {
-        for &hash in OVER.iter().chain(OVER_UHD).chain(RAY_FORMS).chain(&SPLIT_2D_PROGRAMS) {
+        for &hash in OVER.iter().chain(OVER_UHD).chain(RAY_FORMS).chain(LAMP_FORMS).chain(&SPLIT_2D_PROGRAMS) {
             assert_eq!(bounded(hash), None, "{hash}");
         }
         for &(hash, bound) in BOUNDED {
@@ -1018,18 +1216,18 @@ mod tests {
     }
 
     #[test]
-    fn the_reflections_run_in_parts_only_at_their_full_size_and_past_1080p() {
+    fn the_reflections_the_light_and_the_hair_run_in_parts_only_past_1080p() {
         for &hash in REFLECTIONS {
             assert_eq!(bounded(hash), Some(Bound::HalfReflections), "{hash}");
         }
-        for render in [[1920, 1080], [1706, 960], [1280, 720]] {
+        for render in [[1920, 1080], [1706, 960], [1280, 720], [2560, 720]] {
             assert!(!past_the_limit(render), "{render:?}");
         }
-        for render in [[2560, 1440], [3440, 1440], [3840, 2160]] {
+        for render in [[2560, 1440], [3440, 1440], [3840, 2160], [2288, 960], [2272, 960], [3408, 960]] {
             assert!(past_the_limit(render), "{render:?}");
         }
         assert!([Bound::Cpu, Bound::Writer, Bound::Screen, Bound::Unread].iter().all(|bound| bound.holds()));
-        assert_eq!(Bound::HalfReflections as usize + 1, Bound::KINDS);
+        assert_eq!(Bound::ScreenTiles as usize + 1, Bound::KINDS);
     }
 
     #[test]

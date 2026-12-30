@@ -63,11 +63,15 @@ internal sealed partial class Shell {
         var row = new SettingRow(rowId,label,M("menu." + rowId + ".help"),SettingRow.Next);
         row.Turn(M("off"),M("on"),status.Enabled,delegate(bool on) { QolToggle(rowId,on); });
         if (busy) row.Locked(T("qolDownloading",percent));
+        QolUpdateRowInfo update = item.DownloadOnly ? QolUpdateUi.Evaluate(status,prefs,current,Qol.StoreRoot) : null;
         if (item.DownloadOnly) {
             row.Note(T("qolCredit",item.Credit));
             row.Note(T("qolLicenseLine",QolLicenseDetail(item)));
             row.Note(T("qolProjectLink",item.CreditUrl));
             row.Note(T("qolSizeLine",QolSizeText(item.AssetSize),QolSizeText(item.ExtractedBytes)));
+        }
+        if (update != null) {
+            foreach (QolUpdateLine line in update.Notes) row.Note(T(line.Key,line.Args));
         }
         string warning = null;
         string healthKey = status.ErrorKey;
@@ -78,10 +82,26 @@ internal sealed partial class Shell {
             if (!item.DownloadOnly || healthKey != "qolStatusMissing" || status.Enabled) warning = T(healthKey);
         }
         if (!busy && !String.IsNullOrEmpty(warning)) row.Warns(warning);
+        if (update != null) {
+            foreach (QolUpdateLine line in update.Warnings) row.Warns(T(line.Key,line.Args));
+        }
         if (busy) row.Note(T("qolDownloading",percent));
         else if (item.DownloadOnly) {
             if (!status.Installed) row.Note(T("qolStatusMissing"));
             else if (!status.Healthy) row.Note(T(status.ErrorKey ?? "qolStatusDamaged"));
+        }
+        if (update != null && !busy) {
+            string stateId = QolRows.StateId(rowId);
+            Action updateAct = null, rollbackAct = null;
+            if (update.UpdateAction && update.Target != null) updateAct = delegate { QolAskUpdate(stateId,update); };
+            if (update.RollbackAction && update.Retained != null) rollbackAct = delegate { QolAskRollback(stateId,update); };
+            if (updateAct != null || rollbackAct != null) {
+                if (updateAct != null)
+                    row.Fixes(T("qolUpdateAction",update.TargetVersion),updateAct,
+                        rollbackAct == null ? null : T("qolRollbackAction",update.RetainedVersion),rollbackAct);
+                else
+                    row.Fixes(T("qolRollbackAction",update.RetainedVersion),rollbackAct);
+            }
         }
         return row;
     }
@@ -148,6 +168,83 @@ internal sealed partial class Shell {
             else QolLog("QoL: " + item.Id + " download failed: " + outcome.ErrorKey + (String.IsNullOrEmpty(outcome.Detail) ? "" : " (" + outcome.Detail + ")"));
             if (Dispatcher != null) Dispatcher.BeginInvoke(new Action(delegate { if (SettingsShown && settingPage == "system") Guard(RefreshSection); }));
         });
+        if (started) RefreshSection();
+    }
+
+    QolUpdateRowInfo QolFreshUpdate(string stateId) {
+        if (qolSnapshot == null) qolSnapshot = QolUiSnapshot();
+        QolStatus status = qolSnapshot == null ? null : qolSnapshot.Get(stateId);
+        return QolUpdateUi.Evaluate(status,prefs,current,Qol.StoreRoot);
+    }
+
+    void QolAskUpdate(string stateId,QolUpdateRowInfo info) {
+        if (QolJobs.Busy(stateId) || info == null || !info.UpdateAction || info.Target == null) return;
+        QolUpdateRowInfo fresh = QolFreshUpdate(stateId);
+        if (!fresh.UpdateAction || fresh.Target == null || fresh.Offer == null) { RefreshSection(); return; }
+        OfficialModRelease release = fresh.Target;
+        string license = release.LicenseName ?? "";
+        if (qolSnapshot != null && qolSnapshot.Catalog != null) {
+            QolCatalogItem currentItem;
+            if (qolSnapshot.Catalog.ById.TryGetValue(stateId,out currentItem) && !String.IsNullOrEmpty(currentItem.LicenseUrl))
+                license = (license.Length == 0 ? "" : license + " ") + "(" + currentItem.LicenseUrl + ")";
+        }
+        string body = QolUpdateUi.UpdateConfirmBody(locale,fresh,license,QolSizeText(release.AssetSize));
+        Ask(M("menu." + QolRows.RowId(stateId)),body,T("qolUpdateAction",release.Version),
+            delegate { StartQolUpdateJob(stateId,fresh); },false,delegate { RefreshSection(); });
+    }
+
+    void StartQolUpdateJob(string stateId,QolUpdateRowInfo fresh) {
+        if (fresh == null || fresh.Offer == null || fresh.Target == null || !fresh.UpdateAction || QolJobs.Busy(stateId)) return;
+        string storeRoot = Qol.StoreRoot;
+        OfficialModRelease release = fresh.Target;
+        OfficialUpdateOffer offer = fresh.Offer;
+        List<ModConflict> conflicts = ModInventory.ConflictsFor(storeRoot,release.AddonId,prefs,current);
+        if (QolJobs.Busy(stateId)) return;
+        QolLog("QoL: updating " + stateId + " to " + release.Version + " from " + release.AssetUrl);
+        bool started = QolJobs.StartUpdate(stateId,
+            delegate(Action<int> report) { return QolUpdateUi.ExecuteUpdate(storeRoot,offer,release,true,conflicts,report); },
+            delegate(int percent) {
+                if (Dispatcher != null) Dispatcher.BeginInvoke(new Action(delegate { if (SettingsShown && settingPage == "system") Guard(RefreshSection); }));
+            },
+            delegate(QolInstallOutcome outcome) {
+                if (outcome != null && outcome.Ok) QolLog("QoL: updated " + stateId + " to " + release.Version + " from the official release");
+                else QolLog("QoL: " + stateId + " update failed: " + (outcome == null ? "none" : outcome.ErrorKey + (String.IsNullOrEmpty(outcome.Detail) ? "" : " (" + outcome.Detail + ")")));
+                if (Dispatcher != null) Dispatcher.BeginInvoke(new Action(delegate {
+                    if (outcome != null && outcome.Ok) Toast(T("qolUpdateDone",release.Version),null,"success");
+                    else Toast(T("qolUpdateFailedTitle"),QolErrorText(QolJobs.Get(stateId)) ?? T("qolErrorUpdateFailed"),"error");
+                    if (SettingsShown && settingPage == "system") Guard(RefreshSection);
+                }));
+            });
+        if (started) RefreshSection();
+    }
+
+    void QolAskRollback(string stateId,QolUpdateRowInfo info) {
+        if (QolJobs.Busy(stateId) || info == null || !info.RollbackAction || info.Retained == null) return;
+        QolUpdateRowInfo fresh = QolFreshUpdate(stateId);
+        if (!fresh.RollbackAction || fresh.Retained == null) { RefreshSection(); return; }
+        Ask(M("menu." + QolRows.RowId(stateId)),QolUpdateUi.RollbackConfirmBody(locale,fresh),
+            T("qolRollbackAction",fresh.RetainedVersion),delegate { StartQolRollbackJob(stateId,fresh); },false,delegate { RefreshSection(); });
+    }
+
+    void StartQolRollbackJob(string stateId,QolUpdateRowInfo fresh) {
+        if (fresh == null || !fresh.RollbackAction || QolJobs.Busy(stateId)) return;
+        string storeRoot = Qol.StoreRoot;
+        string retainedVersion = fresh.RetainedVersion;
+        QolLog("QoL: rolling back " + stateId + " to retained " + retainedVersion);
+        bool started = QolJobs.StartUpdate(stateId,
+            delegate(Action<int> report) { return QolUpdateUi.ExecuteRollback(storeRoot,stateId,true,report); },
+            delegate(int percent) {
+                if (Dispatcher != null) Dispatcher.BeginInvoke(new Action(delegate { if (SettingsShown && settingPage == "system") Guard(RefreshSection); }));
+            },
+            delegate(QolInstallOutcome outcome) {
+                if (outcome != null && outcome.Ok) QolLog("QoL: rolled back " + stateId + " to " + retainedVersion);
+                else QolLog("QoL: " + stateId + " rollback failed: " + (outcome == null ? "none" : outcome.ErrorKey + (String.IsNullOrEmpty(outcome.Detail) ? "" : " (" + outcome.Detail + ")")));
+                if (Dispatcher != null) Dispatcher.BeginInvoke(new Action(delegate {
+                    if (outcome != null && outcome.Ok) Toast(T("qolRollbackDone",retainedVersion),null,"success");
+                    else Toast(T("qolRollbackFailedTitle"),QolErrorText(QolJobs.Get(stateId)) ?? T("qolErrorRollbackFailed"),"error");
+                    if (SettingsShown && settingPage == "system") Guard(RefreshSection);
+                }));
+            });
         if (started) RefreshSection();
     }
 }

@@ -58,7 +58,7 @@ internal sealed class BenchFrames {
     sealed class Chain {
         internal long LastNs = -1;
         internal int LastWindow = -1, Slow;
-        internal readonly Queue<long> Recent = new Queue<long>();
+        internal readonly Queue<KeyValuePair<long,bool>> Recent = new Queue<KeyValuePair<long,bool>>();
         internal long Pictures;
     }
     internal struct Window { internal long Start, End; }
@@ -99,7 +99,8 @@ internal sealed class BenchFrames {
     void Take(string line,List<Window> windows) {
         var cells = line.Split(',');
         long ticks, hz;
-        if (cells.Length < 4 || cells[3].Trim() == "1" || !Int64.TryParse(cells[0],NumberStyles.None,CultureInfo.InvariantCulture,out ticks)
+        string mark = cells.Length < 4 ? Benchmark.GeneratedMark : cells[3].Trim();
+        if (mark == Benchmark.GeneratedMark || !Int64.TryParse(cells[0],NumberStyles.None,CultureInfo.InvariantCulture,out ticks)
             || !Int64.TryParse(cells[1],NumberStyles.None,CultureInfo.InvariantCulture,out hz) || hz <= 0) return;
         long ns = (long)((decimal)ticks * 1000000000m / hz);
         Chain chain;
@@ -110,20 +111,20 @@ internal sealed class BenchFrames {
             chain.Pictures++;
         }
         if (window != chain.LastWindow) chain.Recent.Clear();
-        chain.LastWindow = window; chain.LastNs = ns;
-        chain.Recent.Enqueue(ns);
-        while (chain.Recent.Count > 0 && (ns - chain.Recent.Peek()) / 1e6 > RateOverMs) chain.Recent.Dequeue();
+        chain.LastWindow = window; chain.LastNs = Math.Max(ns,chain.Recent.Count > 0 ? chain.LastNs : ns);
+        chain.Recent.Enqueue(new KeyValuePair<long,bool>(ns,mark == Benchmark.ExtraMark));
+        while (chain.Recent.Count > 0 && (chain.LastNs - chain.Recent.Peek().Key) / 1e6 > RateOverMs) chain.Recent.Dequeue();
     }
 
     Chain Main { get { return chains.Values.OrderByDescending(c => c.Pictures).ThenByDescending(c => c.LastNs).FirstOrDefault(); } }
     internal int Slow { get { var c = Main; return c == null ? 0 : c.Slow; } }
-    internal double? Rate {
-        get {
-            var c = Main;
-            if (c == null || c.Recent.Count < 2) return null;
-            double span = (c.LastNs - c.Recent.Peek()) / 1e9;
-            return span > 0 ? (double?)((c.Recent.Count - 1) / span) : null;
-        }
+    internal double? Rate { get { return Over(c => c.Recent.Count - 1); } }
+    internal double? Flow { get { return Over(c => c.Recent.Count(p => p.Value)); } }
+    double? Over(Func<Chain,int> pictures) {
+        var c = Main;
+        if (c == null || c.Recent.Count < 2) return null;
+        double span = (c.LastNs - c.Recent.Peek().Key) / 1e9;
+        return span > 0 ? (double?)(pictures(c) / span) : null;
     }
 }
 }

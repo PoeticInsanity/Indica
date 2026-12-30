@@ -5,10 +5,11 @@
 #![allow(clippy::not_unsafe_ptr_arg_deref)]
 
 use std::ffi::c_void;
-use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Mutex, MutexGuard, OnceLock};
 
 use super::audio_endpoint::{self as endpoint, Guid, Host, guid};
+use super::quiet_exit;
 use crate::modules::system::xgameruntime::{HRESULT, S_OK};
 use crate::{HleExport, HleModule};
 
@@ -24,6 +25,47 @@ const MASTERING_FLAGS: u32 = 0x1_0000;
 const GAME_EFFECTS: u32 = 6;
 
 type Out = *mut *mut c_void;
+
+#[derive(Clone, Copy)]
+struct Playing {
+    engine: usize,
+    mastering: usize,
+}
+
+static PLAYING: Mutex<Vec<Playing>> = Mutex::new(Vec::new());
+
+fn playing() -> MutexGuard<'static, Vec<Playing>> {
+    PLAYING.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+pub(super) fn mute_for_exit() -> usize {
+    let engines = playing();
+    let heard = engines.iter().filter(|p| p.mastering != 0 && source_voices(p.engine as *mut Host) > 0);
+    heard.map(|p| mute(p.mastering as *mut Host)).count()
+}
+
+#[repr(C)]
+#[derive(Default)]
+struct Performance {
+    cycles: [u64; 2],
+    before: [u32; 6],
+    source_voices: u32,
+    after: [u32; 5],
+}
+
+const _: () = assert!(size_of::<Performance>() == 64);
+
+fn source_voices(host: *mut Host) -> u32 {
+    let mut said = Performance::default();
+    let f: extern "system" fn(*mut Host, *mut Performance) = unsafe { Host::method(host, 11) };
+    f(host, &mut said);
+    said.source_voices
+}
+
+fn mute(voice: *mut Host) {
+    let set: extern "system" fn(*mut Host, f32, u32) -> HRESULT = unsafe { Host::method(voice, 12) };
+    set(voice, 0.0, 0);
+}
 
 pub extern "system" fn XAudio2Create(out: Out, flags: u32, processor: u32) -> HRESULT {
     static HOST: OnceLock<Option<usize>> = OnceLock::new();
@@ -43,6 +85,7 @@ pub extern "system" fn XAudio2Create(out: Out, flags: u32, processor: u32) -> HR
         tracing::warn!(hr = format_args!("{:#010x}", hr as u32), "videos' audio: no engine");
         return hr;
     }
+    playing().push(Playing { engine: engine as usize, mastering: 0 });
     let proxy = Box::new(Engine {
         vtable: &ENGINE_METHODS,
         host: engine.cast(),
@@ -119,6 +162,7 @@ extern "system" fn engine_release(this: *mut Engine) -> u32 {
     let left = unsafe { (*this).refs.fetch_sub(1, Ordering::AcqRel) } - 1;
     if left == 0 {
         let proxy = unsafe { Box::from_raw(this) };
+        playing().retain(|p| p.engine != proxy.host as usize);
         Host::release(proxy.host);
     }
     left
@@ -211,11 +255,15 @@ extern "system" fn engine_mastering_voice(
     if hr < 0 {
         hr = f(host, voice, 0, 0, flags, std::ptr::null(), effects, GAME_EFFECTS);
     }
-    if hr >= 0 && endpoint::silenced() && !voice.is_null() {
+    if hr >= 0 && !voice.is_null() {
         let made: *mut Host = unsafe { *voice }.cast();
         if !made.is_null() {
-            let set: extern "system" fn(*mut Host, f32, u32) -> HRESULT = unsafe { Host::method(made, 12) };
-            set(made, 0.0, 0);
+            for p in playing().iter_mut().filter(|p| p.engine == host as usize) {
+                p.mastering = made as usize;
+            }
+            if endpoint::silenced() || quiet_exit::is_cut() {
+                mute(made);
+            }
         }
     }
     static SAID: AtomicU32 = AtomicU32::new(0);
@@ -272,5 +320,42 @@ pub(crate) fn module() -> HleModule {
         } else {
             Vec::new()
         },
+    }
+}
+
+#[cfg(test)]
+mod exit_tests {
+    use super::*;
+
+    #[repr(C)]
+    struct Fake {
+        vtable: *const usize,
+        sources: u32,
+        volume: f32,
+    }
+
+    extern "system" fn performance(this: *mut Fake, out: *mut Performance) {
+        unsafe { (*out).source_voices = (*this).sources };
+    }
+
+    extern "system" fn set_volume(this: *mut Fake, volume: f32, _: u32) -> HRESULT {
+        unsafe { (*this).volume = volume };
+        S_OK
+    }
+
+    #[test]
+    fn a_video_that_plays_at_the_exit_is_not_heard_and_its_engine_goes_on() {
+        let mut methods = [0usize; 13];
+        methods[11] = performance as *const () as usize;
+        methods[12] = set_volume as *const () as usize;
+        let fake = |sources| Fake { vtable: methods.as_ptr(), sources, volume: 1.0 };
+        let (mut engines, mut voices) = ([fake(1), fake(0), fake(1)], [fake(0), fake(0), fake(0)]);
+        for (i, engine) in engines.iter_mut().enumerate() {
+            let mastering = if i == 2 { 0 } else { &raw mut voices[i] as usize };
+            playing().push(Playing { engine: engine as *mut Fake as usize, mastering });
+        }
+        assert_eq!(mute_for_exit(), 1);
+        playing().clear();
+        assert_eq!(voices.map(|v| v.volume), [0.0, 1.0, 1.0]);
     }
 }

@@ -9,12 +9,12 @@ using System.Linq;
 namespace Coroq {
 internal static class LiveFeedChecks {
     static string LiveDoc(long at,int pid,long end,IEnumerable<double> frames) {
-        return "{\"format\":\"coroq-live\",\"version\":1,\"at_ms\":" + at + ",\"pid\":" + pid + ",\"fps\":43.1,\"console\":\"series-x\",\"panel\":{\"rendered_fps\":43.0,\"displayed_fps\":129.0,\"frame_ms\":23.2,\"low1_fps\":31,\"low01_fps\":24,"
+        return "{\"format\":\"coroq-live\",\"version\":1,\"at_ms\":" + at + ",\"pid\":" + pid + ",\"fps\":43.1,\"console\":\"series-x\",\"panel\":{\"rendered_fps\":43.0,\"displayed_fps\":129.0,\"frame_ms\":23.2,\"latency_ms\":47.3,\"latency_estimated\":true,\"low1_fps\":31,\"low01_fps\":24,"
             + "\"longest_ms\":41.0,\"hitches\":2,\"limit_fps\":60,\"large_rendered\":false,\"target_ms\":20.8,\"full_ms\":40,\"held_by\":\"gpu\",\"frames_end\":" + end
             + ",\"frames_ms\":[" + String.Join(",",frames.Select(f => f.ToString("0.0",CultureInfo.InvariantCulture))) + "],\"cpu\":{\"ms\":14.5,\"load_percent\":38,\"busiest_percent\":71},"
             + "\"gpu\":{\"ms\":22.8,\"load_percent\":98,\"temp_c\":64,\"clock_mhz\":2760,\"power_w\":288},"
             + "\"vram\":{\"used_mb\":9600,\"total_mb\":16000,\"level\":\"high\",\"uses\":[{\"name\":\"textures\",\"mb\":5222},{\"name\":\"ray tracing\",\"mb\":1228},{\"mb\":3}]},\"ram\":{\"used_mb\":21000,\"total_mb\":32000,\"own_mb\":12083},"
-            + "\"path\":[{\"value\":\"DLSS Performance\",\"name\":\"upscaling\",\"cost\":null},{\"value\":\"75%\",\"name\":\"DLSS 5\",\"cost\":\"3.4 ms\"},{\"value\":\"no name\"}],\"foot\":[\"Coroq 1.3.0\",\"Series X\",5],"
+            + "\"path\":[{\"value\":\"DLSS Performance\",\"name\":\"upscaling\",\"cost\":null},{\"value\":\"75%\",\"name\":\"DLSS 5\",\"cost\":\"3.4 ms\",\"paused\":false},{\"value\":\"paused\",\"name\":\"Indica Flow\",\"cost\":null,\"paused\":true},{\"value\":\"no name\"}],\"extra_frames\":{\"name\":\"Indica Flow\",\"said\":\"Paused: the game is in the background\"},\"foot\":[\"Coroq 1.3.0\",\"Series X\",5],"
             + "\"note\":{\"text\":\"Video memory is full\",\"warning\":true}}}";
     }
     static LiveFigures Figures(string doc) { return LiveFigures.Of(Files.Json.Deserialize<Dictionary<string,object>>(doc)); }
@@ -22,10 +22,13 @@ internal static class LiveFeedChecks {
     internal static void Run(string root) {
         Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("liveFeed: " + what); };
         var f = Figures(LiveDoc(100000,7,40,Enumerable.Repeat(25.0,40)));
-        need(f != null && f.Displayed == 129 && f.Rendered == 43 && f.Generating && f.FrameMs == 23.2 && f.Low01 == 24 && f.Longest == 41 && f.Hitches == 2 && f.Limit == 60 && f.Holds == "gpu"
+        need(f != null && f.Displayed == 129 && f.Rendered == 43 && f.Generating && f.FrameMs == 23.2 && f.Latency == 47.3 && f.LatencyEstimated && f.Low01 == 24 && f.Longest == 41 && f.Hitches == 2 && f.Limit == 60 && f.Holds == "gpu"
             && f.CpuMs == 14.5 && f.CpuBusiest == 71 && f.GpuClock == 2760 && f.GpuPower == 288,"the figures");
-        need(f.VramLevel == "high" && f.Uses.Count == 2 && f.Uses[0].Name == "textures" && f.RamOwn == 12083 && f.Path.Count == 2 && f.Path[0].Value == "DLSS Performance" && f.Path[0].Name == "upscaling" && f.Path[0].Cost == null && f.Path[1].Cost == "3.4 ms"
+        need(f.VramLevel == "high" && f.Uses.Count == 2 && f.Uses[0].Name == "textures" && f.RamOwn == 12083 && f.Path.Count == 3 && f.Path[0].Value == "DLSS Performance" && f.Path[0].Name == "upscaling" && f.Path[0].Cost == null && f.Path[1].Cost == "3.4 ms" && !f.Path[0].Paused && !f.Path[1].Paused && f.Path[2].Paused && f.Path[2].Value == "paused" && f.ExtraName == "Indica Flow" && f.ExtraSaid == "Paused: the game is in the background"
             && f.Note == "Video memory is full" && f.NoteWarns && f.Foot.SequenceEqual(new[]{ "Coroq 1.3.0", "Series X" }) && f.Frames.Length == 40,"memory, path, note, foot");
+        var runs = Figures(LiveDoc(100000,7,40,Enumerable.Repeat(25.0,40)).Replace("\"said\":\"Paused: the game is in the background\"","\"said\":null"));
+        need(runs.ExtraName == "Indica Flow" && runs.ExtraSaid == null,"Indica Flow runs: nothing to say, its line keeps its place");
+        foreach (string code in Locale.Codes) { string own = GameMenu.Text(code,"panel.own_ram"); need(own != null && own.Contains(ProductNames.Product) && own.Length > 9,"what the game's part of the RAM is called: " + code); }
         need(f.Hero == 129 && Math.Abs(f.Low(f.Low1).Value - 93) < 0.01,"the lows in the units of the large figure: " + f.Low(f.Low1));
         f.LargeRendered = true;
         need(f.Hero == 43 && f.Low(f.Low1) == 31,"the rendered rate chosen for the large figure");
@@ -33,10 +36,10 @@ internal static class LiveFeedChecks {
         need(!f.Generating && f.Hero == 43 && f.Low(f.Low1) == 31,"no generation: one rate");
         f.Displayed = 129;
         need(Figures("{\"format\":\"coroq-live\",\"at_ms\":5,\"pid\":7,\"fps\":43}") == null && Figures("{\"format\":\"other\",\"at_ms\":5,\"pid\":7,\"panel\":{}}") == null && LiveFigures.Of(null) == null,"nothing without the panel's figures");
-        var odd = Figures("{\"format\":\"coroq-live\",\"at_ms\":5,\"pid\":7,\"panel\":{\"rendered_fps\":\"x\",\"frame_ms\":-3,\"cpu\":4,\"gpu\":{\"load_percent\":\"9\"},\"path\":{\"value\":1},\"foot\":[\"a\\u0007b\",\" \"],"
-            + "\"frames_ms\":[1,\"x\",-2,0,3],\"held_by\":\"vram\",\"vram\":{\"uses\":{},\"level\":\"odd\"},\"note\":7}}");
-        need(odd != null && !odd.Rendered.HasValue && !odd.FrameMs.HasValue && !odd.GpuLoad.HasValue && odd.Path.Count == 0 && odd.Foot.Length == 0 && odd.Frames.SequenceEqual(new[]{ 1.0, 3.0 })
-            && odd.Holds == null && odd.VramLevel == null && odd.Uses.Count == 0 && odd.Note == null && !odd.Generating && !odd.Hero.HasValue,"what does not read is left out");
+        var odd = Figures("{\"format\":\"coroq-live\",\"at_ms\":5,\"pid\":7,\"panel\":{\"rendered_fps\":\"x\",\"frame_ms\":-3,\"latency_ms\":0,\"latency_estimated\":1,\"cpu\":4,\"gpu\":{\"load_percent\":\"9\"},\"path\":{\"value\":1},\"foot\":[\"a\\u0007b\",\" \"],"
+            + "\"frames_ms\":[1,\"x\",-2,0,3],\"held_by\":\"vram\",\"vram\":{\"uses\":{},\"level\":\"odd\"},\"note\":7,\"extra_frames\":\"x\"}}");
+        need(odd != null && !odd.Rendered.HasValue && !odd.FrameMs.HasValue && !odd.Latency.HasValue && !odd.LatencyEstimated && !odd.GpuLoad.HasValue && odd.Path.Count == 0 && odd.Foot.Length == 0 && odd.Frames.SequenceEqual(new[]{ 1.0, 3.0 })
+            && odd.Holds == null && odd.VramLevel == null && odd.Uses.Count == 0 && odd.Note == null && odd.ExtraName == null && odd.ExtraSaid == null && !odd.Generating && !odd.Hero.HasValue,"what does not read is left out");
 
         var feed = new LiveFeed();
         need(feed.Take(f) && !feed.Take(f) && feed.Frames.Count == 40 && Math.Abs(feed.Frames[39].End - 100000) < 0.01,"a first second; the same one twice is one");

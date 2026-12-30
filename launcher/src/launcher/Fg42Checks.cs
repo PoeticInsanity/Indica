@@ -100,32 +100,30 @@ internal static class Fg42Checks {
         Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("xessNoMfg42: " + what); };
         Func<string,int,Gpu> card = (name,vendor) => new Gpu { name = name, vendor = vendor, vram = 12L << 30 };
         foreach (var gpu in new[]{card("NVIDIA GeForce RTX 3070",0x10de),card("NVIDIA GeForce RTX 4070",0x10de),card("NVIDIA GeForce RTX 5080",0x10de),
-                card("AMD Radeon RX 9070 XT",0x1002),card("NVIDIA GeForce GTX 1660",0x10de)}) {
-            var f = FrameGen.For(gpu,true,null); f.MfgNext(true,true); f.RouteNext(false,true); f.XessNext(true); f.XefgNext(null);
-            need(f.Xefg == "not_offered" && f.Locked("2x","xess") == null && f.Locked("3x","xess") == "xefgNoMfgModel" && f.Locked("4x","xess") == "xefgNoMfgModel",
-                gpu.name + ": XeSS x3 and x4 for Intel's model");
-            foreach (string c in new[]{"3x","4x"})
-                foreach (string generator in new[]{null,"dlss","fsr"})
-                    need(f.Locked(c,generator) != "xefgNoMfgModel",gpu.name + ": " + c + " under " + (generator ?? "Automatique") + ", not XeSS's reason");
-        }
-        var arc = FrameGen.For(card("Intel Arc B580",0x8086),true,null); arc.XessNext(true); arc.XefgNext(null);
-        need(arc.Intel == true && arc.Locked("4x","xess") == null && arc.Locked("5x","xess") == "fgNotOffered","Intel's card: up to x4 before a game, not this reason");
+                card("AMD Radeon RX 9070 XT",0x1002),card("NVIDIA GeForce GTX 1660",0x10de)})
+            foreach (bool on in new[]{false,true}) {
+                var f = FrameGen.For(gpu,true,null); f.MfgNext(true,true); f.RouteNext(false,true); f.XessNext(true); f.XefgNext(on,null);
+                string at = gpu.name + ", the option " + (on ? "on" : "off") + ": ";
+                need(f.Locked("2x","xess") == null,at + "x2 by XeSS");
+                foreach (string c in new[]{"3x","4x"}) {
+                    need(f.Locked(c,"xess") == (on ? null : "fgXefgTurnOn"),at + c + " by XeSS (" + (f.Locked(c,"xess") ?? "offered") + ")");
+                    foreach (string generator in new[]{null,"dlss","fsr"})
+                        need(f.Locked(c,generator) != "fgXefgTurnOn",at + c + " under " + (generator ?? "Automatique") + ", not XeSS's reason");
+                }
+            }
+        var arc = FrameGen.For(card("Intel Arc B580",0x8086),true,null); arc.XessNext(true); arc.XefgNext(false,null);
+        need(arc.Intel == true && arc.Locked("4x","xess") == null && arc.Locked("5x","xess") == "fgNotOffered","Intel's card: up to x4 before a game, without the option");
         need(arc.Generator("2x",null) == "xess" && arc.Generator("4x",null) == "xess" && arc.Locked("4x",null) == null && arc.Locked("8x",null) == "fgNotOffered"
             && arc.Generator("2x","fsr") == "fsr" && arc.Locked("3x","fsr") == "fgFsrOne","Auto on an Intel Arc: XeSS, FSR where it is chosen");
         arc.XessNext(false);
         need(arc.Generator("2x",null) == "fsr" && arc.Locked("2x",null) == null && arc.Locked("4x",null) == "fgFsrOne","an Intel Arc without XeSS's files: FSR");
         var en = new Locale("en");
         foreach (string code in Locale.Codes) {
-            var l = new Locale(code);
-            string model = l.T("xefgNoMfgModel"), route = l.T("xefgTryRoute");
-            need(model.Contains("XeSS") && model.Contains("Intel") && !model.Contains("×") && model.Length <= 80,code + ": Intel's model (" + model + ")");
-            need(route.Contains("DLSS") && route.Contains("×3") && route.Contains("×4") && route.Length <= 80,code + ": DLSS's route named (" + route + ")");
-            need(code == "en" || (model != en.T("xefgNoMfgModel") && route != en.T("xefgTryRoute")),code + ": its own words");
-            foreach (string words in new[]{model,route})
-                need(words.IndexOf("://",StringComparison.Ordinal) < 0 && words.IndexOf('\n') < 0 && words.ToLowerInvariant().IndexOf("unlock") < 0
-                    && words.IndexOf("dashdogy",StringComparison.OrdinalIgnoreCase) < 0,code + ": no link, no unlock, no author (" + words + ")");
+            string said = new Locale(code).T("fgXefgTurnOn"), label = GameMenu.Tr(code,XefgMfg.MenuKey);
+            need(said.Contains(label) && said.Length <= label.Length + 25 && said.IndexOf("://",StringComparison.Ordinal) < 0 && said.IndexOf('\n') < 0,code + ": the option named as F10 names it (" + said + ")");
+            need(code == "en" || said != en.T("fgXefgTurnOn"),code + ": its own words");
         }
-        Console.WriteLine("xessNoMfg42: XeSS x3 and x4 refused on NVIDIA and AMD cards for Intel's multi-frame model, never for another generator, Intel's own unchanged;"
+        Console.WriteLine("xessNoMfg42: XeSS x3 and x4 on NVIDIA and AMD cards by the option alone, which the reason names, never for another generator; Intel's own unchanged;"
             + " the words in " + Locale.Codes.Length + " languages");
     }
 
@@ -171,7 +169,7 @@ internal static class Fg42Checks {
         var entry = new GameEntry { path = Path.Combine(root,"bin","sample.exe") };
         need(DlssFgRtx2030.TurnOff(game,entry,-2005270523,"0x887A0005","before_world",report,root,at),"turned off");
         var after = GraphicsSettings.Load(game);
-        need(!DlssFgRtx2030.On(after) && Equals(after.Field(DlssFgRtx2030.Field),false) && MfgUnlocker.On(after) && MfgUnlocker.ByDefault(after),
+        need(!DlssFgRtx2030.On(after) && Equals(after.Field(DlssFgRtx2030.Field),false) && after.Field(MfgUnlocker.Field) == null,
             "graphics.json: the route off, the RTX 40's option untouched");
         need(entry.routeFallback != null && entry.routeFallback.cause == "before_world" && entry.routeFallback.code == -2005270523 && entry.routeFallback.at == "2026-12-14T10:00:00Z"
             && entry.mfgFallback == null,"the game marked");
@@ -299,42 +297,6 @@ internal sealed partial class Shell {
         Console.WriteLine("mfgRoute42 (window): on an RTX 3070 the unlock's row only with its variable, its line naming F10's DLSS option and x4, before and after a game through the route");
     }
 
-    internal static void XessNoMfg42WindowChecks(string home) {
-        UiContext();
-        Motion.Still = true;
-        Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("xessNoMfg42: " + what); };
-        string variableBefore = Environment.GetEnvironmentVariable(XefgMfg.Env);
-        try {
-            Environment.SetEnvironmentVariable(XefgMfg.Env,null);
-            foreach (string code in new[]{"fr","en","ru"}) {
-                var shell = SettingsWindow(home,code);
-                string model = shell.T("xefgNoMfgModel"), route = shell.T("xefgTryRoute"), both = shell.Follow(model,route);
-                Func<string,GraphicsSettings> settings = generator => { var g = GraphicsSettings.Defaults(); g.Upscaler = "dlss"; g.FrameGeneration = "2x"; g.FrameGenerator = generator; return g; };
-                Func<string,bool> refusedWith = text => {
-                    var row = shell.RowNow("frame_generation");
-                    return row.Value == "×2" && !row.Labels.Contains("×3") && !row.Labels.Contains("×4") && shell.RowSaid("frame_generation").Contains(shell.T("pair","×3, ×4",text));
-                };
-                Func<string> said = () => String.Join(" | ",shell.RowSaid("frame_generation"));
-                BuildUpscaling(shell,"xessNoMfg42","NVIDIA GeForce RTX 3070",0x10de,12,null,settings("xess"));
-                need(refusedWith(both),code + ": RTX 3070, Intel's model and DLSS's route (" + said() + ")");
-                need(PageTexts(shell).Count(t => t.Contains(both)) == 1,code + ": RTX 3070, once in the row's help");
-                foreach (var other in new Dictionary<string,int> { {"NVIDIA GeForce RTX 4070",0x10de}, {"AMD Radeon RX 7900 XTX",0x1002} }) {
-                    BuildUpscaling(shell,"xessNoMfg42",other.Key,other.Value,12,null,settings("xess"));
-                    need(refusedWith(model) && !PageSays(shell,route),code + ": " + other.Key + ", Intel's model alone (" + said() + ")");
-                    need(PageTexts(shell).Count(t => t.Contains(model)) == 1,code + ": " + other.Key + ", once in the row's help");
-                }
-                BuildUpscaling(shell,"xessNoMfg42","Intel Arc B580",0x8086,12,null,settings("xess"));
-                need(!PageSays(shell,model) && !PageSays(shell,route),code + ": Intel's card, neither");
-                foreach (string generator in new[]{null,"dlss","fsr"}) {
-                    BuildUpscaling(shell,"xessNoMfg42","NVIDIA GeForce RTX 3070",0x10de,12,null,settings(generator));
-                    need(!PageSays(shell,model) && !PageSays(shell,route),code + ": " + (generator ?? "no generator") + " asked for, neither");
-                }
-            }
-        } finally { Environment.SetEnvironmentVariable(XefgMfg.Env,variableBefore); }
-        Console.WriteLine("xessNoMfg42 (window): XeSS ×3 and ×4 refused for Intel's model on NVIDIA and AMD cards, DLSS's route named on an RTX 3070, neither on Intel's card"
-            + " nor under another generator");
-    }
-
     internal static void RouteGuard42WindowChecks(string root,string home) {
         UiContext();
         Motion.Still = true;
@@ -365,7 +327,7 @@ internal sealed partial class Shell {
         fresh();
         var crash = session(rtx30,unchecked((int)0x887A0005),lost,lost,false,new[]{loading,taken});
         var now = GraphicsSettings.Load(title);
-        need(crash.RouteFallback == "before_world" && crash.MfgFallback == null && !DlssFgRtx2030.On(now) && MfgUnlocker.On(now) && MfgUnlocker.ByDefault(now),
+        need(crash.RouteFallback == "before_world" && crash.MfgFallback == null && !DlssFgRtx2030.On(now) && MfgUnlocker.On(now),
             "a lost card before the world: the route off, MFG Unlocker's option untouched");
         need(entry.routeFallback != null && entry.routeFallback.cause == "before_world" && entry.mfgFallback == null,"the game marked");
         var start = new System.Diagnostics.ProcessStartInfo();

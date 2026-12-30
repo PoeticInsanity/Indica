@@ -20,6 +20,7 @@ internal sealed partial class Shell {
             Math.Max(0,Array.IndexOf(GameMenu.Corners,OverlayField(n,"overlay","corner") ?? "top-left")),i => PickPanel("corner",Quoted(GameMenu.Corners[i])),Array.IndexOf(GameMenu.Corners,"top-left"));
         all["overlay.large_figure"] = n => PanelRow(n,"large_figure").Segments(new[]{M("panel.large_figure.displayed"),M("panel.large_figure.rendered")},OverlayField(n,"overlay","large_figure") == "rendered" ? 1 : 0,
             i => PickPanel("large_figure",Quoted(i == 1 ? "rendered" : "displayed")),0);
+        all["overlay.flow_shown"] = n => PanelSwitch(PanelRow(n,"flow_shown"),"overlay","flow_shown",OnlyTrue(n,"flow_shown"),false);
         all["overlay.cycle_key"] = n => PanelKey(n,"cycle_key",M(DirectCycle(n) ? "panel.help.direct_cycle" : "panel.help.cycle_key"));
         all["overlay.key"] = n => PanelKey(n,"key",M("panel.help.key"));
         all["overlay.alerts"] = n => PanelRow(n,"alerts").Segments(GameMenu.AlertModes.Select(m => M(m == "off" ? "off" : "panel.alerts." + m)).ToArray(),
@@ -38,6 +39,7 @@ internal sealed partial class Shell {
             i => PickPanel("scale",GameMenu.Scales[i].ToString(CultureInfo.InvariantCulture)),Array.IndexOf(GameMenu.Scales,100));
         all["overlay.simple_background"] = n => !PanelBackground.Enabled ? null : PanelSwitch(n,PanelRow(n,"simple_background"),"overlay","simple_background",true);
         all["overlay.simple_top_center"] = n => !GameMenu.BandEnabled ? null : PanelSwitch(PanelRow(n,"simple_top_center"),"overlay","simple_top_center",OnlyTrue(n,"simple_top_center"),false);
+        all["overlay.simple_fps"] = n => PanelSwitch(PanelRow(n,"simple_fps"),"overlay","simple_fps",OnlyTrue(n,"simple_fps"),false);
         all["overlay.simple_close"] = n => !OverlayKey.SimpleCloseEnabled ? null : PanelSwitch(PanelRow(n,"simple_close"),"overlay","simple_close",OnlyTrue(n,"simple_close"),false);
         all["overlay.prep_overlay"] = n => PanelRow(n,"prep_overlay").Locked(PrepOverlay.Forced.HasValue ? ForcedBy(PrepOverlay.Variable) : null)
             .Segments(new[]{M("panel.prep_overlay.badge"),M("panel.prep_overlay.fullscreen")},PrepOverlay.Forced ?? (OverlayField(n,"overlay",PrepOverlay.Field) == "fullscreen" ? 1 : 0),i => PickPanel(PrepOverlay.Field,PrepOverlay.Value(i)),0);

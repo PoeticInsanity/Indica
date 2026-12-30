@@ -21,6 +21,25 @@ pub struct DragStep {
     pub dy_px: i32,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct MapTouch {
+    pub pan: [f32; 2],
+    pub zoom: i32,
+}
+
+impl MapTouch {
+    const SCREEN: [f32; 2] = [1920.0, 1080.0];
+
+    pub fn step(self) -> Option<DragStep> {
+        if self.pan == [0.0; 2] {
+            return None;
+        }
+        let at = |side: f32| self.pan.map(|moved| 0.5 + side * moved / 2.0);
+        let [dx_px, dy_px] = [0, 1].map(|k| (self.pan[k] * Self::SCREEN[k]).round() as i32);
+        Some(DragStep { prev_norm: at(-1.0), cur_norm: at(1.0), dx_px, dy_px })
+    }
+}
+
 static CURSOR_X: AtomicU32 = AtomicU32::new(0x3f00_0000);
 static CURSOR_Y: AtomicU32 = AtomicU32::new(0x3f00_0000);
 static HOVER_SEQ: AtomicU64 = AtomicU64::new(0);
@@ -28,6 +47,7 @@ static HOVER_TAKEN: AtomicU64 = AtomicU64::new(0);
 static MAP_CURSOR_ACTIVE: AtomicBool = AtomicBool::new(false);
 static ZOOM_WHEEL: AtomicI32 = AtomicI32::new(0);
 static DRAG: Mutex<Option<DragStep>> = Mutex::new(None);
+static TOUCH: Mutex<Option<MapTouch>> = Mutex::new(None);
 
 fn lock<T>(m: &'static Mutex<T>) -> MutexGuard<'static, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
@@ -56,6 +76,22 @@ pub fn take_zoom_wheel() -> i32 {
 
 pub fn take_drag() -> Option<DragStep> {
     lock(&DRAG).take()
+}
+
+pub fn take_touch() -> Option<MapTouch> {
+    lock(&TOUCH).take()
+}
+
+#[cfg(any(windows, test))]
+pub(in super::super) fn touch_map(pan: [f32; 2], zoom: i32) {
+    if pan == [0.0; 2] && zoom == 0 {
+        return;
+    }
+    yield_map_cursor();
+    let mut guard = lock(&TOUCH);
+    let touch = guard.get_or_insert_default();
+    touch.pan = [touch.pan[0] + pan[0], touch.pan[1] + pan[1]];
+    touch.zoom = touch.zoom.saturating_add(zoom);
 }
 
 fn clear_map_inputs() {
@@ -416,6 +452,22 @@ pub(super) fn pad(mode: UiMode, buttons_held: u32) -> PadState {
 #[cfg(test)]
 mod stick_tests {
     use super::*;
+
+    #[test]
+    fn a_finger_drags_the_map_about_its_middle_and_two_reports_add_up() {
+        assert_eq!(MapTouch { pan: [0.0; 2], zoom: 300 }.step(), None);
+        let step = MapTouch { pan: [0.25, -0.1], zoom: 0 }.step().unwrap();
+        assert_eq!((step.prev_norm, step.cur_norm), ([0.375, 0.55], [0.625, 0.45]));
+        assert_eq!((step.dx_px, step.dy_px), (480, -108));
+
+        touch_map([0.0; 2], 0);
+        assert_eq!(take_touch(), None);
+        touch_map([0.25, 0.0], 0);
+        touch_map([0.5, -0.5], 40);
+        touch_map([0.0; 2], -100);
+        assert_eq!(take_touch(), Some(MapTouch { pan: [0.75, -0.5], zoom: -60 }));
+        assert_eq!(take_touch(), None);
+    }
 
     #[test]
     fn a_stick_past_a_quarter_takes_the_map_back() {

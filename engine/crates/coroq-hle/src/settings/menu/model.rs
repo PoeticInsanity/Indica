@@ -1,11 +1,15 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
+// IndicaFX and CandyBody integration adapted from Candy v1.5.1 source stand
+// be98f993ba31daf14b76654d35b8aee0ebde0852 (archive SHA-256
+// 82321c38155c4743efe7db6423adbe64db52c33305745cf5e59459c7e6652936). Candy credits its
+// Candy-LARP build, larp-more-better v0.8.1 and Beer by Foxhound via larp-more-better.
 
 use std::hash::{DefaultHasher, Hash, Hasher};
 
 use super::super::{
     Pick, State,
-    bindings::{self, Action},
+    bindings::{self, Action, Bindings},
     editor, lang, locale, padmap, profile,
     profile_text::{MenuOpen, OnFootSettings, VehicleCamera},
 };
@@ -29,10 +33,13 @@ mod words;
 
 pub(in crate::settings) use card::auto_takes_xess;
 pub(super) use choices::{Choices, Look, choices};
-pub(super) use facts::{beyond, entry_note, facts, line, parts};
-pub(super) use locks::{choice_reason, reason};
+pub(super) use facts::{beyond, entry_note, extra_image, facts, line, neural_kept_off, parts};
+pub(super) use locks::{choice_reason, fixed, reason};
+pub(in crate::settings) use timing::acts_at_once;
 pub(super) use timing::{timing, waits};
-pub(super) use visible::{dlss_chosen, hidden, hidden_by, visible};
+#[cfg(test)]
+pub(super) use visible::KEPT_BACK;
+pub(super) use visible::{dlss_chosen, hidden, hidden_by, kept_back, visible};
 pub(super) use words::{flag, help, label};
 
 pub(super) fn tr(key: &str) -> String {
@@ -77,6 +84,8 @@ pub(super) enum Item {
     Shape,
     WideUi,
     Hdr,
+    ColorFilter,
+    HdrLook,
     HdrPeak,
     HdrPaper,
     HdrBlack,
@@ -117,9 +126,11 @@ pub(super) enum Item {
     View,
     Corner,
     LargeFigure,
+    FlowShown,
     SimpleClose,
     SimpleBackground,
     SimpleTopCenter,
+    SimpleFps,
     Opacity,
     PanelScale,
     Section(u8),
@@ -165,6 +176,14 @@ pub(super) enum Item {
     DlcAddon(u8),
     Restart,
     About(u8),
+    BodyWho,
+    BodyReset,
+    Body(u8),
+    Fx(u8),
+    AchFilter,
+    AchTrophy,
+    AchEntry(u8),
+    AchInfo(u8),
 }
 
 pub(super) const ABOUT: [&str; 4] = ["version", "authors", "license", "third_party"];
@@ -197,6 +216,8 @@ impl Item {
             Item::DlssRr => "dlss_rr",
             Item::RtOffLight => "rt_off_light",
             Item::WideUi => "display.wide_ui",
+            Item::ColorFilter => "display.color_filter",
+            Item::HdrLook => "display.hdr_look",
             Item::HdrPeak => "display.hdr_peak",
             Item::HdrPaper => "display.hdr_paper_white",
             Item::HdrBlack => "display.hdr_black",
@@ -208,6 +229,8 @@ impl Item {
             Item::DlssFgRoute => "dlss_fg_rtx2030",
             Item::XefgMfg => "xefg_mfg",
             Item::NativeKbm => "keys.native.enabled",
+            Item::PadIntensity => "dualsense.trigger_intensity",
+            Item::Input(row) => return input_rows::id(row),
             _ => return None,
         })
     }

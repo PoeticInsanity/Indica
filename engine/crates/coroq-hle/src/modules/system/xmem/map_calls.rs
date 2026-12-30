@@ -30,7 +30,8 @@ pub(super) fn timed<T>(call: Call, pages: usize, work: impl FnOnce() -> T) -> T 
 
 pub(super) fn line() {
     if let Some(text) = said(CALLS.each_ref().map(|call| call.each_ref().map(|n| n.swap(0, Relaxed)))) {
-        tracing::info!("physical pages: the title's calls since the last line: {text}");
+        let stand = super::PHYSICAL_STATE.try_lock().map(|state| format!("; {} views of its pages stand now", state.views.len()));
+        tracing::info!("physical pages: the title's calls since the last line: {text}{}", stand.unwrap_or_default());
     }
 }
 

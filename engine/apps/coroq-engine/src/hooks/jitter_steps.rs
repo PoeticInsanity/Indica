@@ -9,7 +9,7 @@ use super::title_has;
 const STEP: usize = size_of::<f32>();
 const DISTANCE: usize = size_of::<i32>();
 
-fn distance(field: usize, to: usize) -> Result<[u8; DISTANCE], String> {
+pub(super) fn distance(field: usize, to: usize) -> Result<[u8; DISTANCE], String> {
     i32::try_from(to as i64 - (field + DISTANCE) as i64)
         .map(i32::to_le_bytes)
         .map_err(|_| format!("{to:#x} is out of the reach of {field:#x}"))

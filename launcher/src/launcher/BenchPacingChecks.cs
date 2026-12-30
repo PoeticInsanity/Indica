@@ -17,11 +17,11 @@ internal static class BenchPacingChecks {
             for (int k = 0; k < gaps.Length; k++) { at += gaps[k]; pictures.Add(new BenchPacing.Picture { Ms = at, Generated = k < gaps.Length - 1, Pass = pass }); }
         return pictures;
     }
-    static void WriteFrames(string folder,IEnumerable<BenchPacing.Picture> pictures,string chain = "1",bool marked = true) {
+    static void WriteFrames(string folder,IEnumerable<BenchPacing.Picture> pictures,string chain = "1",bool marked = true,string made = ",1") {
         var csv = new StringBuilder("elapsed_seconds,qpc_ticks,qpc_hz,swap_chain,frametime_ms,pass,phase" + (marked ? ",generated" : "") + "\n");
         foreach (var p in pictures)
             csv.Append("0.000000,").Append((long)(p.Ms * Hz / 1000)).Append(',').Append(Hz).Append(',').Append(chain).Append(",,").Append(p.Pass).Append(",flight_1")
-               .Append(marked ? p.Generated ? ",1" : ",0" : "").Append('\n');
+               .Append(marked ? p.Generated ? made : ",0" : "").Append('\n');
         Directory.CreateDirectory(folder);
         File.WriteAllText(Path.Combine(folder,"frames.csv"),csv.ToString());
     }
@@ -69,6 +69,9 @@ internal static class BenchPacingChecks {
         WriteFrames(plain,Paced(300,1,10,10),"2");
         File.WriteAllText(Path.Combine(plain,"frames.csv"),own + String.Join("\n",File.ReadAllLines(Path.Combine(plain,"frames.csv")).Skip(1)) + "\n");
         need(BenchPacing.Of(plain) != null && BenchPacing.Of(plain).Groups == 300,"the swap chain with the generated pictures");
+        string extra = Path.Combine(root,"pacing","20261226-201352");
+        WriteFrames(extra,Paced(400,1,10,10),made: ",2");
+        need(BenchPacing.Of(extra) != null && BenchPacing.Of(extra).Multiplier == 2 && BenchPacing.Of(extra).Even,"the extra rendered frames have a pacing too");
         Console.WriteLine("benchPacing: evenness by place, stuck pictures, the line between even and uneven, passes and laps apart, files read once");
     }
 }

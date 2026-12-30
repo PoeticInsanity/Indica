@@ -857,8 +857,15 @@ impl Module {
         out
     }
 
-    fn joins_of(&self, g: &Graph, b: usize) -> Vec<usize> {
-        let end = g.ipdom[b];
+    fn edges_out(&self, g: &Graph, body: &[bool]) -> Vec<(usize, usize)> {
+        let mut ways = Vec::new();
+        for &b in g.rpo.iter().filter(|&&b| body[b]) {
+            ways.extend(successors(self.blocks[b].term).iter().filter(|&&s| !body[s]).map(|&s| (b, s)));
+        }
+        ways
+    }
+
+    fn joins_of(&self, g: &Graph, ways: &[(usize, usize)], end: usize) -> Vec<usize> {
         let mut label: HashMap<usize, usize> = HashMap::new();
         let mut round: HashMap<usize, usize> = HashMap::new();
         let mut joins = Vec::new();
@@ -878,10 +885,11 @@ impl Module {
                 Some(_) => {}
             }
         };
-        for &s in successors(self.blocks[b].term).iter() {
-            reach(&mut label, &mut round, &mut joins, b, s, s);
+        for (k, &(from, to)) in ways.iter().enumerate() {
+            reach(&mut label, &mut round, &mut joins, from, to, self.blocks.len() + k);
         }
-        for &x in g.rpo.iter().skip(g.order[b] + 1) {
+        let first = ways.iter().map(|way| g.order[way.0] + 1).min().unwrap_or(g.rpo.len());
+        for &x in g.rpo.iter().skip(first) {
             if x == end {
                 break;
             }
@@ -935,15 +943,14 @@ impl Module {
                 }
                 split[b] = true;
                 changed = true;
-                for j in self.joins_of(g, b) {
-                    joined[j] = true;
-                }
                 let end = g.ipdom[b];
+                let mut joins = self.joins_of(g, &[(b, t), (b, f)], end);
                 for l in v.inside[b].clone() {
-                    if end == n || !v.loops[l].body[end] {
-                        v.loops[l].apart = true;
+                    if (end == n || !v.loops[l].body[end]) && !std::mem::replace(&mut v.loops[l].apart, true) {
+                        joins.extend(self.joins_of(g, &self.edges_out(g, &v.loops[l].body), n));
                     }
                 }
+                joins.into_iter().for_each(|j| joined[j] = true);
             }
             if !changed {
                 return v;
@@ -962,6 +969,101 @@ impl Module {
                 _ => effect(&self.funcs[*f as usize]) == Effect::Writes,
             },
             _ => false,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::super::{Attr, Ty};
+    use super::*;
+
+    const WHOLE: Lanes = Lanes { threads: 32, wave: 32 };
+
+    struct Search {
+        m: Module,
+        word: Ty,
+        thread: V,
+        first: V,
+        kept: V,
+    }
+
+    impl Search {
+        fn new() -> Self {
+            let mut m = Module::default();
+            let (void, word) = (m.void(), m.int(32));
+            let (main, one, two) = (m.func_ty(void, vec![]), m.func_ty(word, vec![word]), m.func_ty(word, vec![word, word]));
+            for ty in [main, one, two] {
+                m.ptr(ty);
+            }
+            m.function("main", main, None, true);
+            let thread = m.function("dx.op.flattenedThreadIdInGroup.i32", one, Some(Attr::ReadNone), false);
+            let first = m.function("dx.op.waveReadLaneFirst.i32", two, Some(Attr::NoUnwind), false);
+            let kept = m.function("dx.op.bufferStore.i32", two, Some(Attr::NoUnwind), false);
+            Search { m, word, thread, first, kept }
+        }
+
+        fn turns(&mut self, from: usize, head: usize, (met, missed): (usize, usize), own: bool) -> usize {
+            let [body, next] = [(); 2].map(|_| self.m.new_block());
+            let (zero, one, most, ask) = (self.m.i32(0), self.m.i32(1), self.m.i32(8), self.m.i32(code::FLAT_THREAD as u32));
+            let sought = if own { self.m.call(from, self.thread, vec![ask]) } else { self.m.i32(5) };
+            let turn = self.m.phi(head, self.word);
+            let more = self.m.cmp(head, pred::IULT, turn, most);
+            self.m.terminate(head, Term::CondBr(more, body, missed));
+            let here = self.m.cmp(body, pred::EQ, turn, sought);
+            self.m.terminate(body, Term::CondBr(here, met, next));
+            let after = self.m.bin(next, Bin::Add, turn, one);
+            self.m.terminate(next, Term::Br(head));
+            self.m.set_phi(turn, vec![(zero, from), (after, next)]);
+            body
+        }
+
+        fn chosen(&mut self, block: usize, ways: &[(u32, usize)]) -> V {
+            let found = self.m.phi(block, self.word);
+            let ways = ways.iter().map(|&(x, from)| (self.m.i32(x), from)).collect();
+            self.m.set_phi(found, ways);
+            found
+        }
+
+        fn reads_left(mut self, block: usize, found: V) -> usize {
+            let (zero, ask) = (self.m.i32(0), self.m.i32(code::READ_LANE_FIRST as u32));
+            let read = self.m.call(block, self.first, vec![ask, found]);
+            self.m.call(block, self.kept, vec![zero, read]);
+            self.m.terminate(block, Term::Ret);
+            self.m.settle_lane_reads(WHOLE).expect("a read that the first thread answers").len()
+        }
+    }
+
+    #[test]
+    fn what_a_search_says_is_a_thread_s_own_when_the_threads_leave_it_in_different_rounds() {
+        for own in [false, true] {
+            let mut s = Search::new();
+            let [start, head, out] = [(); 3].map(|_| s.m.new_block());
+            s.m.terminate(start, Term::Br(head));
+            let body = s.turns(start, head, (out, out), own);
+            let found = s.chosen(out, &[(1, body), (0, head)]);
+            assert_eq!(s.reads_left(out, found), usize::from(own));
+        }
+    }
+
+    #[test]
+    fn so_is_what_it_says_to_the_next_round_of_the_loop_around_it() {
+        for own in [false, true] {
+            let mut s = Search::new();
+            let [start, around, head, met, missed, out] = [(); 6].map(|_| s.m.new_block());
+            s.m.terminate(start, Term::Br(around));
+            let found = s.chosen(around, &[(0, start), (1, met), (0, missed)]);
+            let round = s.m.phi(around, s.word);
+            let (zero, one, most) = (s.m.i32(0), s.m.i32(1), s.m.i32(4));
+            let after = s.m.bin(around, Bin::Add, round, one);
+            s.m.set_phi(round, vec![(zero, start), (after, met), (after, missed)]);
+            let more = s.m.cmp(around, pred::IULT, round, most);
+            s.m.terminate(around, Term::CondBr(more, head, out));
+            s.turns(around, head, (met, missed), own);
+            for b in [met, missed] {
+                s.m.terminate(b, Term::Br(around));
+            }
+            assert_eq!(s.reads_left(out, found), usize::from(own));
         }
     }
 }

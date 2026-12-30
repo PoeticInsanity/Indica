@@ -123,6 +123,9 @@ impl Minute {
         let minute = work.since(&self.work);
         self.work = work;
         self.at = now;
+        if !super::preparing() {
+            crate::presentation::splash::launcher_state(DRIVER_WORK, &told(&work));
+        }
         let (held, _) = crate::memory::commit::driver_background_state();
         tracing::info!(
             target: "coroq_gpu::host",
@@ -158,6 +161,20 @@ impl Minute {
     }
 }
 
+const DRIVER_WORK: &str = "driver-work";
+
+fn told(work: &crate::pipeline::DriverWork) -> String {
+    format!(
+        "{} {} {} {} {} {}",
+        work.loads,
+        work.again,
+        work.again_us / 1_000,
+        work.again_most_us / 1_000,
+        work.compiled,
+        work.compiled_us / 1_000
+    )
+}
+
 pub(super) struct Said {
     pub(super) window: Duration,
     pub(super) ticks: u64,
@@ -182,7 +199,8 @@ pub(super) fn line(s: &Said) -> String {
          {} of them in 20 ms or more (the driver compiled despite the blob) in {:.0} ms; made without a blob {} in \
          {:.0} ms; the longest {:.1} ms; slow blob loads whose blob the driver now gives the same {}, another {}; \
          since the start ({:.0} s): background threads {:.1} s, from blobs {} ({} slow, {:.1} s), without a blob {} \
-         ({:.1} s), quad mask variants queued with in-play creations {} (COROQ_DRIVER_WORK_LOG)",
+         ({:.1} s), quad mask variants queued with in-play creations {}, from blobs in {} ms or more of the driver's \
+         own call {} ({:.1} s, the longest {:.1} s) (COROQ_DRIVER_WORK_LOG)",
         s.window.as_secs_f64(),
         cpu_ms,
         cores,
@@ -205,6 +223,10 @@ pub(super) fn line(s: &Said) -> String {
         t.compiled,
         t.compiled_us as f64 / 1e6,
         crate::pipeline::quad_prewarm_counts()[1],
+        crate::pipeline::DriverWork::AGAIN_US / 1_000,
+        t.again,
+        t.again_us as f64 / 1e6,
+        t.again_most_us as f64 / 1e6,
     )
 }
 
@@ -248,4 +270,56 @@ pub(super) fn read(id: u32) -> Option<Times> {
             user: ticks(user),
         })
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Said, line, told};
+    use crate::pipeline::DriverWork;
+    use std::time::Duration;
+
+    fn radeon() -> DriverWork {
+        DriverWork {
+            loads: 5_948,
+            load_us: 893_100_000,
+            slow: 672,
+            slow_us: 892_200_000,
+            again: 640,
+            again_us: 890_000_400,
+            again_most_us: 43_217_400,
+            compiled: 3_830,
+            compiled_us: 608_000_900,
+            same: 421,
+            differs: 0,
+        }
+    }
+
+    #[test]
+    fn the_launcher_is_told_what_the_driver_made_again() {
+        assert_eq!(told(&radeon()), "5948 640 890000 43217 3830 608000");
+        assert_eq!(told(&DriverWork::default()), "0 0 0 0 0 0");
+    }
+
+    #[test]
+    fn the_line_keeps_its_words_and_ends_with_the_drivers_own_calls() {
+        let said = line(&Said {
+            window: Duration::from_secs(36),
+            ticks: 0,
+            threads: 8,
+            minute: DriverWork::default(),
+            longest_us: 0,
+            held: false,
+            total_ticks: 0,
+            total: radeon(),
+            since: Duration::from_secs(556),
+        });
+        let since = said.split("; since the start ").nth(1).unwrap();
+        assert!(since.starts_with(
+            "(556 s): background threads 0.0 s, from blobs 5948 (672 slow, 892.2 s), without a blob 3830 (608.0 s), "
+        ));
+        assert!(since.ends_with(
+            ", from blobs in 100 ms or more of the driver's own call 640 (890.0 s, the longest 43.2 s) \
+             (COROQ_DRIVER_WORK_LOG)"
+        ));
+    }
 }

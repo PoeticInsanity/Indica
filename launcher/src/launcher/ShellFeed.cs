@@ -10,7 +10,7 @@ internal enum FeedPhase { Off, Idle, Checking, Current, Available, Downloading, 
 
 internal sealed class FeedView {
     internal FeedPhase Phase;
-    internal string Version, Title, Line;
+    internal string Version, Title, Line, Link;
     internal double Fraction;
     internal bool Page, Ending;
     internal bool Waits {
@@ -236,12 +236,13 @@ internal sealed partial class Shell {
             case UpdateFeed.Refused:
                 return Stuck(r) ? FeedAs(FeedPhase.Available,r.Version,T("updateAvailable",IndicaUpdate.Display(r.Version)),FeedReason(r)) : FeedAs(FeedPhase.Refused,r.Version,T("updateRefused"),FeedReason(r));
             case UpdateFeed.Unreachable:
-                string why = T("updateWhy." + (r.Cause ?? UpdateFeed.Offline));
+                string why = T("updateWhy." + (r.Cause ?? UpdateFeed.Offline)), link = FeedLink(r);
+                if (link != null) why = Follow(why,FeedDirect());
                 if (r.Cause == UpdateFeed.Crowded) why = Follow(why,T(feedAsked || (r.Version == null ? prefs.updateChecks : FeedAlone) ? "updateAgain" : "updateAgainYourself",Locale.Clock(feedNext.AddSeconds(59).ToLocalTime())));
                 bool open = r.Cause == UpdateFeed.Login || r.Cause == UpdateFeed.Hidden;
                 var none = r.Version != null ? FeedAs(FeedPhase.Available,r.Version,T("updateAvailable",IndicaUpdate.Display(r.Version)),r.Have > 0 ? Follow(why,FeedHave(r.Have)) : why)
                     : FeedAs(FeedPhase.Unreachable,null,T("updateUnreachable"),Follow(why,T("updateKeeps",IndicaUpdate.Display(Product.Version))));
-                none.Page = open;
+                none.Page = open; none.Link = link;
                 return none;
             case UpdateFeed.Off:
                 return FeedAs(FeedPhase.Off,null,T("updateOff"),T("updateOffHint"));
@@ -253,6 +254,8 @@ internal sealed partial class Shell {
     }
     static FeedView FeedAs(FeedPhase phase,string version,string title,string line) { return new FeedView { Phase = phase, Version = version, Title = title, Line = line }; }
     string FeedHave(long bytes) { return bytes > 0 ? T("updatePartly",Size(bytes)) : null; }
+    static string FeedLink(FeedResult r) { return null; }
+    string FeedDirect() { return T(BySetup ? "updateDirectSetup" : "updateDirectPackage"); }
     string FeedWhen() {
         if (feedResult == null || feedResult.When == default(DateTime)) return null;
         var at = feedResult.When.ToLocalTime();

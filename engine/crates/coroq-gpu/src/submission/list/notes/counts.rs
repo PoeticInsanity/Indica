@@ -176,6 +176,17 @@ fn text(seen: &Mutex<[u64; COUNT]>, frames: f64) -> String {
         .enumerate()
         .map(|(k, from)| format!("{from}+ {:.1}", each[N::Length as usize + k]))
         .collect();
+    let looked_again = if super::again::on() {
+        format!(
+            "tables and blocks of constants looked at again at the end of their list {:.1}: from the start, views changed since \
+             their call in {}, constants written after it in {} (what the card reads of those is taken when the list is sent)",
+            of(N::LookedAgain),
+            long(N::Changed),
+            long(N::Rewritten)
+        )
+    } else {
+        format!("tables and blocks of constants not looked at again at the end of their list ({}=1)", super::again::SWITCH)
+    };
     format!(
         "the chosen phases took, on the title's thread, {} noted and {} not noted; objects that ended while one of them ran, \
          {} noted and {} not noted; lists {:.1} ({:.0} draws and dispatches; by their number: {}; the longest {}), carried out \
@@ -183,10 +194,9 @@ fn text(seen: &Mutex<[u64; COUNT]>, frames: f64) -> String {
          on at once {:.1}; the submissions waited {:.1} times {:.3} ms, the \
          title's threads {:.1} times {:.3} ms, the end of an object {:.1} times {:.3} ms; longer than 5 ms from the start: {} \
          waits of a submission, {} of the title's threads, {} at the end of an object, the longest {:.2} ms; threads that run \
-         below the others waited at the end of an object {:.1} times {:.3} ms, longer than 5 ms {} times from the start; tables \
-         and blocks of constants looked at again at the end of their list {:.1}: from the start, views changed since their call \
-         in {}, constants written after it in {} (what the card reads of those is taken when the list is sent); objects let \
-         go while calls noted before were still to be carried out, ended after them without a wait {:.2}, {:.3} ms later, \
+         below the others waited at the end of an object {:.1} times {:.3} ms, longer than 5 ms {} times from the start; \
+         {looked_again}; objects let go while calls noted before were still to be carried out, ended after them without a wait \
+         {:.2}, {:.3} ms later, \
          the longest {:.2} ms from the start; calls noted before that looked for one of them at its address {} from the start, \
          buffers among them that left theirs sooner to another made there {}; threads that carry calls out put first for one that \
          waited {:.2} times",
@@ -215,9 +225,6 @@ fn text(seen: &Mutex<[u64; COUNT]>, frames: f64) -> String {
         of(N::EndsBelow),
         of(N::EndBelowNs) / 1e6,
         long(N::EndBelowLong),
-        of(N::LookedAgain),
-        COUNTS.get(N::Changed as usize),
-        COUNTS.get(N::Rewritten as usize),
         of(N::PutOff),
         of(N::PutOffNs) / of(N::PutOff).max(1e-9) / 1e6,
         LONGEST_PUT_OFF_NS.load(Relaxed) as f64 / 1e6,

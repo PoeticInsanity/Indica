@@ -44,8 +44,37 @@ internal static class ProfileChecks {
         p.recent = 50;
         switch (suite) {
             case "playerProfiles": Profiles(root,home,p); break;
-            case "startPoints": Points(root,home,p); break;
+            case "startPoints": StartPointsShort(root,home,p); break;
             default: throw new ArgumentException(suite);
+        }
+    }
+
+    // The deep save/profile tree produced by StartPoints.Fill -> Archives.Inspect
+    // can exceed the Windows directory path limit under a long test-root path.
+    // Keep the same deep-tree/inspect fixture in a short unique temporary root
+    // and remove it afterwards.
+    static void StartPointsShort(string root,string home,Preferences p) {
+        string parent = Path.GetTempPath();
+        string shortRoot = null;
+        for (int attempt = 0; attempt < 32 && shortRoot == null; attempt++) {
+            string candidate = Path.Combine(parent,"sp" + Guid.NewGuid().ToString("N").Substring(0,8));
+            if (Directory.Exists(candidate) || File.Exists(candidate)) continue;
+            Directory.CreateDirectory(candidate);
+            shortRoot = candidate;
+        }
+        Need(shortRoot != null,"a short temporary fixture root");
+        string oldData = p.data, oldCache = p.cache;
+        string shortHome = Path.Combine(shortRoot,"h");
+        try {
+            Need(Files.Within(Files.Full(shortRoot),Files.Full(parent)),"the short fixture root stays under the temporary folder");
+            p.data = Path.Combine(shortRoot,"d"); p.cache = Path.Combine(shortRoot,"c");
+            Need(Files.Within(Files.Full(p.data),Files.Full(shortRoot)) && Files.Within(Files.Full(shortHome),Files.Full(shortRoot)),
+                "the startPoints fixture folders stay in the short root");
+            Points(shortRoot,shortHome,p);
+        } finally {
+            p.data = oldData; p.cache = oldCache;
+            try { if (Directory.Exists(shortRoot)) Files.RemoveTree(shortRoot); }
+            catch (Exception e) { if (!(e is IOException || e is UnauthorizedAccessException || e is Problem)) throw; }
         }
     }
 
@@ -203,20 +232,24 @@ internal static class ProfileChecks {
         var read = new List<FileStream>();
         Action<string> hold = folder => read.Add(KeptVersionChecks.Hold(Files.Tree(folder).First(File.Exists),FileShare.ReadWrite | FileShare.Delete));
         Action letGo = delegate { foreach (var one in read) one.Dispose(); read.Clear(); };
-        Func<string> aside = () => Directory.GetDirectories(x.folder,".coroq-*").Select(d => Path.Combine(d,"before")).SingleOrDefault(Directory.Exists);
-        Func<Func<bool>,string> again = held => Refused(() => StartPoints.Fill(own,own.Archive,x,p,null,"abc",held,line => said = line));
+        Func<string> aside = () => Directory.GetDirectories(x.folder,".indica-*").Select(d => Path.Combine(d,"before")).SingleOrDefault(Directory.Exists);
+        Func<Func<bool>,Exception> again = held => {
+            try { StartPoints.Fill(own,own.Archive,x,p,null,"abc",held,line => said = line); return null; }
+            catch (Exception e) { return e; }
+        };
+        Func<Exception,string,bool> names = (e,folder) => e != null && Files.Busy(e) && e.Message.Contains(folder);
         int tries = Updater.LockedRetries;
         try {
             Updater.LockedRetries = 2;
             hold(data);
-            Need(again(Free) == KeptVersion.HeldFile && Digest(data) == played && aside() == null && said == null,"its saves read all along: refused, they stay where they are");
+            Need(names(again(Free),data) && Digest(data) == played && aside() == null && said == null,"its saves read all along: refused, they stay where they are");
             letGo();
             Updater.LockedRetries = 6;
-            Need(again(() => { if (aside() != null) hold(Path.Combine(Path.GetDirectoryName(aside()),"data")); return false; }) == KeptVersion.HeldFile && Digest(data) == played && aside() == null && said == null,
+            Need(names(again(() => { if (aside() != null) hold(Path.Combine(Path.GetDirectoryName(aside()),"data")); return false; }),".indica-") && Digest(data) == played && aside() == null && said == null,
                 "the starting point's saves read all along: refused, the played ones put back");
             letGo();
             Updater.LockedRetries = 2;
-            Need(again(() => { if (aside() != null) { hold(Path.Combine(Path.GetDirectoryName(aside()),"data")); hold(aside()); } return false; }) == KeptVersion.HeldFile && !Directory.Exists(data),
+            Need(names(again(() => { if (aside() != null) { hold(Path.Combine(Path.GetDirectoryName(aside()),"data")); hold(aside()); } return false; }),"\\before\\") && !Directory.Exists(data),
                 "both read all along: refused");
             string kept = aside();
             Need(kept != null && Digest(kept) == played && said != null && said.Contains(kept),"the played saves that cannot be put back: kept, and the journal says where: " + (kept == null ? "deleted" : said ?? "nothing said"));

@@ -270,22 +270,31 @@ fn slot(name: &str) -> Slot {
 }
 
 pub(in crate::pipeline) fn driver_slot(name: &str) -> windows::core::Result<Slot> {
-    let Some(limit) = pressure::driver_limit() else {
-        return Ok(slot(name));
-    };
+    match pressure::driver_limit() {
+        None => Ok(slot(name)),
+        Some(limit) => free_slot(name, limit, 0).ok_or_else(pressure::defer),
+    }
+}
+
+pub(in crate::pipeline) fn slot_to_spare(name: &str) -> Option<Slot> {
+    free_slot(name, pressure::driver_limit().unwrap_or(usize::MAX), 1)
+}
+
+fn free_slot(name: &str, limit: usize, left_free: u64) -> Option<Slot> {
     if limit == 0 {
-        return Err(pressure::defer());
+        return None;
     }
     if IN_SLOT.get() {
-        return Ok(Slot(false));
+        return Some(Slot(false));
     }
     let r = crate::memory::commit::room();
     let ram = free_ram_mb(&r);
     let mut n = IN_FLIGHT
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    if *n >= limit as u64 || (slots_on() && must_wait(*n, r.margin_mb, r.limit_mb, ram)) {
-        return Err(pressure::defer());
+    let taken = *n + left_free;
+    if taken >= limit as u64 || (slots_on() && must_wait(taken, r.margin_mb, r.limit_mb, ram)) {
+        return None;
     }
     *n += 1;
     drop(n);
@@ -294,7 +303,7 @@ pub(in crate::pipeline) fn driver_slot(name: &str) -> windows::core::Result<Slot
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner) =
         Some((name.to_owned(), Instant::now()));
-    Ok(Slot(true))
+    Some(Slot(true))
 }
 
 pub(crate) fn slot_counts() -> (u64, u64, u64, Option<(String, u64)>) {

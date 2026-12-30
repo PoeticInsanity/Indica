@@ -100,6 +100,10 @@ pub(super) fn set(on: bool) -> bool {
     true
 }
 
+pub(super) fn is_on() -> bool {
+    QUIET.load(Relaxed)
+}
+
 fn line_for(on: bool) -> &'static str {
     if on {
         "precompile-quiet 1"

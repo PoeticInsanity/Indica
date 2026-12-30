@@ -101,7 +101,7 @@ internal static class CardMatrixChecks {
         var l = new Locale("en","en");
         bool asks = GpuFamily.OfTier(card.Said("tier")) > 0;
         Action<string,Action<ReadyFacts>> off = (how,change) => {
-            var f = ReadyFacts.Sample(card.Pc(32),l,n => n.ToString(),@"D:\cache","coroq-engine.exe");
+            var f = ReadyFacts.Sample(card.Pc(32),l,n => n.ToString(),@"C:\cache","coroq-engine.exe");
             f.Facts.Hags = PcFacts.HagsUnknown;
             change(f);
             Same(ReadyChecks.Rows(f).Any(r => r.Key == "hags"),asks,card.Word + ": Windows' GPU scheduler asked for, " + how);
@@ -158,7 +158,7 @@ internal static class CardMatrixChecks {
         Same(String.Join(",",f.Accepts["dlss"].OrderBy(c => c).ToArray()),most,card.Word + ": what DLSS frame generation takes");
         Same(String.Join(",",f.Accepts["fsr"].ToArray()),"2x",card.Word + ": what FSR frame generation takes");
         Same(f.Generator("2x",null),series >= 40 ? "dlss" : "fsr",card.Word + ": the generator picked without XeSS");
-        f.XessNext(true); f.XefgNext(null);
+        f.XessNext(true); f.XefgNext(false,null);
         Same(f.Generator("2x",null),series >= 40 ? "dlss" : g.Arc ? "xess" : "fsr",card.Word + ": the generator picked");
         Same(f.Locked("4x",null) == null,series >= 50 || g.Arc,card.Word + ": four pictures shown for each drawn");
         Same(Shell.AutoUpscaler(g,g.Rtx,true,true),card.Said("upscaler"),card.Word + ": the upscaler Auto takes");
@@ -184,7 +184,7 @@ internal static class CardMatrixChecks {
         if (g.VideoGiB < FrameGen.OverMemoryGiB)
             foreach (string said in new[]{ l.T("fgLowBaseVram"), l.T("fgWarnMemory"), l.T("fgWarnVram8"), GameMenu.Tr(l.Code,"fg.warning.vram") })
                 Need(said.Contains("8") && said.Contains(OrLess[l.Code]),at + ", " + g.VideoGiB + " GB: the line speaks of a card of 8 GB: " + said);
-        var rows = Requirements.Checks(card.Pc(32),l,new DateTime(2026,12,22),100 * G,@"D:\cache",n => n.ToString(),"coroq-engine.exe").ToDictionary(r => r.Key);
+        var rows = Requirements.Checks(card.Pc(32),l,new DateTime(2026,12,22),100 * G,@"C:\cache",n => n.ToString(),"coroq-engine.exe").ToDictionary(r => r.Key);
 
         var gpu = rows["gpu"];
         bool emulated = card.Starts && g.mesh == false;

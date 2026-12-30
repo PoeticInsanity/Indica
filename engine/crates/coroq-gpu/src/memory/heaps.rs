@@ -4,7 +4,7 @@
 use std::ffi::c_void;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
-use std::sync::mpsc::{SyncSender, TrySendError};
+use std::sync::mpsc::{SyncSender, TrySendError, sync_channel};
 
 use windows::Win32::Graphics::Direct3D12::*;
 use windows::Win32::Graphics::Dxgi::Common::DXGI_SAMPLE_DESC;
@@ -106,16 +106,18 @@ pub(crate) mod costs;
 mod demand;
 mod full_card;
 mod growth;
+mod idle_uploads;
 pub(crate) mod later;
 mod pool;
 mod seldom;
 mod stock;
+pub(crate) mod tried;
 pub(crate) mod window;
 mod zeros;
 pub(crate) use activity::{dedicated, dedicated_back, tracking};
 use allocation::{take, take_existing};
 pub(crate) use growth::{Wait, enabled as join_uploads};
-use pool::{Heap, Pool};
+use pool::{Heap, Keep, Pool};
 pub(crate) use zeros::zeroed;
 
 static POOLS: Mutex<[Pool; KINDS]> = Mutex::new([const { Pool::EMPTY }; KINDS]);
@@ -280,6 +282,21 @@ fn release_thread_for(value: Option<&str>, vendor: u32) -> bool {
     vendor_profile::state(Lever::HeapReleaseThread, value, vendor) == Some(true)
 }
 
+fn release_at_normal_priority() -> bool {
+    let on = release_at_normal_priority_for(std::env::var("COROQ_HEAP_RELEASE_PRIORITY").ok().as_deref());
+    tracing::info!(
+        on,
+        "placed buffer heaps: their release thread runs {} (COROQ_HEAP_RELEASE_PRIORITY{})",
+        if on { "at normal priority" } else { "below normal" },
+        if on { "=0: below normal, as before" } else { "=0" }
+    );
+    on
+}
+
+fn release_at_normal_priority_for(value: Option<&str>) -> bool {
+    value.map(str::trim) != Some("0")
+}
+
 struct Waiting {
     total: &'static AtomicU64,
     bytes: u64,
@@ -317,20 +334,24 @@ impl Retired {
     }
 }
 
+fn start_release_thread<T: Send + 'static>(at_normal: bool, release: fn(T)) -> std::io::Result<SyncSender<T>> {
+    let (queue, handed) = sync_channel(RELEASE_QUEUE);
+    std::thread::Builder::new().name("coroq-heap-release".to_owned()).spawn(move || {
+        use windows_sys::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_BELOW_NORMAL};
+        if !at_normal {
+            unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL) };
+        }
+        handed.into_iter().for_each(release);
+    })?;
+    Ok(queue)
+}
+
 fn release_queue() -> Option<&'static SyncSender<Retired>> {
     static QUEUE: std::sync::OnceLock<Option<SyncSender<Retired>>> = std::sync::OnceLock::new();
     QUEUE
         .get_or_init(|| {
-            let (queue, handed) = std::sync::mpsc::sync_channel::<Retired>(RELEASE_QUEUE);
-            let started = std::thread::Builder::new().name("coroq-heap-release".to_owned()).spawn(move || {
-                use windows_sys::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_BELOW_NORMAL};
-                unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL) };
-                for retired in handed {
-                    retired.release_here();
-                }
-            });
-            match started {
-                Ok(_) => Some(queue),
+            match start_release_thread(release_at_normal_priority(), Retired::release_here) {
+                Ok(queue) => Some(queue),
                 Err(error) => {
                     tracing::warn!(
                         %error,
@@ -396,6 +417,7 @@ fn card_heap_made() {
 pub(crate) fn second() {
     activity::sample();
     pc_spares();
+    idle_uploads::second();
     crate::textures::detile_gpu::second();
     crate::pipeline::driver_cache_second();
     crate::memory::commit::low_ram::second();
@@ -442,6 +464,7 @@ pub(crate) fn second() {
 
 pub(crate) fn spare_line() {
     pc_spare_line();
+    idle_uploads::line();
     full_card::line();
     let s: [u64; 3] = std::array::from_fn(|i| SPARE[i].swap(0, Ordering::Relaxed));
     if s.iter().all(|&n| n == 0) {
@@ -492,7 +515,7 @@ fn pc_sweep<H: Clone>(
     pools: &mut [Pool<H>; KINDS],
     now: u64,
     idle_ms: u64,
-    keep: [usize; PC_KINDS.len()],
+    keep: [Keep; PC_KINDS.len()],
 ) -> Vec<(Kind, Heap<H>)> {
     let mut out = Vec::new();
     for (kind, keep) in PC_KINDS.into_iter().zip(keep) {
@@ -562,7 +585,7 @@ fn pc_spares() {
         return;
     }
     let roomy = pc_roomy(judge(), room.pressed(), room.margin_mb);
-    let keep = PC_KINDS.map(|kind| if roomy { ahead::wanted(kind) } else { 0 });
+    let keep = PC_KINDS.map(|kind| if roomy { ahead::wanted(kind) } else { Keep::NONE });
     let now = crate::host::now_ms();
     let gone = pc_sweep(&mut pools(), now, pc_spare_idle_ms(), keep);
     for (kind, h) in gone {
@@ -575,7 +598,7 @@ fn pc_spares() {
             margin_mb = room.margin_mb,
             available_mb = room.available_mb,
             since_the_start = ever,
-            kept = keep[PC_KINDS.iter().position(|&k| k == kind).unwrap_or(0)],
+            kept = keep[PC_KINDS.iter().position(|&k| k == kind).unwrap_or(0)].heaps,
             "PC heaps: a spare heap of placed buffers ({} MB) goes back, empty that long (COROQ_PC_SPARE_LET_GO=0 keeps it)",
             h.size >> 20
         );
@@ -997,6 +1020,36 @@ fn slab_kind(size: u64, own: bool, on: bool) -> Option<Kind> {
 }
 
 #[cfg(test)]
+mod release_tests {
+    use windows_sys::Win32::System::Threading::{
+        GetCurrentThread, GetThreadPriority, THREAD_PRIORITY_BELOW_NORMAL, THREAD_PRIORITY_NORMAL,
+    };
+
+    use super::*;
+
+    #[test]
+    fn a_heap_is_released_at_normal_priority_unless_the_priority_of_before_is_asked_for() {
+        fn say_priority(said: SyncSender<(i32, Option<String>)>) {
+            let priority = unsafe { GetThreadPriority(GetCurrentThread()) };
+            said.send((priority, std::thread::current().name().map(str::to_owned))).unwrap();
+        }
+        let released_at = |value| {
+            let queue = start_release_thread(release_at_normal_priority_for(value), say_priority).unwrap();
+            let (said, heard) = sync_channel(1);
+            queue.send(said).unwrap();
+            heard.recv().unwrap()
+        };
+        let its_name = || Some("coroq-heap-release".to_owned());
+        for value in [None, Some(""), Some("1")] {
+            assert_eq!(released_at(value), (THREAD_PRIORITY_NORMAL, its_name()), "{value:?}");
+        }
+        for value in [Some("0"), Some(" 0 ")] {
+            assert_eq!(released_at(value), (THREAD_PRIORITY_BELOW_NORMAL, its_name()), "{value:?}");
+        }
+    }
+}
+
+#[cfg(test)]
 mod pc_spare_tests {
     use super::*;
     use crate::memory::commit::pcs::{CASES, Case};
@@ -1029,13 +1082,30 @@ mod pc_spare_tests {
         for heap in 0..3 {
             pools[upload].install_empty(0, heap, 64, 0);
         }
-        let keep = |n: usize| [n, 0, 0, 0];
+        let keep = |n: usize| [Keep::heaps(n), Keep::NONE, Keep::NONE, Keep::NONE];
         assert!(pc_sweep(&mut pools, PC_SPARE_IDLE_MS - 1, PC_SPARE_IDLE_MS, keep(1)).is_empty());
         let gone = pc_sweep(&mut pools, PC_SPARE_IDLE_MS, PC_SPARE_IDLE_MS, keep(1));
         assert_eq!(gone.iter().map(|(kind, _)| *kind).collect::<Vec<_>>(), [Kind::Upload; 2]);
         assert!(pools[upload].heaps[0].is_some());
         assert!(pc_sweep(&mut pools, 10 * PC_SPARE_IDLE_MS, PC_SPARE_IDLE_MS, keep(1)).is_empty());
         assert_eq!(pc_sweep(&mut pools, 10 * PC_SPARE_IDLE_MS, PC_SPARE_IDLE_MS, keep(0)).len(), 1);
+    }
+
+    #[test]
+    fn small_heaps_are_kept_for_as_many_bytes_as_a_large_one_and_no_more() {
+        let upload = Kind::Upload as usize;
+        let left_after = |sizes: &[u64]| {
+            let mut pools: [Pool<usize>; KINDS] = std::array::from_fn(|_| Pool::EMPTY);
+            for (heap, &size) in sizes.iter().enumerate() {
+                pools[upload].install_empty(0, heap, size, 0);
+            }
+            let keep = Keep { heaps: 4, bytes: HEAP };
+            pc_sweep(&mut pools, PC_SPARE_IDLE_MS, PC_SPARE_IDLE_MS, [keep, Keep::NONE, Keep::NONE, Keep::NONE]);
+            pools[upload].heaps.iter().flatten().map(|h| h.size).collect::<Vec<_>>()
+        };
+        assert_eq!(left_after(&[MOST; 6]), [MOST; 4]);
+        assert_eq!(left_after(&[HEAP, HEAP, MOST]), [HEAP], "one large heap is enough");
+        assert_eq!(left_after(&[MOST, HEAP, MOST]), [MOST, HEAP]);
     }
 }
 

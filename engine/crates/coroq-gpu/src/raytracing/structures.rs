@@ -5,19 +5,25 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
+pub(crate) mod ahead;
 mod arc_updates;
 mod broken_shapes;
 mod build_overlap;
 pub(crate) mod built;
 pub(crate) mod compaction;
+pub(crate) mod copied_sources;
 pub(super) mod fast_read;
 pub(crate) mod first_builds;
 mod full_tops;
+mod given_up;
 mod guest_reads;
 mod heap_pass;
 mod kept_place;
 mod live_table;
+#[cfg(test)]
+mod made_whole;
 mod no_positions;
+pub(crate) mod one_lot;
 mod pass_wait;
 mod position_copy;
 mod post_stage;
@@ -34,9 +40,12 @@ mod trace_preference;
 mod transient_pool;
 mod unbuilt;
 mod unheld_bottoms;
+pub(crate) mod unsent_bottoms;
 mod update_inputs;
 
 use build_overlap::{Build, Scratch};
+pub use given_up::before_the_title;
+pub(crate) use given_up::given_up;
 use heap_pass::lock_heap_slots_mut;
 use live_table::{BlasKeepAlive, BlasSnapshot};
 use post_stage::SizeQueries;
@@ -51,6 +60,7 @@ use windows::core::{Interface, PCSTR, s};
 #[cfg(feature = "diagnostics")]
 use crate::diag::picked_slots::read_guest_value;
 use crate::diag::refresh_asks::{Ask, Who};
+use crate::host::compute_queue::first_bind;
 use crate::host::structure_access::Underlying;
 use crate::host::{HostList, host, transition};
 use crate::memory::fed_heap::frame_pages::{Way, given};
@@ -114,6 +124,7 @@ struct PositionStore {
     triangles: Kernel,
     copy: Kernel,
     instances: Kernel,
+    ahead: Option<ahead::Ahead>,
 }
 
 unsafe impl Send for RtState {}
@@ -137,7 +148,7 @@ pub(crate) fn queries() -> bool {
     *QUERY_SUPPORT.get_or_init(|| {
         let tier = host().map_or(0, |h| query_rt_tier(&h.device));
         let wanted = RT_REQUESTED.load(Ordering::Relaxed);
-        let on = wanted && tier >= D3D12_RAYTRACING_TIER_1_1.0;
+        let on = wanted && tier >= D3D12_RAYTRACING_TIER_1_1.0 && !given_up::left();
         crate::pipeline::translator::set_host_queries(on);
         if wanted && !on && crate::platform::compat::active() {
             log_unavailable();
@@ -162,7 +173,7 @@ pub(crate) fn rays_off() -> bool {
     }
     match QUERY_SUPPORT.get() {
         Some(&on) => !on,
-        None if host().is_some() => !queries(),
+        None if host().is_some() && !given_up::trying() => !queries(),
         None => false,
     }
 }
@@ -186,6 +197,18 @@ pub enum Standing {
     NotAsked,
 }
 
+impl Standing {
+    pub fn word(self) -> &'static str {
+        match self {
+            Standing::On => "on",
+            Standing::OffBySettings => "off_by_player",
+            Standing::BelowTier11(_) => "no_dxr_1_1",
+            Standing::SetupFailed => "setup_failed",
+            Standing::NotAsked => "not_asked",
+        }
+    }
+}
+
 pub fn standing() -> Standing {
     if !RT_REQUESTED.load(Ordering::Relaxed) {
         return Standing::OffBySettings;
@@ -204,6 +227,32 @@ pub fn standing() -> Standing {
 
 pub fn requested() -> bool {
     RT_REQUESTED.load(Ordering::Relaxed)
+}
+
+pub fn traces_for_the_title() -> bool {
+    requested() && !given_up()
+}
+
+pub fn setup_failed() -> bool {
+    matches!(RT_STATE.get(), Some(None)) && standing() == Standing::SetupFailed
+}
+
+pub fn rays_run() -> bool {
+    !title_shadows_off() && !setup_failed()
+}
+
+pub(crate) fn set_up() -> bool {
+    peek_rt_state().is_some()
+}
+
+static WHEN_IT_FAILS: OnceLock<fn()> = OnceLock::new();
+
+pub fn when_the_setup_fails(tell: fn()) {
+    let _ = WHEN_IT_FAILS.set(tell);
+}
+
+fn fails_on_purpose(value: Option<&str>) -> bool {
+    value.is_some_and(|v| v.trim().eq_ignore_ascii_case("fail"))
 }
 
 fn unavailable(compat: bool, state: impl FnOnce() -> Standing) -> bool {
@@ -236,9 +285,11 @@ fn ensure_rt_state() -> Option<&'static RtState> {
     if !crate::raytracing::bvh::is_builder_patched() {
         return None;
     }
-    RT_STATE
+    let mut tried_now = false;
+    let state = RT_STATE
         .get_or_init(|| {
             let r = create_rt_state();
+            tried_now = true;
             if r.is_none() {
                 if requested() && crate::platform::compat::active() {
                     log_unavailable();
@@ -250,7 +301,28 @@ fn ensure_rt_state() -> Option<&'static RtState> {
             }
             r
         })
-        .as_ref()
+        .as_ref();
+    if tried_now && (state.is_some() || setup_failed()) {
+        given_up::note(state.is_none());
+    }
+    if tried_now && setup_failed() && let Some(tell) = WHEN_IT_FAILS.get() {
+        tell();
+    }
+    state
+}
+
+static HOLD_FROM: AtomicU64 = AtomicU64::new(NOT_HELD);
+
+static HOLD_FOR: AtomicU64 = AtomicU64::new(0);
+
+const NOT_HELD: u64 = u64::MAX;
+
+fn holds(now: u64, from: u64, frames: u64) -> bool {
+    from != NOT_HELD && now < from.saturating_add(frames)
+}
+
+pub(crate) fn holding() -> bool {
+    holds(crate::submission::frame::current(), HOLD_FROM.load(Ordering::Relaxed), HOLD_FOR.load(Ordering::Relaxed))
 }
 
 fn held() -> bool {
@@ -265,12 +337,12 @@ fn held() -> bool {
             "host ray tracing: the first frames that trace, at start and after a loading screen, are held back for \
              that many frames (COROQ_RT_HOLD_FRAMES; 60 on AMD, 0 elsewhere)"
         );
+        HOLD_FOR.store(frames, Ordering::Relaxed);
         frames
     });
     if frames == 0 || crate::tape::replaying() {
         return false;
     }
-    static START: AtomicU64 = AtomicU64::new(0);
     static LAST: AtomicU64 = AtomicU64::new(u64::MAX);
     static LAST_BUILDS: AtomicU64 = AtomicU64::new(0);
     let now = crate::submission::frame::current();
@@ -278,9 +350,15 @@ fn held() -> bool {
     let last = LAST.swap(now, Ordering::Relaxed);
     let last_builds = LAST_BUILDS.swap(builds, Ordering::Relaxed);
     if rearm(now, last, builds.wrapping_sub(last_builds)) {
-        START.store(now, Ordering::Relaxed);
+        HOLD_FROM.store(now, Ordering::Relaxed);
+        tracing::info!(
+            frame = now,
+            frames,
+            "host ray tracing: held back from this frame on, {}",
+            if last == u64::MAX { "the first that traces" } else { "the first after a loading" }
+        );
     }
-    let held = now < START.load(Ordering::Relaxed).saturating_add(frames);
+    let held = holds(now, HOLD_FROM.load(Ordering::Relaxed), frames);
     if held {
         EVENTS[EV_HELD].fetch_add(1, Ordering::Relaxed);
     }
@@ -319,6 +397,10 @@ fn create_rt_state() -> Option<RtState> {
     tracing::info!(tier = format_args!("{}.{}", tier / 10, tier % 10), "host ray tracing: the device's ray-tracing tier");
     if tier < D3D12_RAYTRACING_TIER_1_1.0 {
         tracing::warn!("host ray tracing: needs tier 1.1 (inline ray queries, the tier-1.1 vertex formats)");
+        return None;
+    }
+    if fails_on_purpose(std::env::var("COROQ_RT_SETUP").ok().as_deref()) {
+        tracing::warn!("host ray tracing: its set-up fails on purpose (COROQ_RT_SETUP=fail)");
         return None;
     }
     let device = host.device.cast::<ID3D12Device5>().ok()?;
@@ -452,7 +534,10 @@ fn make_counts(device: &ID3D12Device, memory: CountsMemory, bytes: u64) -> windo
 fn create_position_store(device: &ID3D12Device, size: u64) -> Option<PositionStore> {
     let triangles = compile_kernel(device, "triangle positions", TRIANGLES, &TRIANGLES_LAYOUT)?;
     let copy = position_copy::make(device, crate::platform::compat::active())?;
-    let instances = compile_kernel(device, "instances with their copies", INSTANCES, &INSTANCES_LAYOUT)?;
+    let (instances, ahead) = match crate::host::middle::asked().then(|| ahead::made(device)).flatten() {
+        Some((instances, ahead)) => (instances, Some(ahead)),
+        None => (compile_kernel(device, "instances with their copies", INSTANCES, &INSTANCES_LAYOUT)?, None),
+    };
     const WHAT: &str = "ray tracing positions' pool";
     let sparse = Sparse::new(size, POOL_GRANULE, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, Class::Positions);
     let pool = match &sparse {
@@ -468,7 +553,7 @@ fn create_position_store(device: &ID3D12Device, size: u64) -> Option<PositionSto
     crate::host::name(&pool, || "host ray tracing: the positions' pool".into());
     let gpu = unsafe { pool.GetGPUVirtualAddress() };
     *lock_allocator() = Some(PositionAllocator::new(size, sparse));
-    Some(PositionStore { _pool: pool, gpu, triangles, copy, instances })
+    Some(PositionStore { _pool: pool, gpu, triangles, copy, instances, ahead })
 }
 
 const SITE_COUNTER_DWORDS: u32 = coroq_shader::emit::sites::SAMPLES_AT + coroq_shader::emit::sites::SAMPLES;
@@ -924,6 +1009,7 @@ struct StructureRecord {
     updated: Option<(Arc<SizeReadback>, u32)>,
     build: u64,
     pending: Option<top_visibility::Pending>,
+    first: Option<unsent_bottoms::First>,
     earlier: Option<Box<StructureRecord>>,
     told: Option<recorded::Told>,
 }
@@ -993,6 +1079,10 @@ pub(crate) fn size_copied(l: &HostList, to: usize, from: usize, len: u64) -> boo
     l.hold(Box::new(post));
     EVENTS[EV_POST_GIVEN].fetch_add(1, Ordering::Relaxed);
     true
+}
+
+fn size_answered(at: u64) -> bool {
+    SIZE_ANSWERS.lock().unwrap_or_else(|e| e.into_inner()).at(at).is_some()
 }
 
 #[track_caller]
@@ -1094,7 +1184,10 @@ fn insert_record_on(l: &HostList, m: &mut BTreeMap<u64, StructureRecord>, at: u6
             replaced_top::keep_until_run(l, (holds, span));
         }
     }
-    drop(insert_record(m, at, s));
+    let old = insert_record(m, at, s);
+    if let Some(new) = m.get_mut(&at) {
+        unsent_bottoms::inserted(l, new, old);
+    }
 }
 
 fn remove_record(m: &mut BTreeMap<u64, StructureRecord>, at: u64) -> Option<StructureRecord> {
@@ -1236,6 +1329,7 @@ pub(crate) fn structure(list: &HostList, title: Option<u64>, hash: &str, view: u
             return None;
         };
         note_trace(list, s, pool);
+        crate::host::middle::note_read(list, Some(title), hash);
         built::read(s.gpu, built::Through::View);
         list.keep(&s.resource);
         attach_span(list, &s.span);
@@ -1875,33 +1969,38 @@ fn note_tlas_built(
     span: &Option<Arc<Span>>,
     holds: &Option<Arc<BlasKeepAlive>>,
 ) {
-    let before = {
-        let mut s = lock_heap_slots_mut();
-        s.as_mut().filter(|s| s.built.get(&dest).is_some_and(|b| b.gpu == gpu)).map(|s| {
-            let shown = s.built.get_mut(&dest).into_iter().chain(
-                s.by_handle.values_mut().filter(|(t, _)| *t == dest).filter_map(|(_, now)| now.as_mut()),
-            );
-            shown
-                .filter(|n| n.gpu == gpu)
-                .map(|now| {
-                    let held = std::mem::replace(&mut now.holds, holds.clone());
-                    (held, std::mem::replace(&mut now.span, span.clone()))
-                })
-                .filter(|(held, kept)| held.is_some() || kept.is_some())
-                .collect::<Vec<_>>()
-        })
-    };
-    if let Some(before) = before {
-        if !before.is_empty() {
-            replaced_top::let_go(l, before);
-        }
+    let shown = SlotTarget { resource: resource.clone(), gpu, span: span.clone(), holds: holds.clone() };
+    let in_place = lock_heap_slots().as_ref().and_then(|s| s.built.get(&dest)).is_some_and(|b| b.gpu == gpu);
+    if in_place {
+        l.defer_host(move || held_by_its_slots(dest, &shown));
         return;
     }
-    let shown = SlotTarget { resource: resource.clone(), gpu, span: span.clone(), holds: holds.clone() };
     l.defer_host(move || {
         HEAP_TALLY[HT_RETIRED].fetch_add(1, Ordering::Relaxed);
         crate::host::retire(SlotRepoint { dest, shown: Some(shown.clone()) });
     });
+}
+
+fn held_by_its_slots(dest: u64, sent: &SlotTarget) {
+    let before: Vec<_> = {
+        let mut s = lock_heap_slots_mut();
+        let Some(s) = s.as_mut() else { return };
+        let slots = s.by_handle.values_mut().filter(|(title, _)| *title == dest).filter_map(|(_, now)| now.as_mut());
+        s.built
+            .get_mut(&dest)
+            .into_iter()
+            .chain(slots)
+            .filter(|now| now.gpu == sent.gpu)
+            .map(|now| {
+                let held = std::mem::replace(&mut now.holds, sent.holds.clone());
+                (held, std::mem::replace(&mut now.span, sent.span.clone()))
+            })
+            .filter(|(held, kept)| held.is_some() || kept.is_some())
+            .collect()
+    };
+    if !before.is_empty() {
+        crate::host::retire(before);
+    }
 }
 
 struct SlotRepoint {
@@ -1952,6 +2051,7 @@ pub(crate) fn heap_structures(list: &HostList, hash: &str) -> bool {
         return false;
     }
     HEAP_TALLY[HT_DISPATCHES].fetch_add(1, Ordering::Relaxed);
+    crate::host::middle::note_read(list, None, hash);
     let shown = if heap_pass::one_pass() {
         heap_pass::keep_slots(list)
     } else {
@@ -2108,9 +2208,12 @@ fn read_guest<T: Copy + Default>(at: u64) -> Option<T> {
     fast_read::read(at)
 }
 
+type Mirrors = Vec<(Arc<crate::memory::shadow::Shadow>, u64, u64)>;
+
 struct BuildPlan {
     dest: u64,
     top: bool,
+    rehydrated: bool,
     flags: u32,
     count: u32,
     layout: u64,
@@ -2140,6 +2243,7 @@ impl BuildPlan {
         BuildPlan {
             dest,
             top,
+            rehydrated: false,
             flags,
             count,
             layout: 0,
@@ -2172,6 +2276,10 @@ pub(crate) fn build_structures(list: usize, count: u32, descs: *const u8) {
     EVENTS[EV_CALL_BUILDS].fetch_add(1, Ordering::Relaxed);
     let count = u64::from(count.min(4096));
     let records = fast_read::Records::read(descs as u64, count);
+    one_lot::before_planning(
+        list as crate::device::object::This,
+        (0..count).map(|i| (records.u64(i, 0).unwrap_or(0), records.u32(i, 8) == Some(TOP_LEVEL))),
+    );
     let scratches: smallvec::SmallVec<[u64; 16]> = (0..count).map(|i| records.u64(i, 0x28).unwrap_or(0)).collect();
     let mut jobs = Vec::new();
     let reader = arc_updates::sent_sources()
@@ -2222,7 +2330,7 @@ pub(crate) fn build_structures(list: usize, count: u32, descs: *const u8) {
             jobs.push(job);
         }
     }
-    record_call(list, jobs, false);
+    record_call(list, jobs);
 }
 
 fn update_of(
@@ -2329,12 +2437,17 @@ pub(crate) fn rehydrate_structures(list: usize, count: u32, descs: *const u8, cp
             read_guest::<u64>(d).filter(|&a| a != 0).map(|dest| (i, d, dest))
         })
         .collect();
+    one_lot::before_planning(
+        list as crate::device::object::This,
+        dests.iter().map(|&(_, d, dest)| (dest, read_guest::<u32>(d + 8) == Some(TOP_LEVEL))),
+    );
     let over = lock_records().as_ref().map_or(0, |m| dests.iter().filter(|e| m.contains_key(&e.2)).count());
     EVENTS[EV_REHYDRATE_OVER].fetch_add(over as u64, Ordering::Relaxed);
     for (i, d, dest) in dests {
         #[cfg(not(feature = "diagnostics"))]
         let _ = i;
         if let Some(mut job) = plan_build(dest, d + 8) {
+            job.rehydrated = true;
             job.flags = compaction::rehydrate_flags(job.flags, job.top, compaction::prebuilt_on());
             size_build_plan(ready, &mut job);
             #[cfg(feature = "diagnostics")]
@@ -2342,12 +2455,13 @@ pub(crate) fn rehydrate_structures(list: usize, count: u32, descs: *const u8, cp
             jobs.push(job);
         }
     }
-    record_call(list, jobs, true);
+    record_call(list, jobs);
 }
 
 pub(crate) fn copy_structure(list: usize, dest: u64, source: u64, mode: u32) {
     let Some(ready) = ensure_rt_state() else { return };
     const COMPACT: u32 = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_COPY_MODE_COMPACT.0 as u32;
+    crate::submission::list::with_nothing_due(list as crate::device::object::This);
     crate::tape::note(crate::tape::Hook::StructureCopied, &[list as u64, dest, source, u64::from(mode)], &[]);
     EVENTS[EV_CALL_COPIES].fetch_add(1, Ordering::Relaxed);
     if dest == source {
@@ -2365,6 +2479,10 @@ pub(crate) fn copy_structure(list: usize, dest: u64, source: u64, mode: u32) {
                 "host ray tracing: a structure copy of a mode other than clone and compact; made as a clone"
             );
         }
+    }
+    if crate::host::middle::keeps_tops() && lock_records().as_ref().and_then(|m| m.get(&source)).is_some_and(|from| from.top) {
+        let copied = |l: &HostList| crate::host::middle::note_read(l, Some(source), "");
+        crate::submission::list::with_recording(list as crate::device::object::This, |l, _| copied(l));
     }
     let sized = lock_records().as_ref().and_then(|m| m.get(&source)).map(|from| {
         let compact = (mode == COMPACT && !from.auto_compacted)
@@ -2474,7 +2592,7 @@ pub(crate) fn copy_structure(list: usize, dest: u64, source: u64, mode: u32) {
             EVENTS[EV_COMPACTED_FROM].fetch_add(from.size, Ordering::Relaxed);
             EVENTS[EV_COMPACTED_TO].fetch_add(n, Ordering::Relaxed);
         }
-        let (from_resource, from_span) = (from.resource.clone(), from.span.clone());
+        let (from_resource, from_span, from_lease) = (from.resource.clone(), from.span.clone(), from.lease.clone());
         let (from_range, ranges) = (from.range.clone(), from.ranges.clone());
         let from_told = from.told.clone();
         let native: &ID3D12GraphicsCommandList = if chain_on { l.list.structure_native() } else { &l.list };
@@ -2484,6 +2602,7 @@ pub(crate) fn copy_structure(list: usize, dest: u64, source: u64, mode: u32) {
         };
         let (resource, gpu) = (block, lease.as_ref().map_or(dest, |l| l.gpu));
         if let Some(lease) = &lease {
+            copied_sources::taken(l, lease);
             l.hold(Box::new(lease.clone()));
         }
         let fits = |s: &StructureRecord| s.range.as_ref().zip(from_range.as_ref()).is_some_and(|(d, f)| d.len >= f.len);
@@ -2561,6 +2680,9 @@ pub(crate) fn copy_structure(list: usize, dest: u64, source: u64, mode: u32) {
             compaction::SPILL_QUERIES.fetch_add(1, Ordering::Relaxed);
         }
         l.keep(&from_resource);
+        if let Some(range) = &from_lease {
+            copied_sources::read(l, source, range);
+        }
         l.keep(&resource);
         attach_span(l, &from_span);
         attach_span(l, &span);
@@ -2572,6 +2694,7 @@ pub(crate) fn copy_structure(list: usize, dest: u64, source: u64, mode: u32) {
         if let Some(p) = &pending {
             p.submit_with(l);
         }
+        let first = (!top).then(|| unsent_bottoms::First::of(&unsent_bottoms::Lot::on(l), false)).flatten();
         let told = from_told.and_then(|told| told.copied(l, m.get(&dest), lease.as_ref(), range.as_ref()));
         insert_record_on(
             l,
@@ -2598,6 +2721,7 @@ pub(crate) fn copy_structure(list: usize, dest: u64, source: u64, mode: u32) {
                 updated,
                 build: 0,
                 pending,
+                first,
                 earlier: None,
                 told,
             },
@@ -2681,6 +2805,7 @@ impl Drop for Landed {
                 updated: None,
                 build: 0,
                 pending: None,
+                first: None,
                 earlier: None,
                 told: old.told.clone(),
             };
@@ -2830,6 +2955,7 @@ fn compact(l: &HostList, l4: &ID3D12GraphicsCommandList4, found: Vec<compaction:
     let before = scoped_uav_barriers(copies.iter().flat_map(|c| [&c.old.resource, &c.new.resource]));
     let after = scoped_uav_barriers(copies.iter().map(|c| &c.new.resource));
     for c in &copies {
+        copied_sources::taken(l, &c.new);
         l.structure_read(c.old.gpu, c.old.len);
         l.structure_write(c.new.gpu, c.new.len);
     }
@@ -3003,13 +3129,13 @@ fn size_build_plan(ready: &RtState, job: &mut BuildPlan) {
         adjusted.as_slice()
     };
     let instances = if job.top && job.count > 0 { stand_in } else { 0 };
-    let inputs = assemble_host_inputs(job.top, job.flags & !0x20, job.count, geometries, instances);
-    job.info = prebuild_memo::prebuild(&ready.device, &inputs, geometries);
+    let flags = job.flags & !0x20;
+    let inputs = assemble_host_inputs(job.top, flags, job.count, geometries, instances);
+    job.info = sizes_of(&ready.device, (job.top, flags), &inputs, geometries);
 }
 
 thread_local! {
-    static PENDING_MIRRORS: std::cell::RefCell<Vec<(Arc<crate::memory::shadow::Shadow>, u64, u64)>> =
-        const { std::cell::RefCell::new(Vec::new()) };
+    static PENDING_MIRRORS: std::cell::RefCell<Mirrors> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
 fn size_component(format: u32) -> Option<u64> {
@@ -3037,6 +3163,8 @@ type SourceNote = ();
 
 const BLAS_GEOMETRY_CAP: u32 = 1 << 16;
 
+const TOP_LEVEL: u32 = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL.0 as u32;
+
 struct BuildInputs {
     top: bool,
     flags: u32,
@@ -3051,7 +3179,7 @@ fn read_build_inputs(at: u64) -> Result<BuildInputs, SkipReason> {
     if count > 0 && layout != 0 {
         return Err(SkipReason::Layout);
     }
-    Ok(BuildInputs { top: kind == 0, flags: flags & 0x3F, count, descs })
+    Ok(BuildInputs { top: kind == TOP_LEVEL, flags: flags & 0x3F, count, descs })
 }
 
 struct TranslatedGeometry {
@@ -3130,7 +3258,7 @@ fn assemble_host_inputs(
     geometries: &[D3D12_RAYTRACING_GEOMETRY_DESC],
     instances: u64,
 ) -> D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_INPUTS {
-    let preferred = trace_preference::host_flags(top, flags, trace_preference::Preference::get());
+    let preferred = trace_preference::host_flags(top, flags, trace_preference::Preference::now(top, flags));
     let preferred = arc_updates::host_flags(top, preferred);
     let host = trace_preference::with_memory(top, preferred, trace_preference::minimize());
     trace_preference::note(top, flags, host);
@@ -3149,6 +3277,22 @@ fn assemble_host_inputs(
             D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_INPUTS_0 { pGeometryDescs: geometries.as_ptr() }
         },
     }
+}
+
+fn sizes_of(
+    device: &ID3D12Device5,
+    (top, title): (bool, u32),
+    inputs: &D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_INPUTS,
+    geometries: &[D3D12_RAYTRACING_GEOMETRY_DESC],
+) -> D3D12_RAYTRACING_ACCELERATION_STRUCTURE_PREBUILD_INFO {
+    let Some(both) = trace_preference::in_turns(top, title) else {
+        return prebuild_memo::prebuild(device, inputs, geometries);
+    };
+    trace_preference::room_for_both(both.map(|flags| {
+        let flags = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAGS(flags as i32);
+        let inputs = D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_INPUTS { Flags: flags, ..*inputs };
+        prebuild_memo::prebuild(device, &inputs, geometries)
+    }))
 }
 
 pub(crate) fn answer_prebuild(inputs: u64, stream: u64) -> Option<[u64; 3]> {
@@ -3178,7 +3322,7 @@ pub(crate) fn answer_prebuild(inputs: u64, stream: u64) -> Option<[u64; 3]> {
         let instances = if h.top && h.count > 0 { stand_in } else { 0 };
         let flags = if full_tops::applies(h.top, full_tops::on()) { h.flags & !update_inputs::PERFORM_UPDATE } else { h.flags };
         let mut inputs = assemble_host_inputs(h.top, flags, h.count, &geometries, instances);
-        let info = prebuild_memo::prebuild(&ready.device, &inputs, &geometries);
+        let info = sizes_of(&ready.device, (h.top, flags), &inputs, &geometries);
         if inputs.Flags.0 as u32 != flags && trace_preference::sampling() {
             let host = (info.ResultDataMaxSizeInBytes, info.ScratchDataSizeInBytes);
             inputs.Flags = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAGS(flags as i32);
@@ -3395,34 +3539,79 @@ const TR_CHANGED: usize = 1;
 #[cfg(feature = "diagnostics")]
 const TR_UNREADABLE: usize = 2;
 
-fn record_call(list: usize, jobs: Vec<BuildPlan>, rehydrate: bool) {
+fn record_call(list: usize, jobs: Vec<BuildPlan>) {
     let copies = PENDING_MIRRORS.with(|c| std::mem::take(&mut *c.borrow_mut()));
     if jobs.is_empty() {
         return;
     }
+    let title_list = list as crate::device::object::This;
+    if let Some((jobs, copies)) = one_lot::kept_for_later(title_list, jobs, copies) {
+        record_lot(title_list, jobs, copies, false);
+    }
+}
+
+fn record_lot(title_list: crate::device::object::This, jobs: Vec<BuildPlan>, copies: Mirrors, rehydrated_too: bool) {
+    if crate::host::middle::keeps_tops() && jobs.iter().all(|job| job.top) {
+        let (read, others): (Vec<_>, Vec<_>) = jobs.into_iter().partition(|job| crate::host::middle::is_read_again(job.dest));
+        if !read.is_empty() {
+            record_onto(title_list, read, copies.clone(), None);
+        }
+        if !others.is_empty() {
+            record_onto(title_list, others, copies, Some(Apart::Tops));
+        }
+        return;
+    }
+    let shape = |job: &BuildPlan| !job.top && (rehydrated_too || !job.rehydrated);
+    let shapes = jobs.iter().all(shape) && crate::host::middle::keeps_shapes();
+    record_onto(title_list, jobs, copies, shapes.then_some(Apart::Shapes));
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Apart {
+    Shapes,
+    Tops,
+}
+
+fn record_onto(title_list: crate::device::object::This, jobs: Vec<BuildPlan>, copies: Mirrors, apart: Option<Apart>) {
     let Some(ready) = peek_rt_state() else { return };
-    let done = crate::submission::list::with_recording(list as crate::device::object::This, |l, state| {
-        let _native = if structure_chain::on() { l.list.structure_section() } else { l.list.native_section() };
+    let between = apart.and_then(|_| crate::submission::list::room_between(title_list));
+    let tops: Vec<u64> = if apart == Some(Apart::Tops) { jobs.iter().map(|job| job.dest).collect() } else { Vec::new() };
+    let done = crate::submission::list::with_recording(title_list, |l, state| {
+        let onto = between.as_ref().map_or(l, |between| between.apart());
+        onto.counts_as_part_of(l);
+        let _native = if structure_chain::on() { onto.list.structure_section() } else { onto.list.native_section() };
         for (copy, at, len) in &copies {
             copy.refresh(l, *at, *len, Ask::sized(Who::RtRange, *len));
         }
         let inputs = barrier_inputs(&copies);
         #[cfg(feature = "diagnostics")]
-        l.note_op(|| describe_builds(&jobs, &copies, rehydrate));
-        let passes = record_builds(ready, l, jobs, rehydrate, &inputs);
+        l.note_op(|| describe_builds(&jobs, &copies));
+        let passes = record_builds(ready, onto, jobs, &inputs);
         if passes {
             state.host_compute_lost();
         }
     });
+    if let Some(between) = between {
+        match apart {
+            Some(Apart::Tops) => between.apart().note_builds_tops(tops),
+            _ => between.apart().note_goes_in_the_first_image(),
+        }
+        crate::submission::list::goes_between(title_list, between);
+    }
     if done.is_none() {
         EVENTS[EV_NO_LIST].fetch_add(1, Ordering::Relaxed);
     }
 }
 
 #[cfg(feature = "diagnostics")]
-fn describe_builds(jobs: &[BuildPlan], copies: &[(Arc<crate::memory::shadow::Shadow>, u64, u64)], rehydrate: bool) -> String {
+fn describe_builds(jobs: &[BuildPlan], copies: &Mirrors) -> String {
     use std::fmt::Write;
-    let mut text = format!("structures {} {}:", jobs.len(), if rehydrate { "rehydrated" } else { "built" });
+    let rehydrated = jobs.iter().filter(|job| job.rehydrated).count();
+    let mut text = match rehydrated {
+        0 => format!("structures {} built:", jobs.len()),
+        all if all == jobs.len() => format!("structures {all} rehydrated:"),
+        some => format!("structures {} built, {some} of them rehydrated:", jobs.len()),
+    };
     let mut scratches: Vec<u64> = Vec::new();
     for job in jobs {
         let kind = if job.top { "top" } else { "bottom" };
@@ -3456,7 +3645,7 @@ fn rewrite_instances(
     wait: &mut pass_wait::PassWait,
 ) {
     tables.clear();
-    let mut copied = None;
+    let mut bound = live_table::Bound::default();
     let (unheld, unheld_at) = ready.unheld_count();
     for (k, job) in jobs.iter_mut().enumerate() {
         if job.top {
@@ -3470,12 +3659,12 @@ fn rewrite_instances(
             continue;
         };
         let live = snapshot_blases(ready.copies.gpu);
-        let holds = live.holds.clone();
-        let (ranges, under) = (live.ranges.clone(), live.under.clone());
+        let ranges = live.ranges.clone();
         if tables.is_empty() {
             built::inputs(l);
         }
-        let Some([table_gpu, offsets_gpu]) = live_table::addresses(l, &live, &mut copied) else { continue };
+        let named = live_table::bound(l, ready.copies.gpu, &live, &mut bound);
+        let Some(([table_gpu, offsets_gpu], holds, under)) = named else { continue };
         ready.copies.instances.bind(l);
         l.hold(Box::new(array.clone()));
         #[cfg(feature = "diagnostics")]
@@ -3487,9 +3676,10 @@ fn rewrite_instances(
             l.list.SetComputeRootShaderResourceView(1, source - u64::from(bias));
             l.list.SetComputeRootShaderResourceView(2, table_gpu);
             l.list.SetComputeRootShaderResourceView(3, offsets_gpu);
-            l.list.SetComputeRootUnorderedAccessView(4, out.GetGPUVirtualAddress());
-            l.list.SetComputeRootUnorderedAccessView(5, unheld.GetGPUVirtualAddress() + unheld_at);
-            l.list.SetComputeRootUnorderedAccessView(6, array_gpu);
+            let into = ready.copies.ahead.as_ref().map_or(4, |ahead| ahead.bind(l));
+            l.list.SetComputeRootUnorderedAccessView(into, out.GetGPUVirtualAddress());
+            l.list.SetComputeRootUnorderedAccessView(into + 1, unheld.GetGPUVirtualAddress() + unheld_at);
+            l.list.SetComputeRootUnorderedAccessView(into + 2, array_gpu);
             if !wait.before_pass(l) {
                 l.list.ResourceBarrier(&rt_barriers(
                     scoped,
@@ -3560,7 +3750,6 @@ fn record_builds(
     ready: &RtState,
     l: &HostList,
     mut jobs: Vec<BuildPlan>,
-    rehydrate: bool,
     inputs: &[&ID3D12Resource],
 ) -> bool {
     let _zone = coroq_telemetry::zone!("ray tracing: host structure builds recorded");
@@ -3571,7 +3760,7 @@ fn record_builds(
     let Ok(l4) = native.cast::<ID3D12GraphicsCommandList4>() else { return false };
     let prebuilt = compaction::prebuilt_on();
     let mut destinations: Vec<ID3D12Resource> = Vec::new();
-    if prebuilt && !rehydrate && jobs.iter().any(|j| j.top) {
+    if prebuilt && jobs.iter().any(|j| j.top && !j.rehydrated) {
         if chain_on {
             l.list.record_pending();
         }
@@ -3711,6 +3900,7 @@ fn record_builds(
         sent.submit_with(l);
     }
     let reader = sent.as_ref().map(|_| top_visibility::list_of(l));
+    let lot = jobs.iter().any(|job| !job.top).then(|| unsent_bottoms::Lot::on(l)).flatten();
     let mut writes = std::mem::take(&mut kept.writes);
     let post = {
         let compactable = jobs.iter().filter(|j| j.flags & ALLOW_COMPACTION != 0).count() as u64;
@@ -3779,7 +3969,7 @@ fn record_builds(
                 reuse
                     && s.0 == job.top
                     && s.4.as_ref().is_some_and(|lease| {
-                        (!prebuilt || updating || lease.title != rehydrate)
+                        (!prebuilt || updating || lease.title != job.rehydrated)
                             && (updating || !lease.compacted || !slab_size::segregated())
                     })
                     && (s.1 >= info.ResultDataMaxSizeInBytes
@@ -3792,7 +3982,7 @@ fn record_builds(
                         EVENTS[EV_IN_PLACE].fetch_add(1, Ordering::Relaxed);
                         Some((s.2, s.3, s.4))
                     }
-                    None => SlabRange::take(info.ResultDataMaxSizeInBytes, !rehydrate, false)
+                    None => SlabRange::take(info.ResultDataMaxSizeInBytes, !job.rehydrated, false)
                         .map(|l| (l.resource.clone(), l.gpu, Some(Arc::new(l)))),
                 },
             };
@@ -3862,6 +4052,7 @@ fn record_builds(
             let span = job.span.clone();
             attach_span(l, &span);
             if let Some(lease) = &lease {
+                copied_sources::taken(l, lease);
                 l.hold(Box::new(lease.clone()));
             }
             let holds = instances.map(|t| t.2.clone());
@@ -3947,12 +4138,13 @@ fn record_builds(
                     under,
                     compactable,
                     auto_compacted: false,
-                    title_build_frame: (!rehydrate).then(crate::submission::frame::current),
+                    title_build_frame: (!job.rehydrated).then(crate::submission::frame::current),
                     compacted,
                     refitted: updating,
                     updated,
                     build: 0,
                     pending,
+                    first: (!job.top).then(|| unsent_bottoms::First::of(&lot, job.rehydrated)).flatten(),
                     earlier: None,
                     told,
                 },
@@ -3970,7 +4162,7 @@ fn record_builds(
                 scratch_bytes: need,
                 dest_bytes,
             });
-            let counter = match (rehydrate, job.top, updating) {
+            let counter = match (job.rehydrated, job.top, updating) {
                 (true, ..) => EV_REHYDRATES,
                 (_, true, _) => EV_TOPS,
                 (_, _, true) => EV_UPDATES,
@@ -3980,7 +4172,7 @@ fn record_builds(
             if matches!(counter, EV_BUILDS | EV_REHYDRATES) {
                 WORLD_BUILDS.fetch_add(1, Ordering::Relaxed);
             }
-            if rehydrate {
+            if job.rehydrated {
                 REHYDRATED.fetch_add(1, Ordering::Relaxed);
             }
             #[cfg(feature = "diagnostics")]
@@ -3992,7 +4184,7 @@ fn record_builds(
                     builds.truncate(TLAS_HISTORY_DEPTH);
                 });
             } else {
-                let how = match (rehydrate, updating, job.flags & 0x20 != 0) {
+                let how = match (job.rehydrated, updating, job.flags & 0x20 != 0) {
                     (true, ..) => "rehydrated",
                     (_, true, _) => "updated",
                     (_, false, true) => "built (an update without a structure)",
@@ -4098,7 +4290,7 @@ fn record_builds(
         }
     }
     let triangles = |b: &Build| -> u64 { jobs[b.job].geometries.iter().map(|g| u64::from(count_triangles(g))).sum() };
-    built::mark(l, &descs, built::Call { prebuilt: rehydrate, waits: !joined }, triangles);
+    built::mark(l, &descs, !joined, |b| built::From { prebuilt: jobs[b.job].rehydrated, triangles: triangles(b) });
     let marker = crate::diag::gpu_markers::enter_in(l, "ray-tracing structure builds");
     unsafe {
         let post_gpu = post
@@ -4526,14 +4718,14 @@ impl Kernel {
     fn bind(&self, l: &HostList) {
         unsafe {
             l.list.SetComputeRootSignature(&self.root);
-            l.list.SetPipelineState(&self.pso);
+            first_bind::set(&l.list, &self.pso);
         }
     }
 
     fn bind_on(&self, list: &ID3D12GraphicsCommandList) {
         unsafe {
             list.SetComputeRootSignature(&self.root);
-            list.SetPipelineState(&self.pso);
+            first_bind::set(list, &self.pso);
         }
     }
 }
@@ -4601,7 +4793,7 @@ fn kernel_from_bytes(
         }))
     };
     match pso {
-        Ok(pso) => Some(Kernel { root, pso }),
+        Ok(pso) => Some(Kernel { root, pso: first_bind::born(pso) }),
         Err(e) => {
             tracing::warn!(what, error = %e, "host ray tracing: a pass of ours has no pipeline");
             None
@@ -4704,11 +4896,101 @@ RWByteAddressBuffer misses : register(u1);
 ByteAddressBuffer copies : register(t2);
 RWByteAddressBuffer arrayb : register(u2);
 bool before(uint2 a, uint2 b) { return a.y < b.y || (a.y == b.y && a.x < b.x); }
+#ifdef AHEAD
+ByteAddressBuffer ahead : register(t3);
+RWByteAddressBuffer seen : register(u3);
+static const float SAME_PLACE = 0.0001;
+static const uint MAY_MOVE = 0x80000000u;
+static const uint OF_THE_OBJECT = 0xFFFFFC00u;
+static const uint MOST_PARTS = 64u;
+static const uint FROM_BESIDE = 0x80000000u;
+uint nearest(uint told, float3 place, out float least) {
+    uint of = 0u;
+    least = 1.0;
+    [loop] for (uint k = 1u; k < told; k++) {
+        float3 away = asfloat(ahead.Load3(64u * k + 16u)) - place;
+        float apart = dot(away, away);
+        if (apart <= least) { least = apart; of = k; }
+    }
+    return of;
+}
+uint of_its_object(uint told, uint i, uint mark) {
+    uint of = 0u;
+    [loop] for (uint way = 0u; way < 2u && of == 0u; way++) {
+        uint part = i;
+        [loop] for (uint n = 0u; n < MOST_PARTS && of == 0u; n++) {
+            part += 2u * way - 1u;
+            if (part >= count) break;
+            uint at = bias + 64u * part;
+            if (((src.Load(at + 48u) ^ mark) & OF_THE_OBJECT) != 0u) break;
+            float least;
+            uint met = nearest(told, asfloat(uint3(src.Load(at + 12u), src.Load(at + 28u), src.Load(at + 44u))), least);
+            if (least <= SAME_PLACE) of = met;
+        }
+    }
+    return of;
+}
+void go_on(uint i, uint mark, inout uint4 d0, inout uint4 d1, inout uint4 d2) {
+    uint4 told = ahead.Load4(0u);
+    float3x3 turn = float3x3(asfloat(d0.xyz), asfloat(d1.xyz), asfloat(d2.xyz));
+    float3 place = asfloat(uint3(d0.w, d1.w, d2.w)) + asfloat(ahead.Load3(16u));
+    float least;
+    uint of = nearest(told.x, place, least);
+    bool beside = of != 0u;
+    [branch] if (least > SAME_PLACE) {
+        of = 0u;
+        [branch] if (told.x > 1u && (mark & MAY_MOVE) != 0u) of = of_its_object(told.x, i, mark);
+    }
+    if (beside || of != 0u) {
+        uint was;
+        seen.InterlockedAdd(of != 0u ? 0u : 4u, 1u, was);
+    }
+    if (of != 0u) {
+        float4 s0 = asfloat(ahead.Load4(64u * of - 32u));
+        float4 s1 = asfloat(ahead.Load4(64u * of - 16u));
+        float4 s2 = asfloat(ahead.Load4(64u * of));
+        float3x3 by = float3x3(s0.xyz, s1.xyz, s2.xyz);
+        float3 away = place - asfloat(ahead.Load3(64u * of + 16u));
+        turn = mul(by, turn);
+        place += float3(s0.w, s1.w, s2.w) + mul(by, away) - away;
+    }
+    place -= asfloat(told.yzw);
+    d0 = asuint(float4(turn[0], place.x));
+    d1 = asuint(float4(turn[1], place.y));
+    d2 = asuint(float4(turn[2], place.z));
+}
+void again(uint i, uint at) {
+    uint4 d0 = outb.Load4(64u * i);
+    uint4 d1 = outb.Load4(64u * i + 16u);
+    uint4 d2 = outb.Load4(64u * i + 32u);
+    uint4 d3 = outb.Load4(64u * i + 48u);
+    if (d3.z == 0u && d3.w == 0u) return;
+    uint4 s0 = src.Load4(at);
+    uint4 s1 = src.Load4(at + 16u);
+    uint4 s2 = src.Load4(at + 32u);
+    float3 built = asfloat(uint3(s0.w, s1.w, s2.w)) - asfloat(ahead.Load3(16u));
+    if (any(s0.xyz != d0.xyz) || any(s1.xyz != d1.xyz) || any(s2.xyz != d2.xyz) || any(built != asfloat(uint3(d0.w, d1.w, d2.w)))) {
+        uint was;
+        seen.InterlockedAdd(8u, 1u, was);
+    }
+    go_on(i, d3.x, d0, d1, d2);
+    outb.Store4(64u * i, d0);
+    outb.Store4(64u * i + 16u, d1);
+    outb.Store4(64u * i + 32u, d2);
+}
+#endif
 [numthreads(64, 1, 1)]
 void main(uint3 id : SV_DispatchThreadID) {
     uint i = id.x;
     if (i >= count) return;
     uint at = bias + 64u * i;
+#ifdef AHEAD
+    uint4 told = ahead.Load4(0u);
+    [branch] if (told.x != 0u && told.x != FROM_BESIDE) {
+        again(i, at);
+        return;
+    }
+#endif
     uint4 d0 = src.Load4(at);
     uint4 d1 = src.Load4(at + 16u);
     uint4 d2 = src.Load4(at + 32u);
@@ -4741,6 +5023,7 @@ void main(uint3 id : SV_DispatchThreadID) {
         if (found) {
             d3.zw = table.Load2(16u * lo + 8u);
             copy = copies.Load(4u * lo);
+            if (d3.z == 0u && d3.w == 0u) d3.x &= 0x00FFFFFFu;
         } else {
             d3.x &= 0x00FFFFFFu;
             d3.zw = uint2(0u, 0u);
@@ -4748,6 +5031,13 @@ void main(uint3 id : SV_DispatchThreadID) {
             misses.InterlockedAdd(0, 1u, was);
         }
     }
+#ifdef AHEAD
+    if (told.x == FROM_BESIDE && (d3.z != 0u || d3.w != 0u)) {
+        d0.w = asuint(asfloat(d0.w) - asfloat(told.y));
+        d1.w = asuint(asfloat(d1.w) - asfloat(told.z));
+        d2.w = asuint(asfloat(d2.w) - asfloat(told.w));
+    }
+#endif
     outb.Store4(64u * i, d0);
     outb.Store4(64u * i + 16u, d1);
     outb.Store4(64u * i + 32u, d2);
@@ -5917,6 +6207,69 @@ mod tests {
         assert!(!rearm(2_000, 100, 0));
         assert!(!rearm(2_000, 100, HOLD_WORLD_BUILDS - 1));
         assert!(rearm(2_000, 100, HOLD_WORLD_BUILDS));
+    }
+
+    #[test]
+    fn the_hold_stands_for_its_frames_and_no_longer() {
+        assert!(!holds(5, NOT_HELD, 60), "nothing has traced yet");
+        assert!(!holds(5, 5, 0), "no hold on this card");
+        assert_eq!([100, 159, 160, 5_000].map(|now| holds(now, 100, 60)), [true, true, false, false]);
+    }
+
+    #[test]
+    fn what_stands_in_for_the_rays_knows_when_they_are_held_back() {
+        use crate::submission::draw::title_for_test::{in_a_process_with, is_the_child};
+        if !is_the_child() {
+            let name = "what_stands_in_for_the_rays_knows_when_they_are_held_back";
+            return in_a_process_with(module_path!(), name, false, &[("COROQ_RT_HOLD_FRAMES", "3")]);
+        }
+        assert!(!holding(), "before the first ray");
+        for _ in 0..3 {
+            assert!(held() && holding());
+            crate::submission::frame::pass_for_test(1);
+        }
+        assert!(!holding() && !held());
+        crate::submission::frame::pass_for_test(HOLD_GAP + 1);
+        assert!(!held() && !holding(), "a menu");
+        crate::submission::frame::pass_for_test(HOLD_GAP + 1);
+        WORLD_BUILDS.fetch_add(HOLD_WORLD_BUILDS, Ordering::Relaxed);
+        assert!(!holding(), "not before a ray");
+        assert!(held() && holding(), "a loading");
+    }
+
+    #[test]
+    fn the_light_of_the_hold_has_the_skys_hour_from_its_first_image_and_ends_with_it() {
+        use crate::raytracing::absent::{InPlace, light_in_place, rgb9e5, set_clock_source, set_indoors_source};
+        use crate::submission::draw::title_for_test::{in_a_process_with, is_the_child};
+        if !is_the_child() {
+            let name = "the_light_of_the_hold_has_the_skys_hour_from_its_first_image_and_ends_with_it";
+            return in_a_process_with(module_path!(), name, false, &[("COROQ_RT_HOLD_FRAMES", "3")]);
+        }
+        static HOUR: AtomicU64 = AtomicU64::new(12);
+        set_indoors_source(|| 0.0);
+        set_clock_source(|| {
+            let mut clock = [0u8; 32];
+            (clock[0x4], clock[0x8], clock[0x10]) = (8, 5, HOUR.load(Ordering::Relaxed) as u8);
+            Some(clock)
+        });
+        let by_day = InPlace { word: rgb9e5([9.0, 10.5, 13.0]), part: 1.0, reflected_too: true };
+        let by_night = InPlace { word: 0, ..by_day };
+        for (hour, light) in [(12, by_day), (22, by_night), (12, by_day), (3, by_night)] {
+            HOUR.store(hour, Ordering::Relaxed);
+            crate::submission::frame::pass_for_test(HOLD_GAP + 1);
+            WORLD_BUILDS.fetch_add(HOLD_WORLD_BUILDS, Ordering::Relaxed);
+            assert_eq!(light_in_place(), None, "{hour} h, before the first ray");
+            for image in 0..3 {
+                assert!(held());
+                assert_eq!(light_in_place(), Some(light), "{hour} h, image {image}");
+                crate::submission::frame::pass_for_test(1);
+            }
+            for image in 3..8 {
+                assert!(!held());
+                assert_eq!(light_in_place(), None, "{hour} h, image {image}: the rays are back");
+                crate::submission::frame::pass_for_test(1);
+            }
+        }
     }
 
     #[test]

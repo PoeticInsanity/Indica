@@ -7,9 +7,10 @@ use std::time::{Duration, Instant};
 use coroq_shader::emit::ROOT_CBV_SPACE;
 use coroq_shader::emit::emulated::{Form, with_forms};
 use coroq_shader::emit::mesh_fold::probe::{self, IN_VAIN, PACE_HEAD, Pace, RECORD_SLOT, Recorded, Source, Way, ZERO_BYTES};
-use coroq_shader::emit::mesh_fold::{active, take_said, without};
+use coroq_shader::emit::mesh_fold::{active, take_kept, take_said, without};
+use coroq_shader::emit::tried::{FORKS, KEEP, trying};
 use coroq_shader::emit::validator::{self, Validator};
-use coroq_shader::emit::{Vendor, set_host_vendor};
+use coroq_shader::emit::{Vendor, set_host_vendor, was};
 use windows::Win32::Foundation::{E_INVALIDARG, HANDLE, RECT};
 use windows::Win32::Graphics::Direct3D::D3D_FEATURE_LEVEL_12_0;
 use windows::Win32::Graphics::Direct3D12::*;
@@ -20,12 +21,18 @@ use windows::Win32::Graphics::Dxgi::{
 use windows::core::{Interface, Result};
 
 use super::super::super::containers;
-use super::super::{GraphicsState, mesh_pipeline, root_signature};
+use super::super::super::make::for_test::once_there_is_room;
+use super::super::{GraphicsState, HostPipeline, mesh_pipeline, root_signature};
 use super::{unfolded, unfolds};
+use crate::diag::turns;
 use crate::host::card_as::{self, Feature};
 use crate::host::transition;
 
+mod forks;
+mod key;
+
 const GROUPS: u32 = 16;
+const SALTS: u32 = 8;
 const SIDE: u32 = 128;
 const UNWRITTEN: u32 = 0xcdcd_cdcd;
 const FOLDER: &str = "COROQ_MESH_PROGRAMS";
@@ -50,6 +57,7 @@ struct Card {
     zeros: ID3D12Resource,
     pixel: Vec<u8>,
     lanes: u32,
+    widest: u32,
     make: Vendor,
     validator: RefCell<Option<Validator>>,
 }
@@ -57,6 +65,7 @@ struct Card {
 #[derive(Debug, Default)]
 struct Tally {
     drawn: u32,
+    kept: u32,
     not_folded: u32,
     in_vain: u32,
     no_vertex: u32,
@@ -73,6 +82,12 @@ struct Tally {
     vertices: u64,
     unlike: u64,
     pixels: u64,
+}
+
+impl Tally {
+    fn passed_over(&self) -> u32 {
+        self.dull + self.endless + self.too_large
+    }
 }
 
 fn buffer(device: &ID3D12Device, size: u64, kind: D3D12_HEAP_TYPE, flags: D3D12_RESOURCE_FLAGS) -> Result<ID3D12Resource> {
@@ -161,6 +176,7 @@ impl Card {
                 zeros,
                 pixel: probe::pixel(),
                 lanes: waves.WaveLaneCountMin,
+                widest: waves.WaveLaneCountMax.max(waves.WaveLaneCountMin),
                 make: if warp { make_asked_for() } else { Vendor::from_pci(adapter.GetDesc1()?.VendorId) },
                 validator: RefCell::new(validator),
             })
@@ -177,7 +193,7 @@ impl Card {
         g.rasterizer.CullMode = D3D12_CULL_MODE_NONE;
         g.depth.DepthEnable = false.into();
         let name = super::super::super::blobs::name("mesh triangles", &self.root_blob, &[mesh, &self.pixel], "test");
-        mesh_pipeline(&self.device, &self.root, code(mesh), code(&self.pixel), &g, u32::MAX, false, &name)
+        once_there_is_room(|| mesh_pipeline(&self.device, &self.root, code(mesh), code(&self.pixel), &g, u32::MAX, false, &name))
     }
 
     fn trail(&self) -> Option<String> {
@@ -298,10 +314,29 @@ impl Card {
         }
     }
 
+    fn tells(&self, source: &Source<'_>, salt: u32) -> bool {
+        let Ok(form) = probe::with_waves(32, || probe::salted(salt, || probe::recorded(source, false))) else { return false };
+        let [mut unlike, mut shown] = [0; 2];
+        for group in 0..GROUPS {
+            let Ok(Some(outputs)) = form.expected(group, self.lanes) else { return false };
+            let outputs: Vec<u32> = outputs.into_iter().map(|w| w.unwrap_or(UNWRITTEN)).collect();
+            let Ok([.., open]) = form.places.same(&outputs, &outputs, UNWRITTEN) else { return false };
+            unlike += form.places.unlike(&outputs);
+            shown += open;
+        }
+        shown > 0 && unlike > 2 * GROUPS
+    }
+
     fn alike(&self, source: &Source<'_>, tally: &mut Tally) -> std::result::Result<(), String> {
-        let [old, new] = probe::with_waves(32, || [false, true].map(|folded| probe::recorded(source, folded)));
+        let made_up = !matches!(source, Source::Container(_));
+        let salt = if made_up { None } else { (0..SALTS).find(|&salt| self.tells(source, salt)) };
+        take_kept();
+        let [old, new] = probe::with_waves(32, || {
+            probe::salted(salt.unwrap_or(0), || [false, true].map(|folded| probe::recorded(source, folded)))
+        });
+        let kept = matches!(take_kept(), Some(Ok(_)));
         let in_vain = |form: &std::result::Result<Recorded, String>| form.as_ref().is_err_and(|e| e == IN_VAIN);
-        if matches!(source, Source::Random(_)) && in_vain(&old) && in_vain(&new) {
+        if made_up && in_vain(&old) && in_vain(&new) {
             tally.in_vain += 1;
             return made_as_before(source);
         }
@@ -326,23 +361,29 @@ impl Card {
             }
         }
         let words = old.places.words();
-        let mut wanted = Vec::new();
-        for form in [&old, &new] {
-            for group in 0..GROUPS {
-                let Some(outputs) = form.expected(group, self.lanes)? else {
-                    tally.endless += 1;
-                    return Ok(());
-                };
-                wanted.extend(outputs);
-            }
-        }
+        let half = (GROUPS * words) as usize;
         let same = |a: &[u32], b: &[u32]| -> std::result::Result<Vec<[u32; 4]>, String> {
             let groups = a.chunks_exact(words as usize).zip(b.chunks_exact(words as usize)).enumerate();
             groups.map(|(group, (a, b))| old.places.same(a, b, UNWRITTEN).map_err(|e| format!("group {group}: {e}"))).collect()
         };
-        let meant: Vec<u32> = wanted.iter().map(|w| w.unwrap_or(UNWRITTEN)).collect();
-        let (a, b) = meant.split_at(meant.len() / 2);
-        same(a, b).map_err(|e| format!("in the interpreter, {e}"))?;
+        let widest = if made_up { self.widest.min(64) } else { self.lanes };
+        let mut meant = Vec::new();
+        for lanes in (0..7).map(|k| self.lanes << k).filter(|&lanes| lanes <= widest) {
+            let mut wanted = Vec::new();
+            for form in [&old, &new] {
+                for group in 0..GROUPS {
+                    let Some(outputs) = form.expected(group, lanes)? else {
+                        tally.endless += 1;
+                        return Ok(());
+                    };
+                    wanted.extend(outputs.into_iter().map(|w| w.unwrap_or(UNWRITTEN)));
+                }
+            }
+            let (a, b) = wanted.split_at(half);
+            let unlike = same(a, b).err().filter(|_| lanes <= 32);
+            unlike.map_or(Ok(()), |e| Err(format!("in the interpreter, waves of {lanes}: {e}")))?;
+            meant.push(wanted);
+        }
         let draw = |form: &Recorded, which: &str| {
             eprintln!("{} {which}", clock());
             eprintln!("form {which}: {}", containers::short_hash(blake3::hash(&form.dxil)));
@@ -350,18 +391,26 @@ impl Card {
             self.draw(&form.dxil, words).map_err(lost)
         };
         let ((a, before), (b, after)) = (draw(&old, "as before")?, draw(&new, "folded")?);
-        let made_up = matches!(source, Source::Random(_));
         let whole_numbers = |at: usize| (at as u32 % words) < old.places.vertex(0);
-        let mut told = a.iter().chain(&b).zip(&meant).enumerate();
-        match told.find(|(at, (x, w))| x != w && (made_up || whole_numbers(*at))) {
-            None => tally.foretold += 1,
-            Some((at, (x, w))) if made_up => {
-                return Err(format!("word {at} of {} is {x:#x}, not the interpreter's {w:#x}", a.len()));
+        let other = |drawn: &[u32], meant: &[u32]| {
+            let mut pairs = drawn.iter().zip(meant).enumerate();
+            let (at, (x, w)) = pairs.find(|(at, (x, w))| x != w && (made_up || whole_numbers(*at)))?;
+            Some(format!("word {at} of {half} is {x:#x}, not the interpreter's {w:#x}"))
+        };
+        let mut told = [None; 2];
+        for (k, (drawn, which)) in [(&a, "as before"), (&b, "folded")].into_iter().enumerate() {
+            let mut others: Vec<_> = meant.iter().map(|m| other(drawn, &m[k * half..][..half])).collect();
+            told[k] = others.iter().position(Option::is_none);
+            if made_up && told[k].is_none() {
+                let said = others.swap_remove(0).unwrap_or_default();
+                return Err(format!("{which}, in waves of {} to {widest}: {said}", self.lanes));
             }
-            Some(_) => {}
         }
+        tally.foretold += u32::from(told[0].is_some() && told[1].is_some());
+        let one_width = !made_up || told[0] == told[1];
+        let beside = if one_width { &a[..] } else { &meant[told[1].unwrap_or(0)][..half] };
         let (mut stray, mut open) = (0, 0);
-        for [v, p, beyond, shown] in same(&a, &b)? {
+        for [v, p, beyond, shown] in same(beside, &b)? {
             stray += beyond;
             open += shown;
             match (v.max(p), folded.fixed) {
@@ -371,7 +420,7 @@ impl Card {
             }
         }
         tally.stray += u32::from(stray != 0);
-        if let Some(at) = before.iter().zip(&after).position(|(a, b)| stray == 0 && a != b) {
+        if let Some(at) = before.iter().zip(&after).position(|(a, b)| one_width && stray == 0 && a != b) {
             return Err(format!("pixel {}, {}: {:#x}, folded {:#x}", at as u32 % SIDE, at as u32 / SIDE, before[at], after[at]));
         }
         let unlike: u32 = b.chunks_exact(words as usize).map(|group| old.places.unlike(group)).sum();
@@ -380,6 +429,7 @@ impl Card {
         tally.vertices += b.chunks_exact(words as usize).map(|group| u64::from(group[0])).sum::<u64>();
         tally.unlike += u64::from(unlike);
         tally.drawn += 1;
+        tally.kept += u32::from(kept);
         tally.reads_left += folded.left;
         tally.pixels += before.iter().filter(|&&x| x != 0).count() as u64;
         Ok(())
@@ -663,6 +713,10 @@ fn made_up(seeds: impl Iterator<Item = u64>) -> impl Iterator<Item = (String, So
     seeds.map(|seed| (format!("program {seed}"), Source::Random(seed)))
 }
 
+fn with_copies(seeds: impl Iterator<Item = u64>) -> impl Iterator<Item = (String, Source<'static>)> {
+    seeds.map(|seed| (format!("program {seed} with copies"), Source::Copies(seed)))
+}
+
 #[test]
 fn groups_fold_only_in_waves_of_32_lanes_at_most_and_never_in_an_emulated_form() {
     for (lanes, folds) in [(0, false), (4, true), (16, true), (32, true), (64, false), (128, false)] {
@@ -751,6 +805,7 @@ fn folded_programs_write_the_same_outputs_in_waves_of_32_16_8_and_4_lanes() {
     assert!(tried.wrong_if_not_refused > 0, "{tried:#?}");
     let seen = &tried.compared;
     assert!(seen.empty > 0 && seen.fewer > 0 && seen.shown > 0 && seen.unlike > seen.vertices / 2, "{tried:#?}");
+    assert_eq!(seen.unfinished, 0, "{tried:#?}");
     assert!(tried.compared.waves[1] < tried.compared.waves[0] / 2, "{tried:#?}");
 }
 
@@ -763,7 +818,68 @@ fn folded_programs_draw_the_same_on_warp() {
     let tally = Card::new(true).expect("WARP").all_alike(made_up((0..60).chain([96, 97, 122, 205, 265, 277])));
     assert!(tally.drawn > 40 && tally.empty > 0 && tally.partial > 0 && tally.full > 0, "{tally:?}");
     assert!(tally.shown > 0 && tally.unlike > tally.vertices / 2 && tally.pixels > 0, "{tally:?}");
+    assert_eq!(tally.endless + tally.too_large, 0, "{tally:?}");
     assert_eq!(tally.in_vain, 1, "{tally:?}");
+}
+
+#[test]
+fn a_program_with_nothing_to_keep_from_turn_to_turn_keeps_its_bytes() {
+    let mut kept = 0;
+    for (name, source) in made_up(0..100).chain(with_copies(0..100)) {
+        take_kept();
+        let [before, after] = [None, Some(0)].map(|least| {
+            let made = || probe::translated(&source, true).unwrap_or_else(|e| panic!("{name}: {e}"));
+            probe::with_waves(32, || probe::keeping(least, made))
+        });
+        let keeps = matches!(take_kept(), Some(Ok(_)));
+        assert_eq!(before != after, keeps, "{name}");
+        kept += u32::from(keeps);
+    }
+    assert!(kept > 60 && kept < 140, "{kept}");
+}
+
+#[test]
+fn the_form_that_takes_turns_is_the_one_its_switch_makes() {
+    let made = |source: &Source<'_>| probe::with_waves(32, || probe::translated(source, true)).expect("translated");
+    let mut moved = [[0; 2]; 2];
+    for seed in 0..100 {
+        let [copies, parting] = [Source::Copies(seed), Source::Parting(seed)];
+        let plain = |source| probe::with_levels(false, || probe::keeping(None, || made(source)));
+        let own = || probe::trying_from(0, || [plain(&copies), plain(&parting)]);
+        let kept = || probe::trying_from(0, || trying(&[KEEP], || made(&copies)));
+        let tried = || [kept(), trying(&[FORKS], || made(&parting))];
+        let set = [probe::keeping(Some(0), || made(&copies)), probe::with_levels(true, || made(&parting))];
+        assert!(tried() == set, "program {seed}");
+        let forms = [(own(), set), was::as_it_was(|| (own(), tried()))];
+        for (moved, (own, tried)) in moved.iter_mut().zip(forms) {
+            (0..2).for_each(|k| moved[k] += u32::from(own[k] != tried[k]));
+        }
+    }
+    println!("of 100 programs, {:?} have a second form, {:?} as they were kept", moved[0], moved[1]);
+    assert!(moved.as_flattened().iter().all(|&moved| moved > 5), "{moved:?}");
+}
+
+#[test]
+fn values_kept_from_turn_to_turn_write_the_same_outputs_in_waves_of_32_16_8_and_4_lanes() {
+    let tried = probe::with_waves(32, || probe::random_kept(0..300)).unwrap_or_else(|e| panic!("{e}"));
+    assert!(tried.kept > 200 && tried.again > 0 && tried.loops > 0 && tried.two_keys > 0, "{tried:#?}");
+    assert!(tried.wrong_if_blind > 40 && tried.fewer_reads > 20, "{tried:#?}");
+    let seen = &tried.compared;
+    assert!(seen.empty > 0 && seen.shown > 0 && seen.unlike > seen.vertices / 2, "{tried:#?}");
+    assert_eq!(seen.unfinished, 0, "{tried:#?}");
+}
+
+#[test]
+fn values_kept_from_turn_to_turn_draw_the_same_on_warp() {
+    if card_as::sheet().is_some_and(|card| !card.offer.features.has(Feature::Mesh)) {
+        return;
+    }
+    let _alone = crate::host::software_device_alone();
+    let card = Card::new(true).expect("WARP");
+    let tally = probe::keeping(Some(0), || card.all_alike(with_copies(0..60)));
+    assert!(tally.kept > 30 && tally.partial > 0 && tally.full > 0, "{tally:?}");
+    assert!(tally.shown > 0 && tally.unlike > tally.vertices / 2 && tally.pixels > 0, "{tally:?}");
+    assert_eq!(tally.endless + tally.too_large, 0, "{tally:?}");
 }
 
 #[test]
@@ -773,7 +889,7 @@ fn the_programs_of_this_machine_draw_the_same_on_warp() {
     let card = Card::new(true).expect("WARP");
     let tally = card.programs_of_this_machine();
     println!("waves of {}, as for {:?}: {tally:?}", card.lanes, card.make);
-    assert!(4 * tally.dull <= tally.drawn, "{tally:?}");
+    assert!(4 * tally.passed_over() <= tally.drawn, "{tally:?}");
 }
 
 #[test]
@@ -782,7 +898,7 @@ fn the_programs_of_this_machine_draw_the_same_on_the_card() {
     let card = Card::new(false).expect("a card");
     let tally = card.programs_of_this_machine();
     println!("waves of {}, as for {:?}: {tally:?}", card.lanes, card.make);
-    assert!(4 * tally.dull <= tally.drawn, "{tally:?}");
+    assert!(4 * tally.passed_over() <= tally.drawn, "{tally:?}");
 }
 
 #[test]
@@ -792,6 +908,29 @@ fn the_pace_of_the_programs_of_this_machine_on_the_card() {
     let card = Card::new(false).expect("a card");
     set_host_vendor(card.make);
     card.pace(&programs).expect("the card");
+}
+
+#[test]
+#[ignore = "reads the programs of the folder COROQ_MESH_PROGRAMS, played with COROQ_TURNS=COROQ_MESH_KEEP:1f"]
+fn the_two_forms_of_the_programs_of_this_machine_take_turns_on_warp() {
+    let _alone = crate::host::software_device_alone();
+    crate::host::install_warp();
+    super::super::super::shader_replace::open().expect("the replacement shaders");
+    let state = GraphicsState { topology: D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE, ..GraphicsState::default() };
+    let [mut taking_turns, mut alone] = [0; 2];
+    for (name, program) in programs_of_this_machine() {
+        let shaders = [containers::shader("mesh", &program)];
+        let made = probe::with_waves(32, || HostPipeline::new(&shaders, Some(&state), false));
+        let made = made.unwrap_or_else(|| panic!("{name}: no pipeline"));
+        let [first, second, third] = [0, 1, 2].map(|turn| {
+            turns::of_a_replay(turn);
+            made.of_this_turn().bound_pso().as_raw()
+        });
+        assert_eq!((second, third), (made.pso.as_raw(), first), "{name}");
+        *(if first == second { &mut alone } else { &mut taking_turns }) += 1;
+    }
+    println!("{taking_turns} programs have two forms, {alone} have one");
+    assert!(taking_turns > 0);
 }
 
 #[test]

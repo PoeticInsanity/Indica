@@ -86,7 +86,7 @@
   "agentsFamilyBench": "Uruchamiać testy",
   "agentsFamilyGame": "Uruchamiać i zatrzymywać grę",
   "agentsFamilySaves": "Kopiować i przywracać zapisy gry",
-  "agentsFamilyMods": "Włączać i wyłączać mody",
+  "agentsFamilyMods": "Instalować, włączać i wyłączać mody",
   "agentsInstall": "Połącz",
   "agentsRemove": "Rozłącz",
   "agentsCopyConfig": "Kopiuj",
@@ -100,5 +100,12 @@
   "agentsRemoveAskBody": "Indica usunie swój wpis z {0}. Obok zostanie kopia pliku.",
   "agentsInstalledToast": "Połączono {0}: uruchom go ponownie, aby zobaczyć Indica",
   "agentsRemovedToast": "Rozłączono {0}",
-  "agentsClientFailed": "{0}: bez zmian. {1}"
+  "agentsClientFailed": "{0}: bez zmian. {1}",
+  "agentConsentModAdd": "Agent AI prosi o zainstalowanie moda",
+  "agentConsentModAddCli": "Polecenie żąda zainstalowania moda",
+  "agentConsentModCopy": "Mod: {0}, z folderu {1}. Indica skopiuje go do swojego folderu modów i włączy od następnego uruchomienia.",
+  "agentConsentModPlugin": "Mod: {0}, z folderu {1}. Indica skopiuje go do folderu programu {2}, który wczyta go od następnego uruchomienia.",
+  "agentConsentModPluginOff": "Mod: {0}, z folderu {1}. Indica skopiuje go do folderu programu {2}. Program {2} jest wyłączony: włącz go, aby ten mod się wczytywał.",
+  "agentConsentModFolder": "Folder: {0}. Pliki: {1}. Indica skopiuje go do swojego folderu modów i włączy {2} od następnego uruchomienia.",
+  "agentConsentModUse": "Mod: {0}. Indica użyje go tam, gdzie jest, w folderze {1}, od następnego uruchomienia."
 }

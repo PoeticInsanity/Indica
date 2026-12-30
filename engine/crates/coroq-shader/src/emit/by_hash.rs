@@ -1,8 +1,11 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use super::lower::relief::{self, Relief};
+use super::tried::{self, PLAIN_PRODUCTS};
 use crate::dxbc::{Container, FourCC};
 use crate::ir::Reg;
+use crate::native::Decoded;
 
 pub(crate) struct Code {
     pub len: usize,
@@ -118,22 +121,120 @@ fn sun_tile_pack() -> bool {
     *ON.get_or_init(|| switch_from(std::env::var("COROQ_SUN_TILE_PACK").ok().as_deref()))
 }
 
+const EARLY_LEAF_KILLS: &[Code] = include!("by_hash/early_leaf_kills.rs");
+const LEAVES_GO_EARLY: bool = include!("../../early_leaf_kills.rs");
+
+thread_local! {
+    static EARLY_KILLS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static LATE_KILLS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+pub(super) fn with_early_kills<T>(f: impl FnOnce() -> T) -> T {
+    super::held_while(&EARLY_KILLS, f)
+}
+
+pub(super) fn with_late_kills<T>(f: impl FnOnce() -> T) -> T {
+    super::held_while(&LATE_KILLS, f)
+}
+
+fn leaves_asked(value: Option<&str>) -> bool {
+    value.map_or(LEAVES_GO_EARLY, |value| switch_from(Some(value)))
+}
+
+fn early_leaf_kills() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    let asked = || *ON.get_or_init(|| leaves_asked(std::env::var("COROQ_EARLY_LEAF_KILLS").ok().as_deref()));
+    let late = LATE_KILLS.get() || super::was::held() || super::kill_exits() || super::kills_go_on();
+    !late && (EARLY_KILLS.get() || asked())
+}
+
+struct Listed {
+    on: bool,
+    programs: &'static [u64],
+}
+
+impl Listed {
+    fn holds(&self, h: u64) -> bool {
+        self.programs.binary_search(&h).is_ok()
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Asked {
+    Nowhere,
+    Listed,
+    Everywhere,
+}
+
+const PLAIN: Listed = include!("../../plain_products.rs");
+
+thread_local! {
+    static PRODUCTS_PLAIN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static PRODUCTS_RULED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+pub(super) fn with_plain_products<T>(f: impl FnOnce() -> T) -> T {
+    super::held_while(&PRODUCTS_PLAIN, f)
+}
+
+pub(super) fn with_ruled_products<T>(f: impl FnOnce() -> T) -> T {
+    super::held_while(&PRODUCTS_RULED, f)
+}
+
+fn plain_products_asked(value: Option<&str>) -> Asked {
+    match value.map(str::trim) {
+        Some("0") => Asked::Nowhere,
+        Some("1") => Asked::Listed,
+        Some("all") => Asked::Everywhere,
+        _ if PLAIN.on => Asked::Listed,
+        _ => Asked::Nowhere,
+    }
+}
+
+fn plain_products_of(h: u64) -> bool {
+    static ASKED: std::sync::OnceLock<Asked> = std::sync::OnceLock::new();
+    let asked = || *ASKED.get_or_init(|| plain_products_asked(std::env::var(PLAIN_PRODUCTS).ok().as_deref()));
+    let listed = || super::host_vendor() == super::Vendor::Nvidia && PLAIN.holds(h);
+    let wanted = || match asked() {
+        Asked::Everywhere => true,
+        Asked::Listed => listed(),
+        Asked::Nowhere => tried::takes(PLAIN_PRODUCTS) && listed(),
+    };
+    let ruled = PRODUCTS_RULED.get() || super::was::held() || !super::fast_fp();
+    !ruled && (PRODUCTS_PLAIN.get() || wanted())
+}
+
+pub(super) fn plain_products() -> bool {
+    plain_products_of(current_hash())
+}
+
+pub fn products_listed(container: &[u8]) -> bool {
+    Container::parse(container).is_ok_and(|c| PLAIN.holds(hash(&c)))
+}
+
+pub(super) fn kills_come_early(code: &[u8]) -> bool {
+    let fnv = code_key(code);
+    early_leaf_kills() && EARLY_LEAF_KILLS.iter().any(|r| r.len == code.len() && r.fnv == fnv)
+}
+
 const S_NOP: u32 = 0xBF80_0000;
 
 fn code_rules(code: &[u8]) -> impl Iterator<Item = &'static Code> {
     code_rules_for(code.len(), code_key(code))
 }
 
-fn code_rules_for(len: usize, fnv: u64) -> impl Iterator<Item = &'static Code> {
+pub(super) fn code_rules_for(len: usize, fnv: u64) -> impl Iterator<Item = &'static Code> {
     let matches = move |r: &&Code| r.len == len && r.fnv == fnv;
     CODE.iter()
         .filter(matches)
         .chain(SUN_TILE_PACK.iter().filter(move |r| matches(r) && sun_tile_pack()))
+        .chain(EARLY_LEAF_KILLS.iter().filter(move |r| matches(r) && early_leaf_kills()))
         .chain(GI_ULTRA_PROBES.iter().filter(move |r| matches(r) && gi_ultra_probe_fix()))
         .chain(GI_LOW_HISTORY.iter().filter(move |r| matches(r) && gi_low_history()))
         .chain(REFLECTION_CACHE.iter().filter(move |r| matches(r) && reflection_cache_fix()))
         .chain(REFLECTION_CACHE_SIBLINGS.iter().filter(move |r| matches(r) && reflection_cache_siblings()))
         .chain(REFLECTION_RECORDS.iter().filter(move |r| matches(r) && reflection_records()))
+        .chain(super::whole_wires::rules().iter().filter(matches))
         .filter(|r| r.every_host || super::host_uses_wave32())
         .chain(SHADOW_ATLAS.iter().filter(move |r| r.len == len && r.fnv == fnv && crate::shadow_atlas::enabled()))
         .chain(wide_tiles_for(len, fnv))
@@ -151,6 +252,10 @@ pub(crate) fn wide_tile_role(code: &[u8]) -> Option<TileRole> {
 
 pub(crate) fn replace_code(code: &mut Vec<u8>) {
     let rules: Vec<&Code> = code_rules(code).collect();
+    rewrite(code, &rules);
+}
+
+fn rewrite(code: &mut Vec<u8>, rules: &[&Code]) {
     for rule in rules {
         if rule.to > code.len() {
             code.resize(rule.to, 0);
@@ -310,16 +415,7 @@ const WHOLE: &[(u64, Rule)] = include!("by_hash/whole.rs");
 
 const SHADOW_TILED: &[u64] = include!("by_hash/shadow_tiled.rs");
 
-#[cfg(test)]
-thread_local! {
-    pub(super) static TEST_SHADOW_TILED: std::cell::Cell<Option<u64>> = const { std::cell::Cell::new(None) };
-}
-
 fn shadow_tiled_of(h: u64) -> bool {
-    #[cfg(test)]
-    if TEST_SHADOW_TILED.get() == Some(h) {
-        return true;
-    }
     SHADOW_TILED.contains(&h)
 }
 
@@ -378,21 +474,9 @@ const TILE_LDS: &[(u64, bool)] = include!("by_hash/tile_lds.rs");
 
 const SSR_PREPASS: &[u64] = include!("by_hash/ssr_prepass.rs");
 
-#[cfg(test)]
-thread_local! {
-    pub(super) static TEST_TILE_LDS: std::cell::Cell<Option<(u64, bool)>> = const { std::cell::Cell::new(None) };
-    pub(super) static TEST_SSR_PREPASS: std::cell::Cell<Option<u64>> = const { std::cell::Cell::new(None) };
-}
-
 fn tile_lds_of(h: u64) -> Option<bool> {
     if super::tile_lds_meetings() {
         return None;
-    }
-    #[cfg(test)]
-    if let Some((t, pairs)) = TEST_TILE_LDS.get()
-        && t == h
-    {
-        return Some(pairs);
     }
     TILE_LDS.iter().find(|e| e.0 == h).map(|e| e.1)
 }
@@ -400,10 +484,6 @@ fn tile_lds_of(h: u64) -> Option<bool> {
 fn ssr_prepass_of(h: u64) -> bool {
     if super::ssr_prepass_meetings() {
         return false;
-    }
-    #[cfg(test)]
-    if TEST_SSR_PREPASS.get() == Some(h) {
-        return true;
     }
     SSR_PREPASS.contains(&h)
 }
@@ -417,20 +497,9 @@ pub(super) struct RayIdReads {
 
 const RAY_ID_READS: &[(u64, RayIdReads)] = include!("by_hash/ray_id_reads.rs");
 
-#[cfg(test)]
-thread_local! {
-    pub(super) static TEST_RAY_ID_READS: std::cell::Cell<Option<(u64, RayIdReads)>> = const { std::cell::Cell::new(None) };
-}
-
 pub(super) fn ray_id_reads_of(h: u64) -> Option<RayIdReads> {
     if !super::lower::ray_id_reads::on() {
         return None;
-    }
-    #[cfg(test)]
-    if let Some((t, entry)) = TEST_RAY_ID_READS.get()
-        && t == h
-    {
-        return Some(entry);
     }
     RAY_ID_READS.iter().find(|e| e.0 == h).map(|e| e.1)
 }
@@ -471,16 +540,11 @@ fn bounded_scalar_reads() -> bool {
 #[cfg(test)]
 thread_local! {
     pub(super) static TEST_BOUNDED_SCALAR_READS_ON: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
-    pub(super) static TEST_BOUNDED_SCALAR_READS: std::cell::Cell<Option<u64>> = const { std::cell::Cell::new(None) };
 }
 
 fn bounded_scalar_reads_of(h: u64) -> bool {
     if !bounded_scalar_reads() {
         return false;
-    }
-    #[cfg(test)]
-    if TEST_BOUNDED_SCALAR_READS.get() == Some(h) {
-        return true;
     }
     BOUNDED_SCALAR_READS.contains(&h)
 }
@@ -506,7 +570,7 @@ const LIGHT_WORDS: &[(u64, Ranges)] = include!("by_hash/light_words.rs");
 
 const SUBMERGED_VOLUME_COLUMNS: u64 = 0x926c_46ba_b3b8_6bd6;
 
-fn switch_from(value: Option<&str>) -> bool {
+pub(super) fn switch_from(value: Option<&str>) -> bool {
     value.map(str::trim) != Some("0")
 }
 
@@ -572,6 +636,8 @@ fn cull_floor_of(h: u64) -> bool {
     CULL_FLOORED.contains(&h) && cull_floor_on()
 }
 
+const ANY_WIDTH: &[u64] = include!("by_hash/any_width.rs");
+
 const LAMP_SHADOWS: [u64; 3] = [0x5cf0_0dc3_9042_edaf, 0x208e_39fa_fbdf_639d, 0x4760_8b6c_1315_2cd1];
 
 fn lamp_shadow_fence_on() -> bool {
@@ -581,6 +647,38 @@ fn lamp_shadow_fence_on() -> bool {
 
 fn lds_fence_of(h: u64) -> bool {
     LAMP_SHADOWS.contains(&h) && lamp_shadow_fence_on()
+}
+
+const SURFACE_RELIEF: &[(u64, Relief)] = include!("by_hash/surface_relief.rs");
+
+#[cfg(any(test, feature = "test-kernels"))]
+thread_local! {
+    static TEST_RELIEF: std::cell::Cell<Option<Relief>> = const { std::cell::Cell::new(None) };
+}
+
+#[cfg(any(test, feature = "test-kernels"))]
+pub fn with_relief<T>(search: u32, sites: [usize; relief::NUMBERS], f: impl FnOnce() -> T) -> T {
+    let was = TEST_RELIEF.replace(Some(Relief { search, sites }));
+    let made = f();
+    TEST_RELIEF.set(was);
+    made
+}
+
+fn surface_relief_on() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    !relief::written() && *ON.get_or_init(|| switch_from(std::env::var("COROQ_SURFACE_RELIEF").ok().as_deref()))
+}
+
+pub(super) fn takes_relief(c: &Container) -> bool {
+    surface_relief_of(hash(c)).is_some()
+}
+
+fn surface_relief_of(h: u64) -> Option<Relief> {
+    #[cfg(any(test, feature = "test-kernels"))]
+    if let Some(relief) = TEST_RELIEF.get().filter(|_| !relief::written()) {
+        return Some(relief);
+    }
+    SURFACE_RELIEF.iter().find(|e| e.0 == h && surface_relief_on()).map(|e| e.1)
 }
 
 type Offsets = &'static [usize];
@@ -617,6 +715,8 @@ pub(super) struct Lowering {
     pub cull_floor: bool,
     pub lds_fence: bool,
     pub halves_meet: Offsets,
+    pub any_width: bool,
+    pub relief: Option<Relief>,
 }
 
 pub(super) fn classifier_uint() -> bool {
@@ -667,6 +767,8 @@ fn lowering_of(h: u64) -> Lowering {
         cull_floor: cull_floor_of(h),
         lds_fence: lds_fence_of(h),
         halves_meet: halves_meet_of(h),
+        any_width: ANY_WIDTH.contains(&h),
+        relief: surface_relief_of(h),
     }
 }
 
@@ -692,6 +794,8 @@ thread_local! {
             cull_floor: false,
             lds_fence: false,
             halves_meet: &[],
+            any_width: false,
+            relief: None,
         }) };
 }
 
@@ -808,7 +912,7 @@ fn rule_of(h: u64) -> Option<Rule> {
     if (h == RESOLVE_VOLUMETRICS && resolve_volumetrics_wide()) || (h == MATERIAL_TILES_INITIAL && material_tiles_wide()) {
         return Some(Rule::WaveWide);
     }
-    if HAIR_SHADOWS.contains(&h) && hair_shadows_wide() && super::host_vendor() != super::Vendor::Intel {
+    if HAIR_SHADOWS.contains(&h) && hair_shadows_wide() && super::takes_wide_forms() {
         return Some(Rule::WaveWide);
     }
     if super::tiled_shadows_stripped() && TILED_SHADOW_PAIRS.contains(&h) {
@@ -826,13 +930,16 @@ pub fn rules_for(container: &[u8]) -> [u8; 32] {
     let Ok(c) = Container::parse(container) else {
         return NO_RULES;
     };
-    let h = hash(&c);
     let mut f = Feed(blake3::Hasher::new());
     let mut any = false;
     any |= super::emulated::feed(&mut f, &c);
     let decoded = super::translated(&c).ok();
-    let program = decoded.as_ref().map(|d| &d.program);
-    for rule in program.iter().flat_map(|p| code_rules(&p.code)) {
+    let code = decoded.as_ref().map(|d| (d.program.code.len(), code_key(&d.program.code)));
+    ruled(f, any, hash(&c), code, rules(&c), &decoded)
+}
+
+fn ruled(mut f: Feed, mut any: bool, h: u64, code: Option<(usize, u64)>, r: Rules, decoded: &Option<Decoded>) -> [u8; 32] {
+    for rule in code.into_iter().flat_map(|(len, fnv)| code_rules_for(len, fnv)) {
         let Code { len, fnv, from, to, words, every_host } = rule;
         f.u64(1);
         f.usize(*len);
@@ -843,7 +950,6 @@ pub fn rules_for(container: &[u8]) -> [u8; 32] {
         f.bool(*every_host);
         any = true;
     }
-    let r = rules(&c);
     if r != Rules::default() {
         let Rules { swizzle_exec, unread } = r;
         f.u64(2);
@@ -881,6 +987,8 @@ pub fn rules_for(container: &[u8]) -> [u8; 32] {
         cull_floor: false,
         lds_fence: false,
         halves_meet: &[],
+        any_width: false,
+        relief: None,
         ..l
     }) != Lowering::default()
     {
@@ -904,6 +1012,8 @@ pub fn rules_for(container: &[u8]) -> [u8; 32] {
             cull_floor: _,
             lds_fence: _,
             halves_meet: _,
+            any_width: _,
+            relief: _,
         } = l;
         f.u64(4);
         for on in [alike, halves, batch, counted, chosen_samplers] {
@@ -978,6 +1088,20 @@ pub fn rules_for(container: &[u8]) -> [u8; 32] {
         f.usize(at);
         any = true;
     }
+    if l.any_width {
+        f.u64(25);
+        any = true;
+    }
+    if let Some(Relief { search, sites }) = l.relief {
+        f.u64(26);
+        f.u32(search);
+        f.list(&sites, |f, &at| f.usize(at));
+        any = true;
+    }
+    if plain_products_of(h) {
+        f.u64(27);
+        any = true;
+    }
     if idle_lds_reads_of(h) {
         f.u64(5);
         any = true;
@@ -1002,7 +1126,7 @@ pub fn rules_for(container: &[u8]) -> [u8; 32] {
         f.list(reads, |f, &at| f.usize(at));
         any = true;
     }
-    if let Some(d) = &decoded
+    if let Some(d) = decoded
         && d.program.stage == crate::native::HwStage::Ps
         && super::color_slots::compact_exports()
         && super::color_slots::spread(d.cb_shader_mask)
@@ -1012,6 +1136,7 @@ pub fn rules_for(container: &[u8]) -> [u8; 32] {
     }
     any |= super::mesh_fold::feed(decoded.as_ref(), &mut f);
     any |= super::rr_strip::feed(h, &mut f);
+    any |= super::rr_raw::feed(h, &mut f);
     any |= super::sites::feed(h, &mut f);
     if any { *f.0.finalize().as_bytes() } else { NO_RULES }
 }
@@ -1062,11 +1187,14 @@ impl Feed {
 }
 
 #[cfg(test)]
+mod later_tests;
+
+#[cfg(test)]
 mod tests {
     use super::{
-        BOUNDED_SCALAR_READS, EXACT_FIRST_LANE, IDLE_LDS_READS, Lowering, Rule, SHADOW_TILED, SHADOW_TILED_PAIRED, SSR_PREPASS, STRIPPED_GONE,
-        TILE_LDS, WHOLE,
-        idle_lds_reads_of, lowering_of, pairs_refused_of, rule_of, rules_for, stripped_gone_of,
+        BOUNDED_SCALAR_READS, EXACT_FIRST_LANE, FMA_SPLIT, IDLE_LDS_READS, Lowering, Rule, SHADOW_TILED, SHADOW_TILED_PAIRED, SSR_PREPASS,
+        STRIPPED_GONE, TILE_LDS, WHOLE, fma_split_from, fma_split_of, idle_lds_reads_of, lowering_of, pairs_refused_of, rule_of, rules_for,
+        stripped_gone_of,
     };
 
     #[test]
@@ -1222,6 +1350,7 @@ mod tests {
             assert!(lowering_of(h).exact_first_lane, "{h:016x}");
             assert!(rule_of(h) != Some(Rule::LanePairs), "{h:016x}: a tiled shadow program");
         }
+        assert!(EXACT_FIRST_LANE.contains(&0x0e90_505e_ff27_4aa4), "the program that sorts the tiles of the decals");
         assert_eq!(lowering_of(0x65de_113e_23fa_4fdd), Lowering::default(), "CS_ShadowRenderTiledMisc keeps the shortcut");
         assert_eq!(rules_for(&[]), super::NO_RULES);
     }
@@ -1240,7 +1369,8 @@ mod tests {
         for &(h, pairs) in TILE_LDS {
             assert!(!IDLE_LDS_READS.contains(&h) && !WHOLE.iter().any(|e| e.0 == h), "{h:016x} in another table");
             assert!(with(false, &|| idle_lds_reads_of(h) && (rule_of(h) == Some(Rule::LanePairs)) == pairs), "{h:016x}");
-            let named = || idle_lds_reads_of(h) || rule_of(h).is_some() || stripped_gone_of(h) || lowering_of(h) != Lowering::default();
+            let wide = (h == super::MATERIAL_TILES_INITIAL && super::material_tiles_wide()).then_some(Rule::WaveWide);
+            let named = || idle_lds_reads_of(h) || rule_of(h) != wide || stripped_gone_of(h) || lowering_of(h) != Lowering::default();
             assert!(with(true, &|| !named()), "{h:016x}, meetings: still named by a table");
         }
         assert_eq!(SSR_PREPASS.len(), 6);
@@ -1327,17 +1457,35 @@ mod tests {
     }
 
     #[test]
-    fn the_hair_shadow_programs_take_branches_by_the_wave_but_on_intel() {
-        use super::super::Vendor;
+    fn the_relief_programs_have_their_three_numbers_and_no_other_program_has() {
+        assert_eq!(super::SURFACE_RELIEF.len(), 35);
+        for (n, &(h, relief)) in super::SURFACE_RELIEF.iter().enumerate() {
+            assert!(!super::SURFACE_RELIEF[..n].iter().any(|e| e.0 == h), "{h:016x} twice in SURFACE_RELIEF");
+            let [near, slope, most] = relief.sites;
+            assert!(slope < near && near < most && relief.sites.iter().all(|at| at % 4 == 0), "{h:016x}");
+            assert!((relief.search as usize) < super::super::TITLE_STEPS.len(), "{h:016x}");
+            assert_eq!(lowering_of(h).relief, super::surface_relief_on().then_some(relief), "{h:016x}");
+            assert_eq!(super::relief::without(|| lowering_of(h)).relief, None, "{h:016x}");
+            assert_eq!(lowering_of(h ^ 1).relief, None, "{:016x}", h ^ 1);
+        }
+        let both = 0x433f_b2ae_ec8a_63f2;
+        assert!(lowering_of(both).chosen_samplers && lowering_of(both).relief.is_some() == super::surface_relief_on());
+    }
+
+    #[test]
+    fn the_hair_shadow_programs_take_branches_by_the_wave_but_on_older_intel_cards() {
+        use super::super::{IntelProfile, Vendor, with_intel_profile};
         let was = super::super::profile::TEST_VENDOR.get();
-        for vendor in [Vendor::Nvidia, Vendor::Amd, Vendor::Intel] {
+        for (vendor, newer) in [(Vendor::Nvidia, false), (Vendor::Amd, false), (Vendor::Intel, false), (Vendor::Intel, true)] {
             super::super::profile::TEST_VENDOR.set(Some(vendor));
-            let wide = super::hair_shadows_wide() && vendor != Vendor::Intel;
-            for h in super::HAIR_SHADOWS {
-                let listed = WHOLE.iter().find(|e| e.0 == h).map(|e| e.1);
-                assert_eq!(rule_of(h), if wide { Some(Rule::WaveWide) } else { listed }, "{h:016x} {vendor:?}");
-                assert!(wide || lowering_of(h).local_wave_body.is_empty(), "{h:016x} {vendor:?}");
-            }
+            let wide = super::hair_shadows_wide() && (vendor != Vendor::Intel || newer);
+            with_intel_profile(IntelProfile::of(&[(IntelProfile::WIDE_FORMS, newer)]), || {
+                for h in super::HAIR_SHADOWS {
+                    let listed = WHOLE.iter().find(|e| e.0 == h).map(|e| e.1);
+                    assert_eq!(rule_of(h), if wide { Some(Rule::WaveWide) } else { listed }, "{h:016x} {vendor:?}");
+                    assert!(wide || lowering_of(h).local_wave_body.is_empty(), "{h:016x} {vendor:?}");
+                }
+            });
         }
         super::super::profile::TEST_VENDOR.set(was);
     }
@@ -1353,15 +1501,17 @@ mod tests {
         assert_eq!(super::code_rules_for(7424, 0x7c6d_ae8c_1b0c_607a).count(), 0);
         for name in [
             "COROQ_CUBE_ARRAYS",
-            "COROQ_EVEN_WAITS",
+            "COROQ_EARLY_LEAF_KILLS",
             "COROQ_GI_LOW_HISTORY",
             "COROQ_HAIR_SHADOWS_WIDE",
             "COROQ_HALVES_MEET",
             "COROQ_LAMP_SHADOW_FENCE",
             "COROQ_LIGHT_WORDS_SHARED",
             "COROQ_LOCAL_WAVE_BODY",
+            "COROQ_PLAIN_PRODUCTS",
             "COROQ_SUBMERGED_VOLUME_COLUMNS",
             "COROQ_SUN_TILE_PACK",
+            "COROQ_SURFACE_RELIEF",
         ] {
             assert!(super::super::key::LATER_SWITCHES.contains(&name), "{name} out of the later switches");
             assert!(!crate::SWITCHES.contains(&name), "{name} keys every translation");
@@ -1384,5 +1534,110 @@ mod tests {
         assert_eq!(lands(detour.from + 12, back), there.to);
         assert_eq!(super::code_rules_for(there.len, there.fnv).count(), if super::gi_low_history() { 2 } else { 0 });
         assert_eq!(super::code_rules_for(there.len, there.fnv ^ 1).count(), 0);
+    }
+
+    #[test]
+    fn an_early_kill_comes_back_and_writes_nothing_the_program_holds() {
+        use crate::ir::{EXEC, M0, Reg};
+        let (programs, rest) = super::EARLY_LEAF_KILLS.as_chunks::<3>();
+        assert!((programs.len(), rest.len()) == (3, 0));
+        let lands = |at: usize, word: u32| at.wrapping_add_signed(4 + 4 * isize::from(word as u16 as i16));
+        for rules in programs {
+            let [site, end, detour] = rules;
+            assert!(rules.iter().all(|r| (r.len, r.fnv, r.every_host) == (site.len, site.fnv, true)));
+            assert_eq!((site.to - site.from, site.words[0] >> 16, lands(site.from, site.words[0])), (8, 0xBF82, detour.from));
+            assert_eq!((detour.from, detour.to - detour.from), (site.len, 4 * detour.words.len()));
+            let branch = |op: u32| {
+                let mut found = (0..detour.words.len()).filter(|&k| detour.words[k] >> 16 == op);
+                let k = found.next().expect("a branch");
+                assert!(found.next().is_none(), "one branch of the kind");
+                (k, lands(detour.from + 4 * k, detour.words[k]))
+            };
+            assert_eq!(branch(0xBF82), (detour.words.len() - 1, site.to));
+            let (kill, dead) = branch(0xBF84);
+            let live = detour.words[kill - 1] >> 16 & 0x7F;
+            assert_eq!(detour.words[kill - 1], 0x8A80_0000 | live << 16 | u32::from(EXEC) << 8 | live);
+            assert_eq!(end.words, [0x8780_0000 | u32::from(EXEC) << 16 | live << 8 | u32::from(EXEC)]);
+            assert!(site.to < end.from && end.to <= dead && dead < site.len);
+
+            let mut code: Vec<u8> = std::iter::repeat_n(super::S_NOP, site.len / 4).flat_map(u32::to_le_bytes).collect();
+            for at in [dead - 4, site.len - 4] {
+                code[at..at + 4].copy_from_slice(&0xBF81_0000u32.to_le_bytes());
+            }
+            super::rewrite(&mut code, &rules.iter().collect::<Vec<_>>());
+            assert_eq!(code.len(), detour.to);
+            let p = crate::ir::build(&code, true, 32).expect("every word is an instruction");
+            let live = live as u8;
+            let held = |r: Reg| match r {
+                Reg::V(v) => !(24..32).contains(&v),
+                Reg::S(s) => !matches!(s, 0..4 | 20..24 | 28..36 | M0 | EXEC | 127) && !(live..live + 2).contains(&s),
+                Reg::Scc => false,
+            };
+            let written = p.blocks.iter().filter(|b| b.offset >= site.len).flat_map(|b| &b.insts).flat_map(|i| &i.writes);
+            let lost: Vec<Reg> = written.map(|w| w.0).filter(|&r| held(r)).collect();
+            assert!(lost.is_empty(), "{lost:?}");
+        }
+    }
+
+    #[test]
+    fn a_kill_comes_early_only_where_a_whole_quad_leaves_together() {
+        use super::super::{Vendor, profile::TEST_VENDOR};
+        let first = &super::EARLY_LEAF_KILLS[0];
+        let rules = || super::code_rules_for(first.len, first.fnv).count();
+        let was = TEST_VENDOR.replace(Some(Vendor::Nvidia));
+        let taken = if super::leaves_asked(std::env::var("COROQ_EARLY_LEAF_KILLS").ok().as_deref()) { 3 } else { 0 };
+        assert_eq!(rules(), taken);
+        assert_eq!(super::with_early_kills(rules), 3);
+        assert_eq!(super::with_late_kills(rules), 0);
+        assert_eq!(super::super::was::before(|| super::with_early_kills(rules)), 0, "a program kept as it was");
+        assert_eq!(super::code_rules_for(first.len, first.fnv ^ 1).count(), 0);
+        for vendor in [Vendor::Amd, Vendor::Intel] {
+            TEST_VENDOR.set(Some(vendor));
+            assert_eq!(super::with_early_kills(rules), 0, "{vendor:?}");
+        }
+        TEST_VENDOR.set(was);
+    }
+
+    #[test]
+    fn whether_the_leaves_go_early_is_said_outside_the_key() {
+        use super::super::key::{INPUTS, SOURCE_DIRS};
+        let mut in_the_key = INPUTS.iter().chain(&SOURCE_DIRS);
+        assert!(!in_the_key.any(|input| "early_leaf_kills.rs".starts_with(input)));
+        let asked = [None, Some("0"), Some("1")].map(super::leaves_asked);
+        assert_eq!(asked, [super::LEAVES_GO_EARLY, false, true]);
+    }
+
+    #[test]
+    fn the_programs_of_plain_products_are_in_order_and_said_outside_the_key() {
+        use super::super::key::{INPUTS, SOURCE_DIRS};
+        assert!(super::PLAIN.programs.is_sorted_by(|a, b| a < b));
+        let mut in_the_key = INPUTS.iter().chain(&SOURCE_DIRS);
+        assert!(!in_the_key.any(|input| "plain_products.rs".starts_with(input)));
+        use super::Asked::{Everywhere, Listed, Nowhere};
+        let unset = if super::PLAIN.on { Listed } else { Nowhere };
+        let asked = [None, Some(""), Some("0"), Some(" 1 "), Some("all")].map(super::plain_products_asked);
+        assert_eq!(asked, [unset, unset, Nowhere, Listed, Everywhere]);
+    }
+
+    #[test]
+    fn plain_products_are_for_the_programs_of_the_list_on_a_geforce() {
+        use super::super::{Vendor, profile::TEST_VENDOR, tried::trying, was};
+        let listed = super::PLAIN.programs[0];
+        let other = (1..).map(|k| listed ^ k).find(|&h| !super::PLAIN.holds(h)).expect("a program out of the list");
+        let was = TEST_VENDOR.get();
+        for vendor in Vendor::ALL {
+            TEST_VENDOR.set(Some(vendor));
+            let of = |h| {
+                let _entered = super::enter_hash(h);
+                super::plain_products()
+            };
+            let geforce = vendor == Vendor::Nvidia;
+            assert_eq!([listed, other].map(of), [geforce && super::PLAIN.on, false], "{vendor:?}");
+            assert_eq!([listed, other].map(|h| trying(&[super::PLAIN_PRODUCTS], || of(h))), [geforce, false], "{vendor:?}");
+            assert_eq!([listed, other].map(|h| super::with_plain_products(|| of(h))), [true; 2], "{vendor:?}");
+            assert_eq!([listed, other].map(|h| super::with_ruled_products(|| of(h))), [false; 2], "{vendor:?}");
+            assert!(!was::before(|| super::with_plain_products(|| of(listed))), "a program kept as it was");
+        }
+        TEST_VENDOR.set(was);
     }
 }

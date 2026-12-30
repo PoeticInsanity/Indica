@@ -97,22 +97,23 @@ internal static class SettingsChangedChecks {
         need(oddOf["skip_intro"] as string == SettingsChanged.Other && oddOf["vram_limit_mb"] as string == SettingsChanged.Other && oddOf["title_settings.taa"] as string == SettingsChanged.Other,
             "a value outside its list said \"other\"");
         need(oddOf["alias_share"] as string == "off" && Equals(oddOf["sharpen"],0.75) && Equals(oddOf["lod_bias"],-0.5),"read as the rows read them, numbers bounded");
-        need(!oddOf.ContainsKey("mfg_unlocker") && !oddOf.ContainsKey("dlss_fg_rtx2030"),"mfg_unlocker and dlss_fg_rtx2030 true (on by default since test.42): as none");
+        need(Equals(oddOf["mfg_unlocker"],true) && !oddOf.ContainsKey("dlss_fg_rtx2030"),"mfg_unlocker true: counted; dlss_fg_rtx2030 true (on by default since test.42): as none");
         odd.SetField("mfg_unlocker",false); odd.SetField("dlss_fg_rtx2030",false);
         oddOf = SettingsChanged.Of(odd).ToDictionary(c => c.Name,c => c.Value);
-        need(Equals(oddOf["mfg_unlocker"],false) && Equals(oddOf["dlss_fg_rtx2030"],false),"mfg_unlocker and dlss_fg_rtx2030 off: counted");
+        need(!oddOf.ContainsKey("mfg_unlocker") && Equals(oddOf["dlss_fg_rtx2030"],false),"mfg_unlocker off: as none; dlss_fg_rtx2030 off: counted");
         var cut = GraphicsSettings.Defaults(); MfgUnlocker.Set(cut,false); cut.SetField("alias_share","off");
         var marked = new GameEntry { mfgFallback = new MfgFallback { at = "2026-12-09T17:20:00Z", code = 1, cause = "before_world" } };
         var held = SettingsChanged.HeldFor(marked,cut);
         need(held.SequenceEqual(new[]{MfgUnlocker.Field}) && SettingsChanged.HeldFor(new GameEntry(),cut).Length == 0 && SettingsChanged.HeldFor(null,cut).Length == 0,
             "held: the launcher's cut alone");
-        need(SettingsChanged.HeldFor(marked,GraphicsSettings.Defaults()).Length == 0,"a mark with the option on again: nothing held");
-        need(SettingsChanged.Count(cut,held) == 1 && SettingsChanged.Count(cut) == 2,"the launcher's cut not counted on the game's pages");
+        var again = GraphicsSettings.Defaults(); MfgUnlocker.Set(again,true);
+        need(SettingsChanged.HeldFor(marked,again).Length == 0,"a mark with the option on again: nothing held");
+        need(SettingsChanged.Count(cut,held) == 1 && SettingsChanged.Count(cut) == 1,"the launcher's cut not counted");
         SettingsChanged.Reset(cut,held);
         need(Equals(cut.Field(MfgUnlocker.Field),false) && !MfgUnlocker.On(cut) && cut.Field("alias_share") == null,"the reset keeps the launcher's cut off, the rest put back");
-        var own = GraphicsSettings.Defaults(); MfgUnlocker.Set(own,false);
+        var own = GraphicsSettings.Defaults(); MfgUnlocker.Set(own,true);
         SettingsChanged.Reset(own,SettingsChanged.HeldFor(new GameEntry(),own));
-        need(own.Field(MfgUnlocker.Field) == null && MfgUnlocker.On(own),"the player's own cut put back (on)");
+        need(own.Field(MfgUnlocker.Field) == null && !MfgUnlocker.On(own),"the player's own tick put back (off)");
         var fast = GraphicsSettings.Defaults(); fast.MenuFrameRate = "120";
         need(SettingsChanged.Of(fast).Select(c => c.Name).SequenceEqual(new[]{"frame_rate_cap"}),"120 frames a second: one setting");
         fast.MenuFrameRate = null;

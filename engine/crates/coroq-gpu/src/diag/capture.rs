@@ -207,6 +207,11 @@ pub(crate) fn world_drawn_for_test() {
     WORLD_RUN.presented(true);
 }
 
+#[cfg(test)]
+pub(crate) fn world_left_for_test() {
+    WORLD_RUN.presented(false);
+}
+
 pub(crate) fn track_present_draws(frame: u64, drawn: u64) {
     use std::sync::atomic::Ordering::Relaxed;
     static DRAWN_AT_LAST_PRESENT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -216,6 +221,7 @@ pub(crate) fn track_present_draws(frame: u64, drawn: u64) {
     crate::presentation::keep_alive::frame(draws);
     crate::overlay::notice::frame(draws);
     WORLD_RUN.presented(scene_frame(draws));
+    crate::presentation::framegen::world_first::image();
     crate::overlay::signs::frame();
     crate::overlay::bench::frame();
     crate::memory::card_budget::config_fit::frame();

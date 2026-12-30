@@ -135,10 +135,12 @@ pub(super) fn fg_route_env() -> Option<String> {
 
 pub(super) const XEFG_MFG_ENV: &str = "COROQ_XEFG_MFG";
 
-pub(super) fn xefg_mfg_env() -> bool {
-    std::env::var(XEFG_MFG_ENV).is_ok_and(|word| {
-        matches!(word.trim().to_ascii_lowercase().as_str(), "0" | "off" | "false" | "no" | "1" | "on" | "true" | "yes")
-    })
+pub(super) fn xefg_mfg_env() -> Option<bool> {
+    match std::env::var(XEFG_MFG_ENV).ok()?.trim().to_ascii_lowercase().as_str() {
+        "0" | "off" | "false" | "no" => Some(false),
+        "1" | "on" | "true" | "yes" => Some(true),
+        _ => None,
+    }
 }
 
 pub(super) const MFG_UNLOCKER_ENV: &str = "COROQ_MFG_UNLOCKER";
@@ -163,16 +165,13 @@ pub(super) fn multiplier_reason(s: &State, v: u32) -> Option<String> {
         }
         let limit = tell("fg.limit_most", &["XeSS", &format!("\u{d7}{}", most + 1)]);
         let why = match xefg_mfg::outcome() {
-            Some(o) if o.reason_id == "not_offered" => Some(no_xess_mfg_words(unlocker::family())),
+            Some(o) if o.reason_id == "off_by_player" && super::launch(s).xefg_mfg => Some(tr("fg.unlock_next")),
             Some(o) if o.reason_id == "off_by_player" => Some(tell("fg.route.turn_on", &[&tr("menu.xefg_mfg")])),
             Some(o) if o.state() == "refused" => Some(tr("fg.xefg.refused")),
             Some(o) if o.unlocked && most < xefg_mfg::MOST_GENERATED => Some(tr("fg.xefg.fewer")),
             _ => None,
         };
-        return Some(match why {
-            Some(why) => format!("{limit} {why}"),
-            None => limit,
-        });
+        return Some(sentences(&[Some(limit), why].into_iter().flatten().collect::<Vec<_>>()));
     }
     let (generator, _) = match dlssfg::offered() {
         Ok(found) => found,
@@ -200,20 +199,6 @@ pub(super) fn multiplier_reason(s: &State, v: u32) -> Option<String> {
         Err(offer::Refusal::DynamicNeedsMore) => Some(tr("fg.dynamic_needs")),
         Err(offer::Refusal::DynamicNotUnlocked) => Some(tr("fg.dynamic_unlocker")),
     }
-}
-
-fn no_xess_mfg_words(family: &str) -> String {
-    let mut said = tr("fg.xefg.no_mfg_model");
-    let hint = match family {
-        "rtx20" | "rtx30" => Some("fg.xefg.try_dlss_route"),
-        "rtx40" | "rtx50" => Some("fg.xefg.try_dlss"),
-        _ => None,
-    };
-    if let Some(key) = hint {
-        said.push(' ');
-        said.push_str(&tr(key));
-    }
-    said
 }
 
 pub(super) fn fg_route_shown() -> bool {

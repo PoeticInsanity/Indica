@@ -19,6 +19,10 @@ use crate::memory::host_pools::Pool;
 use crate::raytracing::structures;
 
 pub(super) mod compacted;
+pub(super) mod copied;
+pub(super) mod one_lot;
+pub(super) mod two_lists;
+mod unsent_top;
 
 const PROGRAM: &[u8] = include_bytes!("../../raytracing/structures/trace_preference/trace_both.dxil");
 const ACROSS: u32 = 64;
@@ -68,16 +72,20 @@ impl Tracer {
         list.close();
         host.execute(&[&list]);
         assert!(crate::host::idle());
-        let read = Mutex::new(Vec::new());
-        let keep = |_: &Part, _: u64, bytes: &[u8]| {
-            read.lock().expect("the ends").extend_from_slice(Part::read(bytes).expect("the ends").1);
-        };
-        let mut taker = Taker::new(host, 0, &keep).expect("room");
-        let run = Run { owner: 0, class: 16, flags: 0, at: 0, len, buffer: ends, offset: 0, unlike: false, kept: Arc::new(()) };
-        taker.run(&run).expect("copied");
-        taker.finished().expect("read back");
-        read.into_inner().expect("the ends")
+        read_back(&ends, 0, len)
     }
+}
+
+fn read_back(buffer: &ID3D12Resource, offset: u64, len: u64) -> Vec<u8> {
+    let read = Mutex::new(Vec::new());
+    let keep = |_: &Part, _: u64, bytes: &[u8]| {
+        read.lock().expect("the bytes").extend_from_slice(Part::read(bytes).expect("the bytes").1);
+    };
+    let mut taker = Taker::new(crate::host::host().expect("a card"), 0, &keep).expect("room");
+    let run = Run { owner: 0, class: 16, flags: 0, at: 0, len, buffer: buffer.clone(), offset, unlike: false, kept: Arc::new(()) };
+    taker.run(&run).expect("copied");
+    taker.finished().expect("read back");
+    read.into_inner().expect("the bytes")
 }
 
 #[repr(C)]
@@ -166,6 +174,7 @@ const SIZE_ANSWERED: u64 = 3 * SCRATCH_EACH;
 const INSTANCES: usize = 0x6000;
 const FRAME_INSTANCES: usize = 0x100;
 const LEFT_INSTANCE: usize = INSTANCES + APART * FRAME_INSTANCES;
+const MIDDLE_INSTANCES: usize = 0x7000;
 const LEFT_BUILT: u64 = 2;
 const SCRATCH: u64 = 0x4_0000;
 const SCRATCH_EACH: u64 = 0x1_0000;
@@ -206,6 +215,46 @@ fn put<T: Copy>(bytes: &mut [u8], at: usize, values: &[T]) {
 
 const NOWHERE: Instance = Instance { transform: [[0.0; 4]; 3], id: 0, flags: 0, at: 0 };
 
+type Transform = [[f32; 4]; 3];
+
+const GONE_ON: [f32; 3] = [0.0625, -0.03125, 0.125];
+const MOVING: [(usize, Transform); 2] = [
+    (1, [[1.0, 0.0, 0.0, 0.09375], [0.0, 1.0, 0.0, 0.03125], [0.0, 0.0, 1.0, -0.0625]]),
+    (2, [[0.0, -1.0, 0.0, -0.0625], [1.0, 0.0, 0.0, 0.125], [0.0, 0.0, 1.0, 0.03125]]),
+];
+const OBJECTS: [usize; 4] = [0, 1, 2, 2];
+
+fn placed(frame: u64) -> [Transform; 4] {
+    let turned = |n: u64| ((frame * 5 + n * 11) % 32) as f32 / 64.0 - 0.25;
+    std::array::from_fn(|n| {
+        let (x, y) = ((n % 2) as f32 - 0.5, (n / 2) as f32 - 0.5);
+        [[1.0, 0.0, 0.0, x], [0.0, 1.0, 0.0, y], [0.0, 0.0, 1.0, 0.5 + turned(n as u64)]]
+    })
+}
+
+fn in_the_middle(of: usize, all: &[Instance; 4]) -> Transform {
+    let [was, whole] = [of, OBJECTS[of]].map(|n| all[n].transform);
+    let step = MOVING.iter().find(|(n, _)| *n == OBJECTS[of]).map(|(_, step)| step);
+    std::array::from_fn(|row| {
+        let turned = |k: usize| step.map_or(was[row][k], |step| (0..3).map(|n| step[row][n] * was[n][k]).sum());
+        let around = |step: &Transform| (0..3).map(|n| step[row][n] * (was[n][3] - whole[n][3])).sum::<f32>();
+        let place = step.map_or(was[row][3], |step| whole[row][3] + around(step) + step[row][3]) - GONE_ON[row];
+        [turned(0), turned(1), turned(2), place]
+    })
+}
+
+pub(super) fn told_ahead(frame: u64) -> Vec<u8> {
+    let places = placed(frame);
+    let pieces = MOVING.iter().flat_map(|&(n, step)| {
+        let place = std::array::from_fn(|k| if k < 3 { places[n][k][3] } else { 0.0 });
+        step.into_iter().chain([place]).flatten()
+    });
+    let head = [1 + MOVING.len() as u32].into_iter().chain(GONE_ON.map(f32::to_bits)).chain([0; 4]);
+    head.chain(pieces.map(f32::to_bits)).flat_map(u32::to_le_bytes).collect()
+}
+
+pub(super) const MOVED_ON: u64 = MOVING.len() as u64 + 1;
+
 pub(super) struct Rays {
     inputs: Buffer,
     scratch: Buffer,
@@ -216,6 +265,7 @@ pub(super) struct Rays {
     waves: u64,
     left: Cell<Option<u64>>,
     left_top: u64,
+    beside: Cell<Option<u64>>,
     instances: Cell<[[Instance; 4]; APART]>,
     begun: Cell<bool>,
     tracer: Tracer,
@@ -237,6 +287,10 @@ fn before(frame: u64, slot: usize) -> u64 {
 
 fn kept(folder: &Path, frame: u64) -> PathBuf {
     folder.join(format!("rays-{frame}"))
+}
+
+pub(super) fn beside_of(folder: &Path) -> PathBuf {
+    folder.join("beside")
 }
 
 pub(super) const STANDING: usize = 5;
@@ -353,6 +407,14 @@ impl Again {
     }
 }
 
+pub(super) fn traced_alike(then: &Path, now: &Path, frame: u64) -> Ends {
+    let [then, now] = [then, now].map(|folder| std::fs::read(kept(folder, frame)).expect("the rays' ends"));
+    let (on_an_edge, unlike) = unlike(&then[8..], &now[8..]);
+    let ends = judged(&unlike);
+    println!("rays of image {frame}: {} of {RAYS} end elsewhere, {on_an_edge} of them on an edge: {ends:?}", on_an_edge + unlike.len());
+    ends
+}
+
 impl Rays {
     pub(super) fn new() -> Rays {
         crate::raytracing::bvh::now_hooked(0);
@@ -369,13 +431,28 @@ impl Rays {
             waves: block(),
             left: Cell::new(Some(block())),
             left_top: block(),
+            beside: Cell::new(None),
             instances: Cell::new([[NOWHERE; 4]; APART]),
             begun: Cell::new(false),
             tracer: Tracer::new(ACROSS),
         }
     }
 
+    pub(super) fn builds_another_beside(&self) {
+        self.beside.set(Some(block()));
+    }
+
+    pub(super) fn top(&self) -> u64 {
+        self.top
+    }
+
     pub(super) fn kept(&self, folder: &Path, frame: u64) {
+        if let Some(beside) = self.beside.get() {
+            let folder = beside_of(folder);
+            std::fs::create_dir_all(&folder).expect("a folder");
+            let ends = self.tracer.traced(beside);
+            std::fs::write(kept(&folder, frame), [&beside.to_le_bytes()[..], &ends].concat()).expect("the rays' ends");
+        }
         let ends = self.tracer.traced(self.top);
         let hits = hits(&ends);
         assert!((RAYS / 4..RAYS * 3 / 4).contains(&hits), "frame {frame}: {hits} rays hit");
@@ -389,17 +466,10 @@ impl Rays {
     }
 
     fn placed(&self, frame: u64) -> [Instance; 4] {
-        let turned = |n: u64| ((frame * 5 + n * 11) % 32) as f32 / 64.0 - 0.25;
+        let transforms = placed(frame);
         let of = [if frame % TURNS < 2 { self.sheet } else { self.copy.get() }, self.waves, self.ledge.get(), self.sheet];
-        std::array::from_fn(|n| {
-            let (x, y) = ((n % 2) as f32 - 0.5, (n / 2) as f32 - 0.5);
-            Instance {
-                transform: [[1.0, 0.0, 0.0, x], [0.0, 1.0, 0.0, y], [0.0, 0.0, 1.0, 0.5 + turned(n as u64)]],
-                id: n as u32 | 0xff << 24,
-                flags: 0,
-                at: of[n],
-            }
-        })
+        let id = |n: usize| 0xff << 24 | (OBJECTS[n] as u32) << 10 | n as u32;
+        std::array::from_fn(|n| Instance { transform: transforms[n], id: id(n), flags: 0, at: of[n] })
     }
 
     fn written(&self, frame: u64) {
@@ -416,6 +486,8 @@ impl Rays {
         for (slot, instances) in instances.iter().enumerate() {
             put(&mut bytes, WAVES + slot * WAVE, &sheet(before(frame, slot) + 3));
             put(&mut bytes, INSTANCES + slot * FRAME_INSTANCES, instances);
+            let on = |n: usize| Instance { transform: in_the_middle(n, instances), ..instances[n] };
+            put(&mut bytes, MIDDLE_INSTANCES + slot * FRAME_INSTANCES, &std::array::from_fn::<_, 4, _>(on));
         }
         put(&mut bytes, LEFT_INSTANCE, &[Instance { at: self.left.get().unwrap_or(0), id: 0xff << 24, ..NOWHERE }]);
         self.inputs.written(&bytes);
@@ -475,19 +547,34 @@ impl Rays {
             structures::copy_structure(list as usize, self.copy.get(), self.sheet, if turn == 2 { CLONE } else { COMPACT });
             call(list, 26, [1, at(&[2u64, 0, 0, 0])]);
         }
-        self.top(list, self.top, INSTANCES + frame as usize % APART * FRAME_INSTANCES, 4);
+        self.tops(list, INSTANCES + frame as usize % APART * FRAME_INSTANCES);
         if let Some(left) = self.left.get().filter(|_| first) {
             call(list, 26, [1, at(&[2u64, 0, 0, 0])]);
             self.bottom(list, left, TRACED_FAST, &[self.loose(LEDGE)], 0);
             call(list, 26, [1, at(&[2u64, 0, 0, 0])]);
-            self.top(list, self.left_top, LEFT_INSTANCE, 1);
+            self.one_top(list, self.left_top, LEFT_INSTANCE, 1);
         }
     }
 
-    fn top(&self, list: This, dest: u64, instances: usize, count: u32) {
-        let inputs = Inputs { kind: TOP, flags: TRACED_FAST, count, layout: 0, at: self.at(instances) };
-        let scratch = self.scratch.at() + 2 * SCRATCH_EACH;
-        let top = Build { dest, inputs, scratch, ..Default::default() };
+    pub(super) fn built_on(&self, frame: u64, list: This) {
+        call(list, 26, [1, at(&[2u64, 0, 0, 0])]);
+        self.tops(list, MIDDLE_INSTANCES + frame as usize % APART * FRAME_INSTANCES);
+    }
+
+    fn tops(&self, list: This, instances: usize) {
+        let Some(beside) = self.beside.get() else { return self.one_top(list, self.top, instances, 4) };
+        let builds = [(beside, 3 * SCRATCH_EACH + SCRATCH_EACH / 2), (self.top, 2 * SCRATCH_EACH)];
+        let builds = builds.map(|(dest, scratch)| self.of_the_top(dest, instances, 4, scratch));
+        structures::build_structures(list as usize, 2, at(&builds) as *const u8);
+    }
+
+    fn one_top(&self, list: This, dest: u64, instances: usize, count: u32) {
+        let top = self.of_the_top(dest, instances, count, 2 * SCRATCH_EACH);
         structures::build_structures(list as usize, 1, at(&top) as *const u8);
+    }
+
+    fn of_the_top(&self, dest: u64, instances: usize, count: u32, scratch: u64) -> Build {
+        let inputs = Inputs { kind: TOP, flags: TRACED_FAST, count, layout: 0, at: self.at(instances) };
+        Build { dest, inputs, scratch: self.scratch.at() + scratch, ..Default::default() }
     }
 }

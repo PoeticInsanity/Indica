@@ -38,6 +38,7 @@ mod crash;
 pub mod data_watch;
 mod detour;
 mod hooks;
+pub mod hook_stop;
 pub mod prepare;
 mod after;
 mod relocate;
@@ -59,8 +60,8 @@ mod windows;
 pub use code_scan::{SEARCHED_BY_A_THREAD, Targets, possible_references, possible_references_in};
 pub use cpu_sampler::{Standing, TitleThreads, cpu_sampler_flush, start_cpu_sampler};
 pub use crash::{
-    clean_exit, count_pictures_with, locate, log_crash, log_crashes_to, note_title_output, refused_releases,
-    report_crashes, report_unhandled,
+    FRAME_POOL_WAIT, a_check_failed, clean_exit, count_pictures_with, locate, log_crash, log_crashes_to,
+    ends_are_named, note_title_output, refused_releases, report_crashes, report_unhandled, wait_for_frame_pool,
 };
 pub use after::call_after;
 pub use detour::{
@@ -73,7 +74,7 @@ pub use hooks::watchdog_heartbeat;
 pub use resolve::{ImportResolver, Provenance, Resolution};
 pub use shares::{in_shares, shares};
 pub use short_jump::{JMP_REL8, JNE_REL8, set_short_jump};
-pub use stacks::{dump_stacks_on_schedule, stacks_report};
+pub use stacks::{dump_stacks_on_schedule, stack_of, stacks_of, stacks_report};
 pub use stale_job::stale_job_guard;
 pub use threads::{disable_thread_calls, set_before_detach};
 pub use thunks::UnimplementedPolicy;

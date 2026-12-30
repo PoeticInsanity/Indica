@@ -139,28 +139,35 @@ internal sealed partial class Shell {
         return rate == null ? (double?)null : Convert.ToDouble(rate,CultureInfo.InvariantCulture);
     }
     void HelpRates(Panel body) {
-        double? rendered = null, displayed = null;
+        double? rendered = null, displayed = null; string flow = null;
         if (demo) { rendered = 59.6; displayed = pane.Now.Generates ? 118.3 : (double?)null; }
         else {
             var run = measuredRuns == null ? null : LastWith(measuredRuns,pane.Now.G,pane.Now.Console);
             if (run == null) return;
-            rendered = run.Fps; displayed = pane.Now.Generates ? DisplayedOf(run) : null;
+            rendered = run.Rendered.Fps; flow = FlowWords(run.Flow); displayed = pane.Now.Generates ? DisplayedOf(run) : null;
         }
-        string rate = RateWords(displayed ?? rendered.Value), said = T("fps",rate);
+        if (!rendered.HasValue) return;
+        string renderedLine = T("settingsMeasuredRendered",T("perfFps",RateWords(rendered.Value)));
+        string displayedLine = displayed.HasValue ? T("settingsMeasuredDisplayed",T("perfFps",RateWords(displayed.Value))) : null;
         if (pane.Narrow) {
-            var one = Words(T("settingsMeasured") + "  ",12.5,18,P("Faint"),400,true); one.Margin = new Thickness(0,8,0,0);
-            one.Inlines.Add(new Run(Tied(said)) { Foreground = P("Ink"), FontWeight = FontWeights.Medium });
+            var title = Words(T("settingsMeasured"),12.5,18,P("Faint"),400,true); title.Margin = new Thickness(0,8,0,0);
+            body.Children.Add(title);
+            var one = Words(renderedLine + (flow != null ? Comma + flow : ""),13,20,P("Ink"),400,true); one.Margin = new Thickness(0,2,0,0);
             body.Children.Add(one);
+            if (displayedLine != null) { var two = Words(displayedLine,12.5,18,P("Muted"),400,true); two.Margin = new Thickness(0,2,0,0); body.Children.Add(two); }
             return;
         }
-        var title = Words(T("settingsMeasured"),12.5,16,P("Faint"),400,true); title.Margin = new Thickness(0,20,0,2); body.Children.Add(title);
-        int at = said.IndexOf(rate,StringComparison.Ordinal);
-        var line = Words(said.Substring(0,at),13,28,P("Muted"));
-        line.Inlines.Add(new Run(rate) { FontSize = 22, Foreground = P("Ink"), FontFamily = Cyrillic ? Theme.DisplayPlain : Theme.Title,
+        var heading = Words(T("settingsMeasured"),12.5,16,P("Faint"),400,true); heading.Margin = new Thickness(0,20,0,2); body.Children.Add(heading);
+        string pattern = T("settingsMeasuredRendered",T("perfFps","\u0001"));
+        int at = pattern.IndexOf('\u0001');
+        string before = at < 0 ? pattern : pattern.Substring(0,at), after = at < 0 ? "" : pattern.Substring(at + 1);
+        var line = Words(before,13,28,P("Muted"),400,true);
+        line.Inlines.Add(new Run(RateWords(rendered.Value)) { FontSize = 22, Foreground = P("Ink"), FontFamily = Cyrillic ? Theme.DisplayPlain : Theme.Title,
             FontWeight = Theme.WeightOf("title"), FontStretch = Cyrillic ? FontStretches.Normal : Theme.StretchOf("title") });
-        line.Inlines.Add(new Run(said.Substring(at + rate.Length)));
+        line.Inlines.Add(new Run(after));
         body.Children.Add(line);
-        if (displayed != null) body.Children.Add(Words(RateWords(rendered.Value) + " " + M("panel.rendered"),13,18,P("Muted"),400,true));
+        string below = displayedLine;
+        if (below != null || flow != null) body.Children.Add(Words(below == null ? flow : flow == null ? below : below + Comma + flow,13,18,P("Muted"),400,true));
     }
     string RateWords(double rate) { return rate.ToString(rate < 100 ? "0.0" : "0",locale.Culture); }
 }

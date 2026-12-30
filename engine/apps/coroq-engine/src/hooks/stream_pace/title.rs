@@ -10,9 +10,19 @@ const HURRIED_ENTRY: [u8; 11] = [0x56, 0x48, 0x83, 0xEC, 0x20, 0x8B, 0x35, 0x25,
 const CUT: usize = 0x202_E660;
 const CUT_ENTRY: [u8; 16] =
     [0x80, 0x3D, 0x61, 0xBA, 0x73, 0x06, 0x00, 0x0F, 0x84, 0x03, 0xE7, 0xD7, 0x02, 0xB0, 0x01, 0xC3];
+const SAY_DONE: usize = 0x22A_1B50;
+const SAY_DONE_ENTRY: [u8; 7] = [0x48, 0x83, 0xEC, 0x28, 0x48, 0x8B, 0x0D];
+const TELL_NEXT: usize = 0x3E8_1640;
+const TELL_NEXT_ENTRY: [u8; 13] = [0x56, 0x57, 0x48, 0x83, 0xEC, 0x28, 0x80, 0xB9, 0xCC, 0x07, 0x00, 0x00, 0x01];
 
-pub(super) const KNOWN: [(usize, &[u8]); 4] =
-    [(STAGE, &STAGE_ENTRY), (FOCUS, &FOCUS_ENTRY), (HURRIED, &HURRIED_ENTRY), (CUT, &CUT_ENTRY)];
+pub(super) const KNOWN: [(usize, &[u8]); 6] = [
+    (STAGE, &STAGE_ENTRY),
+    (FOCUS, &FOCUS_ENTRY),
+    (HURRIED, &HURRIED_ENTRY),
+    (CUT, &CUT_ENTRY),
+    (SAY_DONE, &SAY_DONE_ENTRY),
+    (TELL_NEXT, &TELL_NEXT_ENTRY),
+];
 
 const STREAMER: usize = 0x764_B240;
 const ALL_AT_ONCE: usize = 0;
@@ -23,6 +33,8 @@ const STARVED: usize = 0x98D_26D0;
 const LOADER: usize = 0x7BC_5D90;
 const DONE: [usize; 2] = [0xA8, 0x140];
 const JUMP_M: f32 = 20.0;
+#[cfg(test)]
+const NEXT: usize = 0xA02_DFB8;
 
 #[repr(C, align(16))]
 struct Place([f32; 4]);
@@ -75,6 +87,11 @@ impl Title {
         }
     }
 
+    pub(super) unsafe fn say_done(self) {
+        let say: extern "system" fn(usize, usize) -> u8 = unsafe { std::mem::transmute(self.base + SAY_DONE) };
+        say(0, 0);
+    }
+
     pub(super) unsafe fn done(self) -> u64 {
         DONE.map(|kind| unsafe { self.field::<u64>(LOADER, kind) }).into_iter().fold(0, u64::wrapping_add)
     }
@@ -91,6 +108,8 @@ pub(super) mod fake {
     const CUT_MARK: usize = 0x876_A0C8;
     const FOCUS_OF: usize = 0x4F8_C620;
     const CUT_ELSE: usize = 0x4DA_CD70;
+    const ARMED: usize = 0x7CC;
+    const AWAITED: usize = 0x7C8;
 
     #[derive(Clone, Copy, Debug)]
     pub(in super::super) enum Hurry {
@@ -109,13 +128,24 @@ pub(super) mod fake {
     }
 
     pub(in super::super) fn a_title() -> usize {
-        let code = [STAGE, FOCUS, HURRIED, CUT, CUT_ELSE].map(|rva| rva & !0xFFF);
-        let data = [STREAMER, GRAPH, STARVED, LOADER, AT].map(|rva| rva & !0xFFF);
+        let code = [STAGE, FOCUS, HURRIED, CUT, CUT_ELSE, SAY_DONE, TELL_NEXT].map(|rva| rva & !0xFFF);
+        let data = [STREAMER, GRAPH, STARVED, LOADER, AT, NEXT].map(|rva| rva & !0xFFF);
         let pages: Vec<_> = code.into_iter().chain(data).map(|page| page..page + 0x1000).collect();
-        let base = with_pages(STARVED + 0x1000, &pages);
+        let base = with_pages(NEXT + 0x1000, &pages);
         let put = |rva: usize, bytes: &[u8]| write(base + rva, bytes);
         KNOWN.into_iter().for_each(|(rva, bytes)| put(rva, bytes));
-        put(STAGE + 5, &[&[0xFF, 0x05][..], &at(STAGE + 7, BEGUN), &[0x48, 0x83, 0xC4, 0x20, 0x5E, 0xC3]].concat());
+        let its_graph = [
+            &[0xFF, 0x05][..],
+            &at(STAGE + 7, BEGUN),
+            &[0xE8],
+            &at(STAGE + 12, SAY_DONE),
+            &[0x48, 0x83, 0xC4, 0x20, 0x5E, 0xC3],
+        ];
+        put(STAGE + 5, &its_graph.concat());
+        let tell = [&at(SAY_DONE + 7, NEXT)[..], &[0xE8], &at(SAY_DONE + 12, TELL_NEXT), &[0xB0, 0x01]].concat();
+        put(SAY_DONE + 7, &[&tell[..], &[0x48, 0x83, 0xC4, 0x28, 0xC3]].concat());
+        let one_less = [0x75, 0x07, 0xF0, 0xFF, 0x89, 0xC8, 0x07, 0x00, 0x00, 0x48, 0x83, 0xC4, 0x28, 0x5F, 0x5E, 0xC3];
+        put(TELL_NEXT + 13, &one_less);
         let moved =
             [&[0x0F, 0x28, 0x05][..], &at(FOCUS + 16, AT), &[0x0F, 0x29, 0x06, 0x48, 0x83, 0xC4, 0x30, 0x5E, 0xC3]]
                 .concat();
@@ -123,7 +153,7 @@ pub(super) mod fake {
         put(FOCUS_OF, &[0xC3]);
         put(HURRIED + 11, &[0x89, 0xF0, 0x48, 0x83, 0xC4, 0x20, 0x5E, 0xC3]);
         put(CUT_ELSE, &[0x31, 0xC0, 0xC3]);
-        for object in [STREAMER, GRAPH, LOADER] {
+        for object in [STREAMER, GRAPH, LOADER, NEXT] {
             let made: &'static mut [u64] = Box::leak(vec![0u64; 0x3000].into_boxed_slice());
             put(object, &(made.as_ptr() as usize).to_le_bytes());
         }
@@ -132,6 +162,19 @@ pub(super) mod fake {
 
     pub(in super::super) fn begun(base: usize) -> u32 {
         unsafe { ((base + BEGUN) as *const u32).read_volatile() }
+    }
+
+    fn next(base: usize) -> usize {
+        unsafe { ((base + NEXT) as *const usize).read_volatile() }
+    }
+
+    pub(in super::super) fn the_next_awaits_two(base: usize) {
+        write(next(base) + ARMED, &[1]);
+        write(next(base) + AWAITED, &2u32.to_le_bytes());
+    }
+
+    pub(in super::super) fn still_awaited(base: usize) -> u32 {
+        unsafe { ((next(base) + AWAITED) as *const u32).read_volatile() }
     }
 
     pub(in super::super) fn walk(base: usize, metres: f32) {
@@ -176,6 +219,12 @@ mod tests {
     const PART_MAY_GO: usize = 0x69_5E30;
     const PRESSURE: usize = 0x227_9A30;
     const ALL_AT_ONCE_IS_SET: usize = 0x6E_D1E9;
+    const STEPS: usize = 0x589_F200;
+    const ARM_NEXT: usize = 0x4A_B570;
+    const LAST_TASK: usize = 0x1DD_E183;
+    const SCRIPTS_END: usize = 0x69_5E60;
+    const GIVE: usize = 0x518_0CD0;
+    const GIVE_LAST: usize = 0x20A_02A0;
 
     #[test]
     fn the_title_is_as_it_was_read() {
@@ -204,6 +253,26 @@ mod tests {
             assert_holds(graph + 4, &[&compared[..], &[0x80, 0x04, 0x00, 0x00, 0x01, 0x75]].concat());
         }
         assert_holds(BEGIN + 0x140, &[0xC6, 0x86, 0x80, 0x04, 0x00, 0x00, 0x01]);
+    }
+
+    #[test]
+    fn the_graph_after_it_waits_for_two_ends_and_its_last_task_gives_one() {
+        assert_aims(&[
+            (ARM_NEXT, STEPS + 0xB2, 0),
+            (STAGE, STEPS + 0xC3, 0),
+            (NEXT, ARM_NEXT + 3, 0),
+            (SAY_DONE, LAST_TASK + 3, 0),
+            (NEXT, SAY_DONE + 7, 0),
+            (TELL_NEXT, SAY_DONE + 12, 0),
+            (GIVE, TELL_NEXT + 0x25, 0),
+            (GIVE_LAST, TELL_NEXT + 0x43, 0),
+            (GIVE, SCRIPTS_END + 0x21, 0),
+            (GIVE_LAST, SCRIPTS_END + 0x3D, 0),
+        ]);
+        let two_awaited = [[0xC6, 0x81, 0xCC, 0x07, 0, 0, 1].as_slice(), &[0xC7, 0x81, 0xC8, 0x07, 0, 0, 2, 0, 0, 0]];
+        assert_holds(ARM_NEXT + 0x10, &two_awaited.concat());
+        assert_holds(TELL_NEXT + 0x29, &[0xF0, 0xFF, 0x8F, 0xC8, 0x07, 0, 0, 0x75]);
+        assert_holds(SCRIPTS_END + 0x25, &[0xF0, 0xFF, 0x8E, 0xC8, 0x07, 0, 0, 0x75]);
     }
 
     #[test]

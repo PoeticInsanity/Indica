@@ -13,12 +13,13 @@ pub enum Stage {
     Measure,
     Ended,
     Generated,
+    Flow,
     Incomplete,
 }
 
 impl Stage {
-    pub const ALL: [Stage; 7] =
-        [Stage::Loading, Stage::WarmUp, Stage::Asked, Stage::Measure, Stage::Ended, Stage::Generated, Stage::Incomplete];
+    pub const ALL: [Stage; 8] =
+        [Stage::Loading, Stage::WarmUp, Stage::Asked, Stage::Measure, Stage::Ended, Stage::Generated, Stage::Flow, Stage::Incomplete];
 
     #[cfg(feature = "overlay-shot")]
     pub const fn word(self) -> &'static str {
@@ -29,6 +30,7 @@ impl Stage {
             Stage::Measure => "measure",
             Stage::Ended => "ended",
             Stage::Generated => "generated",
+            Stage::Flow => "flow",
             Stage::Incomplete => "incomplete",
         }
     }
@@ -50,8 +52,9 @@ impl Stage {
             low1: Some(30.6),
             low01: Some(22.4),
             generated,
+            flow: matches!(self, Stage::Generated | Stage::Flow).then_some(21.6),
         };
-        matches!(self, Stage::Ended | Stage::Generated | Stage::Incomplete).then(|| Results {
+        matches!(self, Stage::Ended | Stage::Generated | Stage::Flow | Stage::Incomplete).then(|| Results {
             complete: self != Stage::Incomplete,
             overall: Some(overall),
             zones: Vec::new(),

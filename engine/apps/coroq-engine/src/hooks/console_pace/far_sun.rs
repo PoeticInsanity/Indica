@@ -324,7 +324,7 @@ pub(super) mod for_test {
         done(Done::Left);
     }
 
-    fn calls(function: usize) -> Vec<u8> {
+    pub(in super::super) fn calls(function: usize) -> Vec<u8> {
         [&[0xFF, 0x15, 2, 0, 0, 0, 0xEB, 8][..], &(function as u64).to_le_bytes()].concat()
     }
 

@@ -70,7 +70,8 @@ internal static class PlayerProfiles {
             string folder = Files.Full(x.folder);
             if (!Files.Names.Equals(folder,x.folder)) return false;
             Files.SafeRoot(folder);
-            foreach (string other in new[]{p.data,p.cache,home,AppDomain.CurrentDomain.BaseDirectory}) Files.Separate(folder,other);
+            foreach (string other in new[]{p.data,p.cache,home}) Files.Separate(folder,other);
+            if (PortableMode.Overlaps(folder)) return false;
             foreach (var k in kept) Files.Separate(folder,k.folder);
             return true;
         } catch (Exception e) {
@@ -86,7 +87,7 @@ internal static class PlayerProfiles {
     }
     static void CheckSeparate(string folder,Preferences p,string home,List<PlayerProfile> kept) {
         Files.Separate(folder,p.data); Files.Separate(folder,p.cache);
-        FolderPath.Separate(folder,home); FolderPath.Separate(folder,Product.Base);
+        FolderPath.Separate(folder,home); PortableMode.Separate(folder);
         foreach (var k in kept) Files.Separate(folder,k.folder);
     }
     internal static void Recover(Preferences p,string home) {

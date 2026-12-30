@@ -1,5 +1,9 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
+//
+// Indica integration: Candy-LARP tuned defaults selectively ported from Candy v1.5.1 (source
+// stand be98f993ba31daf14b76654d35b8aee0ebde0852; archive SHA-256
+// 82321c38155c4743efe7db6423adbe64db52c33305745cf5e59459c7e6652936).
 
 use crate::presentation::upscale::dlss::Map;
 
@@ -38,13 +42,14 @@ pub struct Tuning {
 }
 
 impl Tuning {
+    /// Local change: the look tuned in Candy-LARP. The model's own are intensity 1 and skin -1.
     pub const DEFAULT: Tuning = Tuning {
         preset: 0,
         style: STYLE_NATURAL,
-        intensity: 1.0,
+        intensity: 0.9,
         local_structure: 1.0,
         local_tone: 0.0,
-        skin_structure: -1.0,
+        skin_structure: 0.6,
         auto_mask: true,
     };
 
@@ -322,7 +327,7 @@ mod tests {
             let broken = Tuning { intensity: bad, local_structure: bad, local_tone: bad, skin_structure: bad, ..kept };
             assert_eq!(
                 broken.clamped(),
-                Tuning { intensity: 1.0, local_structure: 1.0, local_tone: 0.0, skin_structure: -1.0, ..kept },
+                Tuning { intensity: 0.9, local_structure: 1.0, local_tone: 0.0, skin_structure: 0.6, ..kept },
                 "{bad}"
             );
         }

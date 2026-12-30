@@ -34,11 +34,16 @@ fn detailed_asked(detailed: Option<&str>) -> bool {
     detailed.is_some_and(|v| v.trim() != "0")
 }
 
+static ON: OnceLock<bool> = OnceLock::new();
+
+pub(crate) fn known_on() -> bool {
+    ON.get() == Some(&true)
+}
+
 pub fn on() -> bool {
-    static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
         let asked = std::env::var("COROQ_GPU_MARKERS").ok();
-        let after_loss = crate::host::diagnostics_after_trouble();
+        let after_loss = crate::host::traced_after_a_loss();
         let set = std::env::var("COROQ_D3D12_DRED").ok();
         let vendor = crate::host::vendor_profile::vendor();
         let by_card = set.is_none() && crate::host::dred_by_card(vendor);
@@ -52,7 +57,7 @@ pub fn on() -> bool {
             if on { "on" } else { "off" },
             match (asked.is_some(), after_loss, detailed_asked(detailed.as_deref())) {
                 (true, ..) => " by COROQ_GPU_MARKERS",
-                (false, true, _) => " (the card was lost in a session before)",
+                (false, true, _) => " (the card was lost or stopped in a session before)",
                 (false, false, true) if by_card => " (the vendor profile records DRED)",
                 (false, false, true) => " (the detailed card diagnostics, COROQ_D3D12_DRED)",
                 (false, false, false) => "",
@@ -466,14 +471,18 @@ pub(crate) fn lost_pass() -> Option<String> {
 
 static REPORTED: AtomicBool = AtomicBool::new(false);
 
-pub(crate) fn report() -> Option<String> {
+pub(crate) fn told() -> Option<String> {
     if !on() {
         return None;
     }
     let b = BUFFER.get()?.as_ref()?;
     let mut passes = Vec::new();
     unsafe { recent(b.mapped, SLOTS, &mut passes) };
-    let text = summary(&passes)?;
+    summary(&passes)
+}
+
+pub(crate) fn report() -> Option<String> {
+    let text = told()?;
     if !REPORTED.swap(true, Relaxed) {
         tracing::error!(target: "coroq_gpu::host", "GPU markers: {text}");
     }

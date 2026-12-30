@@ -5,6 +5,9 @@ use windows::Win32::Graphics::Dxgi::Common::{DXGI_FORMAT, DXGI_SAMPLE_DESC};
 use windows::Win32::Graphics::Dxgi::*;
 use windows::core::HRESULT;
 
+use crate::diag::long_send::{self, Call};
+use crate::host::compute_queue::beside_present;
+use crate::host::present_queue::elsewhere;
 use crate::presentation::reflex::flip_config;
 
 #[derive(Clone, Copy, PartialEq)]
@@ -77,19 +80,38 @@ impl SwapChain {
         SwapChain { raw, timing: Timing::new(true, false, false) }
     }
 
+    #[cfg(test)]
+    pub(super) fn is_refused_for_test(&mut self, refused: bool) {
+        const MORE_THAN_WINDOWS_WAITS: u32 = 9;
+        self.timing.interval = if refused { MORE_THAN_WINDOWS_WAITS } else { Timing::new(true, false, false).interval };
+    }
+
     pub(crate) unsafe fn present(&self) -> HRESULT {
         let _timed = crate::diag::hitch::timed(crate::diag::hitch::Activity::Presents);
-        super::warm_release::around(|| unsafe {
-            flip_config::before_present();
-            self.raw.Present(self.timing.interval, self.timing.present_flags)
+        crate::diag::present_way::look(&self.raw);
+        elsewhere::answers(|| {
+            super::warm_release::around(|| unsafe {
+                flip_config::before_present();
+                let _long = long_send::inside(Call::Present, "", "", 0);
+                super::room::presents(|more| {
+                    beside_present::present(|| self.raw.Present(self.timing.interval, self.timing.present_flags | more))
+                })
+            })
         })
     }
 
     pub(super) unsafe fn present_held(&self, vblanks: u32) -> HRESULT {
         let _timed = crate::diag::hitch::timed(crate::diag::hitch::Activity::Presents);
-        super::warm_release::around(|| unsafe {
-            flip_config::before_present();
-            self.raw.Present(super::vblanks::effective_sync(self.timing.interval, vblanks), self.timing.present_flags)
+        crate::diag::present_way::look(&self.raw);
+        elsewhere::answers(|| {
+            super::warm_release::around(|| unsafe {
+                flip_config::before_present();
+                let interval = super::vblanks::effective_sync(self.timing.interval, vblanks);
+                let _long = long_send::inside(Call::Present, "", "", 0);
+                super::room::presents(|more| {
+                    beside_present::present(|| self.raw.Present(interval, self.timing.present_flags | more))
+                })
+            })
         })
     }
 

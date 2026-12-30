@@ -12,15 +12,17 @@ mod tape;
 mod translators;
 
 use std::cell::{Cell, RefCell};
-use std::sync::atomic::{AtomicU32, AtomicU64, AtomicUsize, Ordering::Acquire, Ordering::Relaxed, Ordering::SeqCst, fence};
-use std::sync::{Arc, OnceLock};
+use std::sync::atomic::{AtomicI64, AtomicU32, AtomicU64, AtomicUsize, Ordering::Acquire, Ordering::Relaxed, Ordering::SeqCst, fence};
+use std::sync::{Arc, Once, OnceLock};
 use std::time::Instant;
 
 use super::List;
 use crate::device::object::This;
 use crate::diag::frame_chain;
 use crate::diag::turns::Turns;
+use crate::host::frame_time::clock_us;
 use crate::platform::processors;
+use crate::presentation::middle_image;
 use counts::{N, add};
 pub(crate) use ends::Place;
 use tape::Tape;
@@ -37,6 +39,11 @@ const LIGHTING: u32 = 1;
 const NEXT_LONGEST: [u32; 2] = [11, 69];
 const ROOM_FROM: usize = 12;
 const ROOM_FOR_MORE_FROM: [usize; 2] = [16, 24];
+const REST: [u32; 25] = [13, 14, 15, 17, 21, 24, 25, 26, 36, 42, 62, 64, 65, 67, 68, 70, 71, 73, 74, 75, 76, 77, 78, 83, 84];
+const ROOM_FOR_THE_REST_FROM: u32 = 16;
+const REST_SWITCH: &str = "COROQ_LISTS_NOTED_REST";
+const REST_BY_DEFAULT: &str = "auto";
+const BACK_AFTER_US: i64 = 10_000_000;
 
 #[derive(Debug, PartialEq, Eq)]
 enum Which {
@@ -66,6 +73,59 @@ impl Which {
 struct Asked {
     which: Which,
     more: Vec<u32>,
+    by_default: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Rest {
+    Noted,
+    AskedFor,
+    AskedNot,
+    NotAsked,
+    LongestNot,
+    PhasesNamed,
+    NoDomain,
+    RecordersStay,
+}
+
+impl Rest {
+    fn of(value: &str, asked: &Asked, [carriers, recorders]: [u32; 2]) -> Rest {
+        let value = match value.trim() {
+            "" => REST_BY_DEFAULT,
+            value => value,
+        };
+        match value {
+            "0" => Rest::AskedNot,
+            "1" | "auto" if asked.more.is_empty() => Rest::LongestNot,
+            "1" => Rest::AskedFor,
+            "auto" if !asked.by_default => Rest::PhasesNamed,
+            "auto" if carriers < ROOM_FOR_THE_REST_FROM => Rest::NoDomain,
+            "auto" if recorders == 0 => Rest::RecordersStay,
+            "auto" => Rest::Noted,
+            _ => Rest::NotAsked,
+        }
+    }
+
+    fn noted(self) -> bool {
+        matches!(self, Rest::Noted | Rest::AskedFor)
+    }
+
+    fn stands_aside(self, beside: &BesideFlow, shown: impl FnOnce() -> bool, now_us: impl FnOnce() -> i64) -> bool {
+        self == Rest::Noted && beside.draws(shown(), now_us)
+    }
+
+    fn why(self) -> &'static str {
+        match self {
+            Rest::Noted => "noted too, as the threads that carry them out, and those that record, have an L3 domain the title leaves",
+            Rest::AskedFor => "noted too, as the switch says 1",
+            Rest::AskedNot => "not noted, as the switch says 0",
+            Rest::NotAsked => "not noted, as the switch says neither 1 nor auto",
+            Rest::LongestNot => "not noted, as those of COROQ_LISTS_NOTED_MORE are not either",
+            Rest::PhasesNamed => "not noted, as the phases to note are named",
+            Rest::NoDomain => "not noted, as the threads that carry them out have no L3 domain with room that the title leaves",
+            Rest::RecordersStay => "not noted, as the threads that record stay beside the title's others (COROQ_RECORDER_PLACE)",
+        }
+    }
 }
 
 impl Asked {
@@ -77,7 +137,7 @@ impl Asked {
             true => NEXT_LONGEST.to_vec(),
             false => which.and(more),
         };
-        Asked { which, more }
+        Asked { which, more, by_default }
     }
 
     fn many(&self) -> bool {
@@ -126,13 +186,92 @@ pub(crate) fn on() -> bool {
 
 static TURNS: Turns = Turns::of("COROQ_LISTS_NOTED");
 static MORE_TURNS: Turns = Turns::of("COROQ_LISTS_NOTED_MORE");
+static REST_TURNS: Turns = Turns::of(REST_SWITCH);
+
+static RECORDERS_ON: AtomicU64 = AtomicU64::new(0);
+static REST_IS: OnceLock<Rest> = OnceLock::new();
+
+pub fn recorders_go_to(processors: usize) {
+    RECORDERS_ON.store(processors as u64, Relaxed);
+    if REST_IS.get().is_some() {
+        tracing::warn!("command lists: whether {} more render phases are noted was settled before the recording threads were placed", REST.len());
+    }
+}
+
+fn on_what_is_left(places: [u64; 2], left: u64) -> [u32; 2] {
+    places.map(|on| (on & left).count_ones())
+}
+
+fn rest() -> Rest {
+    *REST_IS.get_or_init(|| {
+        let places = [translators::place(), RECORDERS_ON.load(Relaxed)];
+        let [carriers, recorders] = on_what_is_left(places, processors::offload());
+        let rest = Rest::of(&std::env::var(REST_SWITCH).unwrap_or_default(), asked(), [carriers, recorders]);
+        tracing::info!(
+            on = rest.noted(),
+            carriers,
+            recorders,
+            "command lists: the calls of {} more render phases are {} ({REST_SWITCH}: 0 never; 1 wherever those of \
+             COROQ_LISTS_NOTED_MORE are; auto, the default, while Indica Flow draws no image, where the threads that carry \
+             them out have {ROOM_FOR_THE_REST_FROM} logical processors or more of an L3 domain the title leaves, those \
+             that record go there too, and no phase is named)",
+            REST.len(),
+            rest.why()
+        );
+        rest
+    })
+}
+
+fn of_the_rest(phase: u32) -> bool {
+    REST.contains(&phase) && rest().noted()
+}
+
+struct BesideFlow {
+    seen_us: AtomicI64,
+}
+
+static BESIDE_FLOW: BesideFlow = BesideFlow::new();
+static SAID_ASIDE: Once = Once::new();
+
+impl BesideFlow {
+    const fn new() -> BesideFlow {
+        BesideFlow { seen_us: AtomicI64::new(0) }
+    }
+
+    fn draws(&self, shown: bool, now_us: impl FnOnce() -> i64) -> bool {
+        if shown {
+            self.seen_us.store(now_us().max(1), Relaxed);
+            return true;
+        }
+        match self.seen_us.load(Relaxed) {
+            0 => false,
+            seen => now_us() - seen < BACK_AFTER_US,
+        }
+    }
+}
+
+fn rest_stands_aside() -> bool {
+    let aside = rest().stands_aside(&BESIDE_FLOW, middle_image::on_the_screen, clock_us);
+    if aside {
+        SAID_ASIDE.call_once(|| {
+            tracing::info!(
+                "command lists: the calls of the {} more render phases are not noted while Indica Flow draws, as beside it no gain \
+                 was shown: the threads that record them make them; they are noted again once it has shown no image for about \
+                 {} s ({REST_SWITCH}=1 notes them beside it too; said once, not at each change)",
+                REST.len(),
+                BACK_AFTER_US / 1_000_000
+            );
+        });
+    }
+    aside
+}
 
 pub fn by_phase() -> bool {
     matches!(which(), Which::Phases(_))
 }
 
 fn noted(phase: u32) -> Option<bool> {
-    asked().noted(phase, Turns::on)
+    asked().noted(phase, Turns::on).or_else(|| of_the_rest(phase).then(|| REST_TURNS.on() && !rest_stands_aside()))
 }
 
 pub fn noted_now(phase: u32) -> bool {
@@ -148,7 +287,7 @@ pub struct Phase {
 
 pub fn phase(id: u32) -> Phase {
     let noted = noted(id);
-    if asked().more.contains(&id) {
+    if asked().more.contains(&id) || of_the_rest(id) {
         return Phase { before: HERE.replace(noted == Some(true)), timed: None };
     }
     Phase::of(noted)
@@ -704,6 +843,18 @@ mod tests {
     use super::for_test::until;
     use super::*;
 
+    const NOTHING: This = std::ptr::null();
+
+    fn made(make: impl FnOnce(*mut This) -> i32) -> This {
+        let mut made = NOTHING;
+        assert_eq!(make(&mut made), 0);
+        made
+    }
+
+    fn method<F: Copy>(object: This, slot: usize) -> F {
+        unsafe { (*object).table().add(slot).cast::<F>().read() }
+    }
+
     fn let_go_nothing() {
         unsafe fn end(_: This) {}
         puts_off_an_end(std::ptr::null(), end, || Place::None);
@@ -733,6 +884,162 @@ mod tests {
         let given = [["", "0"], ["1", ""], ["0", ""], ["all", ""], ["0", "11"], ["", "11,x"]];
         assert!(given.into_iter().all(|given| more(given, 16, 32).is_empty()));
         assert_eq!([["", "25"], ["1", "25"], ["1,11", "11,25"]].map(|given| more(given, 16, 32)), [[25]; 3]);
+    }
+
+    #[test]
+    fn the_rest_is_noted_where_those_that_carry_it_out_and_those_that_record_have_an_l3_domain_of_eight_cores() {
+        let rest = |value, given, [fast, all]: [usize; 2], on| Rest::of(value, &Asked::of(given, fast, all), on);
+        let (unasked, eight_cores) = (["", ""], [16, 16]);
+        assert_eq!(["on", "yes", "2"].map(|value| rest(value, unasked, [32, 32], eight_cores)), [Rest::NotAsked; 3]);
+        assert_eq!(rest("auto", unasked, [32, 32], eight_cores), Rest::Noted);
+        assert_eq!([[0, 0], [12, 12], [0, 16]].map(|on| rest(" auto", unasked, [32, 32], on)), [Rest::NoDomain; 3]);
+        assert_eq!([[16, 0], [32, 0]].map(|on| rest("auto", unasked, [32, 32], on)), [Rest::RecordersStay; 2]);
+        assert_eq!([[12, 12], [16, 16], [8, 32]].map(|has| rest("auto", unasked, has, eight_cores)), [Rest::LongestNot; 3]);
+        assert_eq!([unasked, ["1", "11"]].map(|given| rest(" 0", given, [32, 32], eight_cores)), [Rest::AskedNot; 2]);
+        assert_eq!([["1", "11"], ["", "11,69"]].map(|given| rest("auto", given, [32, 32], eight_cores)), [Rest::PhasesNamed; 2]);
+        let without = [["1", ""], ["", "0"], ["0", ""], ["all", ""]];
+        assert_eq!(without.map(|given| rest("1", given, [32, 32], eight_cores)), [Rest::LongestNot; 4]);
+        assert_eq!([unasked, ["1", "11"]].map(|given| rest(" 1", given, [24, 24], [0, 0])), [Rest::AskedFor; 2]);
+        let noted = [Rest::Noted, Rest::AskedFor];
+        let not = [Rest::AskedNot, Rest::NotAsked, Rest::LongestNot, Rest::PhasesNamed, Rest::NoDomain, Rest::RecordersStay];
+        let mut each = noted.into_iter().chain(not);
+        assert!(each.all(|rest| rest.why().starts_with(if rest.noted() { "noted too, as " } else { "not noted, as " })));
+    }
+
+    #[test]
+    fn unasked_the_rest_is_noted_only_beside_a_second_l3_domain_of_eight_cores() {
+        let rest = |value, [fast, all]: [usize; 2], left| {
+            Rest::of(value, &Asked::of(["", ""], fast, all), on_what_is_left([left; 2], left))
+        };
+        for (pc, processors, left, unasked) in [
+            ("two domains of eight cores", [32, 32], 0xFFFF_0000, Rest::Noted),
+            ("two domains of eight cores, the title on the second", [32, 32], 0xFFFF, Rest::Noted),
+            ("two domains of eight cores, none left to others", [32, 32], 0, Rest::NoDomain),
+            ("two domains of six cores", [24, 24], 0xFF_F000, Rest::NoDomain),
+            ("one domain of twelve cores", [24, 24], 0, Rest::NoDomain),
+            ("one domain of eight cores", [16, 16], 0, Rest::LongestNot),
+            ("Intel, 8 P-cores and 16 E-cores", [16, 32], 0, Rest::NoDomain),
+            ("Intel, 8 P-cores and 8 E-cores", [16, 24], 0, Rest::NoDomain),
+            ("Intel, 6 P-cores and 8 E-cores", [12, 20], 0, Rest::LongestNot),
+        ] {
+            assert_eq!(["", "  ", "auto"].map(|value| rest(value, processors, left)), [unasked; 3], "{pc}");
+            assert_eq!(rest("0", processors, left), Rest::AskedNot, "{pc}");
+        }
+    }
+
+    #[test]
+    fn the_rest_stays_as_it_was_where_the_recording_threads_stay_or_phases_are_named() {
+        let left = 0xFFFF_0000;
+        let unasked = |given, places| Rest::of("", &Asked::of(given, 32, 32), on_what_is_left(places, left));
+        assert_eq!(unasked(["", ""], [left, 0]), Rest::RecordersStay);
+        assert_eq!(unasked(["", ""], [0xFFFF, left]), Rest::NoDomain);
+        assert_eq!(unasked(["", "11,69"], [left; 2]), Rest::PhasesNamed);
+        assert_eq!([["0", ""], ["1", ""], ["all", ""], ["", "0"]].map(|given| unasked(given, [left; 2])), [Rest::LongestNot; 4]);
+    }
+
+    #[test]
+    fn the_rest_stands_aside_when_coroq_flow_begins_in_mid_game_and_a_list_begun_before_ends_as_it_began() {
+        use super::super::{ALLOCATOR_IIDS, LIST_IIDS, create_allocator, create_list};
+        use crate::submission::draw::title_for_test::{in_a_process_with, is_the_child};
+        const NAME: &str = "the_rest_stands_aside_when_coroq_flow_begins_in_mid_game_and_a_list_begun_before_ends_as_it_began";
+        if !is_the_child() {
+            return in_a_process_with(module_path!(), NAME, false, &[("COROQ_HOST_DEVICE", "0")]);
+        }
+        assert!(REST_IS.set(Rest::Noted).is_ok());
+        let all = |is: bool| REST.iter().all(|&id| noted(id) == Some(is));
+        let first = || [1, 11, 69].map(noted);
+        let others = first();
+        assert!(all(true), "Indica Flow has shown no image yet");
+
+        let running = phase(REST[0]);
+        let allocator = made(|out| create_allocator(NOTHING, 0, &ALLOCATOR_IIDS[0], out));
+        let list = for_test::made_as(true, || made(|out| create_list(NOTHING, 0, 0, allocator, NOTHING, &LIST_IIDS[0], out)));
+        let notes = Arc::clone(of(list).expect("a list whose calls can be noted"));
+        let opens = || assert_eq!(method::<extern "system" fn(This, This, This) -> i32>(list, 10)(list, allocator, NOTHING), 0);
+        let calls = || (0..20).for_each(|call| method::<extern "system" fn(This, u32)>(list, 20)(list, 1 + call % 5));
+        let closes = || assert_eq!(method::<extern "system" fn(This) -> i32>(list, 9)(list), 0);
+        let lists = for_test::begun;
+        let before = lists();
+        opens();
+        calls();
+        assert_eq!(lists(), before + 1);
+
+        middle_image::answered(Ok(()));
+        assert!(all(false), "Indica Flow has shown its first image");
+        assert_eq!(first(), others, "the lighting and the longest ones do not depend on it");
+        let written = notes.tape.written();
+        calls();
+        assert!(notes.tape.written() > written, "a list whose calls are noted stays so until it is closed");
+        closes();
+        notes.finish();
+        assert!(!notes.owes());
+        opens();
+        closes();
+        assert_eq!(lists(), before + 2, "a phase ends as it began, the lists it begins afterwards too");
+        drop(running);
+
+        let running = phase(REST[0]);
+        opens();
+        assert_eq!(lists(), before + 2, "the calls of a phase begun while Indica Flow draws are made at once");
+        assert!(until(|| !middle_image::on_the_screen()));
+        assert!(all(false), "Indica Flow has only just gone");
+        BESIDE_FLOW.seen_us.fetch_sub(BACK_AFTER_US, SeqCst);
+        assert!(all(true) && first() == others, "Indica Flow has been gone for long enough");
+        calls();
+        closes();
+        assert!(!notes.owes() && lists() == before + 2, "and the list begun meanwhile ends as it began");
+        drop(running);
+
+        let running = phase(REST[0]);
+        opens();
+        calls();
+        closes();
+        assert_eq!(lists(), before + 3);
+        drop(running);
+        notes.finish();
+        assert!(!notes.owes() && SAID_ASIDE.is_completed());
+    }
+
+    #[test]
+    fn the_rest_is_noted_as_before_where_coroq_flow_is_set_to_off() {
+        use crate::submission::draw::title_for_test::{in_a_process_with, is_the_child};
+        const NAME: &str = "the_rest_is_noted_as_before_where_coroq_flow_is_set_to_off";
+        if !is_the_child() {
+            return in_a_process_with(module_path!(), NAME, false, &[("COROQ_MIDDLE_IMAGE", "0")]);
+        }
+        assert!(REST_IS.set(Rest::Noted).is_ok());
+        for _ in 0..100 {
+            assert!(REST.iter().all(|&id| noted(id) == Some(true) && noted_now(id)));
+        }
+        assert!(BESIDE_FLOW.seen_us.load(SeqCst) == 0 && !SAID_ASIDE.is_completed());
+        let off = BesideFlow::new();
+        assert!((0..100_000).all(|second| !Rest::Noted.stands_aside(&off, || false, || second * 1_000_000)));
+    }
+
+    #[test]
+    fn coroq_flow_that_comes_and_goes_every_second_moves_the_rest_once_and_asked_for_it_never_moves() {
+        const SECOND: i64 = 1_000_000;
+        let changes = |rest: Rest, shown: fn(i64) -> bool| {
+            let beside = BesideFlow::new();
+            let at = |tenth: i64| rest.stands_aside(&beside, || shown(tenth), || SECOND + tenth * SECOND / 10);
+            let aside: Vec<bool> = (0..600).map(at).collect();
+            (aside.windows(2).filter(|two| two[0] != two[1]).count(), aside[599])
+        };
+        let every_second: fn(i64) -> bool = |tenth| tenth >= 20 && tenth / 10 % 2 == 0;
+        let every_nine_seconds: fn(i64) -> bool = |tenth| tenth / 90 % 2 == 1;
+        let gone_after_ten_seconds: fn(i64) -> bool = |tenth| (20..100).contains(&tenth);
+        assert_eq!(changes(Rest::Noted, every_second), (1, true));
+        assert_eq!(changes(Rest::Noted, every_nine_seconds), (1, true));
+        assert_eq!(changes(Rest::Noted, gone_after_ten_seconds), (2, false));
+        assert_eq!(changes(Rest::Noted, |_| false), (0, false));
+        assert!([every_second, every_nine_seconds].map(|shown| changes(Rest::AskedFor, shown)) == [(0, false); 2]);
+    }
+
+    #[test]
+    fn no_phase_of_the_rest_is_noted_already_by_another_switch() {
+        let first = Asked::of(["", ""], 32, 32);
+        assert!(REST.iter().all(|&id| first.noted(id, |_| true).is_none()) && REST.is_sorted());
+        assert_eq!([1, 11, 69].map(|id| first.noted(id, |_| true)), [Some(true); 3]);
     }
 
     #[test]
@@ -896,17 +1203,8 @@ mod tests {
         use super::super::{ALLOCATOR_IIDS, LIST_IIDS, create_allocator, create_list};
         use crate::submission::draw::title_for_test::{in_a_process_of_its_own, is_the_child};
         const LISTS: usize = 1000;
-        const NOTHING: This = std::ptr::null();
         if !is_the_child() {
             return in_a_process_of_its_own(module_path!(), "a_list_let_go_by_two_threads_at_once_leaves_no_call_behind", false);
-        }
-        fn made(make: impl FnOnce(*mut This) -> i32) -> This {
-            let mut made = NOTHING;
-            assert_eq!(make(&mut made), 0);
-            made
-        }
-        fn method<F: Copy>(object: This, slot: usize) -> F {
-            unsafe { (*object).table().add(slot).cast::<F>().read() }
         }
         fn let_go(list: usize, at: Instant) {
             while Instant::now() < at {

@@ -39,11 +39,13 @@ pub enum Action {
     SensitivityUp,
     FreeCursor,
     FirstPerson,
+    Dlss5,
     YawLeft,
     YawRight,
     RollLeft,
     RollRight,
     AircraftFire,
+    Focus,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -59,7 +61,7 @@ pub enum Group {
 
 impl Action {
     pub const PAD_COUNT: usize = 24;
-    pub const COUNT: usize = 37;
+    pub const COUNT: usize = 39;
     pub const EXTRA: [Action; Action::COUNT - Action::PAD_COUNT] = [
         Action::Sprint,
         Action::Walk,
@@ -69,11 +71,13 @@ impl Action {
         Action::SensitivityUp,
         Action::FreeCursor,
         Action::FirstPerson,
+        Action::Dlss5,
         Action::YawLeft,
         Action::YawRight,
         Action::RollLeft,
         Action::RollRight,
         Action::AircraftFire,
+        Action::Focus,
     ];
     pub const ALL: [Action; Action::COUNT] = {
         let mut all = [Action::A; Action::COUNT];
@@ -153,11 +157,13 @@ impl Action {
             Action::SensitivityUp => "SensitivityUp",
             Action::FreeCursor => "FreeCursor",
             Action::FirstPerson => "FirstPerson",
+            Action::Dlss5 => "Dlss5",
             Action::YawLeft => "YawLeft",
             Action::YawRight => "YawRight",
             Action::RollLeft => "RollLeft",
             Action::RollRight => "RollRight",
             Action::AircraftFire => "AircraftFire",
+            Action::Focus => "Focus",
         }
     }
 
@@ -170,7 +176,8 @@ impl Action {
     }
 
     pub fn extras(context: Context) -> &'static [Action] {
-        const ONE_LAYOUT: [Action; 8] = [
+        const ONE_LAYOUT: [Action; 10] = [
+            Action::Focus,
             Action::Sprint,
             Action::Walk,
             Action::SteadyAim,
@@ -179,8 +186,10 @@ impl Action {
             Action::SensitivityUp,
             Action::FreeCursor,
             Action::FirstPerson,
+            Action::Dlss5,
         ];
-        const FOOT: [Action; 7] = [
+        const FOOT: [Action; 9] = [
+            Action::Focus,
             Action::Sprint,
             Action::Walk,
             Action::SteadyAim,
@@ -188,6 +197,7 @@ impl Action {
             Action::SensitivityUp,
             Action::FreeCursor,
             Action::FirstPerson,
+            Action::Dlss5,
         ];
         const STEERING: [Action; 1] = [Action::MouseSteer];
         const FLIGHT: [Action; 6] = [
@@ -223,8 +233,8 @@ impl Action {
             DpadUp | DpadDown | DpadLeft | DpadRight => Group::Dpad,
             MoveUp | MoveDown | MoveLeft | MoveRight => Group::Move,
             LookUp | LookDown | LookLeft | LookRight => Group::Look,
-            Sprint | Walk | SteadyAim | MouseSteer | SensitivityDown | SensitivityUp | FreeCursor | FirstPerson | YawLeft
-            | YawRight | RollLeft | RollRight | AircraftFire => Group::Keyboard,
+            Sprint | Walk | SteadyAim | MouseSteer | SensitivityDown | SensitivityUp | FreeCursor | FirstPerson | Dlss5
+            | YawLeft | YawRight | RollLeft | RollRight | AircraftFire | Focus => Group::Keyboard,
         }
     }
 }
@@ -304,6 +314,52 @@ const ACTION: [[Option<Def>; SLOTS]; Action::PAD_COUNT] = {
     ]
 };
 
+const PC: [[Option<Def>; SLOTS]; Action::PAD_COUNT] = {
+    use Def::{At, Vk};
+    let mut t = with_the_map_on_m(ACTION);
+    t[Action::A as usize] = [Some(Vk(0x20)), Some(Vk(0x0D))];
+    t[Action::B as usize] = [Some(Vk(0xA2)), Some(Vk(0x08))];
+    t[Action::Y as usize] = [Some(At(0x21)), Some(At(0x12))];
+    t
+};
+
+const fn with_the_map_on_m(mut t: [[Option<Def>; SLOTS]; Action::PAD_COUNT]) -> [[Option<Def>; SLOTS]; Action::PAD_COUNT] {
+    t[Action::View as usize] = [Some(Def::Vk(b'M')), Some(Def::At(0x2F))];
+    t
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Base {
+    #[default]
+    Action,
+    Pc,
+    Unknown,
+}
+
+impl Base {
+    pub fn is_field(key: &str) -> bool {
+        key.trim().eq_ignore_ascii_case("layout")
+    }
+
+    pub fn of_word(word: &str) -> Base {
+        match word.trim() {
+            word if word.eq_ignore_ascii_case("pc") => Base::Pc,
+            word if word.eq_ignore_ascii_case("action") => Base::Action,
+            _ => Base::Unknown,
+        }
+    }
+
+    fn text(self) -> &'static str {
+        match self {
+            Base::Pc => {
+                "# layout: whose default keys those are, \"pc\" (PC standard) or \"action\" (Action game, also without this line).\n\
+                 layout = \"pc\"\n"
+            }
+            Base::Action | Base::Unknown => "",
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Context {
     #[default]
@@ -343,12 +399,16 @@ impl Context {
         if self == Context::OnFoot { "keys".to_owned() } else { format!("keys.{}", self.word()) }
     }
 
-    fn table(self) -> &'static [[Option<Def>; SLOTS]; Action::PAD_COUNT] {
+    fn table(self, base: Base) -> &'static [[Option<Def>; SLOTS]; Action::PAD_COUNT] {
+        let [on_foot, driving, flying, menus] = match base {
+            Base::Pc => [&PC, &PC_DRIVING, &PC_FLYING, &PC_MENUS],
+            Base::Action | Base::Unknown => [&ACTION, &DRIVING, &FLYING, &MENUS],
+        };
         match self {
-            Context::OnFoot | Context::Passenger => &ACTION,
-            Context::Vehicle | Context::Boat => &DRIVING,
-            Context::Aircraft => &FLYING,
-            Context::Menu => &MENUS,
+            Context::OnFoot | Context::Passenger => on_foot,
+            Context::Vehicle | Context::Boat => driving,
+            Context::Aircraft => flying,
+            Context::Menu => menus,
         }
     }
 }
@@ -376,6 +436,15 @@ pub(crate) fn right_click_free_at_wheel() -> bool {
 }
 
 const DRIVING_RIGHT_CLICK: [u8; SLOTS] = [0x02, 0x09];
+
+pub(super) fn menu_trigger_keys() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = std::env::var("COROQ_MENU_TRIGGER_KEYS").is_ok_and(|v| v.trim() == "1");
+        tracing::info!(on, "keys: LT and RT have keys of their own in the menus (COROQ_MENU_TRIGGER_KEYS)");
+        on
+    })
+}
 
 const DRIVING: [[Option<Def>; SLOTS]; Action::PAD_COUNT] = {
     use Def::{At, Vk};
@@ -449,15 +518,29 @@ const FLYING: [[Option<Def>; SLOTS]; Action::PAD_COUNT] = {
     ]
 };
 
+const PC_DRIVING: [[Option<Def>; SLOTS]; Action::PAD_COUNT] = {
+    let mut t = with_the_map_on_m(DRIVING);
+    t[Action::LeftStickClick as usize] = [Some(Def::At(0x12)), Some(Def::At(0x22))];
+    t
+};
+
+const PC_FLYING: [[Option<Def>; SLOTS]; Action::PAD_COUNT] = with_the_map_on_m(FLYING);
+
 const YAW: [(Action, Action, u16); 2] = [(Action::YawLeft, Action::X, 0x1E), (Action::YawRight, Action::B, 0x20)];
+
+const FOCUS: [u8; SLOTS] = [0x14, 0];
 
 const MENUS: [[Option<Def>; SLOTS]; Action::PAD_COUNT] = {
     use Def::{At, Vk};
     let mut t = ACTION;
     t[Action::LeftShoulder as usize] = [Some(At(0x10)), Some(Vk(0x09))];
     t[Action::RightShoulder as usize] = [Some(At(0x12)), Some(Vk(0x06))];
+    t[Action::LeftTrigger as usize] = [Some(At(0x2C)), Some(Vk(0x02))];
+    t[Action::RightTrigger as usize] = [Some(At(0x2D)), Some(Vk(0x01))];
     t
 };
+
+const PC_MENUS: [[Option<Def>; SLOTS]; Action::PAD_COUNT] = with_the_map_on_m(MENUS);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Layouts {
@@ -466,14 +549,33 @@ pub struct Layouts {
 
 impl Default for Layouts {
     fn default() -> Self {
-        Layouts { others: std::array::from_fn(|i| Bindings::indica_context(Context::ALL[i + 1])) }
+        Layouts::of(Base::default())
     }
 }
 
 impl Layouts {
     /// Unmodified stock Action context layouts (legacy baseline and Modern).
     pub fn stock() -> Self {
-        Layouts { others: std::array::from_fn(|i| Bindings::of_context(Context::ALL[i + 1])) }
+        Layouts::of(Base::Action)
+    }
+
+    /// The default Indica context layouts (Indica on foot, Indica RB in
+    /// vehicles and boats, stock Action elsewhere).
+    pub fn indica() -> Self {
+        Layouts { others: std::array::from_fn(|i| Bindings::indica_context(Context::ALL[i + 1])) }
+    }
+
+    pub fn of(base: Base) -> Self {
+        Layouts { others: std::array::from_fn(|i| Bindings::of_base(base, Context::ALL[i + 1])) }
+    }
+
+    pub fn rebased(&self, from: Base, to: Base) -> Self {
+        Layouts {
+            others: std::array::from_fn(|i| {
+                let defaults = |base| Bindings::of_base(base, Context::ALL[i + 1]);
+                self.others[i].rebased(&defaults(from), &defaults(to))
+            }),
+        }
     }
 
     pub fn get(&self, context: Context) -> Option<&Bindings> {
@@ -485,24 +587,20 @@ impl Layouts {
     }
 
     pub fn text(&self) -> String {
-        self.text_for(true)
+        self.text_in(Base::Action, true)
     }
 
-    /// Context layouts relative to the stock Action baseline. With an explicit
-    /// preset signature, vehicle/boat RB is always written; legacy profiles
-    /// write only what differs from stock.
     pub fn text_for(&self, explicit_signature: bool) -> String {
+        self.text_in(Base::Action, explicit_signature)
+    }
+
+    /// Context layouts relative to the chosen base. With an explicit preset
+    /// signature on the stock Action base, vehicle/boat RB is always written;
+    /// legacy profiles write only what differs from stock.
+    pub fn text_in(&self, base: Base, explicit_signature: bool) -> String {
         Context::ALL
             .into_iter()
-            .filter_map(|c| {
-                self.get(c).and_then(|keys| {
-                    if explicit_signature {
-                        keys.changed_text(c)
-                    } else {
-                        keys.changed_text_for(c, false)
-                    }
-                })
-            })
+            .filter_map(|c| self.get(c).and_then(|keys| keys.changed_text_in(base, c, explicit_signature)))
             .collect::<Vec<_>>()
             .join("\n")
     }
@@ -532,7 +630,8 @@ const QWERTY: [(u16, u8); 20] = [
 ];
 
 const _: () = {
-    const TABLES: [&[[Option<Def>; SLOTS]; Action::PAD_COUNT]; 5] = [&CLASSIC, &ACTION, &DRIVING, &FLYING, &MENUS];
+    const TABLES: [&[[Option<Def>; SLOTS]; Action::PAD_COUNT]; 9] =
+        [&CLASSIC, &ACTION, &DRIVING, &FLYING, &MENUS, &PC, &PC_DRIVING, &PC_FLYING, &PC_MENUS];
     let mut t = 0;
     while t < TABLES.len() {
         let mut i = 0;
@@ -596,6 +695,8 @@ impl Bindings {
         bindings.keys[Action::LeftStickClick.index()] = [0xA0, 0x14];
         bindings.keys[Action::RightStickClick.index()][1] = 0x14;
         bindings.keys[Action::Walk.index()] = [0xA4, 0];
+        // Indica's LS/RS use CapsLock; settle clears the stock Focus extra wherever it collides.
+        bindings.settle();
         bindings
     }
 
@@ -609,9 +710,22 @@ impl Bindings {
         Bindings::of(&CLASSIC)
     }
 
+    pub fn pc() -> Self {
+        Bindings::of(&PC)
+    }
+
     /// The stock Coroq 1.5.1 Action game keys of a context (legacy baseline and Modern).
     pub fn of_context(context: Context) -> Self {
-        Bindings::of_context_given(context, right_click_free_at_wheel(), at)
+        Bindings::of_base(Base::default(), context)
+    }
+
+    pub fn of_base(base: Base, context: Context) -> Self {
+        let mut bindings = Bindings::of_context_given(base, context, right_click_free_at_wheel(), at);
+        if context == Context::Menu && !menu_trigger_keys() {
+            bindings.keys[Action::LeftTrigger.index()] = [0x02, 0];
+            bindings.keys[Action::RightTrigger.index()] = [0x01, 0];
+        }
+        bindings
     }
 
     /// The Indica default keys of a context: Indica on foot; vehicle and boat
@@ -627,8 +741,8 @@ impl Bindings {
         bindings
     }
 
-    fn of_context_given(context: Context, right_click_free: bool, at: impl Fn(u16) -> u8) -> Self {
-        let mut bindings = Bindings::of_layout(context.table(), &at);
+    fn of_context_given(base: Base, context: Context, right_click_free: bool, at: impl Fn(u16) -> u8) -> Self {
+        let mut bindings = Bindings::of_layout(context.table(base), &at);
         if !right_click_free && matches!(context, Context::Vehicle | Context::Boat) {
             bindings.keys[Action::LeftShoulder.index()] = DRIVING_RIGHT_CLICK;
         }
@@ -637,16 +751,21 @@ impl Bindings {
                 bindings.keys[yaw.index()] = [at(place), 0];
             }
         }
-        bindings
+        if context == Context::OnFoot { bindings.with_focus() } else { bindings }
     }
 
     fn of(table: &[[Option<Def>; SLOTS]; Action::PAD_COUNT]) -> Self {
-        Bindings::of_layout(table, at)
+        Bindings::of_layout(table, at).with_focus()
+    }
+
+    fn with_focus(mut self) -> Self {
+        self.keys[Action::Focus.index()] = FOCUS;
+        self
     }
 
     #[cfg(test)]
     pub(crate) fn of_context_with(context: Context, at: impl Fn(u16) -> u8) -> Self {
-        Bindings::of_context_given(context, true, at)
+        Bindings::of_context_given(Base::default(), context, true, at)
     }
 
     fn of_layout(table: &[[Option<Def>; SLOTS]; Action::PAD_COUNT], at: impl Fn(u16) -> u8) -> Self {
@@ -662,6 +781,11 @@ impl Bindings {
         }
         Bindings { keys }
     }
+}
+
+fn packed(keys: impl IntoIterator<Item = u8>) -> [u8; SLOTS] {
+    let mut held = keys.into_iter().filter(|&vk| vk != 0);
+    std::array::from_fn(|_| held.next().unwrap_or(0))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -726,19 +850,57 @@ impl Bindings {
         self.keys[action.index()][slot.min(SLOTS - 1)] = 0;
     }
 
-    pub fn reset_action_in(&mut self, action: Action, context: Context) {
-        let defaults = Bindings::indica_context(context).keys(action);
+    pub fn reset_action_in(&mut self, action: Action, base: Base, context: Context) {
+        let layout = match base {
+            Base::Pc => Bindings::of_base(Base::Pc, context),
+            Base::Action | Base::Unknown => {
+                let indica_owned = matches!(action, Action::DpadDown | Action::LeftStickClick | Action::RightStickClick | Action::Walk)
+                    || (action == Action::RightShoulder && matches!(context, Context::Vehicle | Context::Boat));
+                if indica_owned {
+                    Bindings::indica_context(context)
+                } else {
+                    Bindings::of_context(context)
+                }
+            }
+        };
+        let defaults = layout.keys(action);
         self.keys[action.index()] = [0; SLOTS];
         for (slot, vk) in defaults.into_iter().enumerate().filter(|&(_, vk)| vk != 0) {
+            // Focus leaves CapsLock to a key that already holds it (e.g. Indica's LS/RS).
+            if action == Action::Focus && vk == 0x14 && self.holder(vk, Some((action, slot))).is_some() {
+                continue;
+            }
             if let Some((by, other)) = self.holder(vk, Some((action, slot))) {
-                self.keys[by.index()][other] = 0;
+                // Keep shared defaults such as LS and RS both using CapsLock:
+                // resetting one action must not strip the other's default key.
+                if layout.keys(by)[other] != vk {
+                    self.keys[by.index()][other] = 0;
+                }
             }
             self.keys[action.index()][slot] = vk;
         }
     }
 
-    pub fn reset_in(&mut self, context: Context) {
-        *self = Bindings::indica_context(context);
+    pub fn reset_in(&mut self, base: Base, context: Context) {
+        *self = match base {
+            Base::Pc => Bindings::of_base(Base::Pc, context),
+            Base::Action | Base::Unknown => Bindings::indica_context(context),
+        };
+    }
+
+    fn rebased(&self, from: &Bindings, to: &Bindings) -> Bindings {
+        let changed = |action: Action| self.keys(action) != from.keys(action);
+        let left_of = |defaults: &Bindings, action: Action| {
+            let taken = |vk: u8| Action::ALL.into_iter().any(|by| by != action && changed(by) && self.keys(by).contains(&vk));
+            packed(defaults.keys(action).into_iter().filter(|&vk| !taken(vk)))
+        };
+        let mut keys = *self;
+        for action in Action::ALL.into_iter().filter(|&action| from.keys(action) != to.keys(action)) {
+            if !changed(action) || packed(self.keys(action)) == left_of(from, action) {
+                keys.keys[action.index()] = left_of(to, action);
+            }
+        }
+        keys
     }
 
     pub fn same_pad_keys(&self, other: &Bindings) -> bool {
@@ -747,6 +909,7 @@ impl Bindings {
 
     #[allow(dead_code)]
     pub fn with_extras_of(mut self, from: &Bindings) -> Bindings {
+        self.keys[Action::PAD_COUNT..].fill([0; SLOTS]);
         for action in Action::EXTRA {
             for (slot, vk) in from.keys(action).into_iter().enumerate() {
                 if vk != 0 && self.holder(vk, None).is_none() {
@@ -796,6 +959,12 @@ impl Bindings {
         }
     }
 
+    pub(crate) fn leave(&mut self, action: Action, vk: u8) {
+        for key in self.keys[action.index()].iter_mut().filter(|key| **key == vk) {
+            *key = 0;
+        }
+    }
+
     pub(crate) fn settle_flight(&mut self, given: impl Fn(Action) -> bool) {
         for (yaw, button, _) in YAW {
             if given(button) {
@@ -804,10 +973,22 @@ impl Bindings {
                 }
                 continue;
             }
-            for slot in 0..SLOTS {
-                if self.holder(self.keys(button)[slot], Some((button, slot))).is_some() {
-                    self.keys[button.index()][slot] = 0;
-                }
+            self.leave_keys_in_use(button);
+        }
+    }
+
+    pub(crate) fn settle_menus(&mut self, given: impl Fn(Action) -> bool) {
+        for trigger in [Action::LeftTrigger, Action::RightTrigger] {
+            if !given(trigger) {
+                self.leave_keys_in_use(trigger);
+            }
+        }
+    }
+
+    fn leave_keys_in_use(&mut self, action: Action) {
+        for slot in 0..SLOTS {
+            if self.holder(self.keys(action)[slot], Some((action, slot))).is_some() {
+                self.keys[action.index()][slot] = 0;
             }
         }
     }
@@ -838,35 +1019,55 @@ impl Bindings {
     }
 
     pub fn text(&self) -> String {
-        self.text_for(true)
+        self.text_in(Base::Action, true)
     }
 
     /// Text relative to the stock Action baseline. Only an explicit preset
     /// signature forces the four on-foot signature fields even when they equal
     /// the stock baseline; a legacy profile writes its actual differences only.
     pub fn text_for(&self, explicit_signature: bool) -> String {
+        self.text_in(Base::Action, explicit_signature)
+    }
+
+    /// Text relative to the chosen base. The PC standard base writes its
+    /// `layout = "pc"` marker; the stock Action base keeps the Indica/Modern
+    /// explicit signature behaviour.
+    pub fn text_in(&self, base: Base, explicit_signature: bool) -> String {
         let mut t = String::from(
             "[keys]\n\
              # The keyboard's stand-in pad (the title sees it while no pad is connected):\n\
              # action = \"key, key\" (two keys at most). An action not listed has its default keys.\n",
         );
-        t += &self.changed_lines(&Bindings::default(), |a| {
-            explicit_signature
-                && matches!(a, Action::DpadDown | Action::LeftStickClick | Action::RightStickClick | Action::Walk)
-        });
+        t += base.text();
+        if base == Base::Pc {
+            t += &self.changed_lines(&Bindings::of_base(Base::Pc, Context::OnFoot), |_| false);
+        } else {
+            t += &self.changed_lines(&Bindings::default(), |a| {
+                explicit_signature
+                    && matches!(a, Action::DpadDown | Action::LeftStickClick | Action::RightStickClick | Action::Walk)
+            });
+        }
         t
     }
 
     pub fn changed_text(&self, context: Context) -> Option<String> {
-        self.changed_text_for(context, true)
+        self.changed_text_in(Base::Action, context, true)
     }
 
     /// Context text relative to stock Action defaults. Only an explicit preset
     /// signature always writes vehicle/boat RB; legacy profiles write actual
     /// differences only.
     pub fn changed_text_for(&self, context: Context, explicit_signature: bool) -> Option<String> {
-        let defaults = Bindings::of_context(context);
-        let always_rb = explicit_signature && matches!(context, Context::Vehicle | Context::Boat);
+        self.changed_text_in(Base::Action, context, explicit_signature)
+    }
+
+    pub fn changed_text_in(&self, base: Base, context: Context, explicit_signature: bool) -> Option<String> {
+        let defaults = if base == Base::Pc {
+            Bindings::of_base(Base::Pc, context)
+        } else {
+            Bindings::of_context(context)
+        };
+        let always_rb = base != Base::Pc && explicit_signature && matches!(context, Context::Vehicle | Context::Boat);
         if *self == defaults && !always_rb {
             return None;
         }
@@ -887,6 +1088,11 @@ impl Bindings {
         for a in Action::ALL {
             let keys = self.keys(a);
             if keys == defaults.keys(a) && !always(a) {
+                continue;
+            }
+            // A cleared Focus that collides with a held CapsLock is settled back to cleared on load;
+            // writing it out would only add noise to an otherwise explicit Indica profile.
+            if a == Action::Focus && keys == [0, 0] && self.holder(0x14, Some((Action::Focus, 0))).is_some() {
                 continue;
             }
             let names: Vec<String> = keys.iter().map(|&k| if k == 0 { String::new() } else { key_name(k) }).collect();
@@ -1224,16 +1430,163 @@ mod wheel_right_click_tests {
     #[test]
     fn the_right_button_opens_no_weapon_wheel_at_the_wheel() {
         for context in [Context::Vehicle, Context::Boat] {
-            let free = Bindings::of_context_given(context, true, qwerty);
+            let free = Bindings::of_context_given(Base::Action, context, true, qwerty);
             assert_eq!(free.keys(Action::LeftShoulder), [0x09, 0], "{context:?}");
             assert!(!free.keys(Action::RightShoulder).contains(&0x02));
-            let kept = Bindings::of_context_given(context, false, qwerty);
+            let kept = Bindings::of_context_given(Base::Action, context, false, qwerty);
             assert_eq!(kept.keys(Action::LeftShoulder), [0x02, 0x09], "{context:?}");
         }
-        let flying = Bindings::of_context_given(Context::Aircraft, true, qwerty);
+        let flying = Bindings::of_context_given(Base::Action, Context::Aircraft, true, qwerty);
         assert_eq!(flying.keys(Action::LeftShoulder), [0x02, 0x09]);
-        let on_foot = Bindings::of_context_given(Context::OnFoot, false, qwerty);
+        let on_foot = Bindings::of_context_given(Base::Action, Context::OnFoot, false, qwerty);
         assert_eq!(on_foot.keys(Action::LeftShoulder), Bindings::of_layout(&ACTION, qwerty).keys(Action::LeftShoulder));
+    }
+}
+
+#[cfg(test)]
+mod layout_tests {
+    use super::*;
+
+    const SHARED: &str = "Menu=Esc,P DpadUp=Up DpadDown=Down DpadLeft=Left,WheelUp DpadRight=Right,WheelDown";
+    const LOOK: &str = "LookUp=I LookDown=K LookLeft=J LookRight=L";
+    const WALKS: &str = "MoveUp=W MoveDown=S MoveLeft=A MoveRight=D";
+    const DRIVES: &str = "MoveUp=LShift,RShift MoveDown=LCtrl,RCtrl MoveLeft=A MoveRight=D";
+    const FLIES: &str = "MoveUp=LShift,Numpad8 MoveDown=LCtrl,Numpad5 MoveLeft=Q,Numpad4 MoveRight=E,Numpad6";
+
+    fn listed(keys: &Bindings) -> String {
+        let names = |action: Action| keys.keys(action).into_iter().filter(|&vk| vk != 0).map(key_name).collect::<Vec<_>>().join(",");
+        Action::PAD.into_iter().map(|action| format!("{}={}", action.name(), names(action))).collect::<Vec<_>>().join(" ")
+    }
+
+    fn azerty(scan: u16) -> u8 {
+        match scan {
+            0x10 => b'A',
+            0x11 => b'Z',
+            0x1E => b'Q',
+            0x2C => b'W',
+            _ => qwerty(scan),
+        }
+    }
+
+    fn qwertz(scan: u16) -> u8 {
+        match scan {
+            0x15 => b'Z',
+            0x2C => b'Y',
+            _ => qwerty(scan),
+        }
+    }
+
+    #[test]
+    fn the_keys_of_the_layouts_already_out_do_not_move() {
+        let foot = format!(
+            "A=Enter,Space B=Backspace,LCtrl X=R Y=F LB=Tab,Mouse4 RB=Q,Mouse5 LT=Mouse2 RT=Mouse1 LS=LShift RS=C,Mouse3 View=V {SHARED} {WALKS} {LOOK}"
+        );
+        let wheel = format!("A=Space,Enter B=H,Backspace X=R Y=F LB=Tab RB=Mouse1,Mouse5 LT=S RT=W LS=G,LShift RS=C,Mouse3 View=V {SHARED} {DRIVES} {LOOK}");
+        let air = format!("A=Enter B=Backspace X=R Y=F LB=Mouse2,Tab RB=Mouse1,Space LT=S RT=W LS=G RS=C,Mouse3 View=V {SHARED} {FLIES} {LOOK}");
+        let menus = foot.replace("LB=Tab,Mouse4 RB=Q,Mouse5", "LB=Q,Tab RB=E,Mouse5");
+        for base in [Base::default(), Base::Action, Base::Unknown] {
+            let now = Context::ALL.map(|context| listed(&Bindings::of_base(base, context)));
+            assert_eq!(now, [&foot, &wheel, &wheel, &air, &foot, &menus].map(String::clone), "{base:?}");
+        }
+        assert_eq!(
+            listed(&Bindings::classic()),
+            format!(
+                "A=Enter B=Backspace X=X Y=Y LB=Q RB=E LT=Z RT=C LS=F RS=H View=Tab Menu=Esc DpadUp=Up DpadDown=Down DpadLeft=Left \
+                 DpadRight=Right {WALKS} {LOOK}"
+            )
+        );
+        assert_eq!((Bindings::default(), Layouts::default()), (Bindings::action(), Layouts::of(Base::Action)));
+    }
+
+    #[test]
+    fn pc_standard_jumps_with_space_crouches_with_ctrl_enters_with_e_and_opens_the_map_with_m() {
+        let foot = format!(
+            "A=Space,Enter B=LCtrl,Backspace X=R Y=F,E LB=Tab,Mouse4 RB=Q,Mouse5 LT=Mouse2 RT=Mouse1 LS=LShift RS=C,Mouse3 View=M,V {SHARED} {WALKS} {LOOK}"
+        );
+        let wheel = format!("A=Space,Enter B=H,Backspace X=R Y=F LB=Tab RB=Mouse1,Mouse5 LT=S RT=W LS=E,G RS=C,Mouse3 View=M,V {SHARED} {DRIVES} {LOOK}");
+        let air = format!("A=Enter B=Backspace X=R Y=F LB=Mouse2,Tab RB=Mouse1,Space LT=S RT=W LS=G RS=C,Mouse3 View=M,V {SHARED} {FLIES} {LOOK}");
+        let menus = format!(
+            "A=Enter,Space B=Backspace,LCtrl X=R Y=F LB=Q,Tab RB=E,Mouse5 LT=Mouse2 RT=Mouse1 LS=LShift RS=C,Mouse3 View=M,V {SHARED} {WALKS} {LOOK}"
+        );
+        let now = Context::ALL.map(|context| listed(&Bindings::of_base(Base::Pc, context)));
+        assert_eq!(now, [&foot, &wheel, &wheel, &air, &foot, &menus].map(String::clone));
+        assert_eq!(Bindings::pc(), Bindings::of_base(Base::Pc, Context::OnFoot));
+    }
+
+    #[test]
+    fn no_key_presses_two_buttons_on_the_keyboards_of_our_languages() {
+        let keyboards: [(&str, fn(u16) -> u8); 3] = [("qwerty", qwerty), ("azerty", azerty), ("qwertz", qwertz)];
+        for (keyboard, at) in keyboards {
+            for base in [Base::Action, Base::Pc] {
+                for context in Context::ALL {
+                    let keys = Bindings::of_context_given(base, context, true, at);
+                    let presses = |vk: u8| Action::PAD.into_iter().filter(|&action| keys.keys(action).contains(&vk)).count();
+                    let twice: Vec<u8> = (1..=u8::MAX).filter(|&vk| presses(vk) > 1).collect();
+                    let shift_honks = base == Base::Action && matches!(context, Context::Vehicle | Context::Boat);
+                    let known: &[u8] = if shift_honks { &[0xA0] } else { &[] };
+                    assert_eq!(twice, known, "{keyboard}, {base:?}, {context:?}: {}", listed(&keys));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_layout_taken_and_left_gives_every_situation_its_keys_back() {
+        let (action, pc) = (Layouts::of(Base::Action), Layouts::of(Base::Pc));
+        assert_eq!(action.rebased(Base::Action, Base::Pc), pc);
+        assert_eq!(pc.rebased(Base::Pc, Base::Action), action);
+        let mut mine = action;
+        assert!(mine.get_mut(Context::Vehicle).unwrap().read_line("X", "E"));
+        assert!(mine.get_mut(Context::Boat).unwrap().read_line("LS", "T"));
+        assert!(mine.get_mut(Context::Aircraft).unwrap().read_line("RollLeft", "M"));
+        let there = mine.rebased(Base::Action, Base::Pc);
+        for (context, action, keys) in [
+            (Context::Vehicle, Action::X, [b'E', 0]),
+            (Context::Vehicle, Action::LeftStickClick, [b'G', 0]),
+            (Context::Boat, Action::LeftStickClick, [b'T', 0]),
+            (Context::Aircraft, Action::RollLeft, [b'M', 0]),
+            (Context::Aircraft, Action::View, [b'V', 0]),
+        ] {
+            assert_eq!(there.get(context).unwrap().keys(action), keys, "{context:?}, {}", action.name());
+        }
+        assert_eq!(there.get(Context::Passenger), pc.get(Context::Passenger));
+        assert_eq!(there.rebased(Base::Pc, Base::Action), mine);
+        let mut cleared = there;
+        cleared.get_mut(Context::Boat).unwrap().clear(Action::View, 0);
+        assert_eq!(cleared.rebased(Base::Pc, Base::Action).get(Context::Boat).unwrap().keys(Action::View), [0, b'V']);
+    }
+}
+
+#[cfg(test)]
+mod menu_trigger_tests {
+    use super::*;
+
+    const TRIGGERS: [Action; 2] = [Action::LeftTrigger, Action::RightTrigger];
+
+    #[test]
+    fn the_triggers_have_a_key_of_the_keyboard_in_the_menus() {
+        for base in [Base::Action, Base::Pc] {
+            let menus = Bindings::of_context_given(base, Context::Menu, true, qwerty);
+            assert_eq!(TRIGGERS.map(|a| menus.keys(a)), [[b'Z', 0x02], [b'X', 0x01]], "{base:?}");
+            for trigger in TRIGGERS {
+                assert_eq!(menus.holder(menus.keys(trigger)[0], Some((trigger, 0))), None, "{base:?}");
+            }
+            let on_foot = Bindings::of_context_given(base, Context::OnFoot, true, qwerty);
+            assert_eq!(TRIGGERS.map(|a| on_foot.keys(a)), [[0x02, 0], [0x01, 0]], "{base:?}");
+        }
+    }
+
+    #[test]
+    fn a_key_the_player_gave_to_another_button_stays_with_it() {
+        let menus = || Bindings::of_context_given(Base::Action, Context::Menu, true, qwerty);
+        let mut moved = menus();
+        assert!(moved.read_line("Y", "Z"));
+        moved.settle_menus(|action| action == Action::Y);
+        assert_eq!(TRIGGERS.map(|a| moved.keys(a)), [[0, 0x02], [b'X', 0x01]]);
+        let mut both = menus();
+        assert!(both.read_line("Y", "Z") && both.read_line("LT", "Z"));
+        both.settle_menus(|action| matches!(action, Action::Y | Action::LeftTrigger));
+        assert_eq!(both.keys(Action::LeftTrigger), [b'Z', 0]);
     }
 }
 
@@ -1254,6 +1607,46 @@ mod flight_tests {
         }
         let keys = Bindings::of_context_with(Context::Aircraft, qwerty);
         assert_eq!([keys.keys(Action::X), keys.keys(Action::B)], [[b'R', 0], [0x08, 0]]);
+    }
+
+    #[test]
+    fn no_layout_gives_a_key_to_dlss_5() {
+        for layout in [Bindings::classic(), Bindings::action(), Bindings::pc()] {
+            assert_eq!(layout.keys(Action::Dlss5), [0, 0]);
+        }
+        for context in Context::ALL {
+            assert_eq!(Bindings::of_context(context).keys(Action::Dlss5), [0, 0], "{context:?}");
+            assert_eq!(Action::extras(context).contains(&Action::Dlss5), context == Context::OnFoot, "{context:?}");
+        }
+    }
+
+    #[test]
+    fn focus_has_caps_lock_on_foot_and_leaves_it_to_a_key_already_given() {
+        let first = Bindings::default();
+        assert_eq!(first.keys(Action::Focus), [0x14, 0]);
+        assert_eq!(first.holder(0x14, None), Some((Action::Focus, 0)));
+        for context in Context::ALL {
+            let on_foot = context == Context::OnFoot;
+            let keys = if on_foot { [0x14, 0] } else { [0, 0] };
+            assert_eq!(Bindings::of_context(context).keys(Action::Focus), keys, "{context:?}");
+            assert_eq!(Action::extras(context).contains(&Action::Focus), on_foot, "{context:?}");
+        }
+        for taker in ["Y", "Sprint", "FirstPerson", "Dlss5"] {
+            let mut keys = first;
+            assert!(keys.read_line(taker, "CapsLock"));
+            keys.settle();
+            assert_eq!(keys.keys(Action::Focus), [0, 0], "{taker}");
+            assert_eq!(keys.keys(Action::of_name(taker).unwrap()), [0x14, 0], "{taker}");
+        }
+        let mut moved = first;
+        assert!(moved.read_line("Focus", "T, Mouse5"));
+        let classic = Bindings::classic().with_extras_of(&moved);
+        assert_eq!(classic.keys(Action::Focus), [b'T', 0x06]);
+        moved.clear(Action::Focus, 0);
+        moved.clear(Action::Focus, 1);
+        assert_eq!(Bindings::classic().with_extras_of(&moved).keys(Action::Focus), [0, 0]);
+        moved.reset_action_in(Action::Focus, Base::Action, Context::OnFoot);
+        assert_eq!(moved, first);
     }
 
     #[test]
@@ -1374,16 +1767,34 @@ mod preset_tests {
         let mut keys = Bindings::indica();
         keys.read_line("DpadDown", "Down");
         keys.read_line("Walk", "");
-        keys.reset_action_in(Action::DpadDown, Context::OnFoot);
+        keys.reset_action_in(Action::DpadDown, Base::Action, Context::OnFoot);
         assert_eq!(keys.keys(Action::DpadDown), [0x28, b'Z']);
-        keys.reset_action_in(Action::LeftStickClick, Context::OnFoot);
+        keys.reset_action_in(Action::LeftStickClick, Base::Action, Context::OnFoot);
         assert_eq!(keys.keys(Action::LeftStickClick), [0xA0, 0x14]);
-        keys.reset_action_in(Action::Walk, Context::OnFoot);
+        keys.reset_action_in(Action::Walk, Base::Action, Context::OnFoot);
         assert_eq!(keys.keys(Action::Walk), [0xA4, 0]);
-        keys.reset_in(Context::Vehicle);
+        keys.reset_in(Base::Action, Context::Vehicle);
         assert_eq!(keys.keys(Action::RightShoulder), [0x01, 0x51]);
-        keys.reset_in(Context::OnFoot);
+        keys.reset_in(Base::Action, Context::OnFoot);
         assert_eq!(keys, Bindings::indica());
+    }
+
+    #[test]
+    fn reset_keeps_shared_default_keys_and_still_clears_other_holders() {
+        let mut keys = Bindings::indica();
+        assert!(keys.read_line("X", "G"));
+        for action in Action::PAD {
+            keys.reset_action_in(action, Base::Action, Context::OnFoot);
+        }
+        assert_eq!(keys, Bindings::indica());
+        assert_eq!(keys.keys(Action::LeftStickClick), [0xA0, 0x14]);
+        assert_eq!(keys.keys(Action::RightStickClick), [b'C', 0x14]);
+
+        let mut moved = Bindings::indica();
+        assert!(moved.read_line("X", "Down"));
+        moved.reset_action_in(Action::DpadDown, Base::Action, Context::OnFoot);
+        assert_eq!(moved.keys(Action::DpadDown), [0x28, b'Z']);
+        assert_eq!(moved.keys(Action::X), [0, 0], "a holder outside its own default is cleared");
     }
 
     #[test]

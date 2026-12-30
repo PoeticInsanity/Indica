@@ -99,6 +99,14 @@ pub(crate) fn due(buffers: [u32; 2], format: DXGI_FORMAT) -> bool {
     ARMED.load(Relaxed)
 }
 
+pub(crate) fn in_a_row(buffers: [u32; 2], format: DXGI_FORMAT) -> bool {
+    BURSTS.running() && due(buffers, format) && WANTED.lock().unwrap_or_else(|e| e.into_inner()).is_none()
+}
+
+pub(crate) fn generated_in_a_row(buffers: [u32; 2], format: DXGI_FORMAT) -> bool {
+    burst::generated_too() && in_a_row(buffers, format)
+}
+
 fn layout_of(format: DXGI_FORMAT) -> Option<jpeg::Layout> {
     Some(match format {
         DXGI_FORMAT_R8G8B8A8_UNORM | DXGI_FORMAT_R8G8B8A8_UNORM_SRGB => jpeg::Layout::Rgba8,
@@ -281,6 +289,15 @@ pub(crate) struct Alone {
     recorded: Duration,
 }
 
+pub(crate) fn record_generated(
+    device: &ID3D12Device,
+    list: &ID3D12GraphicsCommandList,
+    back: &ID3D12Resource,
+    picture: [u32; 4],
+) -> Option<Shot> {
+    BURSTS.copy(device, list, back, picture, (crate::submission::queue::presented(), true)).map(Shot::InARow)
+}
+
 pub(crate) fn record(device: &ID3D12Device, list: &ID3D12GraphicsCommandList, back: &ID3D12Resource, picture: [u32; 4]) -> Option<Shot> {
     ARMED.store(false, Relaxed);
     let wanted = WANTED.lock().unwrap_or_else(|e| e.into_inner()).take();
@@ -289,7 +306,7 @@ pub(crate) fn record(device: &ID3D12Device, list: &ID3D12GraphicsCommandList, ba
             BURSTS.begin(&wanted, burst::asked());
             copy(device, list, back, picture, wanted).map(Shot::Alone)
         }
-        None => BURSTS.copy(device, list, back, picture, crate::submission::queue::presented()).map(Shot::InARow),
+        None => BURSTS.copy(device, list, back, picture, (crate::submission::queue::presented(), false)).map(Shot::InARow),
     };
     if BURSTS.running() {
         ARMED.store(true, Relaxed);
@@ -628,7 +645,12 @@ pub(super) fn start() {
             "benchmark shots: a picture of the output at the same places of each zone's flight, into shots/ of the run folder"
         );
         if burst::asked() > 0 {
-            tracing::info!(pictures = burst::asked(), "benchmark burst: after each of them, the rendered pictures that follow in a row");
+            tracing::info!(
+                pictures = burst::asked(),
+                generated_too = burst::generated_too(),
+                "benchmark burst: after each of them, the rendered pictures that follow in a row, and the generated ones between \
+                 them if asked (COROQ_BENCH_SHOTS_GENERATED=1)"
+            );
         }
         if let Err(e) = std::thread::Builder::new().name("coroq-bench-shots-events".into()).spawn(move || watch(setup)) {
             tracing::warn!(error = %e, "benchmark shots: no thread, no pictures");

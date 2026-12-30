@@ -1,5 +1,9 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
+//
+// Indica integration: selective Candy v1.5.1 port of first-bind hitch timing (source stand
+// be98f993ba31daf14b76654d35b8aee0ebde0852; archive SHA-256
+// 82321c38155c4743efe7db6423adbe64db52c33305745cf5e59459c7e6652936).
 
 pub(crate) mod lately;
 pub(crate) mod long_calls;
@@ -39,6 +43,7 @@ pub enum Activity {
     StorageReads,
     AudioLateFills,
     Presents,
+    RoomWaits,
     GraphicsTurnWaits,
     SlowCardCalls,
     LineWaits,
@@ -54,9 +59,12 @@ pub enum Activity {
     HeldSlots,
     EndedSlots,
     LongSlotLists,
+    FirstBindLocks,
+    FirstBinds,
+    SlotWaits,
 }
 
-const ACTIVITIES: usize = 39;
+const ACTIVITIES: usize = 43;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Amount {
@@ -72,7 +80,9 @@ impl Activity {
         Activity::SlowCardCalls,
         Activity::GraphicsTurnWaits,
         Activity::Presents,
+        Activity::RoomWaits,
         Activity::FenceWaits,
+        Activity::SlotWaits,
         Activity::HeapPassWaits,
         Activity::HeapPasses,
         Activity::HeapHelperWaits,
@@ -82,6 +92,8 @@ impl Activity {
         Activity::EndedSlots,
         Activity::LongSlotLists,
         Activity::FirstDrawMakings,
+        Activity::FirstBindLocks,
+        Activity::FirstBinds,
         Activity::PipelineWaits,
         Activity::WorkerMakings,
         Activity::HostCompiles,
@@ -111,6 +123,8 @@ impl Activity {
     fn label(self) -> &'static str {
         match self {
             Activity::TitleExecutes => "the title's execute calls",
+            Activity::FirstBindLocks => "waits of 10 us or more for a first pipeline bind lock",
+            Activity::FirstBinds => "pipeline binds of 10 us or more under the first bind lock",
             Activity::FirstDrawMakings => "pipelines made by title threads at their first draw",
             Activity::PipelineWaits => "title threads' waits for pipelines they did not make",
             Activity::WorkerMakings => "pipelines made by the workers",
@@ -134,6 +148,7 @@ impl Activity {
             Activity::StorageReads => "storage reads",
             Activity::AudioLateFills => "audio late fills",
             Activity::Presents => "swap chain presents",
+            Activity::RoomWaits => "waits for the card to finish one of the images before a present",
             Activity::GraphicsTurnWaits => "waits for the graphics queue's turn",
             Activity::SlowCardCalls => "calls of 2 ms or more on the card-calls thread",
             Activity::LineWaits => "waits for the card-calls thread",
@@ -149,6 +164,7 @@ impl Activity {
             Activity::HeldSlots => "passes over held texture slots",
             Activity::EndedSlots => "passes over slots of textures let go",
             Activity::LongSlotLists => "walks through the many slots of one texture",
+            Activity::SlotWaits => "draws' waits for the card to give descriptor slots back",
         }
     }
 
@@ -406,6 +422,7 @@ impl Spikes {
         let paging_before = std::mem::replace(&mut self.paging, paging);
         let minute_since = *self.minute.since.get_or_insert(now);
         if let Some(us) = interval_us {
+            crate::memory::heaps::tried::image(now, us);
             let median = self.median.value;
             self.median.push(us);
             if let Some(median) = median

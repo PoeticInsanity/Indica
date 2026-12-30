@@ -35,6 +35,8 @@ pub enum Encoding {
     Scratch,
 }
 
+const ENCODINGS: usize = Encoding::Scratch as usize + 1;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Instruction {
     pub offset: usize,
@@ -262,6 +264,16 @@ fn instruction(code: &[u8], offset: usize) -> Result<Instruction, ShaderError> {
 }
 
 fn name(encoding: Encoding, opcode: u16) -> Option<&'static str> {
+    const OPCODES: u16 = 1 << 10;
+    static NAMES: [std::sync::OnceLock<Vec<Option<&'static str>>>; ENCODINGS] = [const { std::sync::OnceLock::new() }; ENCODINGS];
+    let names = NAMES[encoding as usize].get_or_init(|| (0..OPCODES).map(|op| listed(encoding, op)).collect());
+    match names.get(usize::from(opcode)) {
+        Some(name) => *name,
+        None => listed(encoding, opcode),
+    }
+}
+
+fn listed(encoding: Encoding, opcode: u16) -> Option<&'static str> {
     use opcodes as t;
     let (table, op) = match encoding {
         Encoding::Sop2 => (t::SOP2, opcode),
@@ -319,6 +331,21 @@ mod tests {
             .iter()
             .map(|i| (i.offset, i.words.len(), i.name().unwrap_or("?")))
             .collect()
+    }
+
+    #[test]
+    fn a_name_read_at_its_place_is_the_one_searched_for() {
+        use Encoding::*;
+        let all = [
+            Sop2, Sopk, Sop1, Sopc, Sopp, Smem, Vop2, Vop1, Vopc, Vop3, Vop3p, Vintrp, Ds, Mubuf, Mtbuf, Mimg, Exp,
+            Flat, Global, Scratch,
+        ];
+        assert_eq!(all.len(), ENCODINGS);
+        for encoding in all {
+            for opcode in 0..=1 << 11 {
+                assert_eq!(name(encoding, opcode), listed(encoding, opcode), "{encoding:?} {opcode:#x}");
+            }
+        }
     }
 
     #[test]

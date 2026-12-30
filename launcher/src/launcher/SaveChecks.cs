@@ -438,22 +438,52 @@ internal static class SaveChecks {
         string place = Path.Combine(root,"busy"), other = Path.Combine(place,"other","data"), here = Path.Combine(place,"data"), history = Path.Combine(place,"history");
         string theirs = Save(Provider(other),"SARC0000","Theirs",12,4096,1), mine = Save(Provider(here),"SARC0000","Mine",3,4096,4);
         var prefs = new Preferences { data = here, cache = Path.Combine(place,"cache"), recent = 50 };
-        Func<Exception> tried = () => {
+        string said = null;
+        Func<Func<bool>,Exception> tried = whether => {
             SaveImport plan = null;
-            try { plan = SaveFiles.Plan(new[]{other},true,here); SaveFiles.Apply(plan,here,history,"abc",prefs,Free); return null; }
+            try { plan = SaveFiles.Plan(new[]{other},true,here); SaveFiles.Apply(plan,here,history,"abc",prefs,whether,line => said = line); return null; }
             catch (Exception e) { return e; }
             finally { if (plan != null) plan.Discard(); }
         };
+        int tries = Updater.LockedRetries;
+        Updater.LockedRetries = 2;
+        try {
         foreach (string held in new[]{ "elsewhere, alone","elsewhere, written","here, alone","here, written","here, read" }) {
             string container = held.StartsWith("here",StringComparison.Ordinal) ? mine : theirs, file = Path.Combine(Directory.GetDirectories(container).Single(),"0"), what = held;
             Exception failure;
-            using (new FileStream(file,FileMode.Open,held.EndsWith("read",StringComparison.Ordinal) ? FileAccess.Read : FileAccess.ReadWrite,held.EndsWith("alone",StringComparison.Ordinal) ? FileShare.None : FileShare.ReadWrite)) failure = tried();
+            using (new FileStream(file,FileMode.Open,held.EndsWith("read",StringComparison.Ordinal) ? FileAccess.Read : FileAccess.ReadWrite,held.EndsWith("alone",StringComparison.Ordinal) ? FileShare.None : FileShare.ReadWrite)) failure = tried(Free);
             Need(failure != null && Files.Busy(failure) && failure.Message.Contains("SARC0000~"),"a save held by another program " + what + ": " + failure);
             foreach (string code in Locale.Codes) { var words = new Locale(code); Need(words.Error(failure).StartsWith(words.T("fileBusy") + "\n",StringComparison.Ordinal),code + ": what to do is said"); }
             Need(SaveFiles.List(here).Single().Caption == "Mine" && Directory.GetFileSystemEntries(place).Length == (Directory.Exists(history) ? 3 : 2),"the save here kept, nothing left beside, " + what);
         }
-        Need(tried() == null && SaveFiles.List(here).Single().Caption == "Theirs","imported once the other program let go");
-        Console.WriteLine("saveRefuse: a save held by another program, here or elsewhere: the player is told to close it, the save here stays as it was");
+        var read = new List<FileStream>();
+        Func<string> stage = () => Directory.GetDirectories(place,".indica-*.import").SingleOrDefault(d => Directory.Exists(Path.Combine(d,"aside","0")));
+        Action<string> hold = folder => read.Add(KeptVersionChecks.Hold(Directory.GetFiles(folder,"*",SearchOption.AllDirectories).First(),FileShare.ReadWrite | FileShare.Delete));
+        Action letGo = delegate { foreach (var one in read) one.Dispose(); read.Clear(); };
+        try {
+            Updater.LockedRetries = tries;
+            hold(mine);
+            var soon = new System.Threading.Thread(delegate() { System.Threading.Thread.Sleep(700); letGo(); }) { IsBackground = true };
+            var failed = tried(() => { if (soon.ThreadState.HasFlag(System.Threading.ThreadState.Unstarted)) soon.Start(); return false; });
+            Need(failed == null && SaveFiles.List(here).Single().Caption == "Theirs","a save here read for a moment: waited for: " + failed);
+            soon.Join();
+            Files.RemoveTree(mine); Save(Provider(here),"SARC0000","Mine",3,4096,4);
+            Updater.LockedRetries = 6;
+            failed = tried(() => { if (stage() != null) hold(Path.Combine(stage(),"0")); return false; });
+            Need(failed != null && Files.Busy(failed) && SaveFiles.List(here).Single().Caption == "Mine" && stage() == null && said == null,"the imported save read all along: the one here put back: " + failed);
+            letGo();
+            Updater.LockedRetries = 2;
+            failed = tried(() => { if (stage() != null) { hold(Path.Combine(stage(),"0")); hold(Path.Combine(stage(),"aside","0")); } return false; });
+            string kept = stage() == null ? null : Path.Combine(stage(),"aside");
+            Need(failed != null && Files.Busy(failed) && kept != null && said != null && said.Contains(kept) && Directory.GetFiles(kept,"0",SearchOption.AllDirectories).Any(f => File.ReadAllBytes(f).SequenceEqual(Data("SARC0000",4096,4))),
+                "both read all along: the one here kept, and the journal says where: " + (kept == null ? "deleted" : said ?? "nothing said"));
+            letGo();
+            Updater.LockedRetries = tries;
+            Need(tried(Free) == null && SaveFiles.List(here).Single().Caption == "Theirs" && Directory.Exists(kept),"imported once the other program let go, and the one kept aside stays");
+            Files.RemoveTree(Path.GetDirectoryName(kept));
+        } finally { letGo(); }
+        } finally { Updater.LockedRetries = tries; }
+        Console.WriteLine("saveRefuse: a save held by another program, here or elsewhere: the player is told to close it, the save here stays as it was, or is kept aside and the journal says where");
     }
     static void Refuse(string root,Preferences p,string history,string active) {
         Save(active,"SARC0000","Harbor",2,4096,1);

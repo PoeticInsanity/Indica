@@ -27,6 +27,9 @@ mod aslr;
 #[cfg(test)]
 #[path = "../build_files.rs"]
 mod build_files;
+#[cfg(test)]
+#[path = "../../../crates/coroq-gpu/release.rs"]
+mod release;
 #[cfg(all(windows, target_arch = "x86_64", target_feature = "avx2"))]
 mod cpu_guard;
 mod crash_test;
@@ -34,11 +37,14 @@ mod engine_process;
 mod hooks;
 mod tools;
 mod host_dlls;
+mod intro;
 mod mfg_unlocker;
 mod mods;
 mod precompile;
 mod preflight;
 mod prepare;
+#[cfg(test)]
+mod release_tests;
 mod run;
 mod shared_store;
 mod title_opt;
@@ -49,7 +55,7 @@ use std::process::ExitCode;
 use anyhow::Result;
 use clap::{Parser, Subcommand, ValueEnum};
 use coroq_hle::diag::exit_origin;
-use coroq_hle::platform::processors::cpu_as;
+use coroq_hle::platform::processors::{cpu_as, few_cores};
 use coroq_hle::platform::processors::power::{self, Phase};
 
 #[derive(Parser)]
@@ -149,8 +155,28 @@ enum Command {
             every wave of the group; with `COROQ_EXACT_OF=halves`, nothing is run either: each place that may be \
             read and written, or written twice, with no barrier between the two is listed; \
             with `COROQ_EXACT_OF=nests`, again without the joins put inside one another (`COROQ_NEST_JOINS`); \
+            with `COROQ_EXACT_OF=reductions`, again without the passes that are asked for one by one \
+            (`COROQ_SHADER_GUARDED_VALUES`, `COROQ_SHADER_HEAP_SIGN`, `COROQ_SHADER_TABLE_BASE`, \
+            `COROQ_SHADER_WIDE_READS`); \
             with `COROQ_EXACT_OF=zeros` and `COROQ_HOST_VENDOR=nvidia`, for a card that orders the zeros of \
-            a maximum and a minimum and for one that does not")]
+            a maximum and a minimum and for one that does not; with `COROQ_EXACT_OF=asks`, again with the \
+            tables and the sizes of pictures asked where they are used (`COROQ_TABLES_EARLY`, `COROQ_SIZES_ONCE`); \
+            with `COROQ_EXACT_OF=products`, again with every factor tested for zero (`COROQ_ZERO_TESTS_PROVED`), \
+            where only the sign of a zero that stays in the program may differ; with `COROQ_EXACT_OF=since`, \
+            again as the version before made it (`COROQ_SHADER_GENERATION`); \
+            with `COROQ_EXACT_OF=ranges`, again without what is known of the bits of a value (`COROQ_RANGES_BY_BITS`); \
+            with `COROQ_EXACT_OF=own-lights`, again with every lane of a wave walking the lights of all of them \
+            (`COROQ_OWN_LIGHTS`); with `COROQ_EXACT_OF=relief`, again with the steps of a surface's relief written in \
+            the program instead of read from the engine (`COROQ_SURFACE_RELIEF`); with `COROQ_EXACT_OF=leaf-kills`, \
+            translated whole with the leaves' pixels thrown away at the end (`COROQ_EARLY_LEAF_KILLS`), where only \
+            what a pixel thrown away wrote may differ; with `COROQ_EXACT_OF=lane-reads`, again with the half words \
+            read from a lane as they are (`COROQ_AMD_WHOLE_LANE_READS`); with \
+            `COROQ_EXACT_OF=shifts`, with the shift of a view read from its table and with the one written in the word \
+            of the list that names it (`COROQ_TABLE_SLOT_SHIFTS`), over lists whose words say what the table does; with \
+            `COROQ_EXACT_OF=listed-shifts`, the same where every view is read through a list, with \
+            `COROQ_PROMOTE_BINDINGS=0` (`COROQ_LISTED_SHIFTS`); with \
+            `COROQ_EXACT_OF=helper-lists`, again with the helper pixels waiting for the others of their wave at the \
+            end of a list (`COROQ_HELPER_OWN_VALUES`), over quads where only what a helper pixel wrote may differ")]
         #[arg(long)]
         exact: bool,
         #[arg(help = "How many threads work (by default, one per logical core)")]
@@ -189,6 +215,14 @@ enum Command {
             replacement shaders and engine-switches.txt beside this program. A package carries it in native/build.json")]
         #[arg(long, conflicts_with_all = ["diff", "require_equal"])]
         print: bool,
+        #[arg(help = "With --print, the digest of this very engine and these files, also when most of the programs \
+            another version prepared are kept (shader-generation.txt)")]
+        #[arg(long, requires = "print")]
+        exact: bool,
+        #[arg(help = "With --print, one line for the cards of each maker instead (nvidia, amd, intel): what serves one \
+            maker's cards alone counts in its line only. A package carries them in native/build.json too")]
+        #[arg(long, requires = "print")]
+        by_maker: bool,
         #[arg(help = "A folder of earlier tables to compare with")]
         #[arg(long)]
         diff: Option<PathBuf>,
@@ -196,6 +230,10 @@ enum Command {
         #[arg(long, requires = "diff")]
         require_equal: bool,
     },
+    #[command(subcommand)]
+    #[command(about = "Release tools: a version that changes a few shaders keeps the programs its players prepared with \
+        the version before, and has only those few made again")]
+    ShaderGeneration(tools::shader_generation::Asked),
     #[command(about = "Load a title's executable and bind its imports; run it with --execute")]
     Run {
         #[command(flatten)]
@@ -207,7 +245,7 @@ enum Command {
         #[arg(last = true)]
         title_args: Vec<String>,
     },
-    #[command(about = "Start a title; the desktop launcher calls it as `play -- <image>`")]
+    #[command(about = "Start a title by hand; the launcher calls `run <image> --execute`")]
     Play {
         #[command(flatten)]
         launch: Launch,
@@ -369,26 +407,6 @@ struct Launch {
     card_budget: Option<u64>,
 }
 
-const SKIP_INTRO_ARG: &str = "-skipToIIS";
-
-fn intro_skipped(mut args: Vec<String>) -> Vec<String> {
-    let off = std::env::var("COROQ_SKIP_INTRO").is_ok_and(|v| v.trim() == "0");
-    let scripted = ["BENCHMARK_RUN_DIR", "COROQ_KEYS_FILE"]
-        .iter()
-        .any(|name| std::env::var_os(name).is_some_and(|v| !v.is_empty()))
-        || std::env::var("COROQ_INPUT_SCRIPT_ONLY").is_ok_and(|v| v.trim() == "1");
-    let given = args.iter().any(|a| a.eq_ignore_ascii_case(SKIP_INTRO_ARG));
-    if !off && !scripted && !given {
-        args.push(SKIP_INTRO_ARG.to_owned());
-    }
-    tracing::info!(
-        skipped = !off && !scripted || given,
-        "intro movies: left out unless COROQ_SKIP_INTRO=0 (the settings' Skip intro movies) or a benchmark or \
-         scripted run plays"
-    );
-    args
-}
-
 impl Launch {
     fn start(self, execute: bool, title_args: &[String]) -> Result<()> {
         run::run(&self.exe, self.unimplemented, self.strict, execute, self.console,
@@ -449,6 +467,10 @@ impl Command {
         matches!(self, Command::Play { .. } | Command::Run { execute: true, .. })
             || (matches!(self, Command::Prepare { .. }) && prepare::is_child())
     }
+
+    fn makes_shaders(&self) -> bool {
+        self.runs_title() || matches!(self, Command::Prepare { .. } | Command::Precompile { .. })
+    }
 }
 
 struct LogFlushGuard;
@@ -474,6 +496,10 @@ fn main() -> ExitCode {
                 ExitCode::from(1)
             }
         };
+    }
+    if std::env::args_os().nth(1).is_some_and(|s| s == "--try-other-screen") {
+        let words = std::env::args_os().skip(2).map(|word| word.to_string_lossy().into_owned());
+        return if coroq_hle::plays_on_the_other_screen(words) { ExitCode::SUCCESS } else { ExitCode::from(3) };
     }
     if std::env::args_os().nth(1).is_some_and(|s| s == "--signal-quit") {
         let pid = std::env::args_os().nth(2).and_then(|s| s.to_str()?.trim().parse::<u32>().ok());
@@ -516,6 +542,11 @@ fn main() -> ExitCode {
             return ExitCode::SUCCESS;
         }
     };
+    if let Some(said) = coroq_base::profile_dir::refused() {
+        use coroq_base::profile_dir::{CODE, FIX, SAID};
+        coroq_base::problem::Problem { code: CODE, said: SAID, place: Some(&said), fix: FIX, exit: 1 }.say();
+        return ExitCode::from(1);
+    }
     if let Command::FrameReplay(asked) = &cli.command
         && let Err(e) = asked.surround()
     {
@@ -528,9 +559,10 @@ fn main() -> ExitCode {
     if matches!(cli.command, Command::Precompile { check: true, .. }) {
         precompile::note_variables();
     }
-    if session || preparing || matches!(cli.command, Command::Precompile { .. }) {
+    if cli.command.makes_shaders() {
         coroq_hle::settings::export_switches();
         simulated = cpu_as::pose();
+        few_cores::choose();
     }
     if session {
         start_session(preparing);
@@ -557,6 +589,7 @@ fn main() -> ExitCode {
         return ExitCode::from(1);
     }
     cpu_as::report();
+    few_cores::report();
     coroq_hle::platform::ram::report();
     coroq_telemetry::thread_name("coroq-main");
     coroq_telemetry::wait_for_profiler();
@@ -633,8 +666,8 @@ fn command(command: Command) -> Result<()> {
         } => {
             if let (Some(out), Some(profile)) = (digests, profile) {
                 let jobs = jobs.unwrap_or_else(tools::translate::every_core);
-                let plan = tools::translate::digests::Plan { validate, covered, reversed, jobs };
-                return tools::translate::digests::run(paths, &out, &profile, plan);
+                let plan = tools::translate::digests::Plan { validate, covered, reversed, as_before: false, share: None, jobs };
+                return tools::translate::digests::run(paths, &out, &profile, None, plan);
             }
             if let Some(n) = std::env::var("COROQ_VIEW_LIMIT").ok().and_then(|v| v.parse().ok()) {
                 coroq_hle::translate_as_host(n);
@@ -648,17 +681,30 @@ fn command(command: Command) -> Result<()> {
             }
             tools::shader_manifest::run(paths, &out, scratch, check, jobs)
         }
-        Command::ShaderKey { print: true, .. } => {
-            println!("{}", coroq_hle::modules::graphics::d3d12x::offline::build_key().map_err(anyhow::Error::msg)?);
+        Command::ShaderKey { print: true, exact, by_maker: true, .. } => {
+            use coroq_hle::modules::graphics::d3d12x::offline;
+            for (maker, key) in offline::keys_by_maker(exact).map_err(anyhow::Error::msg)? {
+                println!("{maker} {key}");
+            }
+            Ok(())
+        }
+        Command::ShaderKey { print: true, exact, .. } => {
+            use coroq_hle::modules::graphics::d3d12x::offline;
+            let key = if exact { offline::exact_key() } else { offline::build_key() };
+            println!("{}", key.map_err(anyhow::Error::msg)?);
             Ok(())
         }
         Command::ShaderKey { diff, require_equal, .. } => tools::shader_manifest::key(diff, require_equal),
-        Command::Run { launch, execute, title_args } => launch.start(execute, &title_args),
+        Command::ShaderGeneration(asked) => tools::shader_generation::run(asked),
+        Command::Run { launch, execute, title_args } => {
+            let title_args = if execute { intro::title_args(intro::Command::Run, title_args) } else { title_args };
+            launch.start(execute, &title_args)
+        }
         Command::Play { launch, experimental_render, title_args, .. } => {
             if experimental_render {
                 tracing::info!("launcher: --experimental-render has no separate renderer preset in this engine");
             }
-            launch.start(true, &intro_skipped(title_args))
+            launch.start(true, &intro::title_args(intro::Command::Play, title_args))
         }
         Command::Prepare { launch, route, manifest, mode, stop, follow_stdin, title_args } => {
             let background_requested = precompile::lower(None, false);
@@ -748,12 +794,38 @@ mod tests {
     #[test]
     fn the_shader_key_is_asked_alone_or_the_tables_are_compared() {
         let asked = |rest: &[&str]| Cli::try_parse_from([&["coroq-engine", "shader-key"], rest].concat()).map(|cli| cli.command);
-        assert!(matches!(asked(&["--print"]), Ok(Command::ShaderKey { print: true, diff: None, require_equal: false })));
-        assert!(matches!(asked(&[]), Ok(Command::ShaderKey { print: false, diff: None, require_equal: false })));
+        assert!(matches!(
+            asked(&["--print"]),
+            Ok(Command::ShaderKey { print: true, exact: false, by_maker: false, diff: None, require_equal: false })
+        ));
+        assert!(matches!(asked(&["--print", "--exact"]), Ok(Command::ShaderKey { print: true, exact: true, .. })));
+        assert!(matches!(asked(&["--print", "--by-maker"]), Ok(Command::ShaderKey { print: true, by_maker: true, .. })));
+        assert!(asked(&["--by-maker"]).is_err());
+        assert!(asked(&["--exact"]).is_err());
+        assert!(matches!(asked(&[]), Ok(Command::ShaderKey { print: false, diff: None, require_equal: false, .. })));
         assert!(matches!(
             asked(&["--diff", "tables", "--require-equal"]),
-            Ok(Command::ShaderKey { print: false, diff: Some(_), require_equal: true })
+            Ok(Command::ShaderKey { print: false, diff: Some(_), require_equal: true, .. })
         ));
         assert!(asked(&["--print", "--diff", "tables"]).is_err());
+    }
+
+    #[test]
+    fn the_game_its_preparation_the_check_and_the_workers_choose_the_form_of_the_shaders() {
+        let makes = |line: &str| {
+            let words = std::iter::once("coroq-engine").chain(line.split(' '));
+            Cli::try_parse_from(words).unwrap_or_else(|e| panic!("{line}: {e}")).command.makes_shaders()
+        };
+        for line in [
+            "play --console series-x -- game.exe",
+            "run --execute game.exe",
+            "prepare --console series-s game.exe",
+            "precompile --console series-s --manifest list.cqm",
+            "precompile --check --console series-x --manifest list.cqm",
+            "precompile --console series-x --manifest list.cqm --threads 4",
+        ] {
+            assert!(makes(line), "{line}");
+        }
+        assert!(!makes("shader-key"));
     }
 }

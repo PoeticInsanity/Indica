@@ -124,6 +124,18 @@ fn row(p: &mut Paint, row: &Row, y: f32, open: bool) {
         p.text(Style::Strong, &row.label, TEXT, y + tall - 16., RIGHT - TEXT, c(pal.muted, 1.));
         return;
     }
+    if let Kind::Banner = row.kind {
+        banner(p, row, y);
+        return;
+    }
+    if matches!(row.kind, Kind::Achievement { .. }) {
+        achievement(p, row, y);
+        return;
+    }
+    if row.kind == Kind::Filter {
+        filter_row(p, row, y);
+        return;
+    }
     let (x0, x1) = span(row.depth);
     let body = Rect::new(x0, y, x1 - x0, tall);
     if row.kind == Kind::Preset && !row.focused {
@@ -184,6 +196,72 @@ fn row(p: &mut Paint, row: &Row, y: f32, open: bool) {
     control(p, row, mid, share, open);
 }
 
+fn banner(p: &mut Paint, row: &Row, y: f32) {
+    let pal = pal();
+    let room = CONTROL_END - TEXT;
+    let mut dy = y + 4.;
+    for part in p.wrapped(Style::Note, &row.label, room).into_iter().take(4) {
+        p.text(Style::Note, &part, TEXT, dy + 8., room, c(pal.muted, 1.));
+        dy += 18.;
+    }
+}
+
+fn achievement(p: &mut Paint, row: &Row, y: f32) {
+    let pal = pal();
+    let trophy = matches!(row.kind, Kind::Achievement { trophy: true });
+    let body = Rect::new(LEFT, y, RIGHT - LEFT, row.kind.height());
+    if trophy {
+        p.round(body, RADIUS_ROW, c(pal.brass, if row.focused { 0.10 } else { 0.08 }));
+        p.edge(body, RADIUS_ROW, c(pal.brass, 0.55));
+    }
+    p.hit(body, Hit::Row(row.at));
+    let x0 = TEXT + if trophy { 34. } else { 0. };
+    if trophy {
+        p.icon(Icon::Trophy, TEXT, y + 20., 24., c(pal.brass, 1.));
+    }
+    let (value, status, line, at, of, unlocked) = match &row.control {
+        Control::Progress { value, status, line, at, of, unlocked, .. } => {
+            (value.as_str(), status.as_str(), line.as_str(), *at, (*of).max(1), *unlocked)
+        }
+        _ => ("", "", "", 0, 1, false),
+    };
+    let mut name_room = CONTROL_END - x0;
+    if let Some(flag) = &row.flag {
+        let fw = flag_width(p, flag);
+        self::flag(p, flag, CONTROL_END - fw, y + 18.);
+        name_room -= fw + 12.;
+    }
+    p.text(Style::Nav, &row.label, x0, y + 18., name_room.max(80.), c(pal.ink, 1.));
+    let room = CONTROL_END - x0;
+    let mut dy = y + 30.;
+    for part in p.wrapped(Style::Note, &row.under, room).into_iter().take(4) {
+        p.text(Style::Note, &part, x0, dy + 8., room, c(pal.muted, 1.));
+        dy += 16.;
+    }
+    let meta = y + 102.;
+    let value_ink = if unlocked {
+        c(if trophy { pal.brass } else { pal.teal }, 1.)
+    } else if at > 0 {
+        c(pal.accent_line, 1.)
+    } else {
+        c(pal.muted, 1.)
+    };
+    let value_end = p.text(Style::Step, value, x0, meta, room, value_ink);
+    let status_ink = if unlocked { c(pal.ink, 1.) } else { c(pal.muted, 1.) };
+    p.text(Style::Note, status, value_end + 10., meta + 0.5, (CONTROL_END - value_end - 10.).max(0.), status_ink);
+    let bar = Rect::new(x0, y + 112., room, 6.);
+    p.round(bar, 3., c(pal.hollow, 1.));
+    let share = if of == 0 { 0. } else { (f32::from(at) / f32::from(of)).clamp(0., 1.) };
+    if share > 0. {
+        let full = p.at(Rect::new(bar.x, bar.y, (bar.w * share).max(4.), bar.h));
+        let (a, b) = if trophy { (c(pal.brass, 1.), c(pal.copper, 1.)) } else { (lit(0.), lit(share)) };
+        p.out.round_shade(full, 3. * p.s, [a, b, a, b]);
+    }
+    if !line.is_empty() {
+        p.text(Style::Note, line, x0, y + 130., room, c(pal.muted, 1.));
+    }
+}
+
 fn chevron(p: &mut Paint, key: u64, open: bool, x: f32, mid: f32, size: f32, ink: Rgba) {
     let [turn] = p.motion.glide(Part::Turn(key), [f32::from(open)], motion::KNOB);
     p.icon_turned(Icon::Down, x, mid, size, ink, turn * std::f32::consts::PI);
@@ -221,7 +299,10 @@ fn preset(p: &mut Paint, row: &Row, y: f32, [name, note]: [&str; 2], lines: &[St
 }
 
 fn segments(names: &[String], measure: impl Fn(&str) -> f32) -> Option<Vec<f32>> {
-    let room = WIDE - 6.;
+    segments_in(names, measure, WIDE - 6.)
+}
+
+fn segments_in(names: &[String], measure: impl Fn(&str) -> f32, room: f32) -> Option<Vec<f32>> {
     let texts: Vec<f32> = names.iter().map(|n| measure(n)).collect();
     let count = names.len() as f32;
     let even = room / count;
@@ -230,6 +311,56 @@ fn segments(names: &[String], measure: impl Fn(&str) -> f32) -> Option<Vec<f32>>
     }
     let slack = (room - texts.iter().sum::<f32>()) / count;
     (slack >= 14.).then(|| texts.iter().map(|t| t + slack).collect())
+}
+
+fn filter_row(p: &mut Paint, row: &Row, y: f32) {
+    let pal = pal();
+    let body = Rect::new(LEFT, y, RIGHT - LEFT, row.kind.height());
+    p.hit(body, Hit::Row(row.at));
+    let mid = y + row.kind.height() / 2.;
+    let label_room = (p.measure(Style::Nav, &row.label) + 12.).min(260.);
+    let x0 = (TEXT + label_room + 12.).max(CONTROL - 140.);
+    let room = (CONTROL_END - x0).max(120.);
+    p.text(Style::Nav, &row.label, TEXT, mid, label_room, c(pal.ink, 1.));
+    let Control::Segments { names, picked, lists } = &row.control else { return };
+    if let Some(widths) = segments_in(names, |t| p.measure(Style::Step, t), room - 6.) {
+        let r = Rect::new(x0, mid - 17., room, 34.);
+        p.well(r);
+        let starts: Vec<f32> = widths
+            .iter()
+            .scan(x0 + 3., |x, w| {
+                let at = *x;
+                *x += w;
+                Some(at)
+            })
+            .collect();
+        if let Some(k) = picked.filter(|&k| k < widths.len()) {
+            let [x, w] = p.motion.glide(Part::Knob(row.key), [starts[k], widths[k]], motion::KNOB);
+            p.thumb(Rect::new(x, mid - 14., w, 28.));
+        }
+        for (k, name) in names.iter().enumerate() {
+            let ink = if Some(k) == *picked { c(pal.ink, 1.) } else { c(pal.muted, 1.) };
+            p.centred(Style::Step, name, starts[k] + widths[k] / 2., mid, widths[k], ink);
+            p.hit(Rect::new(starts[k], mid - 17., widths[k], 34.), Hit::Choice(row.at, k));
+        }
+    } else if *lists {
+        let r = Rect::new(x0, mid - 18., room, 36.);
+        p.well(r);
+        let name = picked.and_then(|k| names.get(k)).map_or("", String::as_str);
+        let style = if p.measure(Style::Text, name) > room - 50. { Style::Note } else { Style::Text };
+        p.text(style, name, x0 + 14., mid, room - 50., c(pal.ink, 1.));
+        chevron(p, row.key, false, CONTROL_END - 25., mid, 16., c(pal.muted, 1.));
+        p.hit(r, Hit::Value(row.at));
+    } else {
+        let name = picked.and_then(|k| names.get(k)).map_or("", String::as_str);
+        let leads = [picked.is_some_and(|k| k > 0), picked.is_none_or(|k| k + 1 < names.len())];
+        let ink = c(pal.ink, 1.);
+        p.icon(Icon::Previous, x0 + 6., mid, 18., ink.fade(if leads[0] { 1. } else { 0.3 }));
+        p.icon(Icon::Next, CONTROL_END - 24., mid, 18., ink.fade(if leads[1] { 1. } else { 0.3 }));
+        p.centred(Style::Text, name, x0 + room / 2., mid, room - 64., ink);
+        p.hit(Rect::new(x0, mid - 19., 34., 38.), Hit::Less(row.at));
+        p.hit(Rect::new(CONTROL_END - 34., mid - 19., 34., 38.), Hit::More(row.at));
+    }
 }
 
 pub(super) fn control(p: &mut Paint, row: &Row, mid: f32, share: f32, open: bool) {
@@ -282,6 +413,9 @@ pub(super) fn control(p: &mut Paint, row: &Row, mid: f32, share: f32, open: bool
             kit::quiet(p.out, box_, p.s);
             p.centred(Style::Step, word, r.x + wide / 2., mid, wide - 16., c(pal.ink, 1.));
             p.hit(r, Hit::Value(at));
+        }
+        Control::Progress { value: text, .. } => {
+            p.right(Style::Text, text, CONTROL_END, mid, WIDE, value);
         }
     }
     p.out.fade = fade;

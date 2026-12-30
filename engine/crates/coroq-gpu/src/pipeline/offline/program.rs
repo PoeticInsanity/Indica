@@ -5,7 +5,9 @@ use std::io::{ErrorKind, Write};
 use std::path::Path;
 use std::sync::OnceLock;
 
-use super::windows_cache;
+use coroq_shader::emit::was;
+
+use super::{build_key, windows_cache};
 use crate::host::vendor_profile::{self, Lever};
 
 const FOLDER_SWITCH: &str = "COROQ_PREP_PER_FOLDER";
@@ -16,8 +18,13 @@ pub(super) fn name_of(path: &Path) -> Option<String> {
     (!name.is_empty()).then(|| name.to_ascii_lowercase())
 }
 
+static NAME: OnceLock<Option<String>> = OnceLock::new();
+
+pub(super) fn stand_in(file: &str) -> bool {
+    NAME.set(name_of(Path::new(file))).is_ok()
+}
+
 fn name() -> Option<&'static str> {
-    static NAME: OnceLock<Option<String>> = OnceLock::new();
     NAME.get_or_init(|| name_of(&std::env::current_exe().ok()?)).as_deref()
 }
 
@@ -74,7 +81,7 @@ pub(super) fn feed_context(h: &mut blake3::Hasher) {
         h.update(b"driver cache program ");
         h.update(program.as_bytes());
         h.update(&[0]);
-        if let Ok(key) = super::build_key() {
+        if let Ok(key) = if was::held() { build_key::installed_here() } else { build_key::exact_here() } {
             h.update(key.as_bytes());
         }
         if let Some(folder) = folder {
@@ -92,11 +99,11 @@ pub(super) fn feed_context(h: &mut blake3::Hasher) {
             emptied,
             "pipelines: the preparation is kept per engine program, the name the NVIDIA driver keys its own shader \
              cache on: a program of another name is prepared again, and so is another shader key (shader-key \
-             --print), at which the launcher empties the driver's cache; every pipeline is loaded from its blob in \
-             that program so that the driver fills its cache for it ({}: on on NVIDIA cards, 0 off, 1 on); Windows keeps \
-             the driver's work per folder of the program, so the same program in another folder than the first is \
-             prepared again too ({FOLDER_SWITCH}=0: not), and so is one whose folder Windows emptied since (emptied: how \
-             many times)",
+             --print --by-maker), at which the launcher empties the driver's cache; every pipeline is loaded from its \
+             blob in that program so that the driver fills its cache for it ({}: on on NVIDIA cards, 0 off, 1 on); \
+             Windows keeps the driver's work per folder of the program, so the same program in another folder than the \
+             first is prepared again too ({FOLDER_SWITCH}=0: not), and so is one whose folder Windows emptied since \
+             (emptied: how many times)",
             Lever::PrepPerExe.switch()
         );
     });
@@ -109,11 +116,11 @@ mod tests {
 
     #[test]
     fn the_program_is_its_file_name_in_lower_case() {
-        assert_eq!(name_of(Path::new(r"D:\x\native\Coroq-Engine-Test.exe")).as_deref(), Some("coroq-engine-test.exe"));
-        assert_ne!(name_of(Path::new(r"D:\x\native\coroq-engine-test.exe")), name_of(Path::new(r"D:\x\native\coroq-engine.exe")));
-        assert_eq!(name_of(Path::new(r"C:\Users\a\Desktop\b\native\coroq-engine.exe")).as_deref(), Some("coroq-engine.exe"));
+        assert_eq!(name_of(Path::new(r"C:\x\native\Coroq-Engine-Test.exe")).as_deref(), Some("coroq-engine-test.exe"));
+        assert_ne!(name_of(Path::new(r"C:\x\native\coroq-engine-test.exe")), name_of(Path::new(r"C:\x\native\coroq-engine.exe")));
+        assert_eq!(name_of(Path::new("C:\\Users\\a\\Desktop\\b\\native\\coroq-engine.exe")).as_deref(), Some("coroq-engine.exe"));
         assert_eq!(
-            name_of(Path::new(r"D:\one\coroq-engine.exe")),
+            name_of(Path::new(r"C:\one\coroq-engine.exe")),
             name_of(Path::new(r"E:\two\other\COROQ-ENGINE.EXE"))
         );
         assert_eq!(name_of(Path::new(r"\")), None);
@@ -124,9 +131,9 @@ mod tests {
         let prepared = std::env::temp_dir().join(format!("coroq-program-folder-{}", std::process::id()));
         std::fs::create_dir_all(&prepared).unwrap();
         let mark = |path: &str| mark_of(Path::new(path)).unwrap();
-        let (one, two) = (mark(r"D:\one\native\coroq-engine.exe"), mark(r"D:\two\native\coroq-engine.exe"));
+        let (one, two) = (mark(r"C:\one\native\coroq-engine.exe"), mark(r"C:\two\native\coroq-engine.exe"));
         assert_ne!(one, two);
-        assert_eq!(one, mark(r"d:\ONE\Native\Coroq-Engine.exe"));
+        assert_eq!(one, mark(r"c:\ONE\Native\Coroq-Engine.exe"));
 
         assert!(!moved(&prepared, &one), "the first folder is the one the shaders were prepared in");
         assert_eq!(std::fs::read_to_string(prepared.join(FIRST_FOLDER)).unwrap(), one);

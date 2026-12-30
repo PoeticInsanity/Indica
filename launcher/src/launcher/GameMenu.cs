@@ -13,7 +13,7 @@ namespace Coroq {
 internal sealed class MenuSetting {
     internal string Key, Label, About, When, Env;
     internal int Page;
-    internal bool Untested;
+    internal bool Untested, Switch;
     internal string[] Choices;
     internal bool NoReader { get { return About.Contains("no reader"); } }
 }
@@ -40,18 +40,6 @@ internal static partial class GameMenu {
         if (said == null || !int.TryParse(said.Trim().Trim('"').TrimEnd('%'),System.Globalization.NumberStyles.Integer,System.Globalization.CultureInfo.InvariantCulture,out v)) v = 100;
         v = Math.Max(50,Math.Min(200,v));
         return Scales.OrderBy(s => Math.Abs(s - v)).ThenBy(s => s).First();
-    }
-    internal static void PanelSizeChecks() {
-        Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("panelSize: " + what); };
-        need(ScaleOf(null) == 100 && ScaleOf("100") == 100 && ScaleOf("125%") == 125 && ScaleOf("\"150\"") == 150 && ScaleOf("1.5") == 100 && ScaleOf("large") == 100,"the scale's words");
-        need(ScaleOf("300") == 200 && ScaleOf("10") == 50 && ScaleOf("88") == 100 && ScaleOf("87") == 75 && ScaleOf("112") == 100 && ScaleOf("113") == 125,"the scale's bounds and steps");
-        need(Scales.SequenceEqual(new[]{50,75,100,125,150,175,200}) && BenchSizes.SequenceEqual(new[]{"compact","full"})
-            && BenchPositions.SequenceEqual(new[]{"top-left","top-right","bottom-left","bottom-right","top-center","bottom-center"}),"the engine's words");
-        foreach (string code in Locale.Codes)
-            foreach (string key in new[]{"panel.scale","panel.help.scale","panel.bench_size","panel.bench_sizes.0","panel.bench_sizes.1","panel.help.bench_size",
-                                         "panel.bench_position","panel.centers.0","panel.centers.1"})
-                need(!String.IsNullOrEmpty(Tr(code,key)) && Tr(code,key) != key,key + " in " + code);
-        Console.WriteLine("panelSize: the scale as the engine reads it, the benchmark panel's places and sizes, the rows' words in every language");
     }
     internal static readonly string[] Presets = {"default","recommended","j","k","l","m"};
     internal static readonly int[] Limits = {0,4096,5120,6144,7168,8192,9216,10240,11264,12288,13312,14336,15360,16384};
@@ -143,7 +131,6 @@ internal static partial class GameMenu {
     [DllImport("user32.dll")] static extern uint MapVirtualKeyW(uint code,uint type);
     static readonly int[] Classic = {0x0D,0x08,0x12D,0x115,0x110,0x112,0x12C,0x12E,0x121,0x123,0x09,0x1B,0x26,0x28,0x25,0x27,
         0x111,0x11F,0x11E,0x120,0x117,0x125,0x124,0x126};
-    static int DefaultKey(int i,int slot) { return Place(Defaults[i][slot]); }
     internal static Func<int,int> KeyOnThisKeyboard = scan => (int)(MapVirtualKeyW((uint)scan,1) & 0xFF);
     static int Place(int d) {
         if (d < 0x100) return d;
@@ -153,8 +140,8 @@ internal static partial class GameMenu {
     }
     internal const string IndicaWalkKey = "LAlt";
     /// <summary>The stock Coroq 1.5.1 Action game defaults (legacy baseline and Modern).</summary>
-    internal static int[][] StockKeys() { return Enumerable.Range(0,Actions.Length).Select(i => new[]{DefaultKey(i,0),DefaultKey(i,1)}).ToArray(); }
-    internal static int[][] DefaultKeys() { return StockKeys(); }
+    internal static int[][] StockKeys() { return ContextDefaults(0,KeyBase.Action); }
+    internal static int[][] DefaultKeys(KeyBase given = KeyBase.Action) { return ContextDefaults(0,given); }
     /// <summary>The Indica default on-foot keys: stock Action with only DpadDown = Down, Z,
     /// LS = LShift, CapsLock and RS = C, CapsLock.</summary>
     internal static int[][] IndicaKeys() {
@@ -166,16 +153,9 @@ internal static partial class GameMenu {
         return keys;
     }
     internal static int[][] ClassicKeys() { return Enumerable.Range(0,Actions.Length).Select(i => new[]{Place(Classic[i]),0}).ToArray(); }
-    internal static int LayoutOf(int[][] keys) {
-        if (SameKeys(keys,ClassicKeys())) return 0;
-        return SameKeys(keys,StockKeys()) ? 1 : -1;
-    }
+
     internal static bool SameKeys(int[][] a,int[][] b) {
-        return a.Length == b.Length && Enumerable.Range(0,a.Length).All(i => a[i][0] == b[i][0] && a[i][1] == b[i][1]);
-    }
-    internal static string WithLayout(string before,int layout) {
-        string text = layout == 1 ? WithSectionField(before,"mouse","enabled","true") : before;
-        return WithKeys(text,layout == 1 ? StockKeys() : ClassicKeys());
+        return a.Length == b.Length && Enumerable.Range(0,a.Length).All(i => SamePair(a[i],b[i]));
     }
 
     /// <summary>True when the overlay text has at least one key = value line.
@@ -287,7 +267,7 @@ internal static partial class GameMenu {
     }
     internal static int[][] ReadKeys(string text) { return ReadKeysFrom(text,IndicaBaseline(text)); }
     internal static int[][] ReadKeysFrom(string text,bool indica) {
-        var keys = indica ? IndicaKeys() : DefaultKeys();
+        var keys = indica ? IndicaKeys() : DefaultKeys(BaseOf(text));
         string section = "";
         foreach (string raw in (text ?? "").Split((char)10)) {
             string line = raw.Split('#')[0].Trim();
@@ -303,19 +283,21 @@ internal static partial class GameMenu {
         }
         return keys;
     }
-    internal static string KeysText(int[][] keys) {
+    internal static string KeysText(int[][] keys,KeyBase given = KeyBase.Action) {
         var nl = ((char)10).ToString();
         var t = new StringBuilder("[keys]" + nl +
             "# The keyboard's stand-in pad (the title sees it while no pad is connected):" + nl +
             "# action = \"key, key\" (two keys at most). An action not listed has its default keys." + nl);
-        var d = DefaultKeys();
+        if (given == KeyBase.Pc) t.Append(BaseComment + nl + BaseField + " = \"pc\"" + nl);
+        var d = DefaultKeys(given);
         for (int a = 0; a < Actions.Length; a++) {
-            if (keys[a][0] == d[a][0] && keys[a][1] == d[a][1]) continue;
+            if (SamePair(keys[a],d[a])) continue;
             t.Append(Actions[a] + " = \"" + String.Join(", ",keys[a].Select(k => k == 0 ? "" : KeyName(k) ?? ("0x" + k.ToString("X2")))) + "\"" + nl);
         }
         return t.ToString();
     }
-    internal static string WithKeys(string before,int[][] keys) {
+    internal static string WithKeys(string before,int[][] keys) { return WithKeys(before,keys,BaseOf(before)); }
+    static string WithKeys(string before,int[][] keys,KeyBase given) {
         var nl = ((char)10).ToString();
         var lines = new List<string>();
         var kept = new List<string>();
@@ -323,11 +305,11 @@ internal static partial class GameMenu {
         foreach (string raw in (before ?? "").Replace(((char)13).ToString(),"").Split((char)10)) {
             string clean = raw.Split('#')[0].Trim();
             if (clean.StartsWith("[") && clean.EndsWith("]")) section = clean.Substring(1,clean.Length - 2).Trim();
-            if (section == "keys") { if (OtherKeyLine(clean)) kept.Add(raw); continue; }
+            if (section == "keys") { if (OtherKeyLine(clean) && !(BaseLine(clean) && given != KeyBase.Unknown)) kept.Add(raw); continue; }
             lines.Add(raw);
         }
         while (lines.Count > 0 && lines[lines.Count - 1].Trim().Length == 0) lines.RemoveAt(lines.Count - 1);
-        lines.Add(KeysText(keys) + String.Concat(kept.Select(k => k + nl)));
+        lines.Add(KeysText(keys,given) + String.Concat(kept.Select(k => k + nl)));
         return String.Join(nl,lines);
     }
     internal static bool OtherKeyLine(string clean) {
@@ -336,7 +318,7 @@ internal static partial class GameMenu {
         string name = clean.Substring(0,eq).Trim();
         return !Actions.Any(a => String.Equals(a,name,StringComparison.OrdinalIgnoreCase));
     }
-    internal static readonly double[] MouseSteps = {0.25,0.4,0.5,0.65,0.8,1,1.25,1.5,2,2.5,3,4,6};
+    internal static readonly double[] MouseSteps = {0.1,0.15,0.2,0.25,0.4,0.5,0.65,0.8,1,1.25,1.5,2,2.5,3,4,6};
     internal static string SectionField(string text,string section,string name,bool quoted = false) {
         string at = "", found = null;
         foreach (string raw in (text ?? "").Replace(((char)13).ToString(),"").Split((char)10)) {

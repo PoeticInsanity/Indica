@@ -3,7 +3,7 @@
 
 use std::sync::OnceLock;
 
-use super::{dlssfg, fsrswap, unlocker, xefg};
+use super::{dlssfg, fsrswap, losses, unlocker, xefg};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Maker {
@@ -31,6 +31,32 @@ pub enum Picked {
     Dlss,
     Fsr,
     Xess,
+}
+
+impl Picked {
+    pub(super) fn word(self) -> &'static str {
+        match self {
+            Picked::Auto => "auto",
+            Picked::Dlss => "dlss",
+            Picked::Fsr => "fsr",
+            Picked::Xess => "xess",
+        }
+    }
+
+    pub(super) fn of_word(word: &str) -> Option<Self> {
+        [Picked::Auto, Picked::Dlss, Picked::Fsr, Picked::Xess].into_iter().find(|picked| picked.word() == word)
+    }
+}
+
+impl From<Option<dlssfg::Generator>> for Picked {
+    fn from(asked: Option<dlssfg::Generator>) -> Self {
+        match asked {
+            None => Picked::Auto,
+            Some(dlssfg::Generator::Dlss) => Picked::Dlss,
+            Some(dlssfg::Generator::Fsr) => Picked::Fsr,
+            Some(dlssfg::Generator::Xess) => Picked::Xess,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -88,8 +114,6 @@ impl Start {
         match self.fsr_switch {
             _ if fsr4 && self.warp => return (Maker::Engine, WARPED),
             Some(true) => return (Maker::Amd, "COROQ_FSR_SWAPCHAIN=1"),
-            Some(false) if fsr4 => return (Maker::Engine, "COROQ_FSR_SWAPCHAIN=0"),
-            None if fsr4 => return (Maker::Amd, "FSR 4 frame generation is on at this start"),
             _ => {}
         }
         if self.generating {
@@ -119,8 +143,13 @@ fn switch_of(value: Option<&str>) -> Option<bool> {
 
 static START: OnceLock<Start> = OnceLock::new();
 
+pub(super) fn picked_now() -> Picked {
+    if xefg::chosen() { Picked::Xess } else { dlssfg::picked() }
+}
+
 pub fn decide() {
-    let picked = if xefg::chosen() { Picked::Xess } else { dlssfg::picked() };
+    let picked = picked_now();
+    losses::at_start(picked);
     let _ = START.set(Start {
         streamline: unlocker::route_taken(),
         arc: arc_asks_xess(std::env::var("COROQ_ARC_XESS_GENERATION").ok().as_deref()) && crate::host::adapter::device_is_arc(),
@@ -150,6 +179,10 @@ pub(crate) fn takes_xess() -> bool {
 
 pub(crate) fn takes_amd() -> bool {
     on_this_card().maker() == Maker::Amd
+}
+
+pub fn gives_fsr_to_amd(fsr4: bool) -> bool {
+    Start { fsr4, generating: true, ..Start::now(Picked::Fsr) }.maker() == Maker::Amd
 }
 
 pub fn amd_driver_can_pace() -> bool {
@@ -197,17 +230,17 @@ mod tests {
     #[test]
     fn the_generator_generation_the_card_and_the_switches_name_one_maker() {
         use Maker::{Amd as A, Engine as E, Xess as X};
-        for (picked, generating, other_card, rx_9000) in [
-            (Picked::Auto, false, [E, E, E, E, A], [E, E, E, E, A]),
-            (Picked::Auto, true, [E, E, E, E, A], [A, A, A, E, A]),
-            (Picked::Dlss, false, [E, E, E, E, A], [E, E, E, E, A]),
-            (Picked::Dlss, true, [E, E, E, E, A], [E, E, E, E, A]),
-            (Picked::Fsr, false, [E, E, E, E, A], [E, E, E, E, A]),
-            (Picked::Fsr, true, [E, E, E, E, A], [A, A, A, E, A]),
-            (Picked::Xess, false, [E, E, X, E, A], [E, E, X, E, A]),
-            (Picked::Xess, true, [X, E, X, X, X], [X, E, X, X, X]),
+        for (picked, generating, made) in [
+            (Picked::Auto, false, [E, E, E, E, A]),
+            (Picked::Auto, true, [E, E, E, E, A]),
+            (Picked::Dlss, false, [E, E, E, E, A]),
+            (Picked::Dlss, true, [E, E, E, E, A]),
+            (Picked::Fsr, false, [E, E, E, E, A]),
+            (Picked::Fsr, true, [E, E, E, E, A]),
+            (Picked::Xess, false, [E, E, X, E, A]),
+            (Picked::Xess, true, [X, E, X, X, X]),
         ] {
-            for (fsr4, made) in [(false, other_card), (true, rx_9000)] {
+            for fsr4 in [false, true] {
                 let start = Start { picked, generating, fsr4, ..Start::default() };
                 let makers = SWITCHES.map(|(xess_switch, fsr_switch)| Start { xess_switch, fsr_switch, ..start }.maker());
                 assert_eq!(makers, made, "{picked:?} {generating} {fsr4}");

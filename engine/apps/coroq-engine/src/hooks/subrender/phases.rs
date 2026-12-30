@@ -65,7 +65,10 @@ struct Bound {
     raise: bool,
     raise_every_part: bool,
     lighting_first: bool,
-    seat: Option<i32>,
+    seats: [Option<schedule::Seat>; 2],
+    rays_are_off: fn() -> bool,
+    update_is_late: fn() -> bool,
+    flow_shows: fn() -> bool,
     long_first: Option<LongFirst>,
     own_core: OwnCore,
     stand: Stand,
@@ -165,10 +168,11 @@ static BOOST_TURNS: Turns = Turns::of(BOOST);
 
 thread_local! {
     static RUNS_AHEAD: Cell<bool> = const { Cell::new(false) };
-    static SEATED: Cell<Option<Raise>> = const { Cell::new(None) };
+    static SEATED: Cell<Option<(i32, Raise)>> = const { Cell::new(None) };
 }
 
 static SEATS: AtomicU64 = AtomicU64::new(0);
+static SEAT_CHANGES: AtomicU64 = AtomicU64::new(0);
 
 const MOST_HELD: usize = 16;
 static HELD: [AtomicUsize; MOST_HELD] = [const { AtomicUsize::new(0) }; MOST_HELD];
@@ -212,9 +216,9 @@ fn run(b: &Bound, task: usize, context: usize, async_context: usize) -> u64 {
     } else {
         unsafe { schedule::phase_of(task, &b.layout) }
     };
-    if let Some(seat) = b.seat
-        && SEATED.get().is_some() != SEAT_TURNS.on()
-    {
+    let seat = b.seats[usize::from(SEAT_TURNS.on())]
+        .and_then(|seat| seat.now(b.rays_are_off, b.update_is_late, b.flow_shows));
+    if SEATED.get().map(|(seat, _)| seat) != seat {
         change_seat(seat);
     }
     let of = phase.filter(|_| frame_chain::on()).map(|p| (p.id, split::part_of(p.at)));
@@ -271,18 +275,17 @@ fn run(b: &Bound, task: usize, context: usize, async_context: usize) -> u64 {
 }
 
 #[cold]
-fn change_seat(seat: i32) {
+fn change_seat(seat: Option<i32>) {
+    SEAT_CHANGES.fetch_add(1, Ordering::Relaxed);
     let higher = |raised| u64::from(matches!(raised, Raise::From(_)));
-    if let Some(raised) = SEATED.take() {
-        SEATS.fetch_sub(higher(raised), Ordering::Relaxed);
-        put_back(raised);
-        return;
-    }
+    let held = SEATED.take().map_or(Raise::Kept, |(_, raised)| raised);
     let error = unsafe { GetLastError() };
-    let raised = schedule::raise(&mut CurrentThread, seat);
-    SEATS.fetch_add(higher(raised), Ordering::Relaxed);
-    SEATED.set(Some(raised));
+    let (raised, done) = schedule::reseat(&mut CurrentThread, held, seat);
     unsafe { SetLastError(error) };
+    RESTORE_FAILURES.fetch_add(u64::from(!done), Ordering::Relaxed);
+    SEATS.fetch_add(higher(raised), Ordering::Relaxed);
+    SEATS.fetch_sub(higher(held), Ordering::Relaxed);
+    SEATED.set(seat.map(|seat| (seat, raised)));
 }
 
 fn put_back(raised: Raise) {
@@ -559,7 +562,7 @@ fn log_if_due(b: &Bound) {
         "render phases: {} waves handed out ({} woken after their last sentinel, {} before it), {} tasks put \
          ahead there, {} picked by a thread back for more ({} over a head that waits, {} queue scans spared by the \
          wave's bound), {} taken in the title's order past a head that waits; {} critical phases raised above normal \
-         ({} failed, {} not put back), {} recording threads seated higher; longest smoothed: {}",
+         ({} failed, {} not put back), {} recording threads seated higher, after {} changes; longest smoothed: {}",
         count(&WAVES),
         count(&WAVES_HELD),
         count(&WAVES_NOT_HELD),
@@ -572,6 +575,7 @@ fn log_if_due(b: &Bound) {
         count(&RAISE_FAILURES),
         count(&RESTORE_FAILURES),
         count(&SEATS),
+        count(&SEAT_CHANGES),
         phases.join(", ")
     );
     compute_use::log(&DURATION_KEYS);
@@ -712,6 +716,10 @@ pub(super) fn install(
         || "set by the switch".to_owned(),
         |[usable, fast]| format!("{usable} usable processors, {fast} of them on the fast cores"),
     );
+    let bare_cores = !raise && {
+        use coroq_hle::platform::processors::{cores, fast, usable};
+        schedule::bare_cores([usable(), fast(), cores()])
+    };
     tracing::info!(
         "render phases: order {order:?} (COROQ_PHASE_ORDER), critical phases raised above normal: \
          {raise} ({seen}; COROQ_PHASE_BOOST, on by default from {RAISE_FROM}, or {RAISE_FROM_FAST} on the fast cores), \
@@ -769,6 +777,7 @@ pub(super) fn install(
             ),
         )
     };
+    let stand = Stand::asked(threads);
     let bound = Bound {
         base,
         queue_lock,
@@ -796,10 +805,13 @@ pub(super) fn install(
         raise,
         raise_every_part,
         lighting_first,
-        seat: schedule::recorder_seat(seat_asked.as_deref(), raise),
+        seats: schedule::recorder_seats(seat_asked.as_deref(), raise, bare_cores),
+        rays_are_off: coroq_hle::structures::title_shadows_off,
+        update_is_late: crate::hooks::update_lead::is_late,
+        flow_shows: coroq_hle::middle_image::follows,
         long_first: LongFirst::asked(),
         own_core: OwnCore::asked(),
-        stand: Stand::asked(),
+        stand,
         placed: Instant::now(),
     };
     if BOUND.set(bound).is_err() {
@@ -812,6 +824,7 @@ pub(super) fn install(
         return;
     }
     RUNS_THE_TASKS.store(true, Ordering::Release);
+    coroq_hle::lists_noted::recorders_go_to(stand.processors());
     let mut detour = Some(detoured);
     let mut started = None;
     let mut start_detoured =
@@ -851,10 +864,19 @@ pub(super) fn install(
             .ok()
             .is_none_or(|v| !["0", "off", "false", "no"].iter().any(|s| v.trim().eq_ignore_ascii_case(s)));
     FAST_PICK.store(fast, Ordering::Release);
+    let seat_told = |on: bool| {
+        let seat = BOUND.get().and_then(|b| b.seats[usize::from(on)]);
+        seat.map_or_else(|| "as the title sets it".to_owned(), schedule::Seat::told)
+    };
     tracing::info!(
-        "render phases: the recording threads run at priority {} from their first task (COROQ_RECORDER_PRIORITY: \
-         2 by default where critical phases are raised, 1, or 0 to leave them as the title sets them)",
-        BOUND.get().and_then(|b| b.seat).map_or_else(|| "as the title sets it".to_owned(), |p| format!("{p:+}"))
+        "render phases: the recording threads run at priority {} from their first task, {} while its turns are off \
+         ({}; COROQ_RECORDER_PRIORITY: 2 by default where critical phases are raised, and on six processors that share \
+         no core, while Indica Flow shows no image, 1, below the threads of the game's \
+         update where those have theirs, COROQ_JOB_PRIORITY, auto, below them only without ray tracing, while the \
+         update is done after the render thread, or 0 to leave them as the title sets them)",
+        seat_told(true),
+        seat_told(false),
+        schedule::seat_rule(seat_asked.as_deref(), raise, bare_cores)
     );
     if coroq_hle::lists_noted::by_phase() {
         tracing::info!(
@@ -953,7 +975,10 @@ mod tests {
                 raise: false,
                 raise_every_part: false,
                 lighting_first: true,
-                seat: None,
+                seats: [None; 2],
+                rays_are_off: || true,
+                update_is_late: || false,
+                flow_shows: || false,
                 long_first: None,
                 own_core: OwnCore::Never,
                 stand: Stand::BESIDE,
@@ -980,15 +1005,122 @@ mod tests {
     }
 
     #[test]
-    fn a_recording_thread_leaves_its_seat_and_takes_it_again() {
+    fn a_recording_thread_takes_each_seat_from_its_own_and_goes_back_to_it() {
         std::thread::spawn(|| {
             let own = CurrentThread.get();
-            let seen = [(); 4].map(|()| {
-                change_seat(schedule::SEAT);
+            let at = |seat| (seat, Some((seat, Raise::From(own))));
+            let seen = [Some(2), None, Some(1), Some(2), Some(1), None].map(|seat| {
+                change_seat(seat);
                 (CurrentThread.get(), SEATED.get())
             });
-            let seated = (schedule::SEAT, Some(Raise::From(own)));
-            assert_eq!(seen, [seated, (own, None), seated, (own, None)]);
+            assert_eq!(seen, [at(2), (own, None), at(1), at(2), at(1), (own, None)]);
+        })
+        .join()
+        .unwrap();
+    }
+
+    extern "system" fn does_nothing(_: usize, _: usize, _: usize) -> u64 {
+        0
+    }
+
+    #[test]
+    fn the_seats_change_by_turns_while_the_threads_record() {
+        const CHILD: &str = "COROQ_TEST_RECORDER_SEATS_CHILD";
+        if std::env::var_os(CHILD).is_none() {
+            let mut child = std::process::Command::new(std::env::current_exe().unwrap());
+            child.args(["--exact", std::thread::current().name().unwrap(), "--nocapture"]);
+            let told = child.env(CHILD, "1").env("COROQ_TURNS", format!("{RECORDER_SEAT}:1w")).output().unwrap();
+            let [out, error] = [&told.stdout, &told.stderr].map(|text| String::from_utf8_lossy(text));
+            return assert!(told.status.success() && out.contains("1 passed"), "{out}{error}");
+        }
+        let mut title = Title::of(&[(0x500, None)]);
+        let task = &raw const title.tasks[0].0 as usize;
+        let seats = schedule::recorder_seats(Some("1"), true, false);
+        let bound = Bound { run_task: does_nothing, seats, ..title.bound() };
+        let (mut seen, until) = (Vec::new(), Instant::now() + Duration::from_secs(20));
+        while seen.len() < 4 && Instant::now() < until {
+            run(&bound, task, 0, 0);
+            if seen.last() != Some(&CurrentThread.get()) {
+                seen.push(CurrentThread.get());
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(seen, [1, 2, 1, 2], "below the update, as before, below it again");
+        assert_eq!(SEAT_CHANGES.load(Ordering::Relaxed), 4);
+    }
+
+    #[test]
+    fn a_task_gives_its_thread_the_seat_of_the_turn() {
+        std::thread::spawn(|| {
+            let mut title = Title::of(&[(0x500, None)]);
+            let task = &raw const title.tasks[0].0 as usize;
+            let own = CurrentThread.get();
+            let seen = [[None, Some(2)], [Some(2), Some(1)], [Some(2), None], [None; 2], [Some(2); 2]].map(|seats| {
+                let seats = seats.map(|seat| seat.map(schedule::Seat::at));
+                run(&Bound { run_task: does_nothing, seats, ..title.bound() }, task, 0, 0);
+                CurrentThread.get()
+            });
+            assert_eq!(seen, [2, 1, own, own, 2]);
+        })
+        .join()
+        .unwrap();
+    }
+
+    #[test]
+    fn a_recording_thread_goes_below_the_update_only_without_rays_while_that_one_is_done_last() {
+        thread_local! {
+            static LATE: Cell<bool> = const { Cell::new(false) };
+            static RAYS: Cell<bool> = const { Cell::new(false) };
+        }
+        std::thread::spawn(|| {
+            let mut title = Title::of(&[(0x500, None)]);
+            let task = &raw const title.tasks[0].0 as usize;
+            let own = CurrentThread.get();
+            let cases = [
+                ("auto", false, false),
+                ("auto", true, false),
+                ("auto", true, true),
+                ("auto", true, false),
+                ("auto", false, true),
+                ("2", true, false),
+                ("0", true, false),
+            ];
+            let seen = cases.map(|(asked, late, rays)| {
+                LATE.set(late);
+                RAYS.set(rays);
+                let seats = schedule::recorder_seats(Some(asked), true, false);
+                let bound = Bound {
+                    run_task: does_nothing,
+                    seats,
+                    rays_are_off: || !RAYS.get(),
+                    update_is_late: || LATE.get(),
+                    ..title.bound()
+                };
+                run(&bound, task, 0, 0);
+                CurrentThread.get()
+            });
+            assert_eq!(seen, [2, 1, 2, 1, 2, 2, own]);
+        })
+        .join()
+        .unwrap();
+    }
+
+    #[test]
+    fn a_thread_of_six_bare_cores_leaves_its_seat_once_coroq_flow_shows_images_and_takes_it_again() {
+        thread_local!(static FLOW: Cell<bool> = const { Cell::new(false) });
+        std::thread::spawn(|| {
+            let mut title = Title::of(&[(0x500, None)]);
+            let task = &raw const title.tasks[0].0 as usize;
+            let own = CurrentThread.get();
+            let seen = [None, Some("0"), Some("1"), Some("2")].map(|asked| {
+                [false, true, true, false].map(|shows| {
+                    FLOW.set(shows);
+                    let seats = schedule::recorder_seats(asked, false, true);
+                    run(&Bound { run_task: does_nothing, seats, flow_shows: || FLOW.get(), ..title.bound() }, task, 0, 0);
+                    CurrentThread.get()
+                })
+            });
+            assert_eq!(seen, [[2, own, own, 2], [own; 4], [1; 4], [2; 4]]);
         })
         .join()
         .unwrap();
@@ -1010,7 +1142,7 @@ mod tests {
                 let bound = Bound {
                     run_task: sees,
                     weights: WEIGHTS,
-                    seat: Some(schedule::SEAT),
+                    seats: [None, Some(schedule::Seat::at(schedule::SEAT))],
                     long_first: LongFirst::read(asked),
                     ..title.bound()
                 };

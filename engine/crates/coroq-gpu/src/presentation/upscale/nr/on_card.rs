@@ -1,5 +1,9 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
+//
+// Indica integration: Candy v1.5.1 guide-input wiring for IndicaFX (source stand
+// be98f993ba31daf14b76654d35b8aee0ebde0852; archive SHA-256
+// 82321c38155c4743efe7db6423adbe64db52c33305745cf5e59459c7e6652936).
 
 mod moving;
 pub(crate) mod queued;
@@ -22,6 +26,7 @@ use crate::presentation::upscale::rr::bench::Bench;
 const FOLDER: &str = "COROQ_TEST_NR_PICTURES";
 const TRIAL: &str = "COROQ_DLSS_NR_AS_RTX40";
 const TEXT_ON_SCREEN: &str = "__NGX_SHOW_INDICATOR";
+const SOFTWARE: &str = "COROQ_D3D12_WARP";
 const PROGRAM: &str = "coroq-nr-card.exe";
 const UNLOCKER: &str = r"mfg-unlocker\MFGUnlocker.dll";
 const UNLOCKER_SETTINGS: &str = "RTX40MFG-UI.ini";
@@ -138,6 +143,7 @@ impl Shown {
             render: self.size,
             vectors_size: self.size,
             vectors_scale: [1.0; 2],
+            vectors_jittered: false,
             reset: false,
             depth_inverted: true,
             serial: 1,
@@ -188,6 +194,7 @@ fn draw(folder: &Path) {
         "text" => vec![measured(host, FULL, 0, 10)],
         "walked" | "stand-in" => moving::walked(host, simulated),
         "replayed" => moving::replayed(host),
+        "with-the-middle" => moving::with_the_middle::played(host),
         _ => played(host),
     };
     for (at, picture) in pictures.iter().enumerate() {
@@ -312,6 +319,7 @@ fn in_a_process_of_its_own(root: &Path, part: &str, as_rtx40: &str) -> Vec<Vec<u
         .args(["--nocapture", "--test-threads=1", "--include-ignored"])
         .envs([(FOLDER, folder.clone()), ("COROQ_DLSS_PATH", native().join("streamline"))])
         .envs(["CONFIG", "STATUS"].map(|file| (format!("RTX_MFG_{file}_PATH"), folder.join(file))))
+        .envs(moving::on_the_software_card(part).then_some((SOFTWARE, "1")))
         .envs([("COROQ_DLSS_NR", "1"), (TRIAL, as_rtx40), (TEXT_ON_SCREEN, if part == "text" { "1024" } else { "0" })])
         .output()
         .expect("a process of its own");

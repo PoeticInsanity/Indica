@@ -17,6 +17,10 @@ internal sealed partial class Shell {
         }
     }
 
+    static string ReconstructionSaid(Dictionary<string,object> caps) {
+        string locked = (caps.Get("ray_reconstruction") as Dictionary<string,object>).Get("locked_id") as string;
+        return locked == "no_dlss" && EngineOffer.Upscaler(caps,"dlss").Available != false ? null : locked;
+    }
     static string ReconstructionBlock(bool model,bool titleAa,string rt,string last) {
         if (!model) return "model_missing";
         if (titleAa) return "upscaler_not_dlss";

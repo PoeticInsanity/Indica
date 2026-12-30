@@ -24,6 +24,11 @@ pub(super) fn asked() -> usize {
     *ASKED.get_or_init(|| asked_of(std::env::var("COROQ_BENCH_SHOTS_BURST").ok().as_deref()))
 }
 
+pub(super) fn generated_too() -> bool {
+    static TOO: OnceLock<bool> = OnceLock::new();
+    *TOO.get_or_init(|| std::env::var("COROQ_BENCH_SHOTS_GENERATED").is_ok_and(|v| v.trim() == "1"))
+}
+
 fn asked_of(value: Option<&str>) -> usize {
     match value.map(str::trim) {
         None | Some("" | "0") => 0,
@@ -65,6 +70,7 @@ struct Film {
 struct Taken {
     ns: i64,
     present: u64,
+    generated: bool,
     recorded: Duration,
 }
 
@@ -144,10 +150,10 @@ impl Bursts {
         list: &ID3D12GraphicsCommandList,
         back: &ID3D12Resource,
         picture: [u32; 4],
-        present: u64,
+        shown: (u64, bool),
     ) -> Option<Picture> {
         let mut now = held(&self.now);
-        let copied = now.as_mut().and_then(|burst| self.copy_into(burst, device, list, back, picture, present));
+        let copied = now.as_mut().and_then(|burst| self.copy_into(burst, device, list, back, picture, shown));
         self.running.store(copied.as_ref().is_some_and(|p| !p.last), Relaxed);
         if copied.is_none()
             && let Some(burst) = now.take()
@@ -164,7 +170,7 @@ impl Bursts {
         list: &ID3D12GraphicsCommandList,
         back: &ID3D12Resource,
         picture: [u32; 4],
-        present: u64,
+        (present, generated): (u64, bool),
     ) -> Option<Picture> {
         let began = Instant::now();
         let area = Area::of(back, picture)?;
@@ -184,7 +190,7 @@ impl Bursts {
         }
         let film = burst.film.as_ref()?;
         area.copy(list, back, &film.reel.buffer, area.footprint(burst.taken.len() as u64 * film.stride));
-        burst.taken.push(Taken { ns: now_ns(), present, recorded: began.elapsed() });
+        burst.taken.push(Taken { ns: now_ns(), present, generated, recorded: began.elapsed() });
         Some(Picture { last: burst.taken.len() == film.most })
     }
 
@@ -245,8 +251,12 @@ impl Burst {
         };
         let between = || self.taken.windows(2).map(|w| (w[1].ns - w[0].ns) as f64 / 1e6);
         let recorded = || self.taken.iter().map(|t| t.recorded.as_secs_f64() * 1e6);
+        let generated = match self.taken.iter().filter(|t| t.generated).count() {
+            0 => String::new(),
+            many => format!(", {many} of them generated"),
+        };
         tracing::info!(
-            "benchmark burst: zone {} at {} h ({}, pass {}): {} rendered pictures in a row in shots/burst/{name}, {:.1} to {:.1} ms apart; \
+            "benchmark burst: zone {} at {} h ({}, pass {}): {} pictures in a row{generated} in shots/burst/{name}, {:.1} to {:.1} ms apart; \
              on the presenting thread {:.0} us each and {:.0} us at most; begun again {} times; {} MB written in {:.0} ms after the flight",
             self.wanted.zone,
             self.wanted.hour,
@@ -301,7 +311,10 @@ impl Burst {
             .taken
             .iter()
             .enumerate()
-            .map(|(i, t)| format!("{{\"file\":\"{}\",\"ns\":{},\"present\":{}}}", file(i), t.ns, t.present))
+            .map(|(i, t)| {
+                let generated = if t.generated { ",\"generated\":true" } else { "" };
+                format!("{{\"file\":\"{}\",\"ns\":{},\"present\":{}{generated}}}", file(i), t.ns, t.present)
+            })
             .collect();
         format!(
             "{{\"format\":\"coroq-bench-burst\",\"version\":1,\"zone\":{},\"pass\":{},\"checkpoint\":\"{}\",\"hour\":{},\"position\":{},\

@@ -12,6 +12,8 @@ use crate::diag::{lock_waits, submit_zones};
 use crate::memory::ask_again::{Of, Refusal};
 use crate::submission::descriptor::View;
 
+mod by_place;
+pub(crate) use by_place::slots_by_place;
 mod capture;
 mod shown;
 mod written;
@@ -241,7 +243,7 @@ pub(crate) fn placed_in(base: u64, len: u64) -> (u64, u64, u64) {
     with_tracker(|r| {
         let (mut textures, mut bytes, mut whole) = (0u64, 0u64, 0u64);
         let mut run: Option<(u64, u64)> = None;
-        for (&at, e) in r.entries.range(base..base.saturating_add(len)) {
+        for (&at, e) in r.entries.in_memory().range(base..base.saturating_add(len)) {
             let end = at + e.shape.size as u64;
             textures += 1;
             bytes += e.shape.size as u64;
@@ -342,10 +344,16 @@ const REPLACED: usize = 2;
 const REPEATED: usize = 3;
 pub(in crate::textures) const HANDLE_KIND: usize = 3;
 
+struct Made {
+    texture: ID3D12Resource,
+    bytes: u64,
+    as_described: bool,
+}
+
 pub(crate) struct Hosted {
     desc: D3D12_RESOURCE_DESC,
     title: [u32; 14],
-    made: OnceLock<Option<(ID3D12Resource, u64)>>,
+    made: OnceLock<Option<Made>>,
     making: MakeGate,
     refused: Refusal,
     kind: usize,
@@ -693,7 +701,7 @@ impl Hosted {
                     if self.refused.waits() { Failed::ForNow } else { Failed::ForGood }
                 })
             },
-            |(texture, _)| crate::host::retire(texture),
+            |lost| crate::host::retire(lost.texture),
         );
         if won {
             self.refused.met();
@@ -718,7 +726,7 @@ impl Hosted {
         won
     }
 
-    fn make(&self) -> Result<(ID3D12Resource, u64), windows::core::HRESULT> {
+    fn make(&self) -> Result<Made, windows::core::HRESULT> {
         let host = crate::host::host().ok_or(windows::Win32::Foundation::E_FAIL)?;
         let texture = crate::textures::resource::placed_host_texture(&self.title)?;
         let (made, bytes) = unsafe {
@@ -736,7 +744,7 @@ impl Hosted {
                 "texture events: a host texture was made with another description than the one its levels'                  footprints were worked out from (said once; counted)"
             );
         }
-        Ok((texture, bytes))
+        Ok(Made { texture, bytes, as_described: slots_by_place() && !unlike && made.Flags == d.Flags })
     }
 
     fn count_made(bytes: u64, kind: usize, by: Maker) {
@@ -750,11 +758,16 @@ impl Hosted {
     }
 
     pub(crate) fn made(&self) -> Option<&ID3D12Resource> {
-        self.made.get()?.as_ref().map(|(texture, _)| texture)
+        self.made.get()?.as_ref().map(|made| &made.texture)
+    }
+
+    pub(crate) fn made_desc(&self) -> Option<D3D12_RESOURCE_DESC> {
+        let made = self.made.get()?.as_ref()?;
+        Some(if made.as_described { self.desc } else { unsafe { made.texture.GetDesc() } })
     }
 
     pub(crate) fn bytes(&self) -> Option<u64> {
-        self.made.get()?.as_ref().map(|(_, bytes)| *bytes)
+        self.made.get()?.as_ref().map(|made| made.bytes)
     }
 
     pub(crate) fn in_pc(&self) -> bool {
@@ -828,7 +841,7 @@ impl Hosted {
 
 impl Drop for Hosted {
     fn drop(&mut self) {
-        let Some(Some((texture, bytes))) = self.made.take() else { return };
+        let Some(Some(Made { texture, bytes, .. })) = self.made.take() else { return };
         LIVE_TEXTURES[0].fetch_sub(1, Relaxed);
         LIVE_TEXTURES[1].fetch_sub(bytes, Relaxed);
         let by = &LIVE_BY_FOOTPRINT[footprint_class(bytes)];
@@ -858,41 +871,71 @@ struct Entry {
     chain: [u64; crate::diag::title_writers::DEPTH],
 }
 
+const ROOM_FOR_SLOTS: usize = 7 << 13;
+
 #[derive(Default)]
 struct TextureTracker {
-    entries: BTreeMap<u64, Entry>,
+    entries: by_place::ByPlace<Entry>,
     retries: retry::Pending,
     by_handle: shown::Counted<SlotView>,
-    by_address: BTreeMap<u64, Vec<(u64, Arc<Hosted>)>>,
-    lingering: shown::Counted<(SlotView, Arc<Hosted>)>,
+    by_address: by_place::ByPlace<shown::Slots>,
+    lingering: shown::Counted<SlotView>,
     waiting: BTreeMap<u64, Vec<Entry>>,
     #[cfg_attr(not(feature = "diagnostics"), allow(dead_code))]
     cursor: u64,
 }
 
 impl TextureTracker {
-    fn counted(filter: &'static shown::Filter) -> Self {
-        Self { by_handle: shown::Counted::new(filter), lingering: shown::Counted::new(filter), ..Self::default() }
+    fn counted(filter: &'static shown::Filter, by_place: bool) -> Self {
+        Self {
+            entries: by_place::ByPlace::new(by_place),
+            by_handle: shown::Counted::new(filter, by_place, ROOM_FOR_SLOTS),
+            by_address: by_place::ByPlace::new(by_place),
+            lingering: shown::Counted::new(filter, by_place, 0),
+            ..Self::default()
+        }
     }
 
     fn record_shown(&mut self, handle: u64, view: &View, found: &Found) {
-        self.clear_slot(handle);
-        let (Ok((hosted, _)), View::Placed(_, resource, desc)) = (&found.texture, view) else { return };
-        let at = address(desc);
+        let (Ok((hosted, _)), View::Placed(_, resource, desc)) = (&found.texture, view) else {
+            return self.clear_slot(handle);
+        };
         let mut words = [0; 10];
         words.copy_from_slice(&desc[..10]);
-        self.by_handle.insert(handle, SlotView { address: at, key: crate::textures::resource::placed_desc_key(resource), view: words });
-        self.by_address.entry(at).or_default().push((handle, hosted.clone()));
+        let key = crate::textures::resource::placed_desc_key(resource);
+        self.shows(handle, SlotView { address: address(desc), hosted: hosted.clone(), key, view: words });
+    }
+
+    fn shows(&mut self, handle: u64, shown: SlotView) {
+        let at = shown.address;
+        let before = self.by_handle.insert(handle, shown);
+        self.lingering.remove(&handle);
+        if let Some(before) = before {
+            self.leaves_the_slots_of(before.address, handle);
+        }
+        self.by_address.change(at, |slots| slots.push(handle));
+    }
+
+    fn showed(&self, handle: u64) -> (Option<&SlotView>, bool) {
+        match self.by_handle.get(&handle) {
+            Some(shown) => (Some(shown), false),
+            None => (self.lingering.get(&handle), true),
+        }
     }
 
     fn clear_slot(&mut self, handle: u64) {
         self.lingering.remove(&handle);
-        let Some(SlotView { address: at, .. }) = self.by_handle.remove(&handle) else { return };
-        if let Some(slots) = self.by_address.get_mut(&at) {
-            walks(slots.len());
-            slots.retain(|(h, _)| *h != handle);
-            if slots.is_empty() {
-                self.by_address.remove(&at);
+        if let Some(shown) = self.by_handle.remove(&handle) {
+            self.leaves_the_slots_of(shown.address, handle);
+        }
+    }
+
+    fn leaves_the_slots_of(&mut self, address: u64, handle: u64) {
+        if let Some(slots) = self.by_address.get_mut(&address) {
+            walks(slots.all().len());
+            slots.remove(handle);
+            if slots.all().is_empty() {
+                self.by_address.remove(&address);
             }
         }
     }
@@ -917,15 +960,28 @@ impl TextureTracker {
     }
 
     fn unbind_at(&mut self, address: u64, unbind: &mut Vec<(u64, Arc<Hosted>)>) {
-        for (handle, hosted) in self.by_address.remove(&address).unwrap_or_default() {
-            self.by_handle.hand_over(handle, &mut self.lingering, |shown| (shown, hosted.clone()));
-            unbind.push((handle, hosted));
+        for &handle in self.by_address.remove(&address).unwrap_or_default().all() {
+            unbind.extend(self.by_handle.get(&handle).map(|shown| (handle, shown.hosted.clone())));
+            self.by_handle.hand_over(handle, &mut self.lingering);
         }
     }
 
+    fn slots_behind(&self, address: u64) -> Vec<u64> {
+        let now = self.entries.get(&address).map(|e| &e.hosted);
+        let shows = |slot| self.by_handle.get(slot).map(|shown| &shown.hosted);
+        let up_to_date = |slot| shows(slot).zip(now).is_some_and(|(shown, now)| Arc::ptr_eq(shown, now));
+        let slots = self.by_address.get(&address).map_or(&[][..], shown::Slots::all);
+        slots.iter().filter(|&slot| !up_to_date(slot)).copied().collect()
+    }
+
+    fn overlaps_from_before(&self, start: u64, end: u64) -> Option<(u64, &Entry)> {
+        let (&at, e) = self.entries.in_memory().range(..start.min(crate::textures::mips::HANDLE)).next_back()?;
+        e.shape.overlaps_range(at, start, end).then_some((at, e))
+    }
+
     fn overlapping_starts(&self, start: u64, end: u64) -> Vec<u64> {
-        let before = self.entries.range(..start).next_back().filter(|(a, e)| e.shape.overlaps_range(**a, start, end)).map(|(a, _)| *a);
-        before.into_iter().chain(self.entries.range(start..end).map(|(a, _)| *a)).collect()
+        let before = self.overlaps_from_before(start, end).map(|(at, _)| at);
+        before.into_iter().chain(self.entries.within(start, end)).collect()
     }
 }
 
@@ -939,11 +995,6 @@ fn walks(slots: usize) {
     }
 }
 
-fn slot_among(slots: &[(u64, Arc<Hosted>)], handle: u64) -> Option<&Arc<Hosted>> {
-    walks(slots.len());
-    slots.iter().find(|(h, _)| *h == handle).map(|(_, hosted)| hosted)
-}
-
 static SHOWN: shown::Filter = shown::Filter::new();
 
 fn with_tracker<R>(f: impl FnOnce(&mut TextureTracker) -> R) -> R {
@@ -955,7 +1006,7 @@ fn with_tracker<R>(f: impl FnOnce(&mut TextureTracker) -> R) -> R {
             lock_waits::lock(lock_waits::Lock::ShownTextures, &TRACKER)
         }
     };
-    f(g.get_or_insert_with(|| TextureTracker::counted(&SHOWN)))
+    f(g.get_or_insert_with(|| TextureTracker::counted(&SHOWN, slots_by_place())))
 }
 
 fn forget_shown(handle: u64) {
@@ -1929,12 +1980,15 @@ fn record_drain_delay(frames: u64, later: bool) {
 }
 
 pub(crate) fn timing_picked(view: &View) {
-    if !crate::textures::mips::timing::tracking() || !crate::textures::mips::timing::active() {
+    if !crate::textures::mips::timing::tracking() {
         return;
     }
     let View::Placed(false, resource, desc) = view else { return };
     let handle = address(desc);
-    if resource[0] == DIMENSION_BUFFER || !crate::textures::mips::is_handle(handle) {
+    if resource[0] == DIMENSION_BUFFER
+        || !crate::textures::mips::is_handle(handle)
+        || !crate::textures::mips::timing::awaits_a_draw(handle)
+    {
         return;
     }
     let key = crate::textures::resource::placed_desc_key(resource);
@@ -2102,6 +2156,7 @@ pub(crate) fn not_held(handle: u64) {
 
 struct SlotView {
     address: u64,
+    hosted: Arc<Hosted>,
     key: [u32; 14],
     view: [u32; 10],
 }
@@ -2239,48 +2294,140 @@ fn same_view_elsewhere(old_key: &[u32; 14], old: &[u32; 10], new_key: &[u32; 14]
         && crate::textures::resource::first_mip(old) == crate::textures::resource::first_mip(new)
 }
 
+const A_FEW: usize = 2;
+
+type Holds = BTreeMap<u64, SlotHold>;
+
+fn holds_if_any() -> Option<std::sync::MutexGuard<'static, Holds>> {
+    (HOLD_COUNT.load(Relaxed) > 0).then(lock_holds)
+}
+
+fn due_now(handle: u64, key: u64, for_draw: bool, ahead: bool, holds: Option<&Holds>) -> Option<bool> {
+    let Some(h) = holds.and_then(|holds| holds.get(&handle)).filter(|h| h.key == key) else { return Some(false) };
+    let by_the_submission = !ahead && !for_draw && !crate::host::slots_shown_apart();
+    let due = h.due || by_the_submission && h.hosted.copy_precedes_readers();
+    if !due && for_draw {
+        add(HELD_BINDS, 1);
+    }
+    due.then_some(true)
+}
+
 pub(crate) fn hold(handle: u64, key: u64, view: &View, for_draw: bool, ahead: bool) -> Hold {
-    let View::Placed(false, resource, desc) = view else { return Hold::Make(None, Found::absent(Miss::Other, None)) };
-    let mut due = false;
-    if HOLD_COUNT.load(Relaxed) > 0
-        && let Some(h) = lock_holds().get(&handle)
-        && h.key == key
-    {
-        let by_the_submission = !ahead && !for_draw && !crate::host::slots_shown_apart();
-        due = h.due || by_the_submission && h.hosted.copy_precedes_readers();
-        if !due {
-            if for_draw {
-                add(HELD_BINDS, 1);
+    let due = due_now(handle, key, for_draw, ahead, holds_if_any().as_deref());
+    match Look::at((handle, key, view), for_draw, ahead, due) {
+        Ok(look) => settle(with_tracker(|r| r.judge(look)), &mut holds_if_any()),
+        Err(told) => told,
+    }
+}
+
+pub(crate) fn hold_together(slots: &[(u64, u64, &View)]) -> Vec<Hold> {
+    let due: Vec<Option<bool>> = {
+        let holds = holds_if_any();
+        slots.iter().map(|&(handle, key, _)| due_now(handle, key, false, false, holds.as_deref())).collect()
+    };
+    let looks: Vec<Result<Look<'_>, Hold>> =
+        slots.iter().zip(due).map(|(&slot, due)| Look::at(slot, false, false, due)).collect();
+    let judged: Vec<Result<Judged, Hold>> = with_tracker(|r| {
+        if looks.len() > A_FEW {
+            r.ask_for(&looks);
+        }
+        looks.into_iter().map(|look| look.map(|look| r.judge(look))).collect()
+    });
+    let mut holds = holds_if_any();
+    judged.into_iter().map(|judged| judged.map_or_else(|told| told, |judged| settle(judged, &mut holds))).collect()
+}
+
+struct Look<'a> {
+    handle: u64,
+    key: u64,
+    view: &'a View,
+    resource: &'a [u32; 14],
+    desc: &'a [u32; 16],
+    for_draw: bool,
+    ahead: bool,
+    due: bool,
+    own: bool,
+    claim: shown::Claim<'static>,
+}
+
+struct Judged {
+    handle: u64,
+    key: u64,
+    for_draw: bool,
+    ahead: bool,
+    texture: Found,
+    found: Result<(Arc<Hosted>, usize, Option<bool>, bool, ExposureDetail), bool>,
+    claim: shown::Claim<'static>,
+}
+
+impl<'a> Look<'a> {
+    fn at(
+        (handle, key, view): (u64, u64, &'a View),
+        for_draw: bool,
+        ahead: bool,
+        due: Option<bool>,
+    ) -> Result<Self, Hold> {
+        let View::Placed(false, resource, desc) = view else {
+            return Err(Hold::Make(None, Found::absent(Miss::Other, None)));
+        };
+        let due = due.ok_or(Hold::Keep)?;
+        let own = written::is(handle, key);
+        Ok(Self { handle, key, view, resource, desc, for_draw, ahead, due, own, claim: SHOWN.claim(handle) })
+    }
+}
+
+impl TextureTracker {
+    fn ask_for(&self, looks: &[Result<Look<'_>, Hold>]) {
+        use crate::submission::draw::{prefetch, prefetch_all};
+        let looks = || looks.iter().filter_map(|look| look.as_ref().ok());
+        let counts_of = |hosted: &Arc<Hosted>| Arc::as_ptr(hosted) as u64 - 16;
+        for look in looks() {
+            self.entries.ask_for(address(look.desc));
+            self.by_address.ask_for(address(look.desc));
+        }
+        for look in looks() {
+            if let Some(shown) = self.by_handle.get(&look.handle) {
+                self.by_address.ask_for(shown.address);
+                prefetch(counts_of(&shown.hosted));
             }
-            return Hold::Keep;
+        }
+        for look in looks() {
+            if let Some(e) = self.entries.get(&address(look.desc)) {
+                prefetch(counts_of(&e.hosted));
+                prefetch_all(&*e.hosted);
+                prefetch(Arc::as_ptr(&e.shape) as u64);
+            }
         }
     }
-    let address = address(desc);
-    let new_key = crate::textures::resource::placed_desc_key(resource);
-    let own = written::is(handle, key);
-    let claim = SHOWN.claim(handle);
-    let (texture, found) = with_tracker(|r| {
+
+    fn judge(&mut self, look: Look<'_>) -> Judged {
+        let r = self;
+        let Look { handle, key, view, resource, desc, for_draw, ahead, due, own, claim } = look;
+        let judged = |texture, found| Judged { handle, key, for_draw, ahead, texture, found, claim };
+        let address = address(desc);
+        let new_key = crate::textures::resource::placed_desc_key(resource);
         let texture = resolve_view(r, view);
-        let (showing, released) = match r.by_handle.get(&handle) {
-            Some(s) => (r.by_address.get(&s.address).and_then(|v| slot_among(v, handle)).map(|old| (s, old)), false),
-            None => (r.lingering.get(&handle).map(|(s, old)| (s, old)), true),
+        let (showing, released) = r.showed(handle);
+        let new = match &texture.texture {
+            Ok((hosted, _)) => Some(hosted.clone()),
+            Err(_) => r.entries.get(&address).filter(|e| e.key == new_key).map(|e| e.hosted.clone()),
         };
-        let Some(new) = r.entries.get(&address).filter(|e| e.key == new_key).map(|e| e.hosted.clone()) else {
+        let Some(new) = new else {
             let released = released && showing.is_some();
             if !released && !ahead {
                 r.record_shown(handle, view, &texture);
             }
-            return (texture, Err(released));
+            return judged(texture, Err(released));
         };
         let same_mip_handle = |s: &SlotView| s.address == address && crate::textures::mips::is_handle(address);
         let class = match showing {
             None => PRIOR_EMPTY,
-            Some((_, old)) if Arc::ptr_eq(old, &new) => PRIOR_SAME,
-            Some((s, _)) if !own && !same_mip_handle(s) => PRIOR_COPIED,
-            Some((s, _)) if is_residency_change(&s.key, &s.view, &new_key, desc) => {
+            Some(s) if Arc::ptr_eq(&s.hosted, &new) => PRIOR_SAME,
+            Some(s) if !own && !same_mip_handle(s) => PRIOR_COPIED,
+            Some(s) if is_residency_change(&s.key, &s.view, &new_key, desc) => {
                 if s.address == address { PRIOR_IN_PLACE } else { PRIOR_MOVED }
             }
-            Some((s, _)) if same_view_elsewhere(&s.key, &s.view, &new_key, desc) => {
+            Some(s) if same_view_elsewhere(&s.key, &s.view, &new_key, desc) => {
                 if s.address == address { PRIOR_IN_PLACE } else { PRIOR_MOVED }
             }
             Some(_) => PRIOR_OTHER,
@@ -2297,11 +2444,9 @@ pub(crate) fn hold(handle: u64, key: u64, view: &View, for_draw: bool, ahead: bo
         }
         #[cfg(feature = "diagnostics")]
         let diag = {
-            let shown = showing.map(|(s, _)| s);
-            let moved = matches!(class, PRIOR_OTHER | PRIOR_MOVED).then_some(shown).flatten().and_then(|s| {
-                (s.address != address && same_view_elsewhere(&s.key, &s.view, &new_key, desc)).then(|| {
-                    r.entries.get(&s.address).is_some_and(|e| showing.is_some_and(|(_, o)| Arc::ptr_eq(o, &e.hosted)))
-                })
+            let moved = matches!(class, PRIOR_OTHER | PRIOR_MOVED).then_some(showing).flatten().and_then(|s| {
+                (s.address != address && same_view_elsewhere(&s.key, &s.view, &new_key, desc))
+                    .then(|| r.entries.get(&s.address).is_some_and(|e| Arc::ptr_eq(&s.hosted, &e.hosted)))
             });
             ExposureDetail {
                 handle,
@@ -2311,7 +2456,7 @@ pub(crate) fn hold(handle: u64, key: u64, view: &View, for_draw: bool, ahead: bo
                 address,
                 first: crate::textures::resource::first_mip(desc),
                 key: new_key,
-                old_address: shown.map(|s| s.address),
+                old_address: showing.map(|s| s.address),
             }
         };
         #[cfg(not(feature = "diagnostics"))]
@@ -2325,13 +2470,16 @@ pub(crate) fn hold(handle: u64, key: u64, view: &View, for_draw: bool, ahead: bo
         if !keep && !leave {
             r.record_shown(handle, view, &texture);
         }
-        (texture, Ok((new, class, early, keep, diag)))
-    });
+        judged(texture, Ok((new, class, early, keep, diag)))
+    }
+}
+
+fn settle(judged: Judged, held: &mut Option<std::sync::MutexGuard<'static, Holds>>) -> Hold {
+    let Judged { handle, key, for_draw, ahead, texture, found, claim } = judged;
     drop(claim);
     if ahead && !matches!(found, Ok((_, _, None, ..) | (_, _, _, true, _))) {
         return Hold::Leave;
     }
-    let mut held = if HOLD_COUNT.load(Relaxed) > 0 { Some(lock_holds()) } else { None };
     let (new, class, early, keep, diag) = match found {
         Ok(found) => found,
         Err(released) => {
@@ -2524,7 +2672,7 @@ pub(crate) fn lingered(finished: u64) -> Vec<(u64, Arc<Hosted>)> {
     KEPT_RELEASED_COUNT.fetch_sub(over.len() as u64, Relaxed);
     with_tracker(|r| {
         over.retain(|(handle, hosted)| {
-            if r.lingering.get(handle).is_some_and(|(_, h)| Arc::ptr_eq(h, hosted)) {
+            if r.lingering.get(handle).is_some_and(|shown| Arc::ptr_eq(&shown.hosted, hosted)) {
                 r.lingering.remove(handle);
             }
             !r.by_handle.contains_key(handle)
@@ -2577,11 +2725,8 @@ pub(crate) fn slot_freed(handle: u64) {
     let frame = crate::submission::frame::current();
     let claim = SHOWN.claim(handle);
     let showed = with_tracker(|r| {
-        let lingering = r.lingering.get(&handle).map(|(_, hosted)| hosted.clone());
-        let shows = r.by_handle.get(&handle).and_then(|s| {
-            let slots = r.by_address.get(&s.address)?;
-            slots.iter().find(|(h, _)| *h == handle).map(|(_, hosted)| hosted.clone())
-        });
+        let lingering = r.lingering.get(&handle).map(|shown| shown.hosted.clone());
+        let shows = r.by_handle.get(&handle).map(|shown| shown.hosted.clone());
         r.clear_slot(handle);
         written::forget(handle);
         if let Some(hosted) = &shows {
@@ -2801,24 +2946,18 @@ pub(crate) fn handle_refused(handle: u64, hosted: &Arc<Hosted>) -> bool {
 
 #[cfg(test)]
 pub(crate) fn slots_showing(address: u64) -> Vec<u64> {
-    with_tracker(|r| r.by_address.get(&address).map(|v| v.iter().map(|(h, _)| *h).collect()).unwrap_or_default())
+    with_tracker(|r| r.by_address.get(&address).map(|slots| slots.all().to_vec()).unwrap_or_default())
 }
 
 pub(crate) fn slots_to_remake(address: u64) -> Vec<u64> {
-    with_tracker(|r| {
-        let now = r.entries.get(&address).map(|e| &e.hosted);
-        let views = r.by_address.get(&address).into_iter().flatten();
-        views.filter(|(_, shown)| !now.is_some_and(|now| Arc::ptr_eq(shown, now))).map(|(slot, _)| *slot).collect()
-    })
+    with_tracker(|r| r.slots_behind(address))
 }
 
 pub(crate) fn slots_for_handles(addresses: impl Iterator<Item = u64>) -> Vec<u64> {
     with_tracker(|r| {
         let mut slots = Vec::new();
         for address in addresses {
-            if let Some(views) = r.by_address.get(&address) {
-                slots.extend(views.iter().map(|(slot, _)| *slot));
-            }
+            slots.extend(r.by_address.get(&address).into_iter().flat_map(|slots| slots.all()));
         }
         slots
     })
@@ -2837,24 +2976,21 @@ fn release_range(start: u64, len: u64, why: usize) -> u64 {
     crate::tape::note(crate::tape::Hook::TextureLeft, &[start, len], &[]);
     crate::submission::descriptor::stage::left(start, end);
     with_tracker(|r| {
-        let gone: Vec<u64> = r.entries.range(start..end).map(|(a, _)| *a).collect();
+        let gone = r.entries.within(start, end);
         for a in &gone {
             r.remove_at(*a);
             invalidate_views(*a);
         }
         add(REMOVED, gone.len() as u64);
         let mut cancelled = None;
-        if let Some((&at, e)) = r.entries.range(..start).next_back()
-            && e.shape.overlaps_range(at, start, end)
-        {
+        if let Some((at, e)) = r.overlaps_from_before(start, end) {
             add(OVERLAP_LEFT, 1);
             if at.saturating_add(e.shape.size as u64) > start && retry::enabled() {
                 cancelled = r.stop_retry(at);
             }
         }
-        let addresses: Vec<u64> = r.by_address.range(start..end).map(|(a, _)| *a).collect();
         let mut unbind = Vec::new();
-        for a in addresses {
+        for a in r.by_address.within(start, end) {
             r.unbind_at(a, &mut unbind);
         }
         with_drain_work(|q| {
@@ -3854,7 +3990,7 @@ fn recheck_entries(frame: u64) {
         let mut sum = 0;
         let cursor = r.cursor;
         let mut last = None;
-        for (&a, e) in r.entries.range(cursor..).chain(r.entries.range(..cursor)) {
+        for (&a, e) in r.entries.in_memory().range(cursor..).chain(r.entries.in_memory().range(..cursor)) {
             if sum >= RECHECK_BYTES_PER_FRAME {
                 break;
             }
@@ -4887,6 +5023,8 @@ pub mod mips {
 }
 
 #[cfg(test)]
+mod registry_tests;
+#[cfg(test)]
 mod released_tests;
 
 #[cfg(test)]
@@ -4897,8 +5035,7 @@ pub(in crate::textures) fn a_crowd_for_test(shown: impl Iterator<Item = (u64, u6
         let hosted = Hosted::unallocated_handle();
         handle_shows(address, key, 0, shape.clone(), hosted.clone());
         with_tracker(|r| {
-            r.by_handle.insert(slot, SlotView { address, key, view: [0; 10] });
-            r.by_address.entry(address).or_default().push((slot, hosted));
+            r.shows(slot, SlotView { address, hosted, key, view: [0; 10] });
         });
     }
 }

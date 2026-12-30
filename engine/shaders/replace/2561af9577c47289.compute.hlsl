@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "high_product.hlsli"
+#include "counted.hlsli"
 
 static uint _151;
 
@@ -4208,24 +4209,33 @@ void comp_main()
                         bool _8470 = 0.0f < _8469;
                         uint _8474 = _3664 ? asuint(mad(_5059, _5059, asfloat(_8463))) : _7803;
                         uint _8480 = _3664 ? asuint(mad(_5092, _5092, asfloat(_8474))) : _7803;
-                        float _8482 = asfloat(_3664 ? WaveReadLaneAt(_7041, _8432) : _3631);
-                        precise float _8483 = asfloat(_3664 ? WaveReadLaneAt(_7041, _8438) : _3229) - _8482;
-                        precise float _8487 = asfloat(_3664 ? WaveReadLaneAt(_7041, _8444) : _3632) - _8482;
+                        uint _7041_quad0 = WaveReadLaneAt(_7041, _8432);
+                        uint _7041_quad1 = WaveReadLaneAt(_7041, _8438);
+                        uint _7041_quad2 = WaveReadLaneAt(_7041, _8444);
+                        float _8482 = asfloat(_3664 ? _7041_quad0 : _3631);
+                        precise float _8483 = asfloat(_3664 ? _7041_quad1 : _3229) - _8482;
+                        precise float _8487 = asfloat(_3664 ? _7041_quad2 : _3632) - _8482;
                         uint _8498 = tl_255_1696;
                         bool _8500 = (_8498 >> 31u) != 0u;
                         uint _8503 = min((_8500 ? 606783u : _8498), 999999u);
                         uint _8513 = _8500 ? (_8498 << 4u) : vs_255_1696;
                         uint _8514 = 1568u + _8513;
-                        float _8524 = asfloat(_3664 ? WaveReadLaneAt(_7039, _8432) : _3227);
-                        precise float _8525 = asfloat(_3664 ? WaveReadLaneAt(_7039, _8438) : _3231) - _8524;
-                        precise float _8529 = asfloat(_3664 ? WaveReadLaneAt(_7039, _8444) : _7964) - _8524;
+                        uint _7039_quad0 = WaveReadLaneAt(_7039, _8432);
+                        uint _7039_quad1 = WaveReadLaneAt(_7039, _8438);
+                        uint _7039_quad2 = WaveReadLaneAt(_7039, _8444);
+                        float _8524 = asfloat(_3664 ? _7039_quad0 : _3227);
+                        precise float _8525 = asfloat(_3664 ? _7039_quad1 : _3231) - _8524;
+                        precise float _8529 = asfloat(_3664 ? _7039_quad2 : _7964) - _8524;
                         float _8532 = asfloat(_3664 ? asuint(_8483) : _3229);
                         precise float _8533 = _8532 * _8532;
                         float _8538 = asfloat(_3664 ? asuint(_8487) : _3631);
                         precise float _8539 = _8538 * _8538;
-                        float _8545 = asfloat(_3664 ? WaveReadLaneAt(_7043, _8432) : _7965);
-                        precise float _8546 = asfloat(_3664 ? WaveReadLaneAt(_7043, _8438) : _7801) - _8545;
-                        precise float _8550 = asfloat(_3664 ? WaveReadLaneAt(_7043, _8444) : _7802) - _8545;
+                        uint _7043_quad0 = WaveReadLaneAt(_7043, _8432);
+                        uint _7043_quad1 = WaveReadLaneAt(_7043, _8438);
+                        uint _7043_quad2 = WaveReadLaneAt(_7043, _8444);
+                        float _8545 = asfloat(_3664 ? _7043_quad0 : _7965);
+                        precise float _8546 = asfloat(_3664 ? _7043_quad1 : _7801) - _8545;
+                        precise float _8550 = asfloat(_3664 ? _7043_quad2 : _7802) - _8545;
                         uint _8556 = _3664 ? asuint(rsqrt(asfloat(_8480))) : _7801;
                         float _8557 = asfloat(_3664 ? asuint(_8525) : _3632);
                         float _8562 = asfloat(_3664 ? asuint(_8529) : _3227);
@@ -5269,7 +5279,7 @@ void comp_main()
                             meet[MEET_BINS + 6u * _280 + 5u] = WaveReadLaneAt(asuint((_bins_f2 == 0.0f) ? 0.0f : _bins_p2), _bins_first);
                             GroupMemoryBarrierWithGroupSync();
                             uint _10866 = min(meet[MEET_BINS], meet[MEET_BINS + 6u]);
-                            uint _10871 = max(meet[MEET_BINS + 1u], meet[MEET_BINS + 7u]);
+                            uint _10871 = counted_last(_10866, max(meet[MEET_BINS + 1u], meet[MEET_BINS + 7u]), 32u);
                             uint _bins_from = (meet[MEET_BINS + 2u] != 0u) ? MEET_BINS : (MEET_BINS + 6u);
                             uint _10891 = _10584 ? (_10871 >> 5u) : _10520;
                             uint _10892 = _10866 >> 5u;

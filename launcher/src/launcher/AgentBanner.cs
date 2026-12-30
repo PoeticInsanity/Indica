@@ -56,6 +56,8 @@ internal static class AgentBanner {
             case "save-restore-cli": return "agentConsentSaveRestoreCli";
             case "mod-on": return "agentConsentModOn";
             case "mod-on-cli": return "agentConsentModOnCli";
+            case "mod-add": return "agentConsentModAdd";
+            case "mod-add-cli": return "agentConsentModAddCli";
             case "mod-off": return "agentConsentModOff";
             case "mod-off-cli": return "agentConsentModOffCli";
             case "shaders-clear": return "agentConsentShadersClear";
@@ -66,12 +68,19 @@ internal static class AgentBanner {
             default: return "agentConsentBench";
         }
     }
+    static List<string> NotesText(Locale words,AgentPolicy.Ask ask) {
+        var notes = new List<string>();
+        if (ask.Needs.Count > 0) { string why = words.T("modsWhyFiles",words.Listed(ask.Needs.ToArray())); notes.Add(Char.ToUpperInvariant(why[0]) + why.Substring(1)); }
+        notes.AddRange(ask.Notes.Select(n => words.T(n)));
+        return notes;
+    }
     internal static string ChangesText(Locale l,AgentPolicy.Ask ask) { return l.T("agentConsentChanges",l.Series(ask.Changes)); }
     internal static List<string> Lines(Locale words,AgentPolicy.Ask ask) {
         var lines = new List<string> { words.T(Title(ask.Kind)) };
         if (ask.Game != null) lines.Add(words.T("agentConsentGame",ask.Game));
         if (ask.Profile != null) lines.Add(words.T("agentConsentProfile",ask.Profile));
         if (ask.DetailKey != null) lines.Add(words.T(ask.DetailKey,ask.DetailArgs ?? new object[0]));
+        lines.AddRange(NotesText(words,ask));
         if (ask.Changes.Count > 0) lines.Add(ChangesText(words,ask));
         if (ask.WindowCloses) lines.Add(words.T("agentConsentScreen"));
         return lines;
@@ -117,6 +126,7 @@ internal static class AgentBanner {
             if (ask.Game != null) body.Children.Add(Line(words.T("agentConsentGame",ask.Game),14,Ink,FontWeights.Normal));
             if (ask.Profile != null) body.Children.Add(Line(words.T("agentConsentProfile",ask.Profile),14,Ink,FontWeights.Normal));
             if (ask.DetailKey != null) body.Children.Add(Line(words.T(ask.DetailKey,ask.DetailArgs ?? new object[0]),13,Ink,FontWeights.Normal));
+            foreach (string note in NotesText(words,ask)) body.Children.Add(Line(note,13,Ink,FontWeights.Normal));
             if (ask.Changes.Count > 0) body.Children.Add(new ScrollViewer { MaxHeight = 240, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
                 Content = Line(ask.Kind == "read" ? words.T("agentConsentRequest",words.Series(ask.Changes)) : ChangesText(words,ask),13,Ink,FontWeights.Normal) });
             if (ask.Games > 0) body.Children.Add(Line(ask.Allowed > ask.Games ? words.T("agentConsentGamesUpTo",ask.Games,ask.Allowed,Math.Max(1,ask.Minutes))

@@ -17,7 +17,7 @@ use windows_sys::Win32::System::Diagnostics::Debug::{CONTEXT, EXCEPTION_POINTERS
 use windows_sys::Win32::System::Memory::{MEM_IMAGE, MEMORY_BASIC_INFORMATION, VirtualQuery};
 use windows_sys::Win32::System::Threading::{GetCurrentThread, GetCurrentThreadId, GetCurrentThreadStackLimits};
 
-use coroq_base::last_state;
+use coroq_base::{binds, last_state};
 
 use self::damage::Damage;
 pub(super) use self::file::prepare;
@@ -372,8 +372,10 @@ fn write_report(
         out.write_str("\nengine state: as the engine left it:\n")?;
         state.lines().try_for_each(|line| writeln!(out, "  {line}"))?;
     }
+    out.write_str("\n")?;
+    binds::tell(out)?;
     out.write_str(
-        "\nWritten as the damage was found, without the heap: no minidump, and engine.log holds what came before.\n",
+        "Written as the damage was found, without the heap: no minidump, and engine.log holds what came before.\n",
     )
 }
 
@@ -519,6 +521,7 @@ pub(super) unsafe fn report(info: *const EXCEPTION_POINTERS) {
     if REPORTED.swap(true, Ordering::AcqRel) {
         return;
     }
+    binds::found_damage();
     let (record, context) = unsafe { (&*(*info).ExceptionRecord, &*(*info).ContextRecord) };
     let [log, stderr] = outputs();
     let has_log = !log.is_null() && log != INVALID_HANDLE_VALUE;

@@ -61,7 +61,7 @@ internal sealed class FolderConflict {
     static bool Movable(Problem failure,string home) {
         var issue = failure.Folder;
         return issue != null && issue.Suggestion != null && (failure.Message == "unsafePath" || failure.Message == "overlap" && issue.Role == "data" &&
-            (Files.Overlap(issue.PathName,home) || Files.Overlap(issue.PathName,Product.Base)));
+            (Files.Overlap(issue.PathName,home) || PortableMode.Overlaps(issue.PathName)));
     }
     static Preferences OfferLocal(string home,Problem failure,Func<FolderIssue,string,bool> accept) {
         string file = Path.Combine(home,"settings");
@@ -113,9 +113,9 @@ internal sealed class FolderConflict {
     internal static FolderConflict Diagnose(Preferences p,string home,string raw,bool redirected) {
         string first = "cache", second;
         if (Files.Overlap(p.data,home)) { first = "data"; second = "folderConflictProfile"; }
-        else if (Files.Overlap(p.data,Product.Base)) { first = "data"; second = "folderConflictInstall"; }
+        else if (PortableMode.Overlaps(p.data)) { first = "data"; second = "folderConflictInstall"; }
         else if (Files.Overlap(p.cache,home)) second = "folderConflictProfile";
-        else if (Files.Overlap(p.cache,Product.Base)) second = "folderConflictInstall";
+        else if (PortableMode.Overlaps(p.cache)) second = "folderConflictInstall";
         else if (Files.Overlap(p.cache,p.data)) second = "data";
         else return null;
 

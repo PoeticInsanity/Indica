@@ -49,7 +49,7 @@ internal sealed class FolderIssue {
                 string folder = FolderPath.Root(Path.Combine(Product.Local,"Indica",role + suffix));
                 if (Directory.Exists(folder) || File.Exists(folder)) continue;
                 FolderPath.Separate(folder,home);
-                FolderPath.Separate(folder,Product.Base);
+                PortableMode.Separate(folder);
                 Files.Separate(folder,Reached(role == "data" ? p.cache : p.data));
                 if (p.profiles != null) foreach (var x in p.profiles)
                     if (x != null) Files.Separate(folder,Reached(x.folder));
@@ -66,7 +66,7 @@ internal sealed class FolderIssue {
     internal static string Storage(Preferences p,string home,string role,string raw) {
         try {
             string path = FolderPath.Root(raw);
-            try { FolderPath.Separate(path,home); FolderPath.Separate(path,Product.Base); }
+            try { FolderPath.Separate(path,home); PortableMode.Separate(path); }
             catch (Problem e) { if (role == "data") e.FolderReason = "storageProgram"; throw; }
             if (role == "data") Files.Separate(path,p.cache);
             return path;

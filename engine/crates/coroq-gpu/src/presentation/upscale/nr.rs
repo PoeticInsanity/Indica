@@ -1,12 +1,20 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
+//
+// Indica integration: selective port of Candy v1.5.1 wiring for IndicaFX and frame-generation
+// detail (source stand be98f993ba31daf14b76654d35b8aee0ebde0852; archive SHA-256
+// 82321c38155c4743efe7db6423adbe64db52c33305745cf5e59459c7e6652936). Candy is the upstream
+// project; existing Coroq attribution and Indica changes are retained.
 
 mod auto;
 mod beside;
+pub mod candy;
+mod blacks;
 mod chain;
 mod choices;
 mod lights;
 mod maker;
+mod middle;
 #[cfg(test)]
 pub(crate) mod on_card;
 mod pace;
@@ -16,7 +24,7 @@ mod quiet;
 mod room;
 mod runtime;
 mod timing;
-mod unlock;
+pub(super) mod unlock;
 
 pub use choices::{Choices, Mode, Tuning};
 
@@ -37,6 +45,7 @@ use windows::Win32::Graphics::Dxgi::Common::{
 use windows::core::Interface;
 
 use crate::host::frame_time::Origin;
+use crate::host::middle::Around;
 use crate::host::own_queue::Mark;
 use crate::host::{Host, transition};
 use crate::memory::card_budget::features::{self, Feature as CardFeature};
@@ -48,6 +57,7 @@ use beside::Side;
 pub(crate) use beside::answer_read_by;
 #[cfg(test)]
 pub(crate) use beside::serves;
+pub(crate) use middle::{follows_the_middle, present_middle};
 use maker::{Order, Part, Piece};
 use room::{Lack, Short};
 #[cfg(test)]
@@ -190,6 +200,10 @@ pub(crate) fn in_use() -> (f32, u32) {
         0.0 => (choices.scale, choices.passes),
         scale => (scale, ACTIVE_PASSES.load(Relaxed)),
     }
+}
+
+pub(crate) fn passes_at_the_start() -> u32 {
+    passes::most_on_card(crate::memory::ballast::effective_size(), choices().passes)
 }
 
 struct Settled<T> {
@@ -973,6 +987,8 @@ struct Pass {
     cpu: usize,
     gpu: u64,
     step: u32,
+    reads: u32,
+    writes: u32,
 }
 
 const SHADER: &str = include_str!("nr/shader.hlsl");
@@ -990,30 +1006,40 @@ struct Constants {
     max_ratio: f32,
     strength: f32,
     lights: f32,
+    blacks: f32,
 }
 
 const CONSTANT_WORDS: u32 = (size_of::<Constants>() / 4) as u32;
-const _: () = assert!(CONSTANT_WORDS == 12);
+const _: () = assert!(CONSTANT_WORDS == 13);
 
 const VIEWS_PER_FRAME: u32 = 8;
 const VIEW_RING: u32 = 16;
 
 impl Pass {
     fn new(device: &ID3D12Device) -> Result<Pass, String> {
+        Pass::of(device, SHADER, 3, CONSTANT_WORDS, VIEWS_PER_FRAME)
+    }
+
+    fn of(device: &ID3D12Device, shader: &str, reads: u32, words: u32, views_per_frame: u32) -> Result<Pass, String> {
+        Self::with_outputs(device, shader, reads, words, views_per_frame, 1)
+    }
+
+    fn with_outputs(device: &ID3D12Device, shader: &str, reads: u32, words: u32, views_per_frame: u32, writes: u32) -> Result<Pass, String> {
+        assert!(reads + writes <= views_per_frame);
         let ranges = [
             D3D12_DESCRIPTOR_RANGE {
                 RangeType: D3D12_DESCRIPTOR_RANGE_TYPE_SRV,
-                NumDescriptors: 3,
+                NumDescriptors: reads,
                 BaseShaderRegister: 0,
                 RegisterSpace: 0,
                 OffsetInDescriptorsFromTableStart: 0,
             },
             D3D12_DESCRIPTOR_RANGE {
                 RangeType: D3D12_DESCRIPTOR_RANGE_TYPE_UAV,
-                NumDescriptors: 1,
+                NumDescriptors: writes,
                 BaseShaderRegister: 0,
                 RegisterSpace: 0,
-                OffsetInDescriptorsFromTableStart: 3,
+                OffsetInDescriptorsFromTableStart: reads,
             },
         ];
         let params = [
@@ -1023,7 +1049,7 @@ impl Pass {
                     Constants: D3D12_ROOT_CONSTANTS {
                         ShaderRegister: 0,
                         RegisterSpace: 0,
-                        Num32BitValues: CONSTANT_WORDS,
+                        Num32BitValues: words,
                     },
                 },
                 ShaderVisibility: D3D12_SHADER_VISIBILITY_ALL,
@@ -1058,7 +1084,7 @@ impl Pass {
             Flags: D3D12_ROOT_SIGNATURE_FLAG_NONE,
         };
         let code = crate::host::compile(
-            SHADER,
+            shader,
             windows::core::s!("main"),
             windows::core::s!("cs_5_1"),
         )
@@ -1089,7 +1115,7 @@ impl Pass {
             let views: ID3D12DescriptorHeap = device
                 .CreateDescriptorHeap(&D3D12_DESCRIPTOR_HEAP_DESC {
                     Type: kind,
-                    NumDescriptors: VIEWS_PER_FRAME * VIEW_RING,
+                    NumDescriptors: views_per_frame * VIEW_RING,
                     Flags: D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE,
                     NodeMask: 0,
                 })
@@ -1100,6 +1126,8 @@ impl Pass {
                 cpu: views.GetCPUDescriptorHandleForHeapStart().ptr,
                 gpu: views.GetGPUDescriptorHandleForHeapStart().ptr,
                 step: device.GetDescriptorHandleIncrementSize(kind),
+                reads,
+                writes,
                 root,
                 pipeline,
                 views,
@@ -1107,15 +1135,29 @@ impl Pass {
         }
     }
 
-    unsafe fn dispatch(
+    unsafe fn dispatch<C: Copy, const N: usize>(
         &self,
         list: &ID3D12GraphicsCommandList,
         slot: u32,
-        read: [Option<(&ID3D12Resource, DXGI_FORMAT)>; 3],
+        read: [Option<(&ID3D12Resource, DXGI_FORMAT)>; N],
         target: (&ID3D12Resource, DXGI_FORMAT),
-        constants: &Constants,
+        constants: &C,
         groups_of: [u32; 2],
     ) {
+        unsafe { self.dispatch_to(list, slot, read, &[target], constants, groups_of) }
+    }
+
+    unsafe fn dispatch_to<C: Copy, const N: usize>(
+        &self,
+        list: &ID3D12GraphicsCommandList,
+        slot: u32,
+        read: [Option<(&ID3D12Resource, DXGI_FORMAT)>; N],
+        targets: &[(&ID3D12Resource, DXGI_FORMAT)],
+        constants: &C,
+        groups_of: [u32; 2],
+    ) {
+        assert_eq!(N, self.reads as usize);
+        assert_eq!(targets.len(), self.writes as usize);
         let cpu = |at: u32| D3D12_CPU_DESCRIPTOR_HANDLE {
             ptr: self.cpu + ((slot + at) * self.step) as usize,
         };
@@ -1146,26 +1188,28 @@ impl Pass {
                     ),
                 }
             }
-            let uav = D3D12_UNORDERED_ACCESS_VIEW_DESC {
-                Format: target.1,
-                ViewDimension: D3D12_UAV_DIMENSION_TEXTURE2D,
-                Anonymous: D3D12_UNORDERED_ACCESS_VIEW_DESC_0 {
-                    Texture2D: D3D12_TEX2D_UAV {
-                        MipSlice: 0,
-                        PlaneSlice: 0,
+            for (index, target) in targets.iter().enumerate() {
+                let uav = D3D12_UNORDERED_ACCESS_VIEW_DESC {
+                    Format: target.1,
+                    ViewDimension: D3D12_UAV_DIMENSION_TEXTURE2D,
+                    Anonymous: D3D12_UNORDERED_ACCESS_VIEW_DESC_0 {
+                        Texture2D: D3D12_TEX2D_UAV {
+                            MipSlice: 0,
+                            PlaneSlice: 0,
+                        },
                     },
-                },
-            };
-            self.device.CreateUnorderedAccessView(
-                target.0,
-                None::<&ID3D12Resource>,
-                Some(&uav),
-                cpu(3),
-            );
+                };
+                self.device.CreateUnorderedAccessView(
+                    target.0,
+                    None::<&ID3D12Resource>,
+                    Some(&uav),
+                    cpu(self.reads + index as u32),
+                );
+            }
             list.SetDescriptorHeaps(&[Some(self.views.clone())]);
             list.SetComputeRootSignature(&self.root);
             list.SetPipelineState(&self.pipeline);
-            list.SetComputeRoot32BitConstants(0, CONSTANT_WORDS, (&raw const *constants).cast(), 0);
+            list.SetComputeRoot32BitConstants(0, (size_of::<C>() / 4) as u32, (&raw const *constants).cast(), 0);
             list.SetComputeRootDescriptorTable(
                 1,
                 D3D12_GPU_DESCRIPTOR_HANDLE {
@@ -1233,6 +1277,7 @@ struct State {
     automatic: Option<auto::Automatic>,
     retiring: Vec<(u64, Box<dyn Any + Send>)>,
     last_serial: u64,
+    middle: middle::Middle,
     epoch: u64,
     settled: Settled<Ask>,
     quiet: quiet::Quiet,
@@ -1316,6 +1361,7 @@ impl State {
             automatic: None,
             retiring: Vec::new(),
             last_serial: 0,
+            middle: middle::Middle::default(),
             epoch: epoch(),
             settled: Settled::new(Ask::of(&choices())),
             quiet: quiet::Quiet::default(),
@@ -1495,7 +1541,7 @@ impl State {
         let live = self.live.as_ref().map(|live| (live.made, live.passes()));
         let running = live.map(|(made, _)| made.scale);
         let mut crowded = false;
-        automatic.presented(evaluated, running, |scale| {
+        automatic.presented([u32::from(evaluated), self.middle.taken_since()], running, |scale| {
             let beside = || {
                 live.is_some_and(|(made, passes)| {
                     room_for_both(Made { work: work_size(size, scale), scale, ..made }.wanted(passes))
@@ -1865,8 +1911,8 @@ impl State {
         Ok(texture)
     }
 
+    #[cfg(test)]
     fn run(&mut self, host: &Host, record: impl FnOnce(&ID3D12GraphicsCommandList)) -> bool {
-        beside::graphics_after_readers(host);
         self.run_as(host, Origin::Neural, record)
     }
 
@@ -2095,9 +2141,22 @@ fn release(state: &mut Option<State>) {
 pub(crate) struct Enhanced {
     pub(crate) picture: Arc<HostTexture>,
     pub(crate) after: Option<Mark>,
+    /// What the model was given with the picture, for IndicaFX after it.
+    guides: Option<NrInputs>,
 }
 
+#[cfg(test)]
 pub(crate) fn present(host: &Host, shown: &HostTexture, size: [u32; 2], format: DXGI_FORMAT) -> Option<Enhanced> {
+    present_among(host, shown, (size, format), Around::default())
+}
+
+pub(crate) fn present_among(host: &Host, shown: &HostTexture, of: ([u32; 2], DXGI_FORMAT), around: Around) -> Option<Enhanced> {
+    let enhanced = present_title(host, shown, of, around);
+    middle::title_was(enhanced.is_some());
+    enhanced
+}
+
+fn present_title(host: &Host, shown: &HostTexture, (size, format): ([u32; 2], DXGI_FORMAT), around: Around) -> Option<Enhanced> {
     start();
     if !asked() || GIVEN_UP.get().is_some() || CLOSED.load(Relaxed) || !upscaling() {
         if epoch() != 0 {
@@ -2125,9 +2184,9 @@ pub(crate) fn present(host: &Host, shown: &HostTexture, size: [u32; 2], format: 
     }
     let _zone = coroq_telemetry::zone!("neural rendering: present");
     let mut guard = held(&STATE);
-    let mut enhanced = None;
     let begun = Instant::now();
-    evaluate(host, shown, size, format, &mut guard, &mut enhanced);
+    let mut guides = None;
+    let mut enhanced = evaluate(host, shown, (size, format), around, &mut guard, &mut guides);
     NEEDS_CLEANUP.store(true, Relaxed);
     if !asked() {
         enhanced = None;
@@ -2136,8 +2195,9 @@ pub(crate) fn present(host: &Host, shown: &HostTexture, size: [u32; 2], format: 
     ACTIVE_SCALE.store(live.map_or(0, |live| live.made.scale.to_bits()), Relaxed);
     if let Some(s) = guard.as_mut() {
         s.follow(size, enhanced.is_some());
+        static HUNDREDS: AtomicU64 = AtomicU64::new(0);
         let count = EVALUATED.load(Relaxed);
-        if enhanced.is_some() && (count == 1 || count.is_multiple_of(300)) {
+        if enhanced.is_some() && (HUNDREDS.swap(count / 300, Relaxed) != count / 300 || count == 1) {
             tracing::debug!(
                 serial = s.last_serial,
                 evaluated = count,
@@ -2153,20 +2213,20 @@ pub(crate) fn present(host: &Host, shown: &HostTexture, size: [u32; 2], format: 
         }
     }
     let after = guard.as_mut().and_then(State::comes_after);
-    enhanced.map(|picture| Enhanced { picture, after })
+    enhanced.map(|picture| Enhanced { picture, after, guides })
 }
 
 fn evaluate(
     host: &Host,
     shown: &HostTexture,
-    size: [u32; 2],
-    format: DXGI_FORMAT,
+    (size, format): ([u32; 2], DXGI_FORMAT),
+    around: Around,
     guard: &mut Option<State>,
-    enhanced: &mut Option<Arc<HostTexture>>,
-) {
+    guides: &mut Option<NrInputs>,
+) -> Option<Arc<HostTexture>> {
     let current = epoch();
     if current == 0 {
-        return;
+        return None;
     }
     UNREAD.store(false, Relaxed);
     NO_ROOM.store(false, Relaxed);
@@ -2174,38 +2234,35 @@ fn evaluate(
     let ahead = quiet::used() && dlss::context_upscale() == Some(size);
     if guard.is_none() && inputs.is_none() && !ahead {
         NO_INPUTS.fetch_add(1, Relaxed);
-        return;
+        return None;
     }
     if guard.is_none() {
         *guard = State::new(host);
     }
     let Some(s) = guard.as_mut() else {
         give_up("no fence could be made".to_owned());
-        return;
+        return None;
     };
     s.reap();
     s.collect();
     if GIVEN_UP.get().is_some() {
-        return;
+        return None;
     }
     s.no_context_came(dlss::context_upscale().is_some(), Instant::now());
     if s.epoch != current {
         s.epoch = current;
         s.gap = true;
     }
+    s.gap |= s.middle.title_comes(around);
     let chosen = choices();
     let ask = s.settled.update(Ask::of(&chosen), Instant::now());
-    let aside = |s: &mut State, counter: &AtomicU64| {
-        counter.fetch_add(1, Relaxed);
-        s.gap = true;
-    };
     let Some(inputs) = inputs.filter(|i| fresh_dispatch(i.serial, s.last_serial)) else {
         let now = Instant::now();
         if ahead && s.quiet.looks(now) && s.read(host, shown, size, format).is_some() {
             let (made, asked) = s.asked(host, size, chosen.mode, ask);
             s.load_ahead(now, made, asked, &chosen.tuning);
         }
-        return aside(s, &NO_INPUTS);
+        return s.aside(&NO_INPUTS);
     };
     s.quiet.ends();
     s.last_serial = inputs.serial;
@@ -2225,243 +2282,284 @@ fn evaluate(
         }
         UNREAD.store(true, Relaxed);
         s.let_unused_go();
-        return aside(s, &NOT_THIS_PICTURE);
+        return s.aside(&NOT_THIS_PICTURE);
     };
     let (made, asked) = s.asked(host, size, chosen.mode, ask);
     if s.short_of_memory(&made, asked) {
-        return aside(s, &SHORT);
+        return s.aside(&SHORT);
     }
     let passes = s.budget.allowed(asked);
     s.make(made, passes, asked, &chosen.tuning);
-    let finished = s.reap();
-    let side = s.live.as_ref().map(|live| live.made.side).filter(|_| GIVEN_UP.get().is_none());
-    let Some(side) = side else {
-        s.gap = true;
-        return;
-    };
-    let queue = beside::queue(host, side);
-    let next = s.sent + if queue.is_some() { 2 } else { 1 };
-    let held_up = if dlss::upscaler() == dlss::DLSS { dlss::busy() } else { ngx_lock::making() };
-    if held_up || !slot_available(next, finished) {
-        return aside(s, &BUSY);
+    let kept_guides = inputs.clone();
+    let goes_on = around.one_after.then(|| inputs.clone());
+    let enhanced = s.enhances(host, (shown, size, format, kind), inputs, &chosen, asked, Origin::Neural);
+    if enhanced.is_some() {
+        *guides = Some(kept_guides);
     }
-    let resolved = match s.resolved(host, size, kind.store) {
-        Ok(resolved) => resolved,
-        Err(why) => return give_up(why),
-    };
-    if queue.is_none() {
-        s.leave_taken();
+    if let Some(inputs) = goes_on.filter(|_| enhanced.is_some()) {
+        s.middle.goes_on_from(inputs, (size, format), asked);
     }
-    let taken = match queue.map(|_| s.taken(host, shown, size)).transpose() {
-        Ok(taken) => taken,
-        Err(why) => return give_up(why),
-    };
-    let (Some(live), Some(pass)) = (s.live.as_ref(), s.pass.clone()) else {
-        return;
-    };
-    let most = if live.textures.ping.is_some() { live.features.len() } else { 1 };
-    let features: Vec<(Arc<runtime::Feature>, bool)> = live
-        .features
-        .iter()
-        .take(most)
-        .map(|feature| (feature.inner.clone(), inputs.reset || feature.fresh || s.gap))
-        .collect();
-    let (textures, tuning, work) = (live.textures.clone(), live.made.tuning(&chosen.tuning), live.made.work);
-    let constants = Constants {
-        mode: 0,
-        hdr: u32::from(kind.hdr),
-        src_srgb: u32::from(kind.srgb_view),
-        same_size: u32::from(work == size),
-        src: size,
-        work,
-        white: crate::presentation::hdr::ui_white(),
-        max_ratio: MAX_RATIO,
-        strength: chosen.strength,
-        lights: lights::kept(crate::submission::queue::presented()),
-    };
-    if let Err(why) = arm_session() {
-        return give_up(why);
+    enhanced
+}
+
+fn gives_up<T>(why: String) -> Option<T> {
+    give_up(why);
+    None
+}
+
+impl State {
+    fn aside(&mut self, counter: &AtomicU64) -> Option<Arc<HostTexture>> {
+        counter.fetch_add(1, Relaxed);
+        self.gap = true;
+        None
     }
-    let slot = (next % u64::from(VIEW_RING)) as u32 * VIEWS_PER_FRAME;
-    let surfaces = chain::Surfaces {
-        proxy: &textures.proxy,
-        model: &textures.model,
-        ping: textures.ping.as_ref(),
-    };
-    let (proxy, shown_as) = (surfaces.proxy, &resolved.texture);
-    let picture_view = Some((taken.as_ref().unwrap_or(&shown.texture), kind.view));
-    let mut result = None;
-    let mut done = 0;
-    let mut timer = s.timer.take();
-    let sample = timer
-        .as_ref()
-        .filter(|t| queue.is_none() && t.idle() && EVALUATED.load(Relaxed).is_multiple_of(timing::one_in()));
-    let record = |list: &ID3D12GraphicsCommandList| {
-        if let Some(t) = sample {
-            t.mark(list, 0);
+
+    fn enhances(
+        &mut self,
+        host: &Host,
+        (shown, size, format, kind): (&HostTexture, [u32; 2], DXGI_FORMAT, Picture),
+        inputs: NrInputs,
+        chosen: &Choices,
+        asked: u32,
+        origin: Origin,
+    ) -> Option<Arc<HostTexture>> {
+        let finished = self.reap();
+        let side = self.live.as_ref().map(|live| live.made.side).filter(|_| GIVEN_UP.get().is_none());
+        let Some(side) = side else {
+            self.gap = true;
+            return None;
+        };
+        let queue = beside::queue(host, side);
+        let next = self.sent + if queue.is_some() { 2 } else { 1 };
+        let mut through = (dlss::upscaler() == dlss::DLSS).then(dlss::passes);
+        let held_up = through.as_ref().map_or_else(ngx_lock::making, Option::is_none);
+        if held_up || !slot_available(next, finished) {
+            return self.aside(&BUSY);
         }
-        let unread = queue.is_none().then(|| {
-            let (read, unread) = crate::submission::barriers::bracket(
-                shown,
-                crate::submission::barriers::ACCESS_SHADER_RESOURCE,
-            );
-            crate::submission::barriers::record_textures(list, &read);
-            unread
-        });
-        unsafe {
-            list.ResourceBarrier(&[transition(
-                proxy,
-                PROXY_REST,
-                D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
-            )]);
-            pass.dispatch(
-                list,
-                slot,
-                [picture_view, None, None],
-                (proxy, PROXY_FORMAT),
-                &constants,
-                work,
-            );
-            list.ResourceBarrier(&[transition(
-                proxy,
-                D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
-                PROXY_REST,
-            )]);
+        let resolved = match self.resolved(host, size, kind.store) {
+            Ok(resolved) => resolved,
+            Err(why) => return gives_up(why),
+        };
+        if queue.is_none() {
+            self.leave_taken();
         }
-        if let Some(t) = sample {
-            t.mark(list, 1);
+        let taken = match queue.map(|_| self.taken(host, shown, size)).transpose() {
+            Ok(taken) => taken,
+            Err(why) => return gives_up(why),
+        };
+        let (Some(live), Some(pass)) = (self.live.as_ref(), self.pass.clone()) else {
+            return None;
+        };
+        let most = if live.textures.ping.is_some() { live.features.len() } else { 1 };
+        let features: Vec<(Arc<runtime::Feature>, bool)> = live
+            .features
+            .iter()
+            .take(most)
+            .map(|feature| (feature.inner.clone(), inputs.reset || feature.fresh || self.gap))
+            .collect();
+        let (textures, tuning, work) = (live.textures.clone(), live.made.tuning(&chosen.tuning), live.made.work);
+        let constants = Constants {
+            mode: 0,
+            hdr: u32::from(kind.hdr),
+            src_srgb: u32::from(kind.srgb_view),
+            same_size: u32::from(work == size),
+            src: size,
+            work,
+            white: crate::presentation::hdr::ui_white(),
+            max_ratio: MAX_RATIO,
+            strength: chosen.strength,
+            lights: lights::kept(crate::submission::queue::presented()),
+            blacks: blacks::held(kind.hdr, crate::submission::queue::presented()),
+        };
+        if let Err(why) = arm_session() {
+            return gives_up(why);
         }
-        let mut order = chain::Chain::new();
-        let mut model = surfaces.model;
-        for (nth, (feature, reset)) in features.iter().enumerate() {
-            let (read, written, changes) = order.pass(nth);
-            surfaces.change(list, changes);
-            model = surfaces.of(written);
-            let frame = Frame {
-                color: surfaces.of(read),
-                output: model,
-                inputs: &inputs,
-                size: work,
-                reset: *reset,
-            };
-            let evaluated = feature.evaluate(list, |map| set_evaluation(map, &frame, &tuning));
-            result = Some(evaluated);
-            if !succeeded(evaluated) {
-                break;
+        let slot = (next % u64::from(VIEW_RING)) as u32 * VIEWS_PER_FRAME;
+        let surfaces = chain::Surfaces {
+            proxy: &textures.proxy,
+            model: &textures.model,
+            ping: textures.ping.as_ref(),
+        };
+        let (proxy, shown_as) = (surfaces.proxy, &resolved.texture);
+        let picture_view = Some((taken.as_ref().unwrap_or(&shown.texture), kind.view));
+        let (mut enhanced, mut result) = (None, None);
+        let mut done = 0;
+        let mut timer = self.timer.take();
+        let sample = timer
+            .as_ref()
+            .filter(|t| queue.is_none() && t.idle() && EVALUATED.load(Relaxed).is_multiple_of(timing::one_in()));
+        let record = |list: &ID3D12GraphicsCommandList| {
+            if let Some(t) = sample {
+                t.mark(list, 0);
             }
-            done += 1;
-        }
-        if let Some(t) = sample {
-            t.mark(list, 2);
-        }
-        if done == features.len() {
-            let read_back = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
+            let unread = queue.is_none().then(|| {
+                let (read, unread) = crate::submission::barriers::bracket(
+                    shown,
+                    crate::submission::barriers::ACCESS_SHADER_RESOURCE,
+                );
+                crate::submission::barriers::record_textures(list, &read);
+                unread
+            });
             unsafe {
-                list.ResourceBarrier(&[
-                    transition(model, OUTPUT_REST, read_back),
-                    transition(shown_as, D3D12_RESOURCE_STATE_COMMON, OUTPUT_REST),
-                ]);
+                list.ResourceBarrier(&[transition(
+                    proxy,
+                    PROXY_REST,
+                    D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
+                )]);
                 pass.dispatch(
                     list,
-                    slot + 4,
-                    [
-                        picture_view,
-                        Some((proxy, PROXY_FORMAT)),
-                        Some((model, PROXY_FORMAT)),
-                    ],
-                    (shown_as, kind.store),
-                    &Constants {
-                        mode: 1,
-                        ..constants
-                    },
-                    size,
+                    slot,
+                    [picture_view, None, None],
+                    (proxy, PROXY_FORMAT),
+                    &constants,
+                    work,
                 );
-                list.ResourceBarrier(&[
-                    transition(model, read_back, OUTPUT_REST),
-                    transition(shown_as, OUTPUT_REST, D3D12_RESOURCE_STATE_COMMON),
-                ]);
+                list.ResourceBarrier(&[transition(
+                    proxy,
+                    D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
+                    PROXY_REST,
+                )]);
+            }
+            if let Some(t) = sample {
+                t.mark(list, 1);
+            }
+            let mut order = chain::Chain::new();
+            let mut model = surfaces.model;
+            for (nth, (feature, reset)) in features.iter().enumerate() {
+                let (read, written, changes) = order.pass(nth);
+                surfaces.change(list, changes);
+                model = surfaces.of(written);
+                let frame = Frame {
+                    color: surfaces.of(read),
+                    output: model,
+                    inputs: &inputs,
+                    size: work,
+                    reset: *reset,
+                };
+                let evaluated = feature.evaluate(list, |map| set_evaluation(map, &frame, &tuning));
+                result = Some(evaluated);
+                if !succeeded(evaluated) {
+                    break;
+                }
+                done += 1;
+            }
+            drop(through.take());
+            if let Some(t) = sample {
+                t.mark(list, 2);
+            }
+            if done == features.len() {
+                let read_back = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
+                unsafe {
+                    list.ResourceBarrier(&[
+                        transition(model, OUTPUT_REST, read_back),
+                        transition(shown_as, D3D12_RESOURCE_STATE_COMMON, OUTPUT_REST),
+                    ]);
+                    pass.dispatch(
+                        list,
+                        slot + 4,
+                        [
+                            picture_view,
+                            Some((proxy, PROXY_FORMAT)),
+                            Some((model, PROXY_FORMAT)),
+                        ],
+                        (shown_as, kind.store),
+                        &Constants {
+                            mode: 1,
+                            ..constants
+                        },
+                        size,
+                    );
+                    list.ResourceBarrier(&[
+                        transition(model, read_back, OUTPUT_REST),
+                        transition(shown_as, OUTPUT_REST, D3D12_RESOURCE_STATE_COMMON),
+                    ]);
+                }
+            }
+            surfaces.change(list, order.rest());
+            if let Some(unread) = unread {
+                crate::submission::barriers::record_textures(list, &unread);
+            }
+            if let Some(t) = sample {
+                t.mark(list, 3);
+            }
+        };
+        let ran = match (queue, &taken) {
+            (Some(queue), Some(taken)) => self.run_beside(host, queue, (shown, taken), &inputs, record),
+            _ => {
+                beside::graphics_after_readers(host);
+                self.run_as(host, origin, record)
+            }
+        };
+        if ran
+            && sample.is_some()
+            && let Some(t) = &mut timer
+        {
+            t.submitted(self.sent, inputs.serial, constants.lights > 0.0);
+        }
+        self.timer = timer;
+        match result {
+            Some(code) if ran && succeeded(code) => {
+                enhanced = Some(resolved.clone());
+                EVALUATED.fetch_add(1, Relaxed);
+                ACTIVE_PASSES.store(done as u32, Relaxed);
+                self.failures = 0;
+                self.gap = false;
+                if let Some(live) = self.live.as_mut() {
+                    live.used = true;
+                    live.features.iter_mut().take(done).for_each(|feature| feature.fresh = false);
+                }
+                static SAID: AtomicBool = AtomicBool::new(false);
+                if !SAID.swap(true, Relaxed) {
+                    tracing::info!(
+                        picture = format_args!("{}x{} format {}", size[0], size[1], format.0),
+                        depth = ?guide_size(&inputs.depth, inputs.render),
+                        motion_vectors = ?guide_size(&inputs.vectors, inputs.vectors_size),
+                        "DLSS 5 neural rendering: the first frame was evaluated"
+                    );
+                }
+            }
+            refused => {
+                FAILED.fetch_add(1, Relaxed);
+                self.failures += 1;
+                self.gap = true;
+                if let Some(code) = refused.filter(|_| self.failures == 1) {
+                    tracing::warn!(
+                        result = format_args!("{code:#x}"),
+                        pass = done + 1,
+                        "DLSS 5 neural rendering: NGX refused an evaluation; the frame is shown as it is"
+                    );
+                }
+                let said = || refused.map_or_else(|| "a list did not run".to_owned(), |code| format!("NGX answered {code:#x}"));
+                if refused == Some(runtime::OUT_OF_DATE) {
+                    give_up(runtime::UPDATE.into());
+                } else if beside::refused(side, &said()) {
+                    self.failures = 0;
+                    let live = self.live.take();
+                    self.let_go(live);
+                } else if ran && done > 0 {
+                    self.keep_passes(1);
+                    self.budget.limit(asked, 1);
+                    self.failures = 0;
+                } else if self.failures >= GIVE_UP_AFTER {
+                    give_up(match refused {
+                        Some(code) => {
+                            format!("NGX refused {GIVE_UP_AFTER} evaluations in a row (last {code:#x})")
+                        }
+                        None => format!("{GIVE_UP_AFTER} lists in a row did not run"),
+                    });
+                }
             }
         }
-        surfaces.change(list, order.rest());
-        if let Some(unread) = unread {
-            crate::submission::barriers::record_textures(list, &unread);
-        }
-        if let Some(t) = sample {
-            t.mark(list, 3);
-        }
-    };
-    let ran = match (queue, &taken) {
-        (Some(queue), Some(taken)) => s.run_beside(host, queue, (shown, taken), &inputs, record),
-        _ => s.run(host, record),
-    };
-    if ran
-        && sample.is_some()
-        && let Some(t) = &mut timer
-    {
-        t.submitted(s.sent, inputs.serial, constants.lights > 0.0);
+        self.retire(Box::new((
+            inputs.hold,
+            inputs.depth,
+            inputs.vectors,
+            textures,
+            resolved,
+            Held(Some(shown.texture.clone())),
+        )));
+        enhanced
     }
-    s.timer = timer;
-    match result {
-        Some(code) if ran && succeeded(code) => {
-            *enhanced = Some(resolved.clone());
-            EVALUATED.fetch_add(1, Relaxed);
-            ACTIVE_PASSES.store(done as u32, Relaxed);
-            s.failures = 0;
-            s.gap = false;
-            if let Some(live) = s.live.as_mut() {
-                live.used = true;
-                live.features.iter_mut().take(done).for_each(|feature| feature.fresh = false);
-            }
-            static SAID: AtomicBool = AtomicBool::new(false);
-            if !SAID.swap(true, Relaxed) {
-                tracing::info!(
-                    picture = format_args!("{}x{} format {}", size[0], size[1], format.0),
-                    depth = ?guide_size(&inputs.depth, inputs.render),
-                    motion_vectors = ?guide_size(&inputs.vectors, inputs.vectors_size),
-                    "DLSS 5 neural rendering: the first frame was evaluated"
-                );
-            }
-        }
-        refused => {
-            FAILED.fetch_add(1, Relaxed);
-            s.failures += 1;
-            s.gap = true;
-            if let Some(code) = refused.filter(|_| s.failures == 1) {
-                tracing::warn!(
-                    result = format_args!("{code:#x}"),
-                    pass = done + 1,
-                    "DLSS 5 neural rendering: NGX refused an evaluation; the frame is shown as it is"
-                );
-            }
-            let said = || refused.map_or_else(|| "a list did not run".to_owned(), |code| format!("NGX answered {code:#x}"));
-            if refused == Some(runtime::OUT_OF_DATE) {
-                give_up(runtime::UPDATE.into());
-            } else if beside::refused(side, &said()) {
-                s.failures = 0;
-                let live = s.live.take();
-                s.let_go(live);
-            } else if ran && done > 0 {
-                s.keep_passes(1);
-                s.budget.limit(asked, 1);
-                s.failures = 0;
-            } else if s.failures >= GIVE_UP_AFTER {
-                give_up(match refused {
-                    Some(code) => {
-                        format!("NGX refused {GIVE_UP_AFTER} evaluations in a row (last {code:#x})")
-                    }
-                    None => format!("{GIVE_UP_AFTER} lists in a row did not run"),
-                });
-            }
-        }
-    }
-    s.retire(Box::new((
-        inputs.hold,
-        inputs.depth,
-        inputs.vectors,
-        textures,
-        resolved,
-        Held(Some(shown.texture.clone())),
-    )));
 }
 
 fn guide_size(guide: &ID3D12Resource, used: [u32; 2]) -> [u32; 2] {
@@ -2753,25 +2851,17 @@ mod tests {
     }
 
     struct Rig {
-        device: ID3D12Device,
         state: Option<State>,
         gate: Option<std::sync::mpsc::Sender<()>>,
+        device: crate::host::SoftwareDevice,
     }
 
     impl Rig {
         fn new() -> Rig {
-            use windows::Win32::Graphics::Direct3D::D3D_FEATURE_LEVEL_11_0;
-            use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory2, DXGI_CREATE_FACTORY_FLAGS, IDXGIAdapter, IDXGIFactory4};
-            let device = unsafe {
-                let factory: IDXGIFactory4 = CreateDXGIFactory2(DXGI_CREATE_FACTORY_FLAGS(0)).expect("factory");
-                let adapter: IDXGIAdapter = factory.EnumWarpAdapter().expect("WARP");
-                let mut device: Option<ID3D12Device> = None;
-                D3D12CreateDevice(&adapter, D3D_FEATURE_LEVEL_11_0, &mut device).expect("WARP device");
-                device.expect("WARP device")
-            };
+            let device = crate::host::software_device();
             let fence = unsafe { device.CreateFence(0, D3D12_FENCE_FLAG_NONE) }.expect("fence");
             let state = Some(State::with(fence, None));
-            Rig { device, state, gate: None }
+            Rig { state, gate: None, device }
         }
 
         fn state(&mut self) -> &mut State {

@@ -15,7 +15,7 @@ The keyboard, the mouse, the controller and the wheel of every vehicle.
 | **Mouse sensitivity** | How far the camera turns for the same move. | 0.25× to 6× | 1× | at once |
 | **Invert mouse Y-axis** | Mouse up looks down. | Off, On | Off | at once |
 | **Vehicle camera** | With the mouse: Auto returns behind the vehicle after 3 s without mouse movement; Free stays where you leave it; As on the console returns at once. With a controller, the camera always returns. | Auto, Free, As on the console | Auto | at once |
-| **Open F10 with a controller** | Auto: the PS button on DualSense and DualShock 4, View + Menu on the others. PS / Home on an Xbox controller may open the Game Bar too. | Off, Auto, PS / Home button, View + Menu | Auto | at once |
+| **Open F10 with a controller** | Auto: the PS button on DualSense and DualShock 4, held 0.5 s; View + Menu on the others, held together 1 s. PS / Home on an Xbox controller may open the Game Bar too. | Off, Auto, PS / Home button, View + Menu | Auto | at once |
 | **Button prompts** | The button icons the game shows. Auto follows the controller or the keyboard you play with. | Auto, Xbox, PlayStation, Keyboard | Auto | at once |
 | **Vibration intensity** | 100%: the strength the game asks for. | 25%, 50%, 75%, 100% | 100% | at once |
 
@@ -33,29 +33,52 @@ Every row takes two keys. Select it, then press the new key; mouse buttons work 
 | Setting | What it does | Choices | Default | Applies |
 | --- | --- | --- | --- | --- |
 | **Keys for** | Each situation has its own keys. The game switches layouts on its own. | On foot, Vehicle, Boat, Aircraft, Passenger, Menus | On foot | at once |
-| **A button** to **Right stick right** | One row for each button and direction of the controller: the keys assigned to it. | two keys | by layout | at once |
+| **A button** to **Right stick right** | One row for each button and direction of the controller: the keys assigned to it. The text at the right says what it does in the situation chosen in **Keys for**. | two keys | by layout | at once |
+| **Focus** | Same as clicking both sticks together on a controller (L3 + R3). | two keys | Caps Lock | at once |
 | **Sprint** | Hold while moving to sprint, as set in **Sprint key**. | two keys | none | at once |
 | **Walk** | Hold to walk slowly with the move keys. | two keys | none | at once |
 | **Steady aim** | Hold while zoomed in to slow the mouse down. | two keys | none | at once |
 | **Mouse sensitivity down**, **Mouse sensitivity up** | Each press changes the mouse sensitivity by 15% and saves it. | two keys | none | at once |
 | **Free the cursor** | Press to release the cursor from the window; press again to capture it. | two keys | none | at once |
 | **First-person view** | Press to switch between first and third person. | two keys | none | at once |
+| **DLSS 5 on or off** | Press to turn [DLSS 5](f10-graphics.md) on or off while you play; the new setting shows on the screen. It comes back in the mode you last had since the game started, otherwise in Auto. On an RTX 40 started without DLSS 5, turning it on waits for the next launch, and the screen says so. Grayed out on the cards that do not have it; no effect during a benchmark. | two keys | none | at once |
 | **Sprint key** | Controller behavior the **Sprint** key triggers while you move (raw F10 option; the **Indica** and **Modern** layouts do not write **Sprint** or this mode). | Tap A, Hold A, Click left stick, Hold left stick | Tap A | at once |
 | **Walk speed** | How far the left stick is pushed while the **Walk** key is held. | 20% to 80% | 40% | at once |
 | **Aim** | Keyboard and mouse only. Toggle: one press starts aiming, the next one stops. | Hold, Toggle | Hold | at once |
 | **Yaw left**, **Yaw right**, **Roll left**, **Roll right**, **Fire in flight** | Hold to turn, bank and fire in a plane or a helicopter, without the buttons the phone also uses. | two keys | A and D for the yaw, none for the others | at once |
 | **Reset all keys** | Defaults follow the position of the keys: WASD on any layout. | | | at once |
 
-The rows from **Sprint** to **Aim** are listed for On foot, those from **Yaw left** to **Fire in flight** for Aircraft.
+The rows from **Focus** to **Aim** are listed for On foot, those from **Yaw left** to **Fire in flight** for Aircraft. The **Focus** key also works in vehicles, unless the vehicle has another use for it.
 
-**Indica and Modern key layouts.** At the top of the Controls page, in the launcher's Game settings and in F10, the **Key layout** row is a two-segment slider: **Indica** (default) and **Modern**. **Indica** uses the stock Coroq 1.5.1 **Action game** key and mouse bindings with only these changes: **Walk** on **Left Alt** (`[keys] Walk = "LAlt"`), **DpadDown = "Down, Z"** (**Z** is a second D-pad Down key for the map and character wheel while the stock Down arrow remains, GTA V muscle memory), **LS = "LShift, CapsLock"** and **RS = "C, CapsLock"** (**Caps Lock** on LS and RS forms the L3 + R3 chord for slow-motion aim and on-foot scan), **40%** walk speed (`[on_foot] walk_scale = 0.4`, adjustable from 20% to 80% in F10), **RB = "Mouse1, Q"** in vehicles and boats (**Q** selects the next station while **Mouse1** remains), and `[mouse] enabled = true`. **Modern** restores the unmodified stock Coroq 1.5.1 **Action game** defaults. Choosing either applies it at once; the row shows **Custom** when your keys match neither layout. There is no Sprint helper, no `[keys] Sprint` binding, no `on_foot.sprint_mode` write, no A, X or B override and no other change. A new installation uses **Indica** as its default without writing an overlay; existing users' overlays are not silently rewritten. Applying either layout writes its key maps in every context, removes legacy `[keys]` Sprint and Aircraft extras, and leaves prompts and unrelated settings untouched. Saved keybind profile data and customizations are preserved; stock per-game controls and F10 editing remain; the per-device profile UI is not shown in this follow-up. The legacy VODKA-only RightStickMouse bind is absent and unsupported in 1.5.0 and has been removed from this reference; Left Alt is reserved for Walk in the Indica layout, and any other key can be bound in F10.
+> [!NOTE]
+> What each button does is given for the game's Default controller scheme. With another scheme picked in the game's own settings, some buttons do something else.
+
+### The key layouts
+
+**Action game** and **PC standard** differ by these keys, and are the same everywhere else:
+
+| | Action game | PC standard |
+| --- | --- | --- |
+| Get into or out of a vehicle, interact | F | F or E, F to get out |
+| Horn, in a vehicle or a boat | G or left Shift | E or G |
+| Map | V | M or V |
+| Key shown for A and B, on foot | Enter, Backspace | Space, left Ctrl |
+
+**Classic** puts the controller's buttons on the letters of the same name, X on X and Y on Y, and leaves the mouse as it is.
+
+- An update never changes your keys. PC standard is only given on the first start of Indica on a PC; to have it, pick it in **Key layout**.
+- Picking a layout replaces the keys of On foot. In the other situations, the keys you changed stay, and the others follow the layout.
+- **Reset all keys** gives back the keys of the layout you picked.
+- A keys file exported by an earlier version brings the keys of Action game, those its player had.
+
+**Indica and Modern key layouts.** At the top of the Controls page, in the launcher's Game settings and in F10, the **Key layout** row is a two-segment slider: **Indica** (default) and **Modern**. **Indica** uses the stock upstream 1.5.1 **Action game** key and mouse bindings with only these changes: **Walk** on **Left Alt** (`[keys] Walk = "LAlt"`), **DpadDown = "Down, Z"** (**Z** is a second D-pad Down key for the map and character wheel while the stock Down arrow remains, GTA V muscle memory), **LS = "LShift, CapsLock"** and **RS = "C, CapsLock"** (**Caps Lock** on LS and RS forms the L3 + R3 chord for slow-motion aim and on-foot scan), **40%** walk speed (`[on_foot] walk_scale = 0.4`, adjustable from 20% to 80% in F10), **RB = "Mouse1, Q"** in vehicles and boats (**Q** selects the next station while **Mouse1** remains), and `[mouse] enabled = true`. **Modern** restores the unmodified stock upstream 1.5.1 **Action game** defaults. Choosing either applies it at once; the row shows **Custom** when your keys match neither layout. There is no Sprint helper, no `[keys] Sprint` binding, no `on_foot.sprint_mode` write, no A, X or B override and no other change. A new installation uses **Indica** as its default without writing an overlay; existing users' overlays are not silently rewritten. Applying either layout writes its key maps in every context, removes legacy `[keys]` Sprint and Aircraft extras, and leaves prompts and unrelated settings untouched. Saved keybind profile data and customizations are preserved; stock per-game controls and F10 editing remain; the per-device profile UI is not shown in this follow-up. The legacy VODKA-only RightStickMouse bind is absent and unsupported in 1.5.0 and has been removed from this reference; Left Alt is reserved for Walk in the Indica layout, and any other key can be bound in F10.
 
 ## Mouse
 
 | Setting | What it does | Choices | Default | Applies |
 | --- | --- | --- | --- | --- |
 | **Mouse** | Moves the camera, and the pointer in the game's menus. If you turn it on during play, the buttons and wheel work immediately, the rest from the next launch. | Off, On | On | at once |
-| **Scope sensitivity** | While aiming, through a scope or binoculars. The camera slows down as you zoom in. | Same as mouse, 0.25× to 6× | Same as mouse | at once |
+| **Scope sensitivity** | While aiming, through a scope or binoculars. The camera slows down as you zoom in. | Same as mouse, 0.1× to 6× | Same as mouse | at once |
 | **Steady aim strength** | Scope sensitivity while the **Steady aim** key is held, as a percentage of the normal one. | 10% to 100% | 30% | at once |
 | **Vehicle sensitivity** | 1×: the same as on foot. | 0.25× to 3× | 1× | at once |
 | **Vertical sensitivity** | 1×: the same up and down as from side to side. | 0.25× to 3× | 1× | at once |

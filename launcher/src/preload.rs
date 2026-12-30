@@ -1,5 +1,7 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
+#[path = "portable.rs"]
+pub(crate) mod portable;
 #[path = "launcher/visual.rs"]
 pub(crate) mod visual;
 
@@ -44,11 +46,12 @@ pub(crate) fn needed_only() -> bool {
     std::env::var("COROQ_PRECOMPILE_SCOPE").is_ok_and(|scope| scope.trim() == "needed")
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Progress {
     pub done: u32,
     pub total: u32,
     pub failed: u32,
+    pub held: bool,
 }
 
 impl Progress {
@@ -62,10 +65,37 @@ impl Progress {
             done: parts.next()?.parse().ok()?,
             total: parts.next()?.parse().ok()?,
             failed: parts.next()?.parse().ok()?,
+            held: false,
         };
         (parts.next().is_none() && value.done <= value.total && value.failed <= value.done)
             .then_some(value)
     }
+}
+
+#[allow(dead_code)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Stage {
+    Preparing,
+    Skipping,
+    Finalizing,
+    Failed,
+}
+
+impl Stage {
+    pub(crate) fn button(self) -> Option<&'static str> {
+        match self {
+            Stage::Preparing => Some("skip"),
+            Stage::Failed => Some("continueStep"),
+            Stage::Skipping | Stage::Finalizing => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Frame {
+    pub progress: Progress,
+    pub stage: Stage,
+    pub close: bool,
 }
 
 fn grouped(n: u32) -> String {
@@ -194,11 +224,11 @@ impl Window {
         }
     }
 
-    pub fn run(&mut self, mut update: impl FnMut(bool) -> Result<(Progress, bool)>) -> Result<()> {
+    pub fn run(&mut self, mut update: impl FnMut(bool) -> Result<Frame>) -> Result<()> {
         let start = Instant::now();
         let mut frame = start;
         let mut fraction = 0.;
-        let mut skip = false;
+        let mut pressed = false;
         let mut hover = false;
         let mut focused = false;
         let hwnd = self.form.0;
@@ -228,11 +258,14 @@ impl Window {
                     match msg.message {
                         WM_MOUSEMOVE => hover = on_button,
                         WM_KEYDOWN if *visual::RESTYLE && msg.wParam.0 == 9 => focused = true,
-                        WM_LBUTTONUP if on_button => skip = true,
-                        WM_KEYDOWN if matches!(msg.wParam.0, 13 | 27 | 32) => skip = true,
-                        SKIP => skip = true,
+                        WM_LBUTTONUP if on_button => pressed = true,
+                        WM_KEYDOWN if matches!(msg.wParam.0, 13 | 27 | 32) => pressed = true,
+                        SKIP => pressed = true,
                         WM_TIMER => {
-                            let (value, close) = update(skip)?;
+                            let hit = pressed;
+                            pressed = false;
+                            let view = update(hit)?;
+                            let value = view.progress;
                             let now = Instant::now();
                             let target = f64::from(value.done) / f64::from(value.total.max(1));
                             fraction += (target - fraction)
@@ -242,13 +275,12 @@ impl Window {
                             }
                             frame = now;
                             self.canvas.draw(
-                                value,
+                                view,
                                 fraction as f32,
                                 now - start,
                                 hover || focused,
-                                skip,
                             )?;
-                            if close {
+                            if view.close {
                                 return Ok(());
                             }
                         }
@@ -648,13 +680,13 @@ impl Canvas {
 
     fn draw_desktop(
         &self,
-        value: Progress,
+        view: Frame,
         fraction: f32,
         elapsed: Duration,
         hover: bool,
-        skip: bool,
     ) -> Result<()> {
         use visual::{t, tone};
+        let value = view.progress;
         let ink = tone(0x120b1d, 0xf4ecff);
         let muted = tone(0x55466e, 0xb9a8d6);
         let accent = tone(0x6d28d9, 0xb45cff);
@@ -668,7 +700,11 @@ impl Canvas {
         let title = t("warmTitle");
         let title = if title.split_whitespace().count() <= 4 { title.to_uppercase() } else { title.to_owned() };
         self.text(&title, &self.heading, rect(HEADING_RECT[0], HEADING_RECT[1], HEADING_RECT[2], HEADING_RECT[3]), ink);
-        let hint = if needed_only() { t("warmHintNeeded") } else { t("warmHint") };
+        let hint = match view.stage {
+            Stage::Preparing => if needed_only() { t("warmHintNeeded") } else { t("warmHint") },
+            Stage::Skipping | Stage::Finalizing => t("warmHintFinalizing"),
+            Stage::Failed => t("warmHintFailed"),
+        };
         self.text(hint, &self.body, rect(HINT_RECT[0], HINT_RECT[1], HINT_RECT[2], HINT_RECT[3]), muted);
         self.block(
             rect(CARD_RECT[0], CARD_RECT[1], CARD_RECT[2], CARD_RECT[3]),
@@ -684,7 +720,7 @@ impl Canvas {
         );
         let count = |n: u32| {
             if visual::english() {
-                grouped(n).replace(' ', ",")
+                grouped(n).replace('\u{202f}', ",")
             } else {
                 grouped(n)
             }
@@ -697,23 +733,36 @@ impl Canvas {
             rect(185., 329., 395., 32.),
             ink,
         );
-        let eta = if value.done == 0 {
-            t("estimating").into()
-        } else if value.total == value.done {
-            if value.failed == 0 {
-                t("done").into()
-            } else {
-                t("warmFailed").replace("{0}", &count(value.failed))
+        let eta: String = match view.stage {
+            Stage::Finalizing => t("warmFinalizing").into(),
+            Stage::Skipping => String::new(),
+            Stage::Failed => {
+                if value.failed > 0 {
+                    t("warmFailed").replace("{0}", &count(value.failed))
+                } else {
+                    t("warmupFailed").into()
+                }
             }
-        } else {
-            let seconds = (elapsed.as_secs_f64() * f64::from(value.total - value.done)
-                / f64::from(value.done))
-            .ceil()
-            .max(1.) as u64;
-            if seconds < 60 {
-                t("seconds").replace("{0}", &seconds.to_string())
-            } else {
-                t("minutes").replace("{0}", &seconds.div_ceil(60).to_string())
+            Stage::Preparing => {
+                if value.done == 0 {
+                    t("estimating").into()
+                } else if value.total == value.done {
+                    if value.failed == 0 {
+                        t("done").into()
+                    } else {
+                        t("warmFailed").replace("{0}", &count(value.failed))
+                    }
+                } else {
+                    let seconds = (elapsed.as_secs_f64() * f64::from(value.total - value.done)
+                        / f64::from(value.done))
+                    .ceil()
+                    .max(1.) as u64;
+                    if seconds < 60 {
+                        t("seconds").replace("{0}", &seconds.to_string())
+                    } else {
+                        t("minutes").replace("{0}", &seconds.div_ceil(60).to_string())
+                    }
+                }
             }
         };
         self.text(&eta, &self.right, rect(580., 329., 324., 32.), muted);
@@ -721,22 +770,26 @@ impl Canvas {
         if fraction > 0. {
             self.bar(rect(55., 378., 850. * fraction, 5.), tone(0x6d28d9, 0x9d6bff), accent);
         }
-        if skip {
+        if view.stage == Stage::Skipping {
             self.text(t("skipping"), &self.body, rect(55., 454., 680., 44.), muted);
+        } else if value.held && value.done < value.total {
+            self.text(t("warmHeld"), &self.body, rect(55., 394., 850., 46.), muted);
         }
-        self.block(
-            rect(SKIP_RECT[0], SKIP_RECT[1], SKIP_RECT[2], SKIP_RECT[3]),
-            24.,
-            if hover { accent } else { muted },
-            1.,
-        );
-        self.block(
-            rect(SKIP_RECT[0] + 1., SKIP_RECT[1] + 1., SKIP_RECT[2] - 2., SKIP_RECT[3] - 2.),
-            23.,
-            tone(0xfbf9ff, 0x1a0e26),
-            1.,
-        );
-        self.text(t("skip"), &self.button, rect(SKIP_RECT[0], SKIP_RECT[1], SKIP_RECT[2], SKIP_RECT[3]), ink);
+        if let Some(label) = view.stage.button() {
+            self.block(
+                rect(SKIP_RECT[0], SKIP_RECT[1], SKIP_RECT[2], SKIP_RECT[3]),
+                24.,
+                if hover { accent } else { muted },
+                1.,
+            );
+            self.block(
+                rect(SKIP_RECT[0] + 1., SKIP_RECT[1] + 1., SKIP_RECT[2] - 2., SKIP_RECT[3] - 2.),
+                23.,
+                tone(0xfbf9ff, 0x1a0e26),
+                1.,
+            );
+            self.text(t(label), &self.button, rect(SKIP_RECT[0], SKIP_RECT[1], SKIP_RECT[2], SKIP_RECT[3]), ink);
+        }
         unsafe {
             self.target.EndDraw(None, None)?;
         }
@@ -744,13 +797,12 @@ impl Canvas {
     }
     fn draw(
         &self,
-        value: Progress,
+        view: Frame,
         fraction: f32,
         elapsed: Duration,
         hover: bool,
-        skip: bool,
     ) -> Result<()> {
-        self.draw_desktop(value, fraction, elapsed, hover, skip)
+        self.draw_desktop(view, fraction, elapsed, hover)
     }
 }
 
@@ -764,14 +816,16 @@ pub(crate) fn demo(fixed: Option<u32>) -> Result<()> {
             || ((seconds - 1.5) / 14.).clamp(0., 1.),
             |p| f64::from(p) / 100.,
         );
-        Ok((
-            Progress {
+        Ok(Frame {
+            progress: Progress {
                 done: (fraction * 2752.).round() as u32,
                 total: 2752,
                 failed: 0,
+                held: false,
             },
-            skip || (fixed.is_none() && seconds >= 17.),
-        ))
+            stage: Stage::Preparing,
+            close: skip || (fixed.is_none() && seconds >= 17.),
+        })
     })
 }
 
@@ -822,16 +876,21 @@ pub(crate) fn capture_demo(folder: &std::path::Path) -> Result<()> {
                 shots.push((format!("preload-mark-{:04}.png", (at * 1000.).round() as u32), 40, 1101, Duration::from_secs_f32(32. + at)));
             }
         }
+        shots.push(("preload-held.png".to_owned(), 40, 1101, Duration::from_secs(33)));
         for (name, pct, done, elapsed) in shots {
             scene.draw(
-                Progress {
-                    done,
-                    total: 2752,
-                    failed: 0,
+                Frame {
+                    progress: Progress {
+                        done,
+                        total: 2752,
+                        failed: 0,
+                        held: name == "preload-held.png",
+                    },
+                    stage: Stage::Preparing,
+                    close: false,
                 },
                 pct as f32 / 100.,
                 elapsed,
-                false,
                 false,
             )?;
             if let Some(window) = &window {

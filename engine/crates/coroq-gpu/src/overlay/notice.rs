@@ -102,6 +102,7 @@ struct Entry {
     text: String,
     shown_for: Duration,
     seen: bool,
+    answer: bool,
 }
 
 struct Queue {
@@ -121,8 +122,17 @@ impl Queue {
     fn offer(&mut self, notice: Notice) {
         let known = self.done.contains(&notice.id) || self.entries.iter().any(|e| e.notice.id == notice.id);
         if !known && self.entries.len() < MOST_WAITING {
-            self.entries.push_back(Entry { notice, text: String::new(), shown_for: Duration::ZERO, seen: false });
+            self.entries.push_back(Entry { notice, text: String::new(), shown_for: Duration::ZERO, seen: false, answer: false });
         }
+    }
+
+    fn answer(&mut self, notice: Notice) {
+        self.entries.retain(|e| !e.answer);
+        if let Some(replaced) = self.entries.front_mut().filter(|_| self.showing) {
+            replaced.shown_for = replaced.shown_for.min(SHOWN_FOR - AGAIN);
+        }
+        self.entries.push_front(Entry { notice, text: String::new(), shown_for: SHOWN_FOR - AGAIN, seen: true, answer: true });
+        (self.showing, self.rests_until) = (false, None);
     }
 
     fn withdraw(&mut self, id: &str) {
@@ -144,7 +154,9 @@ impl Queue {
         self.rests_until = Some(now + SETTLE);
         if let Some(entry) = self.entries.pop_front() {
             tracing::info!("notice: {how} id={} after {:.1} s shown", entry.notice.id, entry.shown_for.as_secs_f32());
-            self.done.push(entry.notice.id);
+            if !entry.answer {
+                self.done.push(entry.notice.id);
+            }
         }
     }
 
@@ -160,6 +172,9 @@ impl Queue {
             None if rests && !self.showing => Some("rest"),
             None => None,
         };
+        if why.is_some() && self.entries.pop_front_if(|e| e.answer).is_some() {
+            self.showing = false;
+        }
         let Some(entry) = self.entries.front_mut() else {
             self.showing = false;
             return None;
@@ -217,6 +232,12 @@ fn with<T>(f: impl FnOnce(&mut Queue) -> T) -> T {
 pub fn offer(notice: Notice) {
     if enabled() {
         with(|queue| queue.offer(notice));
+    }
+}
+
+pub fn answer(notice: Notice) {
+    if enabled() {
+        with(|queue| queue.answer(notice));
     }
 }
 
@@ -324,6 +345,35 @@ mod tests {
         let (first, shown) = (after.iter().position(Option::is_some).unwrap(), after.iter().filter(|s| s.is_some()).count());
         assert!((118..=122).contains(&first), "{first}");
         assert!((59..=62).contains(&shown), "{shown}");
+    }
+
+    #[test]
+    fn an_answer_is_said_at_once_for_three_seconds_or_not_at_all() {
+        let mut play = Play::new(&["a"]);
+        assert!(play.run(1.0).iter().any(|s| s.as_deref() == Some("a")));
+        for _ in 0..2 {
+            play.queue.answer(notice("key"));
+            assert_eq!(play.run(0.1)[1].as_deref(), Some("key"));
+        }
+        let seen = play.run(20.0);
+        let said = seen.iter().filter(|s| s.as_deref() == Some("key")).count();
+        assert!((56..=61).contains(&said), "{said}");
+        assert!(seen.iter().any(|s| s.as_deref() == Some("a")), "the notice it stood before comes back");
+        assert_eq!(play.queue.done, ["a"]);
+        play.hold = Some(Hold { why: "menu", rest: SETTLE });
+        play.queue.answer(notice("key"));
+        play.run(0.5);
+        play.hold = None;
+        assert!(play.run(10.0).iter().all(Option::is_none));
+    }
+
+    #[test]
+    fn a_notice_that_an_answer_replaced_near_its_end_comes_back_for_three_seconds() {
+        let mut play = Play::new(&["a"]);
+        assert_eq!(play.run(7.8).last().unwrap().as_deref(), Some("a"));
+        play.queue.answer(notice("key"));
+        let back = play.run(30.0).iter().filter(|s| s.as_deref() == Some("a")).count();
+        assert!((59..=61).contains(&back), "{back}");
     }
 
     #[test]

@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -24,10 +25,17 @@ internal sealed partial class Shell {
     string ProfileName(PlayerProfile x) { return x == null ? T("profileMain") : x.name; }
 
     void ProfilesPane(Panel parent) {
+        var actions = new StackPanel { Orientation = Orientation.Horizontal };
         var create = PaneLink(T("createNew"),NewProfile,null);
         AutomationProperties.SetName(create,T("profileNewTitle"));
         WhilePlaying(create);
-        var body = Pane(parent,T("profiles"),create);
+        create.Margin = new Thickness(0,-3,8,-3);
+        actions.Children.Add(create);
+        var coroq = PaneLink(T("coroqImport"),AskCoroqImport,null);
+        AutomationProperties.SetName(coroq,T("coroqImport"));
+        WhilePlaying(coroq);
+        actions.Children.Add(coroq);
+        var body = Pane(parent,T("profiles"),actions);
         profilesList = SaveList(T("profiles"),SelectionMode.Single);
         profilesList.KeyDown += (s,e) => { if (e.Key == Key.Delete) { e.Handled = true; Guard(delegate { DeleteProfile(SelectedProfile()); }); } };
         body.Children.Add(profilesList);
@@ -56,6 +64,9 @@ internal sealed partial class Shell {
         return new[]{
             line.InUse ? null : new MenuEntry("check",T("profileUse"),delegate { UseProfile(line); }) { Off = BusyNow },
             new MenuEntry("file-text",T("profileRename"),delegate { RenameProfile(line); }),
+            new MenuEntry("download",T("profileExport"),delegate { ExportProfile(line); }) {
+                Off = SavesHeld() ? T("savesHeld") : line.Profile != null && line.Profile.kind == PlayerProfiles.Player ? BusyNow : T("profileBundleOnlyPlayer") },
+            new MenuEntry("import",T("profileImport"),delegate { ImportProfile(); }) { Off = SavesHeld() ? T("savesHeld") : BusyNow },
             new MenuEntry("trash",T("profileDelete"),delegate { DeleteProfile(line); }) { Danger = true, Off = line.InUse ? T("profileBusy") : BusyNow } };
     }
     ProfileLine SelectedProfile() {
@@ -128,12 +139,68 @@ internal sealed partial class Shell {
         },true);
     }
 
+    void ExportProfile(ProfileLine line) {
+        if (demo || line == null || line.Profile == null) return;
+        if (SavesHeld()) throw new Problem("savesHeld");
+        if (!String.Equals(line.Profile.kind,PlayerProfiles.Player,StringComparison.Ordinal)) throw new Problem("profileBundleOnlyPlayer");
+        string id = line.Id, name = line.Name;
+        Ask(T("profileExportAsk",name),T("profileExportBody"),T("profileExportDo"),delegate {
+            if (SavesHeld()) throw new Problem("savesHeld");
+            string target = AskZip(T("profileExport"),ProfileBundle.SuggestedFileName(name));
+            if (target == null) return;
+            if (SavesHeld()) throw new Problem("savesHeld");
+            Work(() => Task.Run(() => ProfileBundle.Export(prefs,home,id,target,EngineRuns)),T("busy"),null,null,T("profileExported",name));
+        });
+    }
+    void AskCoroqImport() {
+        if (demo) return;
+        if (SavesHeld()) throw new Problem("savesHeld");
+        Ask(T("coroqImportAsk"),T("coroqImportBody"),T("coroqImportDo"),delegate {
+            if (SavesHeld()) throw new Problem("savesHeld");
+            string folder = FolderPicker.Show(this,T("coroqImportPick"),null);
+            if (folder == null) return;
+            if (SavesHeld()) throw new Problem("savesHeld");
+            SavesStep(() => CoroqImport.Plan(folder,prefs,home),delegate(object result) { ShowCoroqPlan((CoroqImportPlan)result); });
+        });
+    }
+    void ShowCoroqPlan(CoroqImportPlan plan) {
+        if (SavesHeld()) { Toast(T("savesHeld"),null,"info"); return; }
+        string skipped = plan.Excluded.Count == 0 ? T("coroqImportNothingSkipped") :
+            String.Join(T("listComma"),plan.Excluded.GroupBy(e => e.Reason).OrderByDescending(g => g.Count()).ThenBy(g => g.Key,StringComparer.Ordinal)
+                .Select(g => T("coroqSkip." + g.Key,g.Count())).ToArray());
+        string body = T("coroqImportPreviewBody",plan.Saves.Count,plan.Storage.Count,Size(plan.Bytes),plan.Excluded.Count,skipped);
+        Ask(T("coroqImportPreviewTitle"),body,T("coroqImportApply"),delegate {
+            if (SavesHeld()) throw new Problem("savesHeld");
+            string made = null;
+            Work(() => QueueSettings(delegate {
+                if (SavesHeld()) throw new Problem("savesHeld");
+                var created = CoroqImport.Import(plan,prefs,home,BuildId,EngineRuns);
+                made = created.name;
+            }),null,null,delegate { if (made != null) Toast(T("coroqImportDone",made),null,"success"); });
+        });
+    }
+    void ImportProfile() {
+        if (demo) return;
+        if (SavesHeld()) throw new Problem("savesHeld");
+        Ask(T("profileImportAsk"),T("profileImportBody"),T("profileImportDo"),delegate {
+            if (SavesHeld()) throw new Problem("savesHeld");
+            var open = new Microsoft.Win32.OpenFileDialog { Filter = T("profileBundleFilter") + " (*.zip)|*.zip", CheckFileExists = true, Multiselect = false, Title = T("profileImport").TrimEnd('…') };
+            if (open.ShowDialog(this) != true) return;
+            if (SavesHeld()) throw new Problem("savesHeld");
+            string path = open.FileName, made = null;
+            Work(() => QueueSettings(delegate {
+                var created = ProfileBundle.Import(prefs,home,path,EngineRuns);
+                made = created.name;
+            }),null,null,delegate { if (made != null) Toast(T("profileImported",made),null,"success"); });
+        });
+    }
+
     List<PlayerProfile> DemoProfiles() {
         long day = 86400, now = new DateTimeOffset(Demo.Clock).ToUnixTimeSeconds();
         return new List<PlayerProfile> {
-            new PlayerProfile { id = "4c1d9e07a2b3", name = "Second run", kind = PlayerProfiles.Player, created = now - 9 * day, folder = @"D:\Indica\profiles\4c1d9e07a2b3" },
+            new PlayerProfile { id = "4c1d9e07a2b3", name = "Second run", kind = PlayerProfiles.Player, created = now - 9 * day, folder = @"C:\Indica\profiles\4c1d9e07a2b3" },
             new PlayerProfile { id = "9f30b6c18d45", name = "Harbor at night", kind = PlayerProfiles.Start, point = "team-harbor-night", created = now - 2 * day,
-                folder = @"D:\Indica\profiles\9f30b6c18d45" } };
+                folder = @"C:\Indica\profiles\9f30b6c18d45" } };
     }
 }
 }

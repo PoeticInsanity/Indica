@@ -20,12 +20,8 @@ macro_rules! promotion_contract {
 }
 
 pub(super) const PROMOTIONS: &[(&str, [&str; 4])] = &[
-    promotion_contract!("2dc364df5d3278b8.compute"),
-    promotion_contract!("34fb51b8a0312e82.compute"),
     promotion_contract!("8bbcbda6008eaa37.compute"),
     promotion_contract!("915ed81ea580a276.compute"),
-    promotion_contract!("940c2635dc1312f4.compute"),
-    promotion_contract!("f0c91b4d2578f5bf.compute"),
 ];
 
 const MOST_TABLE_UAVS: usize = 16;
@@ -469,7 +465,7 @@ mod tests {
 
     #[test]
     fn a_promoted_register_needs_its_sidecar() {
-        let mut f = file("2dc364df5d3278b8.compute.dxil");
+        let mut f = file("8bbcbda6008eaa37.compute.dxil");
         f.bindings.push(binding(2, ROOT_CBV_SPACE, 128, 129, None));
         assert!(f.missing_promotion().is_some());
         f.cbvs.push((128, 0, 0));

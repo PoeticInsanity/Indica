@@ -598,7 +598,7 @@ impl Bench {
                 first
             };
             let made =
-                unsafe { device.OpenExistingHeapFromFileMapping::<ID3D12Heap>(HANDLE(section)) }.and_then(|heap| {
+                unsafe { device.OpenExistingHeapFromAddress::<ID3D12Heap>(kept.0 as *const _) }.and_then(|heap| {
                     let buffer = buffer_in(device, &heap, true)?;
                     Ok(Memory { name, buffer, _kept: vec![Box::new(heap), Box::new(kept)] })
                 });

@@ -24,9 +24,24 @@ pub(super) enum Comparison {
     Execz,
     WideTiles,
     NestedJoins,
+    Reductions,
     Meetings,
     Halves,
     ZeroOrder,
+    EarlyAsks,
+    ZeroTests,
+    PlainProducts,
+    Waits,
+    Widths,
+    Since,
+    Ranges,
+    OwnLights,
+    Relief,
+    LeafKills,
+    LaneReads,
+    Shifts,
+    ListedShifts,
+    HelperLists,
 }
 
 type Compare =
@@ -42,10 +57,26 @@ pub(super) fn comparison() -> Comparison {
             "execz" => Comparison::Execz,
             "wide_tiles" => Comparison::WideTiles,
             "nests" => Comparison::NestedJoins,
+            "reductions" => Comparison::Reductions,
             "meetings" => Comparison::Meetings,
             "halves" => Comparison::Halves,
             "zeros" => Comparison::ZeroOrder,
-            _ => Comparison::ExactLot,
+            "asks" => Comparison::EarlyAsks,
+            "products" => Comparison::ZeroTests,
+            "plain" => Comparison::PlainProducts,
+            "waits" => Comparison::Waits,
+            "widths" => Comparison::Widths,
+            "since" => Comparison::Since,
+            "ranges" => Comparison::Ranges,
+            "own-lights" => Comparison::OwnLights,
+            "relief" => Comparison::Relief,
+            "leaf-kills" => Comparison::LeafKills,
+            "lane-reads" => Comparison::LaneReads,
+            "shifts" => Comparison::Shifts,
+            "listed-shifts" => Comparison::ListedShifts,
+            "helper-lists" => Comparison::HelperLists,
+            "" => Comparison::ExactLot,
+            other => panic!("COROQ_EXACT_OF={other}: there is no such comparison"),
         }
     })
 }
@@ -60,6 +91,18 @@ fn check_wide_tiles(
     _: u32,
 ) -> Verdict {
     exact_check::check_wide_tiles(c.raw, native)
+}
+
+fn check_leaf_kills(
+    c: &Container<'_>,
+    native: &NativeProgram,
+    _: &ir::Program,
+    _: &Structured,
+    _: &Io,
+    _: &Resources,
+    seeds: u32,
+) -> Verdict {
+    exact_check::check_leaf_kills(c.raw, native, seeds)
 }
 
 struct Subject<'a> {
@@ -322,9 +365,24 @@ fn compare_exact(s: &Subject<'_>, a: &Analysed<'_>, seeds: u32, translated: bool
         Comparison::ExactLot | Comparison::Execz => exact_check::check,
         Comparison::WideTiles => check_wide_tiles,
         Comparison::NestedJoins => exact_check::check_nested_joins,
+        Comparison::Reductions => exact_check::check_reductions,
         Comparison::Meetings => exact_check::check_meetings,
         Comparison::Halves => exact_check::check_halves,
         Comparison::ZeroOrder => exact_check::check_zero_order,
+        Comparison::EarlyAsks => exact_check::check_early_asks,
+        Comparison::ZeroTests => exact_check::check_zero_tests,
+        Comparison::PlainProducts => exact_check::check_plain_products,
+        Comparison::Waits => exact_check::check_waits,
+        Comparison::Widths => exact_check::check_widths,
+        Comparison::Since => exact_check::check_since,
+        Comparison::Ranges => exact_check::check_ranges,
+        Comparison::OwnLights => exact_check::check_own_lights,
+        Comparison::Relief => exact_check::check_relief,
+        Comparison::LeafKills => check_leaf_kills,
+        Comparison::LaneReads => exact_check::check_lane_reads,
+        Comparison::Shifts => exact_check::check_shifts,
+        Comparison::ListedShifts => exact_check::check_listed_shifts,
+        Comparison::HelperLists => exact_check::check_helper_lists,
     };
     let (structured, io, resources) = (&a.structured, &a.io, &a.resources);
     let verdict = compare(

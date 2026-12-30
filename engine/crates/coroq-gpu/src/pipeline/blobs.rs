@@ -13,6 +13,7 @@ use windows::Win32::Graphics::Direct3D12::*;
 use super::sampler_table::{self, Naming};
 
 mod credit;
+mod marks;
 mod mesh;
 mod pack;
 mod work;
@@ -27,6 +28,7 @@ static SHARED: OnceLock<PathBuf> = OnceLock::new();
 
 pub fn use_pipeline_cache(dir: PathBuf) {
     let _ = DIR.set(dir);
+    crate::host::ask_sampler_places();
     credit::credit();
 }
 
@@ -126,9 +128,9 @@ fn read_label() -> String {
     BUILDING.with(|l| l.borrow().clone())
 }
 
-struct Call(u32, u64, #[allow(dead_code)] coroq_telemetry::Zone);
+pub(super) struct Call(u32, u64, #[allow(dead_code)] coroq_telemetry::Zone);
 
-fn call(what: &'static str, name: &str) -> Call {
+pub(super) fn call(what: &'static str, name: &str) -> Call {
     super::guard::journal_line(name, true);
     let (thread, since) = (crate::host::thread_id(), crate::host::now_us());
     let label = BUILDING.with(|l| l.borrow().clone());
@@ -157,6 +159,14 @@ impl Drop for Call {
     }
 }
 
+pub(super) fn name_alone(make: impl FnOnce()) -> Option<String> {
+    NAMED.take();
+    NAME_ALONE.set(true);
+    make();
+    NAME_ALONE.set(false);
+    NAMED.take()
+}
+
 pub(super) fn last_name() -> Option<String> {
     NAMED.with(|n| n.borrow().clone())
 }
@@ -169,6 +179,12 @@ pub(super) fn longest_call() -> Option<(u64, String)> {
         .iter()
         .map(|(thread, what, name, since)| (now.saturating_sub(*since), format!("the {what} of {name} on thread {thread}")))
         .max_by_key(|c| c.0)
+}
+
+pub(super) fn oldest_call() -> Option<(u64, String)> {
+    let calls = CALLS.lock().unwrap_or_else(|e| e.into_inner());
+    let (_, _, name, since) = calls.iter().min_by_key(|c| c.3)?;
+    Some((*since, name.split(' ').next()?.to_owned()))
 }
 
 pub(crate) fn removal_note() -> String {
@@ -202,9 +218,15 @@ fn named_by(kind: &str, root: &[u8], code: &[&[u8]], state: &str, naming: Naming
         h.update(&(part.len() as u64).to_le_bytes());
         h.update(part);
     }
+    let naming = match naming {
+        Naming::Table if super::driver_cache::places::lost() => Naming::NoBlob(Vec::new()),
+        naming => naming,
+    };
     let samplers = match naming {
         Naming::AsBefore => None,
-        Naming::Table => Some(format!("static samplers of the table {}", sampler_table::version())),
+        Naming::Table => {
+            Some(format!("static samplers of the table {}{}", sampler_table::version(), super::driver_cache::places::mark()))
+        }
         Naming::NoBlob(_) => Some("static samplers outside the table made first: no blob".to_owned()),
     };
     if let Some(samplers) = samplers {
@@ -212,6 +234,7 @@ fn named_by(kind: &str, root: &[u8], code: &[&[u8]], state: &str, naming: Naming
         h.update(samplers.as_bytes());
     }
     let name = h.finalize().to_hex()[..32].to_owned();
+    marks::named(&name, matches!(naming, Naming::Table));
     match naming {
         Naming::AsBefore => {}
         Naming::Table => {
@@ -228,7 +251,7 @@ fn named_by(kind: &str, root: &[u8], code: &[&[u8]], state: &str, naming: Naming
 static WITHOUT_BLOB: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
 static ANY_WITHOUT_BLOB: AtomicBool = AtomicBool::new(false);
 
-fn without_blob(name: &str) -> bool {
+pub(super) fn without_blob(name: &str) -> bool {
     ANY_WITHOUT_BLOB.load(Relaxed) && WITHOUT_BLOB.lock().unwrap_or_else(|e| e.into_inner()).contains(name)
 }
 
@@ -254,6 +277,7 @@ fn header(blob: &[u8]) -> [u8; HEADER] {
 thread_local! {
     static WARMING: std::cell::Cell<(bool, bool)> = const { std::cell::Cell::new((false, false)) };
     static NAMED: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+    static NAME_ALONE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static HOW: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
 }
 
@@ -280,10 +304,12 @@ pub(crate) fn passed_over() -> bool {
 pub(super) fn beside<T>(make: impl FnOnce() -> T) -> T {
     let named = NAMED.take();
     let how = HOW.take();
+    let receipt = RECEIPT.take();
     let size = LAST_SIZE.get();
     let made = make();
     NAMED.replace(named);
     HOW.replace(how);
+    RECEIPT.replace(receipt);
     LAST_SIZE.set(size + LAST_SIZE.get());
     made
 }
@@ -324,6 +350,7 @@ enum Found {
     Blob(Arc<[u8]>),
     Absent,
     Damaged,
+    Elsewhere,
 }
 
 fn read(name: &str) -> Found {
@@ -333,6 +360,7 @@ fn read(name: &str) -> Found {
     let Some(dir) = entries() else { return Found::Absent };
     let _zone = coroq_telemetry::zone!("pipeline blob: read");
     let began = Instant::now();
+    coroq_base::disk_stands::here(coroq_base::disk_stands::Place::Blobs);
     match pack::read(name) {
         Some(coroq_pipeline::ReadOutcome::Hit(blob)) => {
             COUNTS.read.add(began.elapsed());
@@ -411,6 +439,7 @@ pub(crate) fn compiled_total() -> u64 {
 struct Counts {
     absent: AtomicU64,
     damaged: AtomicU64,
+    elsewhere: AtomicU64,
     written: AtomicU64,
     written_bytes: AtomicU64,
     write_failed: AtomicU64,
@@ -428,6 +457,7 @@ struct Counts {
 static COUNTS: Counts = Counts {
     absent: AtomicU64::new(0),
     damaged: AtomicU64::new(0),
+    elsewhere: AtomicU64::new(0),
     written: AtomicU64::new(0),
     written_bytes: AtomicU64::new(0),
     write_failed: AtomicU64::new(0),
@@ -459,14 +489,16 @@ pub(super) fn compute_pipeline(
     if without_blob(name) {
         return pipeline(name, "compute", create);
     }
-    type Entry = Arc<Mutex<Option<ID3D12PipelineState>>>;
+    type Entry = Arc<Mutex<Option<(ID3D12PipelineState, Option<u64>)>>>;
     static COMPUTE: OnceLock<Mutex<HashMap<String, Entry>>> = OnceLock::new();
     let entry = {
         let mut entries = COMPUTE.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner());
         entries.entry(name.to_owned()).or_default().clone()
     };
-    let (made, reused) = resident_or_create(&entry, on_disk(name), || pipeline(name, "compute", &create))?;
+    let make = || pipeline(name, "compute", &create).map(|made| (made, KEPT_IN.get()));
+    let ((made, start), reused) = resident_or_create(&entry, on_disk(name), make)?;
     if reused {
+        KEPT_IN.set(start);
         COMPUTE_REUSED.fetch_add(1, Relaxed);
         LAST_SIZE.set(0);
         HOW.replace(Some("already made under the same name (a resident compute pipeline)".to_owned()));
@@ -479,7 +511,7 @@ pub(super) fn compute_pipeline(
 
 fn leave_shared(name: &str, kept: bool) {
     if kept {
-        RECEIPT.replace(Some(name.to_owned()));
+        receipt(name);
     } else {
         MISSED.replace(Some("shares a compute pipeline whose entry was not written".to_owned()));
     }
@@ -519,15 +551,34 @@ pub(crate) fn pipeline(
     create: impl Fn(Option<&[u8]>) -> windows::core::Result<ID3D12PipelineState>,
 ) -> windows::core::Result<ID3D12PipelineState> {
     LAST_SIZE.set(0);
-    NAMED.replace(Some(name.to_owned()));
+    let before = NAMED.replace(Some(name.to_owned()));
+    if NAME_ALONE.get() {
+        NAMED.replace(Some(before.map_or(String::new(), |before| before + "+") + name));
+        return Err(windows::core::Error::from(windows::Win32::Foundation::E_ABORT));
+    }
     super::guard::begin();
     super::make::retry::begin();
+    let sampled_elsewhere = |stored: &[u8]| {
+        let at_leisure = OFFLINE.get() || (credit::compiler_thread() && !super::make::DEMAND_WORKER.get());
+        let Some(sampling) = at_leisure.then(|| marks::sampling(name, stored)).flatten() else { return false };
+        let Some(_slot) = super::make::retry::slot_to_spare(name) else { return false };
+        let _shared = if OFFLINE.get() { None } else { super::shader_gate::hold() };
+        let elsewhere = sampling.found_elsewhere(name, stored, || {
+            let _call = call("make", name);
+            let pso = create(None).ok()?;
+            let blob = super::driver_cache::places::blob_of(&pso).ok();
+            crate::host::release_warm_pipeline(pso);
+            blob
+        });
+        super::guard::begin();
+        elsewhere
+    };
     let create = |cached: Option<&[u8]>| {
         let _slot = super::make::retry::driver_slot(name)?;
         let _shared = if OFFLINE.get() { None } else { super::shader_gate::hold() };
         match super::make::retry::injected() {
             Some(e) => Err(e),
-            None => create(cached),
+            None => work::call(|| create(cached)),
         }
     };
     if without_blob(name) {
@@ -545,16 +596,20 @@ pub(crate) fn pipeline(
     let kind = KINDS.iter().position(|&k| k == kind).unwrap_or(KINDS.len() - 1);
     let began = Instant::now();
     let fresh = OFFLINE.get() && work::fresh_for_driver();
-    let stored = if fresh { Found::Absent } else { read(name) };
+    let stored = match if fresh { Found::Absent } else { read(name) } {
+        Found::Blob(stored) if marks::made_elsewhere(name, &stored) || sampled_elsewhere(&stored) => Found::Elsewhere,
+        stored => stored,
+    };
     let (found, replace, cause) = match stored {
-        Found::Blob(blob) => {
+        Found::Blob(stored) => {
+            let blob = marks::blob(&stored);
             let created = Instant::now();
             let load = || {
                 let _call = call("load", name);
                 crate::diag::start_memory::watch(
                     crate::diag::start_memory::Made::TitleFromBlob,
                     || format!("a title pipeline ({}) from its blob {name}", KINDS[kind]),
-                    || create(Some(&blob)),
+                    || create(Some(blob)),
                 )
             };
             let (made, shared) = match mesh::for_demand(name, KINDS[kind], OFFLINE.get()) {
@@ -578,7 +633,7 @@ pub(crate) fn pipeline(
                     COUNTS.with_blob[kind].add(created.elapsed());
                     COUNTS.blob_bytes[kind].fetch_add(blob.len() as u64, Relaxed);
                     LOADED.fetch_add(1, Relaxed);
-                    work::loaded(created.elapsed(), &pso, &blob);
+                    work::loaded(&pso, blob);
                     crate::diag::hitch::note_us(crate::diag::hitch::Activity::BlobLoads, created.elapsed().as_micros() as u64);
                     crate::host::trail(|| {
                         format!(
@@ -587,7 +642,8 @@ pub(crate) fn pipeline(
                             began.elapsed().as_secs_f64() * 1e3
                         )
                     });
-                    if OFFLINE.get() { RECEIPT.replace(Some(name.to_owned())); }
+                    KEPT_IN.set(marks::start_of(name, &stored));
+                    if OFFLINE.get() { receipt(name); }
                     HOW.replace(Some(format!("from its blob, the host's call {:.0} ms", created.elapsed().as_secs_f64() * 1e3)));
                     return Ok(pso);
                 }
@@ -625,6 +681,10 @@ pub(crate) fn pipeline(
             COUNTS.damaged.fetch_add(1, Relaxed);
             ("its blob damaged".to_owned(), true, driver::DAMAGED)
         }
+        Found::Elsewhere => {
+            COUNTS.elsewhere.fetch_add(1, Relaxed);
+            (marks::ELSEWHERE.to_owned(), true, driver::REFUSED)
+        }
     };
     let created = Instant::now();
     let pso = {
@@ -644,10 +704,11 @@ pub(crate) fn pipeline(
         super::make::retry::for_memory(e);
     }
     let pso = pso?;
+    KEPT_IN.set(super::driver_cache::places::today());
     driver::note(cause, created.elapsed());
     COUNTS.without[kind].add(created.elapsed());
     MADE.fetch_add(1, Relaxed);
-    work::compiled(created.elapsed());
+    work::compiled();
     crate::diag::hitch::note_us(crate::diag::hitch::Activity::HostCompiles, created.elapsed().as_micros() as u64);
     super::driver_cache::uncached_pipeline_created();
     HOW.replace(Some(format!("compiled ({found}), the host's call {:.0} ms", created.elapsed().as_secs_f64() * 1e3)));
@@ -676,17 +737,15 @@ pub(crate) fn pipeline(
         }
     });
     match bytes {
-        Ok(bytes) if !bytes.is_empty() && OFFLINE.get() => match write(name, bytes, replace) {
-            Ok(()) => {
-                RECEIPT.replace(Some(name.to_owned()));
-            }
+        Ok(bytes) if !bytes.is_empty() && OFFLINE.get() => match write(name, &marks::marked(name, bytes), replace) {
+            Ok(()) => receipt(name),
             Err(e) => {
                 MISSED.replace(Some(format!("its entry was not written: {e}")));
             }
         },
         Ok(bytes) if !bytes.is_empty() => {
             LAST_SIZE.set(bytes.len() as u64);
-            if !queue(name, bytes.len(), replace, || Arc::from(bytes)) {
+            if !queue(name, bytes.len(), replace, || marks::marked(name, bytes)) {
                 NAMED.take();
             }
         }
@@ -740,7 +799,7 @@ fn made_without_blob(
     let pso = pso?;
     COUNTS.without[kind].add(created.elapsed());
     MADE.fetch_add(1, Relaxed);
-    work::compiled(created.elapsed());
+    work::compiled();
     crate::diag::hitch::note_us(crate::diag::hitch::Activity::HostCompiles, created.elapsed().as_micros() as u64);
     super::driver_cache::uncached_pipeline_created();
     MADE_WITHOUT_BLOB.fetch_add(1, Relaxed);
@@ -756,20 +815,25 @@ fn made_without_blob(
 
 thread_local! {
     static OFFLINE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    static RECEIPT: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+    static KEPT_IN: std::cell::Cell<Option<u64>> = const { std::cell::Cell::new(None) };
+    static RECEIPT: std::cell::RefCell<Option<Left>> = const { std::cell::RefCell::new(None) };
     static MISSED: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
     static NO_BLOB: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum Left {
-    Entry(String),
+    Entry { name: String, start: Option<u64> },
     NoBlob,
 }
 
-fn left(receipt: Option<String>, missed: Option<String>, no_blob: bool) -> Result<Left, String> {
+fn receipt(name: &str) {
+    RECEIPT.replace(Some(Left::Entry { name: name.to_owned(), start: KEPT_IN.get() }));
+}
+
+fn left(receipt: Option<Left>, missed: Option<String>, no_blob: bool) -> Result<Left, String> {
     match (receipt, no_blob) {
-        (Some(name), _) => Ok(Left::Entry(name)),
+        (Some(entry), _) => Ok(entry),
         (None, true) => Ok(Left::NoBlob),
         (None, false) => Err(missed.unwrap_or_else(|| "no receipt and no reason given".to_owned())),
     }
@@ -795,7 +859,19 @@ enum Job {
         held: credit::Held,
     },
     Created,
+    Aside(Box<dyn FnOnce() + Send>),
     Flush(Sender<()>),
+}
+
+pub(super) static ASIDE: AtomicU64 = AtomicU64::new(0);
+
+pub(super) fn aside(work: impl FnOnce() + Send + 'static) -> bool {
+    ASIDE.fetch_add(1, Relaxed);
+    let sent = send(Job::Aside(Box::new(work)));
+    if !sent {
+        ASIDE.fetch_sub(1, Relaxed);
+    }
+    sent
 }
 
 fn queue(name: &str, len: usize, replace: bool, copy: impl FnOnce() -> Arc<[u8]>) -> bool {
@@ -851,6 +927,10 @@ fn send(job: Job) -> bool {
                     Job::Created => {
                         append_creation_list();
                         say("a save of the list");
+                    }
+                    Job::Aside(work) => {
+                        work();
+                        ASIDE.fetch_sub(1, Relaxed);
                     }
                     Job::Flush(done) => {
                         let _ = done.send(());
@@ -962,7 +1042,7 @@ pub(super) fn save_zones() -> bool {
 
 pub(crate) fn end() {
     let flush_zones = super::zones::flush() && save_zones();
-    if flush_zones || COUNTS.queue.load(Relaxed) != 0 {
+    if flush_zones || COUNTS.queue.load(Relaxed) != 0 || ASIDE.load(Relaxed) != 0 {
         let (done, written) = channel();
         if send(Job::Flush(done)) {
             let _ = written.recv_timeout(Duration::from_secs(10));
@@ -1129,6 +1209,7 @@ fn say(at: &str) {
         made_without = made,
         no_entry = COUNTS.absent.load(Relaxed),
         damaged = COUNTS.damaged.load(Relaxed),
+        of_other_places = COUNTS.elsewhere.load(Relaxed),
         refused = %refused,
         written = COUNTS.written.load(Relaxed),
         written_mb = format_args!("{:.1}", COUNTS.written_bytes.load(Relaxed) as f64 / 1e6),
@@ -1147,7 +1228,8 @@ fn say(at: &str) {
         named_with_sampler_table = NAMED_WITH_TABLE.load(Relaxed),
         made_without_blob_for_a_sampler = MADE_WITHOUT_BLOB.load(Relaxed),
         "pipeline blobs since the start: pipelines created with their blob and made without one (no entry \
-         on disk, a damaged entry, or a blob the host refused, by result code), entries written by the writer \
+         on disk, a damaged entry, one whose static samplers stood at other places when it was kept, or a blob the \
+         host refused, by result code), entries written by the writer \
          thread and their MB, its queue now and at most, and the times: writes, GetCachedBlob, reads, creation \
          with a blob and without by kind, and the MB of the blobs created with by kind; pipelines the driver's \
          compiler faulted on, set aside by the compiler guard, and creations passed over as set aside; names \
@@ -1181,11 +1263,22 @@ mod tests {
     #[test]
     fn a_shared_compute_pipeline_leaves_the_entry_of_the_first_one() {
         let shared = |kept| offline(|| {
+            KEPT_IN.set(Some(7));
             leave_shared("name", kept);
             true
         });
-        assert_eq!(shared(true), Some(Ok(Left::Entry("name".to_owned()))));
+        assert_eq!(shared(true), Some(Ok(Left::Entry { name: "name".to_owned(), start: Some(7) })));
         assert!(matches!(shared(false), Some(Err(why)) if why.contains("not written")));
         assert!(matches!(offline(|| true), Some(Err(why)) if why.contains("no reason given")));
+    }
+
+    #[test]
+    fn what_is_made_beside_a_program_leaves_the_entry_of_the_program() {
+        let left = offline(|| {
+            receipt("the program");
+            beside(|| receipt("its lighter form"));
+            true
+        });
+        assert!(matches!(&left, Some(Ok(Left::Entry { name, .. })) if name == "the program"), "{left:?}");
     }
 }

@@ -75,7 +75,7 @@
   "failStop": "Nie można kontynuować instalacji (kod {0}). Uruchom Windows ponownie i spróbuj jeszcze raz.",
   "failPayload": "Ten instalator jest uszkodzony. Pobierz go ponownie: {0}",
   "failStart": "Windows nie uruchomił instalacji: {0}",
-  "failNoPayload": "Ten instalator służy tylko do usuwania. Pobierz instalator: {0}",
+  "failNoPayload": "Ten instalator s?u?y tylko do usuwania. Pobierz instalator ze strony wyda? Indica.",
   "openLog": "Otwórz dziennik",
   "cancelledTitle": "Anulowano instalację",
   "cancelledLine": "Na komputerze nic nie pozostało",
@@ -115,5 +115,6 @@
   "closeAndUninstall": "Zamknij i odinstaluj Indica",
   "lockedAtRestart": "Pliki do usunięcia po ponownym uruchomieniu Windows:",
   "failInUse": "Zamknij Indica z poziomu okna programu lub za pomocą ikony obok zegara, a następnie kliknij „Spróbuj ponownie”",
-  "ok": "OK"
+  "ok": "OK",
+  "failProfileDir": "Niczego nie zainstalowano ani nie usunięto. Zmienna COROQ_PROFILE_DIR musi zawierać pełną ścieżkę folderu, na przykład C:\\Indica-test, a zawiera „{0}”. Popraw zmienną lub usuń ją i spróbuj ponownie."
 }

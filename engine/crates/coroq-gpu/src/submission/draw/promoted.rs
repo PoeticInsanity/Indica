@@ -7,16 +7,18 @@ use coroq_shader::ResourceType;
 
 use crate::device::object::This;
 use crate::host::{FastMap, HostList};
-use crate::pipeline::host::Stage;
 use crate::submission::tablefill::{self, N};
 
 use super::State;
 use super::roots::Arg;
+use super::sheet::StageReads;
 
 mod at_once;
 mod by_place;
 mod from_staged;
 mod roots;
+#[cfg(test)]
+mod scarce_tests;
 mod sources;
 mod stage_cache;
 #[cfg(test)]
@@ -196,13 +198,6 @@ struct ViewCtx {
     staged_here: bool,
 }
 
-fn has_promoted_views(stage: &Stage) -> bool {
-    !stage.promoted_table_srvs.is_empty()
-        || stage.promoted_bundle.is_some()
-        || !stage.promoted_table_uavs.is_empty()
-        || stage.promoted_uav_bundle.is_some()
-}
-
 pub(super) fn is_promoted_root(srv: bool, slot: u8) -> bool {
     use coroq_shader::emit::{PROMOTED_CBV_BASE, PROMOTED_SRV_BASE};
     if srv {
@@ -224,12 +219,12 @@ fn keep(pending: &mut Option<PendingStage>, (value, param, kind): (u64, u32, Arg
 }
 
 impl State {
-    pub(super) fn bind_promoted(&mut self, list: &HostList, stage: &Stage, compute: bool) -> bool {
+    pub(super) fn bind_promoted(&mut self, list: &HostList, stage: StageReads<'_>, compute: bool) -> bool {
         self.promoted.shifts = 0;
-        let views = has_promoted_views(stage);
-        if !views && stage.promoted_srvs.is_empty() && stage.promoted_cbvs.is_empty() && stage.promoted_samplers.is_empty() {
+        if !stage.promotes() {
             return true;
         }
+        let views = stage.promotes_views();
         let _zone = coroq_telemetry::zone_fine!("draw: promoted bindings");
         self.promoted.begin_list(list.id());
         let refresh_key = list.refresh_key();
@@ -259,13 +254,13 @@ impl State {
             self.promoted.shifts = shifts;
             return self.bind_promoted_samplers(list, stage, compute);
         }
-        let read_only = stage.promoted_table_uavs.is_empty() && stage.promoted_uav_bundle.is_none();
-        let total_args = stage.promoted_srvs.len()
-            + stage.promoted_table_srvs.len()
-            + usize::from(stage.promoted_bundle.is_some())
-            + stage.promoted_cbvs.len();
+        let read_only = stage.promoted_table_uavs().is_empty() && stage.promoted_uav_bundle().is_none();
+        let total_args = stage.promoted_srvs().len()
+            + stage.promoted_table_srvs().len()
+            + usize::from(stage.promoted_bundle().is_some())
+            + stage.promoted_cbvs().len();
         let eligible = read_only && (1..=PROMOTED_STAGE_MAX_ARGS).contains(&total_args) && stage_cache_enabled();
-        let stage_key = (std::ptr::from_ref(stage) as usize, self.host_pipeline, compute);
+        let stage_key = (std::ptr::from_ref(stage.stage()) as usize, self.host_pipeline, compute);
         let mut shifts = 0u32;
         let mut replayed = false;
         let mut pending: Option<PendingStage> = None;
@@ -332,8 +327,8 @@ impl State {
         true
     }
 
-    fn bind_promoted_samplers(&mut self, list: &HostList, stage: &Stage, compute: bool) -> bool {
-        for &(table_slot, first, count, param) in &stage.promoted_samplers {
+    fn bind_promoted_samplers(&mut self, list: &HostList, stage: StageReads<'_>, compute: bool) -> bool {
+        for &(table_slot, first, count, param) in stage.promoted_samplers() {
             let Some(handle) = self.promoted_sampler_table_gpu(compute, table_slot, first, count) else {
                 once!("draw: dropped, a stage binds a promoted sampler table without a bound sampler heap");
                 return false;
@@ -346,14 +341,14 @@ impl State {
     fn resolve_promoted(
         &mut self,
         list: &HostList,
-        stage: &Stage,
+        stage: StageReads<'_>,
         compute: bool,
         ctx: Option<ViewCtx>,
         keys: Keys,
         pending: &mut Option<PendingStage>,
     ) -> Option<u32> {
         let mut shifts = 0u32;
-        for &(srv_idx, table_slot, entry, max_bytes, param) in &stage.promoted_srvs {
+        for &(srv_idx, table_slot, entry, max_bytes, param) in stage.promoted_srvs() {
             let mut steady = true;
             let (gpu, bias) = self.promoted_srv_gpu(list, compute, table_slot, entry, max_bytes, &mut steady)?;
             shifts |= shift_bits(srv_idx, bias);
@@ -363,9 +358,9 @@ impl State {
         if let Some(ctx) = ctx {
             self.resolve_promoted_views(list, stage, compute, ctx, keys, pending, &mut shifts)?;
         }
-        for (k, &(table_slot, entry, param)) in stage.promoted_cbvs.iter().enumerate() {
+        for (k, &(table_slot, entry, param)) in stage.promoted_cbvs().iter().enumerate() {
             let mut steady = true;
-            let read_end = stage.promoted_cbv_ends.get(k).copied().unwrap_or(0);
+            let read_end = stage.promoted_cbv_ends().get(k).copied().unwrap_or(0);
             let Some(gpu) = self.promoted_cbv_gpu(list, compute, (table_slot, entry, read_end), &mut steady) else {
                 once!("draw: dropped, a promoted constant view found no zero buffer to read");
                 return None;
@@ -380,7 +375,7 @@ impl State {
     fn resolve_promoted_views(
         &mut self,
         list: &HostList,
-        stage: &Stage,
+        stage: StageReads<'_>,
         compute: bool,
         ctx: ViewCtx,
         keys: Keys,
@@ -388,7 +383,7 @@ impl State {
         shifts: &mut u32,
     ) -> Option<()> {
         self.prepare_table_srv_cache(keys.refresh, keys.stage_seq, crate::submission::descriptor::stage::moved());
-        for &(shift_idx, table_slot, entry, shape, param) in &stage.promoted_table_srvs {
+        for &(shift_idx, table_slot, entry, shape, param) in stage.promoted_table_srvs() {
             let mut steady = true;
             let Some((slot, bias)) = self.promoted_table_view_slot(
                 list, ctx, compute, (table_slot, entry, shape), ResourceType::Srv, &mut steady,
@@ -401,7 +396,7 @@ impl State {
             keep(pending, (handle, param, Arg::Table), steady);
             self.set_read(list, compute, stage, (param, Arg::Table, handle));
         }
-        if let Some(bundle) = &stage.promoted_bundle {
+        if let Some(bundle) = stage.promoted_bundle() {
             let mut steady = true;
             let Some(first) =
                 self.promoted_bundle_slot(list, ctx, compute, bundle, ResourceType::Srv, shifts, &mut steady)
@@ -413,7 +408,7 @@ impl State {
             keep(pending, (handle, bundle.param, Arg::Table), steady);
             self.set_read(list, compute, stage, (bundle.param, Arg::Table, handle));
         }
-        for &(shift_idx, table_slot, entry, shape, param) in &stage.promoted_table_uavs {
+        for &(shift_idx, table_slot, entry, shape, param) in stage.promoted_table_uavs() {
             let mut steady = false;
             let Some((slot, bias)) = self.promoted_table_view_slot(
                 list, ctx, compute, (table_slot, entry, shape), ResourceType::Uav, &mut steady,
@@ -424,7 +419,7 @@ impl State {
             *shifts |= shift_bits(shift_idx, bias);
             unsafe { self.sent.set(list, compute, param, Arg::Table, ctx.host.gpu_handle(slot).ptr) };
         }
-        if let Some(bundle) = &stage.promoted_uav_bundle {
+        if let Some(bundle) = stage.promoted_uav_bundle() {
             let mut steady = false;
             let Some(first) =
                 self.promoted_bundle_slot(list, ctx, compute, bundle, ResourceType::Uav, shifts, &mut steady)
@@ -438,8 +433,8 @@ impl State {
     }
 
     #[inline]
-    fn set_read(&mut self, list: &HostList, compute: bool, stage: &Stage, (param, kind, value): (u32, Arg, u64)) {
-        if reads_fixed_data(kind, stage.reads_volatile) {
+    fn set_read(&mut self, list: &HostList, compute: bool, stage: StageReads<'_>, (param, kind, value): (u32, Arg, u64)) {
+        if reads_fixed_data(kind, stage.reads_volatile()) {
             self.sent.fixed_under(compute, param, self.promoted.static_number);
         }
         unsafe { self.sent.set(list, compute, param, kind, value) };

@@ -156,6 +156,12 @@ fn shared_counts(own: u64, shared: u64) -> bool {
     })
 }
 
+static SHARED_MOST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+pub(crate) fn shared_most() -> u64 {
+    SHARED_MOST.load(Ordering::Relaxed)
+}
+
 pub(crate) fn whole_memory() -> u64 {
     let Some([own, shared]) = made().map(Host::own_and_shared) else { return 0 };
     if shared == 0 || !shared_counts(own, shared) { own } else { own + shared }
@@ -200,6 +206,7 @@ impl Host {
                 .QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_NON_LOCAL, &mut shared)
                 .ok()?;
         }
+        SHARED_MOST.fetch_max(shared.CurrentUsage, Ordering::Relaxed);
         static LAST: [std::sync::atomic::AtomicU64; 3] = [const { std::sync::atomic::AtomicU64::new(0) }; 3];
         let now = [own.Budget, own.CurrentUsage, shared.CurrentUsage];
         let last = [0, 1, 2].map(|i| LAST[i].swap(now[i], Ordering::Relaxed));

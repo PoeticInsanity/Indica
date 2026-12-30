@@ -195,8 +195,10 @@ impl Look {
             | Command::Copy(..)
             | Command::Transition(..)
             | Command::Targets(_)
+            | Command::LeftOut(_)
+            | Command::Marker(_)
             | Command::Call(_) => self.stop(),
-            Command::Mark(_) | Command::Twins(_) => {}
+            Command::Apart(_) | Command::Reach(_) | Command::Mark(_) | Command::Named(..) | Command::Twins(_) => {}
         }
     }
 }

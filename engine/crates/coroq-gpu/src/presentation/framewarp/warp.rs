@@ -39,8 +39,8 @@ const GROUP: u32 = 16;
 const MATRIX_CONSTANTS: u32 = 48;
 const OPTION_CONSTANTS: u32 = 8;
 
-pub(super) const FRAMES: usize = 3;
-const COVERAGES: usize = 2;
+pub(super) const WAITING: usize = 2;
+pub(super) const WAITING_WITH_THE_MIDDLE: usize = 4;
 
 pub(super) const READ: D3D12_RESOURCE_STATES = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
 pub(crate) const OUTPUT_REST: D3D12_RESOURCE_STATES = D3D12_RESOURCE_STATES(
@@ -59,6 +59,8 @@ const UPDATE_RESERVOIR: u32 = 32;
 const COMPOSITE_ONLY: u32 = 64;
 const CLEAR_SPLAT: u32 = 128;
 const STRETCH: u32 = 256;
+const ROUND: u32 = 512;
+const SOFT_EDGES: u32 = 1024;
 
 type Resources<'a, const N: usize> = [Option<(&'a ID3D12Resource, DXGI_FORMAT)>; N];
 
@@ -169,6 +171,12 @@ struct Parallax {
     _memory: Held,
 }
 
+struct Deep {
+    of: ([u32; 2], DXGI_FORMAT),
+    kept: Vec<(u64, ID3D12Resource)>,
+    _memory: Held,
+}
+
 pub(crate) struct Prepare<'a> {
     pub(crate) captured: &'a ID3D12Resource,
     pub(crate) captured_rest: Option<D3D12_RESOURCE_STATES>,
@@ -221,9 +229,11 @@ pub(crate) struct Context {
     output_format: DXGI_FORMAT,
     frames: u64,
     current: Option<u64>,
-    history: [bool; FRAMES],
-    reservoir: [bool; FRAMES],
+    history: Vec<bool>,
+    reservoir: Vec<bool>,
     parallax: Option<Parallax>,
+    deep: Option<Deep>,
+    deep_before: Option<(u64, Deep)>,
     pose: pose::Conditioning,
     begun: VecDeque<(u64, Motion)>,
     ngx: Option<ngx::Backend>,
@@ -246,7 +256,14 @@ fn begin_poses(pose: &mut pose::Conditioning, begun: &mut VecDeque<(u64, Motion)
 }
 
 impl Context {
-    pub(crate) fn new(host: &Host, size: [u32; 2], format: DXGI_FORMAT, depth_format: DXGI_FORMAT, with_ngx: bool) -> Result<Context, String> {
+    pub(crate) fn new(
+        host: &Host,
+        size: [u32; 2],
+        format: DXGI_FORMAT,
+        depth_format: DXGI_FORMAT,
+        with_ngx: bool,
+        waiting: usize,
+    ) -> Result<Context, String> {
         let pipelines = pipelines(&host.device)?;
         let output_format = if crate::presentation::upscale::sharpen::supports_sample_and_store(&host.device, format) {
             format
@@ -268,8 +285,8 @@ impl Context {
             (heap, host.device.GetDescriptorHandleIncrementSize(kind) as usize)
         };
         let none = || "a texture for Frame Warp could not be made".to_owned();
-        let bare = (0..FRAMES).map(|_| texture(size, format, false, READ)).collect::<Option<Vec<_>>>().ok_or_else(none)?;
-        let alpha = (0..COVERAGES)
+        let bare = (0..=waiting).map(|_| texture(size, format, false, READ)).collect::<Option<Vec<_>>>().ok_or_else(none)?;
+        let alpha = (0..waiting)
             .map(|_| texture(size, DXGI_FORMAT_R32_FLOAT, true, READ))
             .collect::<Option<Vec<_>>>()
             .ok_or_else(none)?;
@@ -294,9 +311,11 @@ impl Context {
             output_format,
             frames: 0,
             current: None,
-            history: [false; FRAMES],
-            reservoir: [false; FRAMES],
+            history: vec![false; waiting + 1],
+            reservoir: vec![false; waiting + 1],
             parallax: None,
+            deep: None,
+            deep_before: None,
             pose: pose::Conditioning::default(),
             begun: VecDeque::new(),
             ngx,
@@ -304,15 +323,31 @@ impl Context {
         })
     }
 
-    pub(crate) fn matches(&self, size: [u32; 2], format: DXGI_FORMAT, depth_format: DXGI_FORMAT) -> bool {
-        self.size == size && self.format == format && self.depth_format == depth_format
+    pub(crate) fn matches(&self, size: [u32; 2], format: DXGI_FORMAT, depth_format: DXGI_FORMAT, waiting: usize) -> bool {
+        self.size == size && self.format == format && self.depth_format == depth_format && self.waiting() >= waiting
+    }
+
+    fn waiting(&self) -> usize {
+        self.alpha.len()
+    }
+
+    fn at(&self, frame: u64) -> usize {
+        (frame % self.bare.len() as u64) as usize
+    }
+
+    fn before(&self, frame: u64) -> usize {
+        self.at(frame + self.waiting() as u64)
+    }
+
+    fn coverage(&self, frame: u64) -> &ID3D12Resource {
+        &self.alpha[(frame % self.waiting() as u64) as usize]
     }
 
     pub(crate) fn invalidate(&mut self) {
         self.current = None;
         self.begun.clear();
-        self.history = [false; FRAMES];
-        self.reservoir = [false; FRAMES];
+        self.history.fill(false);
+        self.reservoir.fill(false);
     }
 
     pub(crate) fn ngx_in_use(&self) -> bool {
@@ -388,14 +423,14 @@ impl Context {
         let made = (|| {
             let keys = texture(render, DXGI_FORMAT_R32_UINT, true, UAV)?;
             let scatter = texture(render, DXGI_FORMAT_R32_UINT, true, UAV)?;
-            let background = (0..FRAMES)
+            let background = (0..self.bare.len())
                 .map(|_| texture(half, DXGI_FORMAT_R16G16B16A16_FLOAT, true, READ))
                 .collect::<Option<Vec<_>>>()?;
             let memory = Held::new(Feature::FrameWarp, card_bytes(background.iter().chain([&keys, &scatter])));
             Some(Parallax { render, keys, scatter, background, _memory: memory })
         })();
         if made.is_some() {
-            self.reservoir = [false; FRAMES];
+            self.reservoir.fill(false);
         }
         self.parallax = made;
         self.parallax.is_some()
@@ -405,8 +440,8 @@ impl Context {
         let frame = self.frames.wrapping_add(1);
         self.frames = frame;
         self.begun.push_back((frame, *motion));
-        begin_poses(&mut self.pose, &mut self.begun, frame.saturating_sub(COVERAGES as u64));
-        let at = (frame % FRAMES as u64) as usize;
+        begin_poses(&mut self.pose, &mut self.begun, frame.saturating_sub(self.alpha.len() as u64));
+        let at = self.at(frame);
         self.history[at] = self.current.is_some_and(|c| c + 1 == frame) && !motion.cut;
         self.reservoir[at] = false;
         self.current = Some(frame);
@@ -414,7 +449,7 @@ impl Context {
     }
 
     pub(crate) fn capture(&self, list: &ID3D12GraphicsCommandList, frame: u64, captured: &ID3D12Resource, rest: Option<D3D12_RESOURCE_STATES>) {
-        let bare = &self.bare[(frame % FRAMES as u64) as usize];
+        let bare = &self.bare[self.at(frame)];
         unsafe {
             let mut first = vec![transition(bare, READ, COPY_DEST)];
             if let Some(rest) = rest {
@@ -431,12 +466,11 @@ impl Context {
     }
 
     pub(crate) fn extract(&mut self, host: &Host, list: &ID3D12GraphicsCommandList, frame: u64, p: &Prepare<'_>) {
-        let at = (frame % FRAMES as u64) as usize;
-        let before = ((frame + FRAMES as u64 - 1) % FRAMES as u64) as usize;
+        let (at, before) = (self.at(frame), self.before(frame));
         let first_person = p.motion.current.input.first_person && super::parallax_enabled();
         let reservoir = first_person && self.parallax_for(p.render);
         let bare = self.bare[at].clone();
-        let alpha = self.alpha[(frame % COVERAGES as u64) as usize].clone();
+        let alpha = self.coverage(frame).clone();
         let depth_format = depth_read_format(self.depth_format);
         let backgrounds = self.parallax.as_ref().filter(|_| reservoir).map(|x| (x.background[at].clone(), x.background[before].clone()));
         unsafe {
@@ -491,12 +525,43 @@ impl Context {
         let frame = self.begin(p.motion);
         self.capture(list, frame, p.captured, p.captured_rest);
         self.extract(host, list, frame, p);
+        if p.motion.round.is_some() {
+            self.keeps_depth(list, frame, p.depth);
+        }
         frame
+    }
+
+    fn keeps_depth(&mut self, list: &ID3D12GraphicsCommandList, frame: u64, depth: &ID3D12Resource) {
+        let desc = unsafe { depth.GetDesc() };
+        let of = ([desc.Width as u32, desc.Height], desc.Format);
+        let waiting = self.waiting() as u64;
+        self.deep_before.take_if(|(at, _)| frame > *at + 4 * waiting);
+        if self.deep.as_ref().is_none_or(|deep| deep.of != of) {
+            if self.deep_before.is_some() {
+                return;
+            }
+            self.deep_before = self.deep.take().map(|deep| (frame, deep));
+            let kept = (0..waiting).map(|_| texture(of.0, of.1, false, READ).map(|made| (0, made))).collect::<Option<Vec<_>>>();
+            let kept = kept.unwrap_or_default();
+            let memory = Held::new(Feature::FrameWarp, card_bytes(kept.iter().map(|(_, made)| made)));
+            self.deep = Some(Deep { of, kept, _memory: memory });
+        }
+        let Some((held, own)) = self.deep.as_mut().and_then(|deep| deep.kept.get_mut((frame % waiting) as usize)) else { return };
+        unsafe {
+            list.ResourceBarrier(&[transition(depth, READ, COPY_SOURCE), transition(own, READ, COPY_DEST)]);
+            list.CopyResource(&*own, depth);
+            list.ResourceBarrier(&[transition(depth, COPY_SOURCE, READ), transition(own, COPY_DEST, READ)]);
+        }
+        *held = frame;
+    }
+
+    pub(crate) fn depth_of(&self, frame: u64) -> Option<&ID3D12Resource> {
+        self.deep.as_ref()?.kept.iter().find(|(held, _)| *held == frame).map(|(_, own)| own)
     }
 
     pub(crate) fn record(&mut self, host: &Host, list: &ID3D12GraphicsCommandList, r: &Record<'_>) -> Outcome {
         let Some(newest) = self.current else { return Outcome::Missed };
-        if r.frame > newest || newest - r.frame >= (COVERAGES as u64).min(FRAMES as u64 - 1) {
+        if r.frame > newest || newest - r.frame >= self.waiting() as u64 {
             return Outcome::Missed;
         }
         begin_poses(&mut self.pose, &mut self.begun, r.frame);
@@ -506,11 +571,10 @@ impl Context {
         if !prediction.active && r.generated.is_none() {
             return Outcome::Still;
         }
-        let at = (r.frame % FRAMES as u64) as usize;
-        let before = ((r.frame + FRAMES as u64 - 1) % FRAMES as u64) as usize;
+        let (at, before) = (self.at(r.frame), self.before(r.frame));
         let bare = self.bare[at].clone();
         let earlier = self.bare[before].clone();
-        let alpha = self.alpha[(r.frame % COVERAGES as u64) as usize].clone();
+        let alpha = self.coverage(r.frame).clone();
         let source = r.generated.unwrap_or(&bare).clone();
         let output = self.output.clone();
         let mut flags = u32::from(r.inverted) * INVERTED;
@@ -523,6 +587,13 @@ impl Context {
         if r.stretch {
             flags |= STRETCH;
         }
+        if super::softens_the_edges() {
+            flags |= SOFT_EDGES;
+        }
+        if prediction.around.is_some() {
+            flags |= ROUND;
+        }
+        let depth = prediction.around.and_then(|_| self.depth_of(r.frame)).unwrap_or(r.depth).clone();
         let depth_format = depth_read_format(self.depth_format);
         let parallax = prediction.parallax && self.parallax.as_ref().is_some_and(|p| p.render == r.render);
         if parallax && self.history[at] && self.reservoir[before] {
@@ -540,7 +611,7 @@ impl Context {
         }
         let used_ngx = prediction.active
             && !prediction.parallax
-            && self.ngx.as_mut().is_some_and(|ngx| ngx.evaluate(list, &source, r.depth, &prediction.ngx_cameras, r.render, r.inverted));
+            && self.ngx.as_mut().is_some_and(|ngx| ngx.evaluate(list, &source, &depth, &prediction.ngx_cameras, r.render, r.inverted));
         if used_ngx {
             flags |= COMPOSITE_ONLY;
         }
@@ -555,7 +626,7 @@ impl Context {
                 Some((&bare, self.format)),
                 Some((r.shown, self.format)),
                 Some((&earlier, self.format)),
-                Some((r.depth, depth_format)),
+                Some((&depth, depth_format)),
                 Some((&alpha, DXGI_FORMAT_R32_FLOAT)),
                 backgrounds.as_ref().map(|(bg, _, _)| (bg, DXGI_FORMAT_R16G16B16A16_FLOAT)),
                 ngx_output.as_ref().map(|t| (t, self.output_format)),
@@ -577,7 +648,9 @@ impl Context {
                 self.dispatch(list, pass, self.constants(flags, r.render, view), if pass == RESOLVE { self.size } else { r.render });
             }
         } else {
-            self.dispatch(list, WARP, self.constants(flags, r.render, view), self.size);
+            let mut constants = self.constants(flags, r.render, view);
+            constants[7] = prediction.around.map_or(0, |metres| (metres.recip() as f32).to_bits());
+            self.dispatch(list, WARP, constants, self.size);
         }
         unsafe {
             let mut back = vec![transition(&output, UAV, OUTPUT_REST)];
@@ -617,8 +690,7 @@ mod tests {
 
     #[test]
     fn a_frame_keeps_its_pictures_while_the_next_is_prepared() {
-        const { assert!(FRAMES >= 3) };
-        const { assert!(COVERAGES >= 2) };
+        const { assert!(WAITING >= 2 && WAITING_WITH_THE_MIDDLE >= 2 * WAITING) };
         const { assert!(RING >= 64) };
     }
 

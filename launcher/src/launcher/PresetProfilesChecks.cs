@@ -101,13 +101,13 @@ internal static class PresetProfilesChecks {
             "a shared copy carries no language, console, screen nor speakers");
 
         var bright = new Presets.Preset { Name = "Bright", Settings = new Dictionary<string,object> { {"upscaler","fsr"},
-            {"display",new Dictionary<string,object> { {"mode","windowed"}, {"hdr","on"}, {"hdr_peak",1000}, {"hdr_paper_white",250}, {"hdr_black",10}, {"refresh",144} }},
+            {"display",new Dictionary<string,object> { {"mode","windowed"}, {"color_filter",50}, {"hdr","on"}, {"hdr_look","soft"}, {"hdr_peak",1000}, {"hdr_paper_white",250}, {"hdr_black",10}, {"refresh",144} }},
             {"title_settings",new Dictionary<string,object> { {"frame_rate","60"}, {"gamma","20"}, {"hdr_peak_brightness","1000"}, {"hdr_black_level","40"}, {"hdr_brightness","60"} }} } };
         var sent = Presets.Import(Presets.Export(bright));
         var sentShown = Inner(sent.Settings,"display"); var sentTitle = Inner(sent.Settings,"title_settings");
         Need(sentShown.Get("mode") as string == "windowed" && sentTitle.Get("frame_rate") as string == "60"
             && Presets.ThisScreen["display"].All(k => !sentShown.ContainsKey(k)) && Presets.ThisScreen["title_settings"].All(k => !sentTitle.ContainsKey(k)),
-            "a shared copy carries no HDR, refresh nor gamma, the display mode and frame rate kept");
+            "a shared copy carries no color filter, HDR, refresh nor gamma, the display mode and frame rate kept");
         var here = Graphics("dlss");
         Inner(here,"display")["hdr"] = "off"; Inner(here,"display")["hdr_peak"] = 600;
         here["title_settings"] = new Dictionary<string,object> { {"gamma","12"}, {"frame_rate","30"} };
@@ -115,9 +115,9 @@ internal static class PresetProfilesChecks {
         var gotShown = Inner(got.Settings,"display"); var gotTitle = Inner(got.Settings,"title_settings");
         Need(got.Name == "Bright" && got.Settings.Get("upscaler") as string == "fsr" && gotShown.Get("mode") as string == "windowed" && gotTitle.Get("frame_rate") as string == "60",
             "a received preset keeps the friend's settings");
-        Need(gotShown.Get("hdr") as string == "off" && Convert.ToInt32(gotShown.Get("hdr_peak")) == 600 && !gotShown.ContainsKey("hdr_paper_white") && !gotShown.ContainsKey("hdr_black")
+        Need(gotShown.Get("hdr") as string == "off" && Convert.ToInt32(gotShown.Get("hdr_peak")) == 600 && !gotShown.ContainsKey("color_filter") && !gotShown.ContainsKey("hdr_look") && !gotShown.ContainsKey("hdr_paper_white") && !gotShown.ContainsKey("hdr_black")
             && !gotShown.ContainsKey("refresh") && !gotShown.ContainsKey("monitor") && gotTitle.Get("gamma") as string == "12" && !gotTitle.ContainsKey("hdr_brightness"),
-            "a received preset takes this PC's HDR, refresh and gamma, never its screen");
+            "a received preset takes this PC's color filter, HDR, refresh and gamma, never its screen");
         Need(Inner(bright.Settings,"display").Get("hdr") as string == "on" && Inner(bright.Settings,"title_settings").Get("gamma") as string == "20","the file read left untouched");
         var alone = Presets.Received(new Presets.Preset { Name = "Alone", Settings = new Dictionary<string,object> { {"upscaler","xess"},
             {"display",new Dictionary<string,object> { {"hdr","on"} }}, {"title_settings",new Dictionary<string,object> { {"gamma","20"} }} } },null);
@@ -145,10 +145,11 @@ internal static class PresetProfilesChecks {
         Presets.Save(home,"Quality",Read(GraphicsSettings.PathIn(game)),Now);
         Mark(game,Me,"Quality"); File.WriteAllText(previous,"{}");
         Need(PresetInUse.Of(game,Me) == "Quality" && PresetInUse.Of(game,Second) == null && PresetInUse.Of(other,Me) == null,"one game and one player profile");
-        var edited = Graphics("fsr"); edited["dlss_mode"] = "performance"; WriteGraphics(game,edited);
+        var edited = Graphics("fsr"); edited["dlss_mode"] = "performance"; edited["frame_generation"] = "4x"; WriteGraphics(game,edited);
         Need(PresetInUse.Adopt(home,game,Me,Now),"the preset in use taken over");
         var kept = Named(home,"Quality").Settings;
         Need(kept.Get("upscaler") as string == "fsr" && kept.Get("dlss_mode") as string == "performance","the changes made while Quality was in use kept in it");
+        Need(!kept.ContainsKey(MfgUnlocker.Field) && Equals(Read(GraphicsSettings.PathIn(game)).Get(MfgUnlocker.Field),true),"MFG Unlocker's box: ticked in the settings at 4x, not named by the preset");
         var state = StateIn(home,game);
         Need(state.Recorded && state.Preset.Own && state.Preset.Name == "Quality" && !state.Custom,"in use as it is (" + String.Join(",",state.Rows) + ")");
         var now = Read(GraphicsSettings.PathIn(game));

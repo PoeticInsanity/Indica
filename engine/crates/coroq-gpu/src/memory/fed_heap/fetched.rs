@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering::Relaxed, Ordering::SeqCst};
-use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use windows::Win32::Graphics::Direct3D12::ID3D12Resource;
 
@@ -10,6 +10,8 @@ use super::title_memory::{self, Opened};
 use super::{EVENTS, Event, Feed, Outside, REFUSED, card_written, coalesce, count, direct, feed, lasting};
 use crate::diag::turns::Turns;
 use crate::host::{CopyClass, CopyLent};
+use crate::memory::unified::early;
+use crate::presentation::middle_image;
 use marks::{LINE, Marks};
 use watched::Watched;
 
@@ -18,7 +20,8 @@ mod marks;
 pub(crate) mod tests;
 mod watched;
 
-const WHERE_NOT_MAPPED: bool = true;
+pub(super) const SWITCH: &str = "COROQ_HEAP_FETCHED";
+const WHERE_NOT_MAPPED: bool = false;
 const GRAIN: usize = 64 << 10;
 const JOINED_FROM: usize = 1024;
 
@@ -32,12 +35,12 @@ fn asked(value: Option<&str>, mapped: bool) -> bool {
 }
 
 fn switch() -> Option<String> {
-    std::env::var("COROQ_HEAP_FETCHED").ok()
+    middle_image::given(SWITCH)
 }
 
 pub(super) fn wanted() -> bool {
     static WANTED: OnceLock<bool> = OnceLock::new();
-    if !asked(switch().as_deref(), false) || crate::host::host().is_none() || crate::tape::on() {
+    if crate::host::host().is_none() || crate::tape::on() || !asked(switch().as_deref(), false) {
         return false;
     }
     *WANTED.get_or_init(|| {
@@ -130,7 +133,7 @@ fn written_over(event: Event) -> bool {
 }
 
 pub(super) fn marked((from, to): (usize, usize), event: Event) -> bool {
-    static TURNS: Turns = Turns::of("COROQ_HEAP_FETCHED");
+    static TURNS: Turns = Turns::of(SWITCH);
     let Some(source) = source() else { return false };
     if written_over(event) || MOVED.load(Relaxed) || !TURNS.on() {
         return false;
@@ -307,7 +310,8 @@ pub(super) fn view_mapped(at: usize, len: usize, section: usize, offset: u64) {
     let (from, to) = (at.max(source.start), (at + len).min(source.start + source.len));
     let shown = (section, offset + from.saturating_sub(at) as u64);
     let opened = (source.from.section, source.from.offset + (from - source.start) as u64);
-    if from >= to || shown == opened || MOVED.swap(true, SeqCst) {
+    let the_same = || early::of(section).is_some_and(|now| Arc::ptr_eq(&now, &source.from.early));
+    if from >= to || shown == opened && the_same() || MOVED.swap(true, SeqCst) {
         return;
     }
     tracing::warn!(

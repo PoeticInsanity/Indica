@@ -86,7 +86,7 @@
   "agentsFamilyBench": "Lancer des benchmarks",
   "agentsFamilyGame": "Lancer et arrêter le jeu",
   "agentsFamilySaves": "Copier et restaurer les sauvegardes",
-  "agentsFamilyMods": "Activer et désactiver les mods",
+  "agentsFamilyMods": "Installer, activer et désactiver des mods",
   "agentsInstall": "Connecter",
   "agentsRemove": "Déconnecter",
   "agentsCopyConfig": "Copier",
@@ -100,5 +100,12 @@
   "agentsRemoveAskBody": "Indica retire son entrée de {0}. Une copie du fichier est gardée à côté.",
   "agentsInstalledToast": "{0} connecté : redémarrez-le pour voir Indica",
   "agentsRemovedToast": "{0} déconnecté",
-  "agentsClientFailed": "{0} : rien de changé. {1}"
+  "agentsClientFailed": "{0} : rien de changé. {1}",
+  "agentConsentModAdd": "Un agent IA demande à installer un mod",
+  "agentConsentModAddCli": "Une commande demande à installer un mod",
+  "agentConsentModCopy": "Mod : {0}, depuis {1}. Indica le copie dans son dossier des mods et l’active au prochain lancement.",
+  "agentConsentModPlugin": "Mod : {0}, depuis {1}. Indica le copie dans le dossier de {2}, qui le chargera au prochain lancement.",
+  "agentConsentModPluginOff": "Mod : {0}, depuis {1}. Indica le copie dans le dossier de {2}. {2} est désactivé : activez-le pour que ce mod se charge.",
+  "agentConsentModFolder": "Dossier : {0}. Fichiers : {1}. Indica le copie dans son dossier des mods et active {2} au prochain lancement.",
+  "agentConsentModUse": "Mod : {0}. Indica l’utilise là où il est, dans {1}, au prochain lancement."
 }

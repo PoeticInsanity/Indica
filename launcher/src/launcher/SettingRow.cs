@@ -17,7 +17,7 @@ internal sealed class SettingRow {
     internal string[] Labels = new string[0], Off, Beside;
     internal int At = -1, Rest = -1, Below, Above;
     internal int[] Lit;
-    internal bool Levels, Held, Waits, Set, Idle;
+    internal bool Levels, Held, Waits, Set, Idle, Apart;
     internal Action<int> Pick;
     internal Action Act, Clear, Fix, Or;
     internal Func<FrameworkElement> Own;
@@ -30,7 +30,7 @@ internal sealed class SettingRow {
     internal bool Free { get { return !Held && Lock == null; } }
     internal bool Changed { get { return Set || Rest >= 0 && At != Rest; } }
     internal bool Asks { get { return Warn != null || FixLabel != null && Lock != null; } }
-    internal bool Resets { get { return Free && Changed && (Clear != null || Rest >= 0 && Pick != null); } }
+    internal bool Resets { get { return (Free || Apart && !Held) && Changed && (Clear != null || Rest >= 0 && Pick != null); } }
     internal void Reset() { if (Clear != null) Clear(); else Pick(Rest); }
 
     SettingRow Hold(RowKind kind,string[] labels,int at,Action<int> pick,int rest) {

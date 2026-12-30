@@ -33,6 +33,16 @@ RWTexture2D<float4> plainOut : register(u4, space4);
 groupshared float4 cells[64];
 groupshared uint later;
 
+#if defined(RAW) && !defined(EVERY_RAY)
+#define SPREAD
+#define FEW 4.0
+#define PERSON 1
+#define VEHICLE 2
+groupshared float4 spots[64];
+groupshared float3 facings[64];
+groupshared uint bodies;
+#endif
+
 static const float FAR = 3.40282347e+38;
 static const uint EMPTY = 0x7c007c00;
 static const uint BROKEN = 0xfc007c00;
@@ -89,6 +99,16 @@ int2 Seen(float3 p)
                 int(round(mad(mad(y * inverse, -0.5, 0.5), PASS(0x34), -0.5))));
 }
 
+#ifdef SPREAD
+float2 Still(float3 p)
+{
+    float w = PAST(0x1dc) + mad(PAST(0x1cc), p.z, mad(PAST(0x1bc), p.y, PAST(0x1ac) * p.x));
+    float x = PAST(0x1d0) + mad(PAST(0x1c0), p.z, mad(PAST(0x1b0), p.y, PAST(0x1a0) * p.x));
+    float y = PAST(0x1d4) + mad(PAST(0x1c4), p.z, mad(PAST(0x1b4), p.y, PAST(0x1a4) * p.x));
+    return mad(float2(x, y) / w, float2(0.5, -0.5), 0.5);
+}
+#endif
+
 struct Past
 {
     float4 n;
@@ -124,12 +144,20 @@ float Length(float3 v) { return sqrt(mad(v.z, v.z, mad(v.y, v.y, v.x * v.x))); }
 
 float Short(float3 dp) { return 1.0 / max(asfloat(0x3951b717), Length(dp)); }
 
+#ifndef RESTED
+
 [numthreads(64, 1, 1)]
 void main(uint3 group : SV_GroupID, uint index : SV_GroupIndex)
 {
     uint2 local = uint2((index & 1) | ((index >> 1) & 6), ((index >> 1) & 1) | ((index >> 3) & 6));
     if (index == 0)
         later = 0;
+#ifdef SPREAD
+    if (index == 0)
+        bodies = 0;
+    uint2 rayAt;
+    bool once;
+#endif
 
     uint number = group.x + ud[2].z;
     uint tile = tileBuf[number >> 2].x;
@@ -157,6 +185,10 @@ void main(uint3 group : SV_GroupID, uint index : SV_GroupIndex)
         uint place = f32tof16(float(spot.y)) << 16 | f32tof16(float(spot.x));
         place = some ? place : isnan(c.x) ? BROKEN : EMPTY;
         cells[local.x * 8 + local.y] = float4(select(some, c, 0.0), asfloat(place));
+#ifdef SPREAD
+        rayAt = spot;
+        once = and(some, all(origin + int2(local) == p));
+#endif
     }
     GroupMemoryBarrierWithGroupSync();
 
@@ -171,6 +203,21 @@ void main(uint3 group : SV_GroupID, uint index : SV_GroupIndex)
     float3 eye2 = asfloat(eyeBuf.Load3(EYE(0x28)));
     float2 eye3 = asfloat(eyeBuf.Load2(EYE(0x4c)));
     float wasLight = asfloat(wasLightBuf.Load(Nudge(2)));
+#ifdef SPREAD
+    bool body = or(kind == VEHICLE, (kind & 3) == PERSON);
+    if (body)
+        InterlockedOr(bodies, 1);
+    GroupMemoryBarrierWithGroupSync();
+    [branch] if (bodies != 0) {
+        float2 seen = mad(float2(PASS(0x38), PASS(0x3c)) * (float2(rayAt) + 0.5), float2(2.0, -2.0), float2(-1.0, 1.0));
+        float3 to = float3(mad(eye0.z, seen.x, mad(seen.y, eye0.w, eye1.x)), mad(eye1.y, seen.x, mad(seen.y, eye1.z, eye1.w)),
+                           mad(eye2.x, seen.x, mad(seen.y, eye2.y, eye2.z)));
+        float3 side = Open(normalTex.Load(int3(rayAt, 0)).xyz);
+        spots[local.x * 8 + local.y] = float4(to * (eye0.x / ((eye0.y + 1.0) - depthTex.Load(int3(rayAt, 0)).x)), once ? 1.0 : 0.0);
+        facings[local.x * 8 + local.y] = side * Per(side);
+    }
+    GroupMemoryBarrierWithGroupSync();
+#endif
 
     bool outside = or(int(PASS(0x30)) <= int(pixel.x), int(PASS(0x34)) <= int(pixel.y));
     bool other = (flags & 4) != 0;
@@ -233,6 +280,53 @@ void main(uint3 group : SV_GroupID, uint index : SV_GroupIndex)
         float3 S = sqrt(abs(mad(iw, second, -(M * M))));
         float3 cur = select(and(0.0 < weight, !has), M, select(mine, own.xyz, 0.0));
         cur.x = and(mine, and(asuint(own.w) == BROKEN, !(0.0 < weight))) ? asfloat(0x7fc00000) : cur.x;
+#ifdef SPREAD
+        float3 every = cur;
+        float few = 0.0;
+        [branch] if (body) {
+            float3 sum = 0.0, squares = 0.0;
+            float shines[25], there[25];
+            float rays = 0.0;
+            [unroll] for (int ex = -2; ex <= 2; ++ex)
+                [unroll] for (int ey = -2; ey <= 2; ++ey) {
+                    int at = base + ex * 8 + ey, k = 5 * ex + ey + 12;
+                    float3 shine = cells[at].xyz;
+                    bool flat = and(0.7 < dot(facings[at], n), abs(dot(spots[at].xyz - place, n)) < 0.03 * depth);
+                    there[k] = flat ? spots[at].w : 0.0;
+                    shines[k] = shine.x;
+                    sum += there[k] * shine;
+                    squares += there[k] * shine * shine;
+                    rays += there[k];
+                }
+            float3 level = sum / rays;
+            float3 spread = sqrt(abs(squares / rays - level * level));
+            float over = 0.0, most = 0.0, top = 0.0, steps = 0.0, pairs = 0.0;
+            [unroll] for (int i = 0; i < 25; ++i) {
+                float up = there[i] * max(shines[i] - level.x, 0.0);
+                over += up * up;
+                most += up * up * up * up;
+                top = max(top, there[i] * shines[i]);
+                float right = i % 5 < 4 ? there[i] * there[min(i + 1, 24)] : 0.0;
+                float below = i < 20 ? there[i] * there[min(i + 5, 24)] : 0.0;
+                float toRight = shines[min(i + 1, 24)] - shines[i], toBelow = shines[min(i + 5, 24)] - shines[i];
+                steps += right * toRight * toRight + below * toBelow * toBelow;
+                pairs += right + below;
+            }
+            float lit = 0.0 < most ? over * over / most : rays;
+            float2 slid = (mad(eye3, move, uv) - Still(place)) * float2(PASS(0x30), PASS(0x34));
+            float turn = oks != 0 ? max(Length(nx), Length(ny)) : 0.0;
+            float torn = steps / (2.0 * pairs * spread.x * spread.x);
+            float alone = level.x < every.x ? saturate((min(FEW, 0.5 * rays) - lit) / 2.0) * saturate(top / level.x - 2.0) : 0.0;
+            float loose = saturate((length(slid) - 1.5) / 1.5) * saturate(10.0 * torn - 4.0) * saturate((spread.x / level.x - 0.4) / 0.3);
+            few = saturate((mad(rough, rough, 4.0 * turn) - 0.004) * 250.0) * max(alone, loose);
+            few = 4.0 <= rays ? few : 0.0;
+            [flatten] if (0.0 < few) {
+                M = level;
+                S = spread;
+                cur = level;
+            }
+        }
+#endif
 
         float s = n.z >= 0.0 ? 1.0f : -1.0f;
         float iz = 1.0 / mad(per, open.z, s);
@@ -338,6 +432,13 @@ void main(uint3 group : SV_GroupID, uint index : SV_GroupIndex)
         float3 result = select(same, mad(H - cur, f, cur), M);
         t = same ? t2 : t1;
         count = same ? count : 1;
+#ifdef SPREAD
+        result = weight > 0.0 ? (0.0 < few ? lerp(every, result, few) : every) : result;
+        count = 0.0 < few ? count : 1;
+#elif defined(RAW)
+        result = weight > 0.0 ? cur : result;
+        count = 1;
+#endif
 
         [branch] if (!or(flags == 0, other)) {
             float3 c;
@@ -356,8 +457,10 @@ void main(uint3 group : SV_GroupID, uint index : SV_GroupIndex)
                 plainOut[pixel] = float4(c, 0.0);
             noteOut[pixel] = (min(7u, uint(count)) << 10) | (kind << 13) | uint(127.0 * saturate(t));
         }
+#ifndef RAW
         if (and(!other, PASS(0x284) < saturate(200.0 * (rough + asfloat(0xbc23d70a))) * t))
             later = 1;
+#endif
     }
 
     GroupMemoryBarrierWithGroupSync();
@@ -370,3 +473,139 @@ void main(uint3 group : SV_GroupID, uint index : SV_GroupIndex)
         }
     }
 }
+
+#else
+
+#define APART 0.15
+#define RINGS 5
+#define BESIDE 8
+
+static const int2 Beside[BESIDE] = { int2(2, 0), int2(-2, 0), int2(0, 2), int2(0, -2), int2(2, 2), int2(-2, -2), int2(2, -2), int2(-2, 2) };
+
+groupshared float4 places[64];
+groupshared float3 facings[64];
+
+struct Spot
+{
+    float depth;
+    float ahead;
+    uint kind;
+};
+
+bool Shown(int2 at, Spot spot, out float3 colour, out uint note)
+{
+    colour = 0.0;
+    note = 0;
+    if (any(uint2(at) >= uint2(PASS(0x30), PASS(0x34))))
+        return false;
+    float was = pastDepthTex.Load(int3(at, 0)).x;
+    float gap = abs(was) - spot.depth;
+    uint said = pastNoteTex.Load(int3(at, 0)).x;
+    if (or(((said >> 13) & 7) != spot.kind, APART * max(0.00001, spot.depth) <= min(abs(gap), abs(gap + spot.ahead))))
+        return false;
+    colour = pastColourTex.Load(int3(at, 0)).xyz;
+    note = was < 0.0 ? 7 << 10 : said & 0x1fff;
+    return any(0.0 < colour);
+}
+
+uint Packed(float3 c)
+{
+    float3 v = min(max(c, 0.0), 65408.0);
+    float top = max(max(max(asfloat(0x37800000), v.x), v.y), v.z);
+    uint scale = (asuint(top) + 0x07804000) & 0x7f800000;
+    uint3 bits = asuint(asfloat(scale) + v);
+    return ((bits.z << 18) | ((scale << 4) + 0x10000000)) | (bits.y << 9) | (bits.x & 0x1ff);
+}
+
+[numthreads(8, 8, 1)]
+void main(uint3 id : SV_DispatchThreadID, uint index : SV_GroupIndex)
+{
+    uint2 pixel = id.xy;
+    float2 whole = float2(PASS(0x30), PASS(0x34));
+    float2 uv = float2(PASS(0x38), PASS(0x3c)) * (float2(pixel) + 0.5);
+    uint flags = all(pixel < uint2(whole)) ? flagTex.Load(int3(pixel, 0)).y : 0;
+    bool ok = and(flags != 0, (flags & 4) == 0);
+
+    float4 eye0 = asfloat(eyeBuf.Load4(EYE(0x8)));
+    float4 eye1 = asfloat(eyeBuf.Load4(EYE(0x18)));
+    float3 eye2 = asfloat(eyeBuf.Load3(EYE(0x28)));
+    float2 eye3 = asfloat(eyeBuf.Load2(EYE(0x4c)));
+    float2 screen = float2(mad(uv.x, 2.0, -1.0), mad(1.0 - uv.y, 2.0, -1.0));
+    float3 dir;
+    dir.x = mad(eye0.z, screen.x, mad(screen.y, eye0.w, eye1.x));
+    dir.y = mad(eye1.y, screen.x, mad(screen.y, eye1.z, eye1.w));
+    dir.z = mad(eye2.x, screen.x, mad(screen.y, eye2.y, eye2.z));
+    float depth = eye0.x * (1.0 / ((eye0.y + 1.0) - depthTex.Load(int3(pixel, 0)).x));
+    float3 place = dir * depth;
+    float3 n = Open(normalTex.Load(int3(pixel, 0)).xyz);
+    n *= Per(n);
+    places[index] = float4(place, ok ? 1.0 : 0.0);
+    facings[index] = n;
+    GroupMemoryBarrierWithGroupSync();
+    if (!ok)
+        return;
+
+    float bend = 0.0;
+    float beside = 0.0;
+    [unroll] for (uint k = 1; k < 4; k++) {
+        uint next = index ^ ((k & 1) | (k >> 1) << 3);
+        bend += Length(facings[next] - n) * Short(places[next].xyz - place);
+        beside += places[next].w;
+    }
+    bend = 3.0 == beside ? bend / 3.0 : 0.0;
+
+    float2 from = mad(eye3, moveTex.Load(int3(pixel, 0)).xy, uv);
+    float2 small = float2(PASS(0x0), PASS(0x4));
+    float4 hit = hitTex.Load(int3(int2(clamp(small * from, 0.0, small - 1.0)), 0));
+    float dist = abs(hit.x);
+    float3 h = hit.yzw;
+    float3 view = dir * Per(dir);
+    float3 mirror = view - 2.0 * dot(view, n) * n;
+    float3 spot = (place - h) + mad(mirror, dist, float3(PASS(0x1e0), PASS(0x1e4), PASS(0x1e8)));
+    float closer = 1.0 / mad(2.0 * bend, dist * dot(mirror, n), 1.0);
+    float3 image = place + closer * dist * view - (h - 2.0 * dot(h, n) * n);
+    int2 cells[3] = { Seen(image), int2(round(mad(from, whole, -0.5))), Seen(dir * (dist + depth)) };
+
+    Spot of;
+    of.depth = depth;
+    of.ahead = PASS(0x304) - mad(PAST(0xa8), h.z, mad(PAST(0xa0), h.x, PAST(0xa4) * h.y));
+    of.kind = classTex.Load(int3(pixel, 0)).y & 7;
+
+    float3 miss;
+    [unroll] for (uint c = 0; c < 3; c++)
+        miss[c] = all(uint2(cells[c]) < uint2(whole)) ? Look(cells[c], spot).miss : FAR;
+    float3 colour = 0.0;
+    uint note = 0;
+    bool shown = false;
+    [loop] for (uint turn = 0; and(turn < 3, !shown); turn++) {
+        uint best = miss.x <= miss.y ? (miss.x <= miss.z ? 0 : 2) : (miss.y <= miss.z ? 1 : 2);
+        shown = Shown(cells[best], of, colour, note);
+        miss = select(uint3(0, 1, 2) == best, asfloat(0x7f800000), miss);
+    }
+    if (!shown) {
+        int2 near = clamp(cells[1], 0, int2(whole) - 1);
+        float4 sum = 0.0;
+        note = 0;
+        [loop] for (uint ring = 0; and(ring < RINGS, sum.w == 0.0); ring++) {
+            [loop] for (uint b = 0; b < BESIDE; b++) {
+                float3 one;
+                uint said;
+                if (Shown(near + (Beside[b] << ring), of, one, said)) {
+                    sum += float4(one, 1.0);
+                    note = max(note, said & 127);
+                }
+            }
+        }
+        colour = 0.0 < sum.w ? sum.xyz / sum.w : pastColourTex.Load(int3(near, 0)).xyz;
+        note = 1 << 10 | max(note, 51);
+    }
+
+    colour *= asfloat(lightBuf.Load(Nudge(0) + 4)) * asfloat(wasLightBuf.Load(Nudge(2)));
+    if (asuint(PASS(0x2a0)) != 0)
+        packedOut[pixel] = Packed(colour);
+    else
+        plainOut[pixel] = float4(colour, 0.0);
+    noteOut[pixel] = of.kind << 13 | note;
+}
+
+#endif

@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 
-use super::{BARRIERS, COPIES, DISPATCH_PASS, LAYER};
+use super::{BARRIERS, COPIES, DISPATCHES, LAYER};
 
 const PHASES: usize = 48;
 const FAMILIES: usize = 60;
@@ -23,7 +23,7 @@ const KINDS: [&str; 6] = ["draws", "dispatches", "copies and clears", "barriers"
 
 pub(super) fn kind(name: &str, pass: Option<&str>) -> Kind {
     match pass {
-        Some(DISPATCH_PASS) => Kind::Dispatches,
+        Some(pass) if DISPATCHES.contains(&pass) => Kind::Dispatches,
         Some(_) => Kind::Draws,
         None if name.starts_with(BARRIERS) => Kind::Barriers,
         None if name.starts_with(COPIES) => Kind::Copies,
@@ -36,7 +36,7 @@ const IN_MANY_FILES: [&str; 2] = ["CS_RaytracingResolve", "CS_InterpolateStrands
 
 pub(super) fn family<'a>(name: &'a str, pass: Option<&'a str>) -> &'a str {
     let Some(pass) = pass else { return name };
-    if pass != DISPATCH_PASS {
+    if !DISPATCHES.contains(&pass) {
         return pass;
     }
     match name.split_once(" [") {
@@ -115,13 +115,14 @@ impl Table {
     pub(super) fn families(&self) -> String {
         let mut rows: Vec<_> = self.families.iter().collect();
         rows.sort_by(|a, b| b.1.0.total_cmp(&a.1.0).then_with(|| a.0.cmp(b.0)));
-        let left = rows.iter().skip(FAMILIES).fold(0.0, |left, row| left + row.1.0);
+        let shown = super::rows(FAMILIES);
+        let left = rows.iter().skip(shown).fold(0.0, |left, row| left + row.1.0);
         let parts: Vec<String> = rows
             .iter()
-            .take(FAMILIES)
+            .take(shown)
             .map(|(name, (ms, counts))| format!("{ms:.3} ({counts}) {name}"))
             .collect();
-        format!("{}; {left:.3} in {} more", parts.join(" | "), rows.len().saturating_sub(FAMILIES))
+        format!("{}; {left:.3} in {} more", parts.join(" | "), rows.len().saturating_sub(shown))
     }
 }
 
@@ -129,7 +130,7 @@ impl Table {
 mod tests {
     use super::*;
 
-    const DISPATCH: Option<&str> = Some(DISPATCH_PASS);
+    const DISPATCH: Option<&str> = Some(DISPATCHES[0]);
     const TARGETS: Option<&str> = Some("draws 1712x960, 5 targets and depth");
 
     #[test]

@@ -31,7 +31,7 @@ impl Maker {
         }
     }
 
-    fn name(self) -> &'static str {
+    pub(crate) fn name(self) -> &'static str {
         match self {
             Self::Amd => "amd",
             Self::Intel => "intel",
@@ -91,6 +91,9 @@ pub(crate) enum Lever {
     ArcPermBytes,
     ArcMedianBits,
     ArcTexelMax,
+    ArcWideForms,
+    ArcLastWaits,
+    ArcAnyWidth,
     ArcMaskedTargets,
     AliasShare,
     DriverBackgroundAlways,
@@ -104,23 +107,39 @@ pub(crate) enum Lever {
     MeshOrder,
     TickPace,
     PresentQueueWake,
+    WholePictureLooks,
+    TriangleLists,
+    EmulatedCountsWait,
+    MiddleImage,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Chip {
+    Rdna1,
     Rdna2,
     Rdna3,
     Rdna4,
     Blackwell,
+    Battlemage,
 }
 
 impl Chip {
+    fn maker(self) -> Maker {
+        match self {
+            Self::Rdna1 | Self::Rdna2 | Self::Rdna3 | Self::Rdna4 => Maker::Amd,
+            Self::Blackwell => Maker::Nvidia,
+            Self::Battlemage => Maker::Intel,
+        }
+    }
+
     fn name(self) -> &'static str {
         match self {
+            Self::Rdna1 => "rdna1",
             Self::Rdna2 => "rdna2",
             Self::Rdna3 => "rdna3",
             Self::Rdna4 => "rdna4",
             Self::Blackwell => "blackwell",
+            Self::Battlemage => "battlemage",
         }
     }
 }
@@ -128,12 +147,14 @@ impl Chip {
 pub(crate) fn chip_of(vendor: u32, device: u32) -> Option<Chip> {
     match vendor {
         AMD => match crate::pipeline::amd_arch(device) {
+            AmdArch::Rdna1 => Some(Chip::Rdna1),
             AmdArch::Rdna2 => Some(Chip::Rdna2),
             AmdArch::Rdna3 => Some(Chip::Rdna3),
             AmdArch::Rdna4 => Some(Chip::Rdna4),
-            AmdArch::Gcn | AmdArch::Rdna1 | AmdArch::Unknown => None,
+            AmdArch::Gcn | AmdArch::Unknown => None,
         },
         NVIDIA if (0x2900..=0x2FFF).contains(&device) => Some(Chip::Blackwell),
+        INTEL if super::arc::BATTLEMAGE.contains(&device) => Some(Chip::Battlemage),
         _ => None,
     }
 }
@@ -147,6 +168,17 @@ pub(crate) struct Row {
     pub(crate) nvidia: Setting,
     pub(crate) other: Setting,
     pub(crate) chips: &'static [(Chip, Setting)],
+}
+
+impl Row {
+    fn on(&self, maker: Maker) -> Setting {
+        match maker {
+            Maker::Amd => self.amd,
+            Maker::Intel => self.intel,
+            Maker::Nvidia => self.nvidia,
+            Maker::Other => self.other,
+        }
+    }
 }
 
 const fn row(lever: Lever, switch: &'static str, columns: [Setting; 4]) -> Row {
@@ -166,7 +198,7 @@ const fn by_chip(lever: Lever, switch: &'static str, columns: [Setting; 4], chip
 }
 
 #[rustfmt::skip]
-pub(crate) const TABLE: [Row; 54] = [
+pub(crate) const TABLE: [Row; 61] = [
     row(Lever::AmdHeapFirst, "COROQ_AMD_HEAP_FIRST", [On, On, On, On]),
     row(Lever::AmdKillExit, "COROQ_AMD_KILL_EXIT", [On, On, On, On]),
     by_chip(Lever::AmdFadeMask, "COROQ_AMD_FADE_MASK", [Off, Off, Off, Off], &[(Chip::Rdna3, On)]),
@@ -208,6 +240,9 @@ pub(crate) const TABLE: [Row; 54] = [
     row(Lever::ArcPermBytes, "COROQ_ARC_PERM_BYTES", [Off, On, Off, Off]),
     row(Lever::ArcMedianBits, "COROQ_ARC_MEDIAN_BITS", [Off, On, Off, Off]),
     row(Lever::ArcTexelMax, "COROQ_ARC_TEXEL_MAX", [Off, Auto, Off, Off]),
+    row(Lever::ArcWideForms, "COROQ_ARC_WIDE_FORMS", [Off, Off, Off, Off]),
+    row(Lever::ArcLastWaits, "COROQ_ARC_LAST_WAITS", [Off, Auto, Off, Off]),
+    row(Lever::ArcAnyWidth, "COROQ_ARC_ANY_WIDTH", [Off, Off, Off, Off]),
     row(Lever::ArcMaskedTargets, "COROQ_ARC_MASKED_TARGETS", [Off, On, Off, Off]),
     row(Lever::AliasShare, "COROQ_ALIAS_SHARE", [Auto, Off, Auto, Auto]),
     row(Lever::DriverBackgroundAlways, "COROQ_DRIVER_BACKGROUND_ALWAYS", [Off, On, Off, Off]),
@@ -220,7 +255,11 @@ pub(crate) const TABLE: [Row; 54] = [
     by_chip(Lever::MeshConservative, "COROQ_MESH_CONSERVATIVE", [On, On, On, On], &[(Chip::Rdna3, Off)]),
     by_chip(Lever::MeshOrder, "COROQ_MESH_ORDER", [Off, Off, Off, Off], &[(Chip::Rdna3, On)]),
     row(Lever::TickPace, "COROQ_TICK_PACE", [Auto, Auto, On, Auto]),
-    row(Lever::PresentQueueWake, "COROQ_PRESENT_QUEUE_WAKE", [Off, Off, On, Off]),
+    by_chip(Lever::PresentQueueWake, "COROQ_PRESENT_QUEUE_WAKE", [Off, Off, On, Off], &[(Chip::Battlemage, On)]),
+    row(Lever::WholePictureLooks, "COROQ_WHOLE_PICTURE_LOOKS", [Off, On, Off, Off]),
+    row(Lever::TriangleLists, "COROQ_TRIANGLE_LISTS", [Off, Off, Auto, Off]),
+    by_chip(Lever::EmulatedCountsWait, "COROQ_EMULATED_COUNTS_WAIT", [Off, Off, Off, Off], &[(Chip::Rdna1, On)]),
+    row(Lever::MiddleImage, "COROQ_MIDDLE_IMAGE", [Auto, Auto, Auto, Off]),
 ];
 
 impl Lever {
@@ -235,8 +274,29 @@ impl Lever {
         self.row().switch
     }
 
+    pub(crate) fn everywhere(self) -> Option<Setting> {
+        let row = self.row();
+        let alike = row.chips.is_empty() && [row.intel, row.nvidia, row.other].iter().all(|&setting| setting == row.amd);
+        alike.then_some(row.amd)
+    }
+
+    fn words(self) -> &'static [&'static str] {
+        match self {
+            Lever::MiddleImage => &["auto", "true", "price", "moved"],
+            Lever::TickPace => &["frames"],
+            Lever::EmulatedCountsWait => &["all"],
+            _ => &[],
+        }
+    }
+
     pub(crate) fn defaults(self) -> String {
         format!("{:?}", self.row())
+    }
+
+    pub(crate) fn defaults_on(self, maker: Maker) -> String {
+        let row = self.row();
+        let chips: Vec<_> = row.chips.iter().filter(|(chip, _)| chip.maker() == maker).collect();
+        format!("{} {:?} {chips:?}", row.switch, row.on(maker))
     }
 }
 
@@ -316,12 +376,7 @@ pub(crate) fn default_in(lever: Lever, (vendor, device): (u32, u32), trial: Opti
     {
         return setting;
     }
-    match Maker::of(vendor) {
-        Maker::Amd => row.amd,
-        Maker::Intel => row.intel,
-        Maker::Nvidia => row.nvidia,
-        Maker::Other => row.other,
-    }
+    row.on(Maker::of(vendor))
 }
 
 pub(crate) fn asked(value: Option<&str>) -> Option<bool> {
@@ -357,6 +412,11 @@ const NAVI_48: u32 = 0x7550;
 
 pub(crate) mod pose;
 pub(crate) use pose::{posed, posed_description};
+
+pub(crate) fn mesh_conservative(card: (u32, u32)) -> bool {
+    let value = std::env::var(Lever::MeshConservative.switch()).ok();
+    state_on(Lever::MeshConservative, value.as_deref(), card) != Some(false)
+}
 
 pub(crate) fn rt_gathers(vendor: u32, device: u32) -> [bool; 2] {
     if vendor == INTEL {
@@ -425,6 +485,10 @@ pub(crate) fn line(card: (u32, u32), value: impl Fn(&str) -> Option<String>) -> 
         .iter()
         .map(|row| {
             let value = value(row.switch);
+            let said = value.as_deref().map(str::trim);
+            if let Some(word) = said.filter(|word| row.lever.words().iter().any(|known| known.eq_ignore_ascii_case(word))) {
+                return format!("{}={word}*", row.switch);
+            }
             let shown = match state_in(row.lever, value.as_deref(), card, trial) {
                 Some(true) => "1",
                 Some(false) => "0",
@@ -454,7 +518,7 @@ pub(crate) fn line(card: (u32, u32), value: impl Fn(&str) -> Option<String>) -> 
         .unwrap_or_default();
     let chip = chip_of(vendor, card.1).map(|c| format!(" {}", c.name())).unwrap_or_default();
     format!(
-        "vendor profile: {}{chip} [{vendor:#06x}:{:#06x}]{simulated}{trial} ({}; a switch set to 0 or 1, marked *, wins over \
+        "vendor profile: {}{chip} [{vendor:#06x}:{:#06x}]{simulated}{trial} ({}; a switch set by hand, marked *, wins over \
          the profile)",
         Maker::of(vendor).name(),
         card.1,
@@ -470,6 +534,20 @@ fn tile_copy_order_defaults_to_amd_and_accepts_explicit_overrides() {
         assert_eq!(on(Some(" 0 ")), Some(false));
         assert_eq!(on(Some(" 1 ")), Some(true));
     }
+}
+
+#[test]
+fn battlemage_is_a_chip_of_its_own() {
+    assert_eq!(chip_of(INTEL, 0xe20b), Some(Chip::Battlemage));
+    assert_eq!(chip_of(INTEL, 0xe20c), Some(Chip::Battlemage));
+    assert_eq!(chip_of(INTEL, 0x56a0), None, "Alchemist keeps the Intel column");
+    assert_eq!(chip_of(NVIDIA, 0xe20b), None);
+    let shown = line((INTEL, 0xe20b), |_| None);
+    assert!(shown.starts_with("vendor profile: intel battlemage [0x8086:0xe20b]"), "{shown}");
+    let on = |card| state_in(Lever::PresentQueueWake, None, card, None);
+    assert_eq!(on((INTEL, 0xe20b)), Some(true), "Battlemage: measured 3.5% shorter frames with XeSS 3x");
+    assert_eq!(on((INTEL, 0x56a0)), Some(false), "Alchemist keeps the Intel column");
+    assert_eq!(state_in(Lever::PresentQueueWake, Some("0"), (INTEL, 0xe20b), None), Some(false));
 }
 
 #[test]
@@ -529,14 +607,30 @@ fn rdna3_makes_mesh_pipelines_without_conservative_rasterization() {
 #[test]
 fn an_integrated_radeon_takes_the_levers_of_its_generation() {
     let on = |lever, device| state_in(lever, None, (AMD, device), None);
-    for device in [0x1114, 0x150e, 0x1586, 0x15bf, 0x15c8, 0x1900, 0x1901] {
+    for device in [0x1114, 0x150e, 0x1586, 0x15bf, 0x15c8, 0x164f, 0x1900, 0x1901, 0x1902] {
         assert_eq!(chip_of(AMD, device), Some(Chip::Rdna3), "{device:#06x}");
         assert_eq!(on(Lever::MeshConservative, device), Some(false), "{device:#06x}");
         assert_eq!(rt_gathers(AMD, device), [true, true], "{device:#06x}");
     }
-    for device in [0x13c0, 0x1435, 0x1506, 0x163f, 0x164e, 0x1681] {
+    for device in [0x13c0, 0x1435, 0x1506, 0x163f, 0x164d, 0x164e, 0x1681] {
         assert_eq!(chip_of(AMD, device), Some(Chip::Rdna2), "{device:#06x}");
         assert_eq!(on(Lever::RtStagePostBuild, device), Some(true), "{device:#06x}");
         assert_eq!(rt_max_batch(AMD, device), 4, "{device:#06x}");
+    }
+}
+
+#[test]
+fn the_image_in_the_middle_comes_by_itself_with_the_cards_of_three_makers_and_elsewhere_to_who_asks_for_it() {
+    let geforces = [(NVIDIA, 0x1b80), (NVIDIA, 0x2484), (NVIDIA, 0x2c02)];
+    let radeons = [(AMD, 0x73bf), (AMD, 0x744c), (AMD, 0x7550)];
+    let arcs = [(INTEL, 0x56a0), (INTEL, 0xe20b)];
+    let comes = [&geforces[..], &radeons, &arcs].concat().into_iter().map(|card| (card, Auto, "auto"));
+    let by_hand = [(Some("auto"), "auto*"), (Some("price"), "price*"), (Some("1"), "1*"), (Some("0"), "0*")];
+    for (card, makers, unsaid) in comes.chain([((0x1414, 0x8c), Off, "0")]) {
+        assert_eq!(default_in(Lever::MiddleImage, card, None), makers, "{card:04x?}");
+        for (said, shown) in [(None, unsaid)].into_iter().chain(by_hand) {
+            let line = line(card, |switch| said.filter(|_| switch == "COROQ_MIDDLE_IMAGE").map(str::to_owned));
+            assert!(line.contains(&format!("COROQ_MIDDLE_IMAGE={shown}; ")), "{line}");
+        }
     }
 }

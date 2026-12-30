@@ -12,6 +12,7 @@ use coroq_game::hooks::{
 use coroq_loader::callhook::{self, Regs};
 
 const SAME_SHAPE: f64 = 0.01;
+const SAFE_MARGINS_AT_MOST: f64 = 1.25;
 
 pub(crate) fn stage_scissor(viewport: [i32; 4]) -> Option<[i32; 4]> {
     let [left, top, width, height] = viewport;
@@ -34,7 +35,12 @@ pub(crate) fn intersect(a: [i32; 4], b: [i32; 4]) -> [i32; 4] {
     [left, top, (right - left).max(0), (bottom - top).max(0)]
 }
 
-pub(crate) fn widened_design(design: [f32; 2], view: [f32; 2]) -> Option<f32> {
+pub(crate) fn interface_size(stage: Option<[u32; 2]>, output: Option<[u32; 2]>) -> Option<[u32; 2]> {
+    stage.or(output)
+}
+
+pub(crate) fn widened_design(design: [f32; 2], view: [f32; 2], interface: Option<[u32; 2]>) -> Option<f32> {
+    let [width, height] = interface?.map(f64::from);
     if design != DESIGN
         || !(view[0].is_finite() && view[1].is_finite())
         || view[0] <= 0.0
@@ -43,7 +49,7 @@ pub(crate) fn widened_design(design: [f32; 2], view: [f32; 2]) -> Option<f32> {
         return None;
     }
     let shape = f64::from(view[0]) / f64::from(view[1]);
-    if shape <= 16.0 / 9.0 * (1.0 + SAME_SHAPE) {
+    if shape <= 16.0 / 9.0 * (1.0 + SAME_SHAPE) || shape * height > width * SAFE_MARGINS_AT_MOST {
         return None;
     }
     Some((f64::from(design[1]) * shape) as f32)
@@ -58,7 +64,7 @@ pub(crate) fn heightened_design(design: [f32; 2], view: [f32; 2], stage: Option<
     Some((f64::from(design[0]) / shape) as f32)
 }
 
-fn switch(name: &str) -> bool {
+pub(super) fn switch(name: &str) -> bool {
     std::env::var_os(name).is_none_or(|v| v != "0")
 }
 
@@ -133,7 +139,7 @@ unsafe extern "C" fn view_update_entered(regs: *mut Regs) {
 
 unsafe extern "C" fn view_update_returned(_rax: u64, slot: *mut u64) {
     let Some((ret, movie)) = VIEW_CALLS.with(|c| c.borrow_mut().pop()) else {
-        std::process::abort();
+        coroq_loader::hook_stop::lost_return("wide interface: the view of a film");
     };
     unsafe { *slot = ret };
     let Some(placed) = PLACED.get() else { return };
@@ -177,8 +183,10 @@ unsafe extern "C" fn design_before(regs: *mut Regs) {
         let at = canvas + s.design_at as u64;
         let design: [f32; 2] = get(at);
         let view: [f32; 2] = get(view);
-        let taller = || heightened_design(design, view, coroq_hle::display::title_stage()).map(|height| [design[0], height]);
-        let Some(fitted) = widened_design(design, view).map(|width| [width, design[1]]).or_else(taller) else {
+        let interface = interface_size(coroq_hle::display::title_stage(), coroq_hle::display::title_output());
+        let wider = widened_design(design, view, interface).map(|width| [width, design[1]]);
+        let taller = || heightened_design(design, view, interface).map(|height| [design[0], height]);
+        let Some(fitted) = wider.or_else(taller) else {
             return;
         };
         put(at, fitted);
@@ -206,7 +214,7 @@ fn inside([x, y, width, height]: [f32; 4], zone: [f32; 2]) -> [f32; 4] {
     ]
 }
 
-fn kept<T: Copy>(cell: &'static LocalKey<Cell<T>>, value: T) -> u64 {
+pub(super) fn kept<T: Copy>(cell: &'static LocalKey<Cell<T>>, value: T) -> u64 {
     cell.set(value);
     cell.with(Cell::as_ptr) as u64
 }
@@ -288,7 +296,7 @@ unsafe fn place_hints(base: usize, sites: &WorldHints) -> anyhow::Result<()> {
     Ok(())
 }
 
-fn same(base: usize, f: &GuestFunction) -> bool {
+pub(super) fn same(base: usize, f: &GuestFunction) -> bool {
     unsafe { std::slice::from_raw_parts((base + f.rva) as *const u8, f.entry.len()) == f.entry }
 }
 
@@ -399,6 +407,9 @@ pub fn install(blake3_hex: &str, base: usize, wide: bool) {
 
 #[cfg(test)]
 mod fit_tests {
+    use coroq_game::output::plan_wide_pool;
+    use coroq_hle::display::stage_sizes;
+
     use super::*;
 
     #[test]
@@ -406,7 +417,7 @@ mod fit_tests {
         let tall = Some([3840, 2400]);
         for view in [[3840.0, 2400.0], [2560.0, 1600.0], [1920.0, 1200.0]] {
             assert_eq!(heightened_design(DESIGN, view, tall), Some(2400.0), "{view:?}");
-            assert_eq!(widened_design(DESIGN, view), None, "{view:?}");
+            assert_eq!(widened_design(DESIGN, view, tall), None, "{view:?}");
         }
         for stage in [None, Some([5160, 2160]), Some([3840, 2160])] {
             assert_eq!(heightened_design(DESIGN, [2560.0, 1600.0], stage), None, "{stage:?}");
@@ -416,10 +427,58 @@ mod fit_tests {
         }
         assert_eq!(heightened_design([1920.0, 1080.0], [3840.0, 2400.0], tall), None);
     }
+
+    #[test]
+    fn a_canvas_is_laid_out_wider_only_in_a_zone_of_the_screen_s_shape() {
+        for (stage, scene) in [([5160, 2160], [3440.0, 1440.0]), ([7680, 2160], [5120.0, 1440.0])] {
+            let whole = stage.map(|side| side as f32);
+            let widened = |view| widened_design(DESIGN, view, Some(stage));
+            for view in [whole, scene] {
+                assert_eq!(widened(view), Some(whole[0]), "{view:?}");
+            }
+            for [across, down] in [[0.9, 0.9], [1.0, 0.95], [0.9, 1.0], [1.0, 0.85]] {
+                let zone = [whole[0] * across, whole[1] * down];
+                let shape = f64::from(zone[0]) / f64::from(zone[1]);
+                assert_eq!(widened(zone), Some((2160.0 * shape) as f32), "{zone:?}");
+            }
+            for height in [1.0, 24.0, 200.0, 540.0, 1080.0, 1600.0] {
+                assert_eq!(widened([whole[0], height]), None, "{height}");
+            }
+            for view in [[3840.0, 2160.0], [1024.0, 1024.0], [0.0, 0.0], [whole[0], 0.0], [f32::NAN, 2160.0]] {
+                assert_eq!(widened(view), None, "{view:?}");
+            }
+            assert_eq!(widened_design([1920.0, 1080.0], whole, Some(stage)), None);
+        }
+    }
+
+    #[test]
+    fn a_canvas_is_laid_out_wider_at_every_size_the_player_may_choose() {
+        for (full, screen) in [
+            ([5120, 2160], [2560, 1080]),
+            ([5160, 2160], [3440, 1440]),
+            ([5184, 2160], [3840, 1600]),
+            ([5120, 2160], [5120, 2160]),
+            ([7680, 2160], [3840, 1080]),
+            ([7680, 2160], [5120, 1440]),
+            ([7680, 2160], [7680, 2160]),
+        ] {
+            for (lines, output) in stage_sizes(full, Some(screen)).into_iter().chain([(full[1], full)]) {
+                let stage = plan_wide_pool(full, output).stage;
+                assert_eq!(stage.is_none(), lines == full[1], "{output:?}");
+                for zone in [full, output] {
+                    let fitted = widened_design(DESIGN, zone.map(|side| side as f32), interface_size(stage, Some(output)));
+                    let across = fitted.map(|width| width / full[0] as f32);
+                    assert!(across.is_some_and(|across| (across - 1.0).abs() < 0.01), "{output:?}: {fitted:?}");
+                }
+            }
+        }
+    }
 }
 
 #[cfg(test)]
 mod hint_tests {
+    use std::cell::UnsafeCell;
+
     use super::super::title_image::{self, aims_at};
     use super::*;
 
@@ -438,23 +497,28 @@ mod hint_tests {
     const PROMPTS: u32 = 0x70C1_A3A0;
 
     #[repr(C, align(16))]
-    struct Widget([u32; 0x100]);
+    struct Widget(UnsafeCell<[u32; 0x100]>);
 
     impl Widget {
         fn new(name: u32, parent: Option<&Widget>) -> Widget {
-            let mut widget = Widget([0; 0x100]);
-            widget.0[0x134 / 4] = name;
+            let mut widget = Widget(UnsafeCell::new([0; 0x100]));
+            widget.words()[0x134 / 4] = name;
             let parent = parent.map_or(0, |parent| std::ptr::from_ref(parent) as u64);
-            (widget.0[0x70 / 4], widget.0[0x74 / 4]) = (parent as u32, (parent >> 32) as u32);
+            (widget.words()[0x70 / 4], widget.words()[0x74 / 4]) = (parent as u32, (parent >> 32) as u32);
             widget
         }
 
+        fn words(&mut self) -> &mut [u32; 0x100] {
+            self.0.get_mut()
+        }
+
         fn floats<const N: usize>(&self, at: usize) -> [f32; N] {
-            std::array::from_fn(|i| f32::from_bits(self.0[at / 4 + i]))
+            let words = unsafe { self.0.get().read() };
+            std::array::from_fn(|i| f32::from_bits(words[at / 4 + i]))
         }
 
         fn with_zone(mut self, zone: [f32; 2]) -> Widget {
-            (self.0[0x1F0 / 4], self.0[0x1F4 / 4]) = (zone[0].to_bits(), zone[1].to_bits());
+            (self.words()[0x1F0 / 4], self.words()[0x1F4 / 4]) = (zone[0].to_bits(), zone[1].to_bits());
             self
         }
     }
@@ -569,18 +633,18 @@ mod hint_tests {
     fn of_the_title(base: usize, class: usize, name: u32, parent: Option<&Widget>) -> Box<Widget> {
         let mut widget = Box::new(Widget::new(name, parent));
         let class = (base + class) as u64;
-        (widget.0[0], widget.0[1]) = (class as u32, (class >> 32) as u32);
-        widget.0[0x40 / 4..0x48 / 4].fill((-1.0f32).to_bits());
-        widget.0[0x58 / 4..0x68 / 4].copy_from_slice(&FILLS_ITS_PARENT);
-        widget.0[0x148 / 4] = NOT_LAID_OUT;
-        widget.0[0x154 / 4] = VISIBLE;
+        (widget.words()[0], widget.words()[1]) = (class as u32, (class >> 32) as u32);
+        widget.words()[0x40 / 4..0x48 / 4].fill((-1.0f32).to_bits());
+        widget.words()[0x58 / 4..0x68 / 4].copy_from_slice(&FILLS_ITS_PARENT);
+        widget.words()[0x148 / 4] = NOT_LAID_OUT;
+        widget.words()[0x154 / 4] = VISIBLE;
         widget
     }
 
     fn hold(parent: &mut Widget, children: &[u64]) {
         let list = children.as_ptr() as u64;
-        parent.0[0x16C / 4] = children.len() as u32;
-        (parent.0[0x170 / 4], parent.0[0x174 / 4]) = (list as u32, (list >> 32) as u32);
+        parent.words()[0x16C / 4] = children.len() as u32;
+        (parent.words()[0x170 / 4], parent.words()[0x174 / 4]) = (list as u32, (list >> 32) as u32);
     }
 
     #[test]
@@ -616,9 +680,9 @@ mod hint_tests {
         for (zone, asks_who_is_visible) in [([1.0, 1.0], false), ([1.0, 0.95], true), ([0.9, 0.9], false), ([0.7, 0.8], true)] {
             for name in [h.frame, h.frame ^ 1] {
                 let mut frame = of_the_title(base, frames, name, None);
-                (frame.0[0x1F0 / 4], frame.0[0x1F4 / 4]) = (f32::to_bits(zone[0]), f32::to_bits(zone[1]));
+                (frame.words()[0x1F0 / 4], frame.words()[0x1F4 / 4]) = (f32::to_bits(zone[0]), f32::to_bits(zone[1]));
                 let mut layers = of_the_title(base, containers, LAYERS, Some(&frame));
-                layers.0[0x1B8 / 4] = u32::from(!asks_who_is_visible);
+                layers.words()[0x1B8 / 4] = u32::from(!asks_who_is_visible);
                 let children = [(prompts, PROMPTS), (choices, h.choices), (choices, 1)]
                     .map(|(class, name)| of_the_title(base, class, name, Some(&layers)));
                 let held = children.each_ref().map(|child| std::ptr::from_ref(&**child) as u64);
@@ -641,5 +705,16 @@ mod hint_tests {
         for (rva, had) in as_it_was {
             unsafe { coroq_loader::patch(base + rva, &code_at(rva, had.len()), &had) }.expect("put back");
         }
+    }
+}
+
+#[cfg(test)]
+mod lost_return_tests {
+    use super::super::lost_returns;
+    use super::*;
+
+    #[test]
+    fn a_view_without_its_return_is_named_before_the_process_stops() {
+        lost_returns::are_named(&[(view_update_returned, "wide interface: the view of a film")]);
     }
 }

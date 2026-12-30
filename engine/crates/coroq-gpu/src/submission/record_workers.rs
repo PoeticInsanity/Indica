@@ -2,7 +2,7 @@ use std::collections::{HashMap, VecDeque};
 use std::panic::Location;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, AtomicUsize, Ordering::Relaxed};
 use std::sync::{Arc, Condvar, Mutex, OnceLock, mpsc};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use crate::diag::turns::{Turns, taken};
 use crate::platform::processors::apart;
@@ -464,38 +464,53 @@ static SECTIONS: AtomicU64 = AtomicU64::new(0);
 static WORKER_COMMANDS: AtomicU64 = AtomicU64::new(0);
 static INLINE_COMMANDS: AtomicU64 = AtomicU64::new(0);
 static SYNC_NS: AtomicU64 = AtomicU64::new(0);
+static TWINS_IN_PACKETS: AtomicU64 = AtomicU64::new(0);
+static SHOWN_IN_PACKETS: AtomicU64 = AtomicU64::new(0);
 static HELPED: AtomicU64 = AtomicU64::new(0);
 static PROMOTED: AtomicU64 = AtomicU64::new(0);
 static KEPT_ON_TITLE: AtomicU64 = AtomicU64::new(0);
 static CANDIDATES_DIRECT: AtomicU64 = AtomicU64::new(0);
 static CANDIDATES_COMPUTE: AtomicU64 = AtomicU64::new(0);
 
-type Sites = Mutex<Option<HashMap<(&'static str, u32), u64>>>;
+type Site = (&'static str, u32);
+
+#[derive(Clone, Copy, Default)]
+struct Stops {
+    count: u64,
+    took: Duration,
+}
+
+type Sites = Mutex<Option<HashMap<Site, Stops>>>;
 static FALLBACK_SITES: Sites = Mutex::new(None);
 static SECTION_SITES: Sites = Mutex::new(None);
 
-fn note_site(sites: &Sites, site: &'static Location<'static>, what: &str) {
-    static SEEN: Mutex<Option<std::collections::HashSet<(&'static str, u32)>>> = Mutex::new(None);
+fn note_site(sites: &Sites, site: &'static Location<'static>, took: Duration, what: &str) {
+    static SEEN: Mutex<Option<std::collections::HashSet<Site>>> = Mutex::new(None);
     let key = (site.file(), site.line());
-    *sites.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashMap::new).entry(key).or_insert(0) += 1;
+    {
+        let mut sites = sites.lock().unwrap_or_else(|e| e.into_inner());
+        let stops = sites.get_or_insert_with(HashMap::new).entry(key).or_default();
+        *stops = Stops { count: stops.count + 1, took: stops.took + took };
+    }
     if SEEN.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(Default::default).insert(key) {
         tracing::info!(target: "coroq_gpu::host", site = format_args!("{}:{}", site.file(), site.line()),
             "deferred list recording: first {what}");
     }
 }
 
-fn take_sites(sites: &Sites, frames: f64) -> String {
-    let Some(mut taken) = sites.lock().unwrap_or_else(|e| e.into_inner()).take() else {
-        return String::new();
-    };
-    let mut sorted: Vec<_> = taken.drain().collect();
-    sorted.sort_by_key(|&(_, n)| std::cmp::Reverse(n));
+fn take_sites(sites: &Sites) -> Vec<(Site, Stops)> {
+    sites.lock().unwrap_or_else(|e| e.into_inner()).take().map_or_else(Vec::new, |taken| taken.into_iter().collect())
+}
+
+fn sites_said(sites: impl IntoIterator<Item = (Site, f64)>, most: usize) -> String {
+    let mut sorted: Vec<_> = sites.into_iter().collect();
+    sorted.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
     sorted
         .iter()
-        .take(4)
+        .take(most)
         .map(|((file, line), n)| {
             let file = file.rsplit(['/', '\\']).next().unwrap_or(file);
-            format!("{file}:{line} {:.2}", *n as f64 / frames)
+            format!("{file}:{line} {n:.2}")
         })
         .collect::<Vec<_>>()
         .join(", ")
@@ -511,17 +526,31 @@ pub(crate) fn closed_deferred() {
     CLOSED.fetch_add(1, Relaxed);
     RECORDED.fetch_add(1, Relaxed);
 }
-pub(crate) fn fallback(site: &'static Location<'static>, captured: u64) {
+pub(crate) fn fallback(site: &'static Location<'static>, captured: u64, took: Duration) {
     if captured > 0 {
         MIXED.fetch_add(1, Relaxed);
     } else {
         DIRECT_FIRST.fetch_add(1, Relaxed);
     }
-    note_site(&FALLBACK_SITES, site, "end of a capture at a raw borrow");
+    note_site(&FALLBACK_SITES, site, took, "end of a capture at a raw borrow");
 }
-pub(crate) fn native_section(site: &'static Location<'static>) {
+pub(crate) fn native_section(site: &'static Location<'static>, took: Duration) {
     SECTIONS.fetch_add(1, Relaxed);
-    note_site(&SECTION_SITES, site, "native section");
+    note_site(&SECTION_SITES, site, took, "native section");
+}
+pub(crate) fn twin_in_packets() {
+    TWINS_IN_PACKETS.fetch_add(1, Relaxed);
+}
+#[cfg(test)]
+pub(crate) fn stops_for_test() -> [u64; 2] {
+    [&SECTIONS, &TWINS_IN_PACKETS].map(|n| n.load(Relaxed))
+}
+pub(crate) fn shown_in_packets() {
+    SHOWN_IN_PACKETS.fetch_add(1, Relaxed);
+}
+#[cfg(test)]
+pub(crate) fn ends_for_test() -> [u64; 3] {
+    [&MIXED, &DIRECT_FIRST, &SHOWN_IN_PACKETS].map(|n| n.load(Relaxed))
 }
 pub(crate) fn issued(commands: usize, started: Instant) {
     WORKER_COMMANDS.fetch_add(commands as u64, Relaxed);
@@ -540,8 +569,10 @@ pub(crate) fn candidate_closed(compute: bool) {
 pub(crate) fn helped() {
     HELPED.fetch_add(1, Relaxed);
 }
-pub(crate) fn synced(started: Instant) {
-    SYNC_NS.fetch_add(started.elapsed().as_nanos() as u64, Relaxed);
+pub(crate) fn synced(started: Instant) -> Duration {
+    let took = started.elapsed();
+    SYNC_NS.fetch_add(took.as_nanos() as u64, Relaxed);
+    took
 }
 
 pub(crate) fn log(frames: f64) {
@@ -555,6 +586,10 @@ pub(crate) fn log(frames: f64) {
         let [elsewhere, beside] = BEGAN.each_ref().map(|n| n.swap(0, Relaxed));
         let share = |part: u64, whole: u64| if whole == 0 { 0.0 } else { part as f64 / whole as f64 };
         let (lock_waits, lock_ms, lock_outside) = crate::host::queue_lock::take(frames);
+        let [bind_waits, bind_ns] = crate::host::compute_queue::first_bind::waited();
+        let [fallbacks, sections] = [&FALLBACK_SITES, &SECTION_SITES].map(take_sites);
+        let counted = |sites: &[(Site, Stops)]| sites_said(sites.iter().map(|(site, n)| (*site, n.count as f64 / frames)), 4);
+        let timed = |(site, n): &(Site, Stops)| (*site, n.took.as_secs_f64() * 1e3 / frames);
         tracing::info!(target: "coroq_gpu::host",
             lists_per_frame = per(&RECORDED),
             mixed_per_frame = per(&MIXED),
@@ -581,9 +616,36 @@ pub(crate) fn log(frames: f64) {
             queue_lock_waits_per_frame = lock_waits,
             queue_lock_wait_ms_per_frame = lock_ms,
             queue_lock_outside_per_frame = lock_outside,
-            fallback_sites = take_sites(&FALLBACK_SITES, frames),
-            native_sites = take_sites(&SECTION_SITES, frames),
+            pipeline_bind_waits_per_frame = bind_waits as f64 / frames,
+            pipeline_bind_wait_ms_per_frame = bind_ns as f64 / frames / 1e6,
+            twins_in_packets_per_frame = per(&TWINS_IN_PACKETS),
+            shown_in_packets_per_frame = per(&SHOWN_IN_PACKETS),
+            fallback_sites = counted(&fallbacks),
+            native_sites = counted(&sections),
+            sync_ms_by_site = sites_said(fallbacks.iter().chain(&sections).map(timed), 8),
             "deferred list recording");
+    }
+}
+
+#[cfg(test)]
+mod site_tests {
+    use std::time::Duration;
+
+    use super::{Sites, note_site, sites_said, take_sites};
+
+    #[test]
+    fn the_places_where_the_recording_waits_are_said_with_their_number_and_their_time() {
+        static SITES: Sites = Sites::new(None);
+        let (here, there) = (std::panic::Location::caller(), Box::leak(Box::new(*std::panic::Location::caller())));
+        assert_eq!((here.file(), here.line()), (there.file(), there.line()));
+        for (took, times) in [(1_000, 3), (500, 2)] {
+            (0..times).for_each(|_| note_site(&SITES, here, Duration::from_micros(took), "wait of a test"));
+        }
+        let taken = take_sites(&SITES);
+        assert_eq!(taken.iter().map(|(_, stops)| (stops.count, stops.took)).collect::<Vec<_>>(), [(5, Duration::from_millis(4))]);
+        assert!(take_sites(&SITES).is_empty(), "taken once");
+        let said = sites_said([(("a/b/one.rs", 3), 0.5), (("two.rs", 9), 2.0), (("c\\three.rs", 1), 1.0)], 2);
+        assert_eq!(said, "two.rs:9 2.00, three.rs:1 1.00");
     }
 }
 

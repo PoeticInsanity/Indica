@@ -100,7 +100,7 @@ internal static class OverlayKey {
     internal static void SetField(string home,string name,string value) {
         Change(home,before => MergeField(before,name,value));
     }
-    internal static void Change(string home,Func<string,string> change) {
+    internal static void Change(string home,Func<string,string> change,bool seedIndica = true) {
         string path = PathIn(home);
         using (SettingsWriteLock.Hold(FileName)) {
             string before = null;
@@ -109,7 +109,7 @@ internal static class OverlayKey {
             // A fresh/empty overlay is effectively Indica; any first write
             // materialises the explicit Indica fields so the file keeps that
             // effective map under the legacy stock-Action baseline too.
-            if (before == null || GameMenu.IsEmptyOverlay(before)) before = ControlPresets.Apply(null,0);
+            if (seedIndica && (before == null || GameMenu.IsEmptyOverlay(before))) before = ControlPresets.Apply(null,0);
             Files.WriteAtomic(path,change(before));
         }
     }

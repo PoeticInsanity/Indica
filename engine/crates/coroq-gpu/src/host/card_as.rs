@@ -19,7 +19,7 @@ mod matrix;
 #[cfg(test)]
 pub(crate) mod tests;
 
-pub(crate) use device::parts;
+pub(crate) use device::{is_program, parts};
 use sheet::{Offer, Sheet};
 #[cfg(test)]
 pub(crate) use sheet::{Feature, SHEETS};

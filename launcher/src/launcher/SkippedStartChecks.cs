@@ -155,6 +155,28 @@ internal sealed partial class Shell {
         look.hardware = six;
         need(!look.AdviseSkipped() && look.prefs.console == "series-x" && GraphicsSettings.Load(look.home).DrawDistance == 60,"a preset picked on its page, then a setting: nothing given");
 
+        Action<Shell,string,string> looks = (shell,want,what) => {
+            foreach (string where in shell.AllSettingsHomes()) need(PictureLook.Of(GraphicsSettings.Load(where)) == want,what + (where == shell.home ? ", every game" : ", the game"));
+        };
+        look = first();
+        add(look); look.Step(SetupIndex("look")); skip(look);
+        need(look.prefs.firstLook == null,"the image look passed over: nothing recorded");
+        looks(look,PictureLook.Console,"the image look passed over: as on console");
+        look = first();
+        look.Step(SetupIndex("look")); look.ChooseFirstPreset(GraphicsPresets.Quality); look.ChooseFirstLook(PictureLook.Pc); skip(look);
+        look.hardware = six;
+        need(look.NothingPicked && look.AdviseSkipped(),"PC look picked on its page is no other pick, the rest is given: " + picked(look));
+        add(look); looks(look,PictureLook.Pc,"PC look, the card read and the game added later");
+        look = first();
+        var ownGame = add(look); var ownPick = look.GraphicsFor(ownGame); GameMenu.Choose(ownPick,PictureLook.Blur,"on"); look.SaveFor(ownGame,ownPick);
+        look.Step(SetupIndex("look")); look.ChooseFirstLook(PictureLook.Pc);
+        ownPick = GraphicsSettings.Load(look.TitleFolder(ownGame));
+        need(GameMenu.Chosen(ownPick,PictureLook.Blur) == "on" && !ScreenEffects.Kept(ownPick,PictureLook.Corners),"PC look keeps the motion blur the player turned on");
+        look = first();
+        ownGame = add(look); ownGame.lastPlayed = DateTime.UtcNow.Ticks; look.Persist();
+        look.Step(SetupIndex("look")); look.ChooseFirstLook(PictureLook.Pc);
+        need(PictureLook.Of(GraphicsSettings.Load(look.TitleFolder(ownGame))) == PictureLook.Console && PictureLook.Of(GraphicsSettings.Load(look.home)) == PictureLook.Pc,"PC look leaves a game already played alone");
+
         var played = first();
         var game = add(played); skip(played); played.TitleHome(game);
         game.lastPlayed = DateTime.UtcNow.Ticks; played.Persist();

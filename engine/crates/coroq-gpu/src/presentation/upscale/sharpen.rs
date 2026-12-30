@@ -19,6 +19,10 @@ use crate::submission::barriers::{
 };
 
 mod cas;
+#[cfg(test)]
+mod drawn_tests;
+mod hdr;
+mod rcas;
 
 static STRENGTH_BITS: AtomicU32 = AtomicU32::new(0);
 static TRIM_DISABLED: AtomicBool = AtomicBool::new(false);
@@ -66,17 +70,18 @@ fn take_disabled_copy<T>(asked: &AtomicU32, copy: &Mutex<Option<T>>) -> Option<T
 
 pub const SWITCH: &str = "COROQ_SHARPEN_MODE";
 
-pub const WORDS: [&str; 2] = ["nis", "cas"];
+pub const WORDS: [&str; 3] = ["nis", "cas", "rcas"];
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Sharpener {
     #[default]
     Nis,
     Cas,
+    Rcas,
 }
 
 impl Sharpener {
-    pub const ALL: [Sharpener; 2] = [Sharpener::Nis, Sharpener::Cas];
+    pub const ALL: [Sharpener; WORDS.len()] = [Sharpener::Nis, Sharpener::Cas, Sharpener::Rcas];
 
     pub fn index(self) -> usize {
         self as usize
@@ -96,7 +101,12 @@ impl Sharpener {
         match self {
             Sharpener::Nis => "NVIDIA Image Scaling",
             Sharpener::Cas => "AMD FidelityFX CAS",
+            Sharpener::Rcas => "AMD FidelityFX RCAS",
         }
+    }
+
+    fn pipeline(self, hdr: bool) -> usize {
+        self.index() * 2 + usize::from(hdr)
     }
 
     fn of_index(i: u8) -> Sharpener {
@@ -122,7 +132,7 @@ pub fn forced() -> Option<Sharpener> {
         let forced = forced_of(value.as_deref());
         match (&value, forced) {
             (Some(v), None) => {
-                tracing::warn!("sharpening: {SWITCH}={v} is none of nis, cas or 0; the file's sharpener is used");
+                tracing::warn!("sharpening: {SWITCH}={v} is none of {} or 0; the file's sharpener is used", WORDS.join(", "));
             }
             (_, Some(s)) => tracing::info!(sharpener = s.word(), "sharpening: DLSS's sharpener fixed by {SWITCH}"),
             _ => {}
@@ -203,7 +213,9 @@ const VIEW_RING_SIZE: u32 = 64;
 
 const MIP0_RANGE: [u32; 6] = [0; 6];
 
-static DISABLED: [OnceLock<String>; 2] = [const { OnceLock::new() }; 2];
+const PIPELINES: usize = 2 * WORDS.len();
+
+static DISABLED: [OnceLock<String>; WORDS.len()] = [const { OnceLock::new() }; WORDS.len()];
 static LAST_REQUEST: AtomicU64 = AtomicU64::new(0);
 static HDR: AtomicBool = AtomicBool::new(false);
 static RECORDED_PASSES: AtomicU64 = AtomicU64::new(0);
@@ -325,6 +337,7 @@ fn shader_source(sharpener: Sharpener, hdr: bool) -> String {
     match sharpener {
         Sharpener::Nis => assemble_hlsl(hdr),
         Sharpener::Cas => cas::source(hdr),
+        Sharpener::Rcas => rcas::source(hdr),
     }
 }
 
@@ -341,6 +354,7 @@ fn constants_for(
             BLOCK,
         ),
         Sharpener::Cas => (cas::setup(strength, width, height), cas::TILE),
+        Sharpener::Rcas => (rcas::setup(strength, width, height), rcas::TILE),
     }
 }
 
@@ -353,7 +367,7 @@ struct SharpenPass {
     step: u32,
     next: AtomicU32,
     root: ID3D12RootSignature,
-    pipelines: [OnceLock<Option<ID3D12PipelineState>>; 4],
+    pipelines: [OnceLock<Option<ID3D12PipelineState>>; PIPELINES],
     copy: Mutex<Option<Scratch>>,
     refused: Mutex<Option<(Shape, Rest)>>,
 }
@@ -473,7 +487,7 @@ impl SharpenPass {
                 views,
                 next: AtomicU32::new(0),
                 root,
-                pipelines: [const { OnceLock::new() }; 4],
+                pipelines: [const { OnceLock::new() }; PIPELINES],
                 copy: Mutex::new(None),
                 refused: Mutex::new(None),
             })
@@ -486,7 +500,7 @@ impl SharpenPass {
         sharpener: Sharpener,
         hdr: bool,
     ) -> Option<&ID3D12PipelineState> {
-        let at = sharpener.index() * 2 + usize::from(hdr);
+        let at = sharpener.pipeline(hdr);
         if PREWARMING[at].load(Acquire) {
             return self.pipelines[at].get().and_then(Option::as_ref);
         }
@@ -755,7 +769,7 @@ pub(crate) struct Ready {
     sharpener: Sharpener,
 }
 
-static PREWARMING: [AtomicBool; 4] = [const { AtomicBool::new(false) }; 4];
+static PREWARMING: [AtomicBool; PIPELINES] = [const { AtomicBool::new(false) }; PIPELINES];
 
 fn prewarm_on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
@@ -771,13 +785,13 @@ fn prewarm_on() -> bool {
 }
 
 pub(crate) fn prewarm_in_background(by: u32, hdr: bool) {
-    static STARTED: [AtomicBool; 4] = [const { AtomicBool::new(false) }; 4];
+    static STARTED: [AtomicBool; PIPELINES] = [const { AtomicBool::new(false) }; PIPELINES];
     let strength = strength();
     let Some(sharpener) = pass_for(by, strength, wanted()) else { return };
     if disabled(sharpener).is_some() || !prewarm_on() {
         return;
     }
-    let at = sharpener.index() * 2 + usize::from(hdr);
+    let at = sharpener.pipeline(hdr);
     if STARTED[at].swap(true, Relaxed) {
         return;
     }
@@ -839,6 +853,7 @@ pub(crate) fn record_ready(list: &HostList, state: &mut crate::submission::draw:
         match ready.sharpener {
             Sharpener::Nis => "layer: NIS sharpening of the upscaled picture",
             Sharpener::Cas => "layer: CAS sharpening of the upscaled picture",
+            Sharpener::Rcas => "layer: RCAS sharpening of the upscaled picture",
         },
     );
     #[cfg(feature = "diagnostics")]
@@ -870,6 +885,14 @@ pub(crate) fn record(
     if let Some(ready) = prepare_pass(output, hdr, strength, sharpener) {
         record_ready(list, state, ready);
     }
+}
+
+#[cfg(test)]
+pub(super) fn draw_on(list: &ID3D12GraphicsCommandList, output: &ID3D12Resource, sharpener: Sharpener, hdr: bool, strength: f32) {
+    ask(strength.into());
+    let ready = prepare_pass(output.as_raw(), hdr, strength, sharpener).expect("the pass is ready");
+    let host = crate::host::host().expect("a card");
+    ready.pass.encode(&host.device, list, &ready.output, &ready.prepared);
 }
 
 pub fn status() -> String {

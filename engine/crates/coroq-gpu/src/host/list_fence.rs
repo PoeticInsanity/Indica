@@ -27,6 +27,13 @@ impl Kept {
 #[derive(Default)]
 pub(crate) struct FenceNumber(AtomicU64);
 
+#[cfg(test)]
+impl FenceNumber {
+    pub(crate) fn given_up_for_test(&self) {
+        self.0.store(u64::MAX, Ordering::Release);
+    }
+}
+
 impl Drop for FenceNumber {
     fn drop(&mut self) {
         let old = self.0.swap(0, Ordering::AcqRel);

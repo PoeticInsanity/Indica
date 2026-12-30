@@ -363,6 +363,25 @@
       "notice": "Opt-in (default off). Requires the Spotify desktop app and Windows 11; vi_radio.toml seed turns auto-update off. LICENSE comes from the official v0.3.3 tag."
     }
   ],
+  "indica_theme": {
+    "id": "indica-purple-haze",
+    "name": "Indica Purple Haze",
+    "author": "Indica contributors",
+    "license": "GPL-3.0-or-later",
+    "kerosene_theme_base": "Vice Violet",
+    "kerosene_compatibility": "0.14.1-alpha",
+    "selection": "manual: Kerosene menu > Settings > Appearance > Theme > Indica Purple Haze",
+    "auto_selected": false,
+    "overwrites_user_files": false,
+    "seed_policy": "copy_if_absent",
+    "files": [
+      "live/Kerosene/themes/indica-purple-haze.ini",
+      "live/Kerosene/themes/indica-logo.png",
+      "live/Kerosene/themes/indica-purple-haze-credits.txt",
+      "licenses/Indica-Purple-Haze/CREDITS.txt"
+    ],
+    "notice": "Indica Purple Haze theme by Indica contributors (GPL-3.0-or-later), adapted from the prior Vodka Indica theme; palette and leaf artwork by Indica contributors. Kerosene by ACDevkit and the Kerosene contributors (MIT); stock KEROSENE logo, kerosene.gg site label and version stay visible. No affiliation or endorsement by the Kerosene authors is claimed."
+  },
   "sources": [
     {
       "id": "vicehook_archive",
@@ -634,6 +653,11 @@
       "path": "licenses/FairRaces/README.md",
       "size": 6762,
       "sha256": "87e0387582b6c0ab13d9d3d82d7a007363d4b9ca8b9ea47b03528c0d93e32d2a"
+    },
+    {
+      "path": "licenses/Indica-Purple-Haze/CREDITS.txt",
+      "size": 2032,
+      "sha256": "bd16b4f9eac739167caa44656e182ffa1830439d8b5ec050bc3c4f72a9efe076"
     },
     {
       "path": "licenses/Kerosene/Kerosene-LICENSE.txt",
@@ -1741,6 +1765,21 @@
       "sha256": "64608e507296917a33f20d1a3dbea2f188ef2343446c58890061be1607780137"
     },
     {
+      "path": "live/Kerosene/themes/indica-logo.png",
+      "size": 56998,
+      "sha256": "e846a0eecc0078c395d2835f101261d319647d150cca4d8e55437a6abec12ba7"
+    },
+    {
+      "path": "live/Kerosene/themes/indica-purple-haze-credits.txt",
+      "size": 2032,
+      "sha256": "bd16b4f9eac739167caa44656e182ffa1830439d8b5ec050bc3c4f72a9efe076"
+    },
+    {
+      "path": "live/Kerosene/themes/indica-purple-haze.ini",
+      "size": 2753,
+      "sha256": "5365cc4379a1a0e798683ff2ee6572dc2a9401521ace6ad2a554ebafce21c609"
+    },
+    {
       "path": "live/Kerosene/themes/keys.json",
       "size": 4971,
       "sha256": "6f3a568758b2cba909f825ceae981cec529e1d093e0a011721a54befe56255b2"
@@ -1916,6 +1955,6 @@
       "sha256": "94f5723625b3aac8028a28b8c70eb283c5341322dc0066a07e920f6d39c886de"
     }
   ],
-  "file_count": 258,
-  "total_bytes": 27695222
+  "file_count": 262,
+  "total_bytes": 27759037
 }

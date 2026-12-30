@@ -171,6 +171,19 @@ pub(super) fn callers_of(context: &CONTEXT) -> impl Iterator<Item = CONTEXT> {
     std::iter::from_fn(move || walk.next().map(|_| walk.state.0))
 }
 
+pub(crate) fn frames_while(context: CONTEXT, stack: Range<usize>, most: usize, mut goes_on: impl FnMut(u64) -> bool) -> Vec<u64> {
+    let (mut walk, mut frames) = (Walk::new(context, stack.start, stack.end), Vec::with_capacity(most));
+    while frames.len() < most
+        && let Some(pc) = walk.next()
+    {
+        frames.push(pc);
+        if !goes_on(pc) {
+            break;
+        }
+    }
+    frames
+}
+
 pub(crate) struct Stack {
     pub(crate) frames: Vec<u64>,
     guesses: Vec<(usize, u64)>,
@@ -417,7 +430,7 @@ fn held_by(c: &CONTEXT, register: u8) -> u64 {
     }
 }
 
-pub(super) fn diagnostic_read(address: usize, bytes: &mut [u8]) -> bool {
+pub(crate) fn diagnostic_read(address: usize, bytes: &mut [u8]) -> bool {
     use windows_sys::Win32::System::Diagnostics::Debug::ReadProcessMemory;
     use windows_sys::Win32::System::Threading::GetCurrentProcess;
 

@@ -8,12 +8,12 @@ use coroq_shader::ResourceType;
 
 use crate::diag::turns::Turns;
 use crate::host::{HostList, Reuse};
-use crate::pipeline::host::BundlePlan;
 use crate::submission::descriptor::host::promoted::{Place, RAW_BUFFER};
 use crate::submission::descriptor::{read_record, stage};
 use crate::submission::tablefill::{self, N};
 
 use super::super::readable::{Readiness, still_ready};
+use super::super::sheet::Bundle;
 use super::super::{Root, State};
 use super::from_staged::Entry;
 use super::stage_cache::{PromotedTableSnapshot, snapshot_table_slot};
@@ -368,7 +368,7 @@ impl State {
         &mut self,
         list: &HostList,
         ctx: ViewCtx,
-        bundle: &BundlePlan,
+        bundle: Bundle<'_>,
         steady_out: &mut bool,
     ) -> Option<u32> {
         if self.promoted.by_place.prepared == 0 || self.promoted.by_place.refuses(bundle.id) {
@@ -385,7 +385,7 @@ impl State {
         &mut self,
         list: &HostList,
         ctx: ViewCtx,
-        bundle: &BundlePlan,
+        bundle: Bundle<'_>,
         steady_out: &mut bool,
     ) -> Option<u32> {
         let null = stage::null_source(false)?;
@@ -395,7 +395,7 @@ impl State {
         let now = self.asked_now(list);
         let (mut steady, mut looked) = (true, 0);
         self.promoted.run.begin(count, Place::copy(null, 0, 0));
-        for &(at, _, slot, entry, shape) in &bundle.entries {
+        for &(at, _, slot, entry, shape) in bundle.entries {
             let at = usize::from(at);
             if at >= count || shape & 0x3F == RAW_BUFFER {
                 return None;

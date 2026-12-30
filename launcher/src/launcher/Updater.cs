@@ -228,7 +228,7 @@ internal static class Updater {
         if (p != null && p.Message == "updateNoRoom") return "room:" + String.Join("|",p.Args.Select(a => Convert.ToString(a,CultureInfo.InvariantCulture)));
         return "apply: " + Files.Reason(e);
     }
-    static string Held(string install) {
+    internal static string Held(string install) {
         var programs = new[]{ ProductNames.Launcher,ProductNames.Desktop }.Concat(Product.EngineNames.Select(n => Path.Combine("native",n))).ToList();
         var until = DateTime.UtcNow.AddSeconds(HeldSeconds);
         while (true) {

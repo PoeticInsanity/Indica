@@ -694,7 +694,11 @@ pub(super) fn find(p: &Program, st: &Structured) -> OwnBits {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::emit::bench::WAVE_OR_V7_TO_S7;
+
+    const WAVE_OR_V7_TO_S7: [u32; 20] = [
+        0xBE84_25C1, 0xD501_0001, 0x0012_0E80, 0x3802_02E9, 0xDE54_C101, 0x3802_02E9, 0x9360_1201, 0x3802_02E9, 0x0009_2401, 0x3802_02FA,
+        0xFF09_4001, 0xD778_0002, 0x0201_0101, 0x3802_0302, 0xD760_0007, 0x0001_4101, 0x3802_0207, 0xD760_0007, 0x0001_0101, 0xBEFE_0404,
+    ];
 
     const ADD_BIT_NUMBER: u32 = 0x4A0A_0A0A;
 

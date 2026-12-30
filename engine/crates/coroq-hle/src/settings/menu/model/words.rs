@@ -1,8 +1,13 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
+// IndicaFX and CandyBody integration adapted from Candy v1.5.1 source stand
+// be98f993ba31daf14b76654d35b8aee0ebde0852 (archive SHA-256
+// 82321c38155c4743efe7db6423adbe64db52c33305745cf5e59459c7e6652936). Candy credits its
+// Candy-LARP build, larp-more-better v0.8.1 and Beer by Foxhound via larp-more-better.
 
 use super::choices::choices;
 use super::{ABOUT, Item, action_label, binding_help, card, input_rows, pad_label, placement, tell, tr};
+use crate::body_shape::BODY;
 use crate::settings::{Opt, State, addons, bindings, editor, lang, locale, padmap, profile, switches::SWITCHES};
 use coroq_gpu::overlay::menu::Flag;
 use coroq_gpu::presentation::{
@@ -16,6 +21,7 @@ pub(super) fn shape_key(shape: Shape) -> &'static str {
     match shape {
         Shape::Own => "menu.shape.16_9",
         Shape::Screen => "menu.shape.screen",
+        Shape::Tall => "menu.shape.16_10",
         Shape::Wide21 => "menu.shape.21_9",
         Shape::Wide32 => "menu.shape.32_9",
     }
@@ -98,6 +104,9 @@ fn without_flag(label: String) -> String {
 }
 
 pub(in crate::settings::menu) fn label(s: &State, item: Item) -> String {
+    if super::super::achievements::is_item(item) {
+        return super::super::achievements::label(s, item);
+    }
     let id = item.id(s);
     if let Some(key) = id.and_then(placement::label_of) {
         return tr(key);
@@ -110,6 +119,7 @@ fn name(s: &State, item: Item) -> String {
     let group = |at: u8| placement::table().groups[usize::from(at)].label.map_or_else(String::new, tr);
     let key = match item {
         Item::Title(at) | Item::Fold(at) => return group(at),
+        Item::AchFilter | Item::AchTrophy | Item::AchEntry(_) | Item::AchInfo(_) => return String::new(),
         Item::Setting(i) => return own_words(&s.opts[i], false),
         Item::Together(_) => return String::new(),
         Item::Switch(at) => return tr(&format!("menu.sw.{}", SWITCHES[usize::from(at)].key)),
@@ -120,6 +130,10 @@ fn name(s: &State, item: Item) -> String {
         Item::PadButton(button) => return pad_label(button),
         Item::DlcAddon(at) => return tr(&format!("menu.dlc.{}", addons::FREE[usize::from(at)].name)),
         Item::About(at) => return tr(&format!("menu.about.{}", ABOUT[usize::from(at)])),
+        Item::Body(at) => return tr(&format!("candybody.{}", BODY[usize::from(at)].key)),
+        Item::Fx(at) => return tr(crate::candyfx::ROWS[usize::from(at)].id),
+        Item::BodyWho => "candybody.who",
+        Item::BodyReset => "candybody.reset",
         Item::DlssRr if regeneration::provider().is_some() => "menu.fsr_rr",
         Item::Picker => "preset.name",
         Item::Sharpening => "panel.sharpen",
@@ -129,6 +143,8 @@ fn name(s: &State, item: Item) -> String {
         Item::Shape => "menu.shape",
         Item::WideUi => "menu.wide_ui",
         Item::Hdr => "menu.hdr",
+        Item::ColorFilter => "menu.color_filter",
+        Item::HdrLook => "menu.hdr_look",
         Item::HdrPeak => "menu.hdr_peak",
         Item::HdrPaper => "menu.hdr_paper_white",
         Item::HdrBlack => "menu.hdr_black",
@@ -167,9 +183,11 @@ fn name(s: &State, item: Item) -> String {
         Item::View => "panel.adv.view",
         Item::Corner => "panel.position",
         Item::LargeFigure => "panel.large_figure",
+        Item::FlowShown => "panel.flow_shown",
         Item::SimpleClose => "panel.simple_close",
         Item::SimpleBackground => "panel.simple_background",
         Item::SimpleTopCenter => "panel.simple_top_center",
+        Item::SimpleFps => "panel.simple_fps",
         Item::Opacity => "panel.opacity",
         Item::PanelScale => "panel.scale",
         Item::CycleKey => "panel.cycle_key",
@@ -214,16 +232,21 @@ fn name(s: &State, item: Item) -> String {
 }
 
 pub(in crate::settings::menu) fn help(s: &State, item: Item) -> String {
+    if super::super::achievements::is_item(item) {
+        return super::super::achievements::help_text(s, item);
+    }
     let key = match item {
         Item::Title(_) => return String::new(),
+        Item::AchFilter | Item::AchTrophy | Item::AchEntry(_) | Item::AchInfo(_) => return String::new(),
         Item::Fold(at) => return tr(&format!("{}.help", placement::table().groups[usize::from(at)].label.unwrap_or_default())),
         Item::Picker => return super::super::presets::help(s),
         Item::Setting(i) => return own_words(&s.opts[i], true),
         Item::Together(at) => return tr(&format!("menu.row.{}.help", placement::table().together[usize::from(at)].name)),
+        Item::Switch(_) if super::choices::own_file_alone(item) => "menu.sw.mfg_unlocker_version.built_in",
         Item::Switch(at) => return tr(&format!("menu.sw.{}.help", SWITCHES[usize::from(at)].key)),
         Item::ScreenEffect(at) => return tr(&format!("menu.{}.help", editor::SCREEN_EFFECTS[usize::from(at)].0)),
         Item::Input(row) => return input_rows::help(row),
-        Item::Bind(action) => return binding_help::for_action(action, &profile::current()),
+        Item::Bind(action) => return binding_help::for_action(action, s.menu.key_context, &profile::current()),
         Item::PadButton(_) => "menu.pad.help",
         Item::DlssRr if regeneration::provider().is_some() => "menu.fsr_rr.help",
         Item::Sharpening => match super::word(s, "upscaler") {
@@ -239,6 +262,8 @@ pub(in crate::settings::menu) fn help(s: &State, item: Item) -> String {
         Item::Shape => "menu.shape.help",
         Item::WideUi => "menu.wide_ui.help",
         Item::Hdr => "menu.hdr.help",
+        Item::ColorFilter => "menu.color_filter.help",
+        Item::HdrLook => "menu.hdr_look.help",
         Item::HdrPeak => "menu.hdr_peak.help",
         Item::HdrPaper => "menu.hdr_paper_white.help",
         Item::HdrBlack => "menu.hdr_black.help",
@@ -277,9 +302,11 @@ pub(in crate::settings::menu) fn help(s: &State, item: Item) -> String {
         Item::View => "panel.adv.help_view",
         Item::Corner => "panel.help.corner",
         Item::LargeFigure => "panel.help.large_figure",
+        Item::FlowShown => "panel.help.flow_shown",
         Item::SimpleClose => "panel.help.simple_close",
         Item::SimpleBackground => "panel.help.simple_background",
         Item::SimpleTopCenter => "panel.help.simple_top_center",
+        Item::SimpleFps => "panel.help.simple_fps",
         Item::Opacity => "panel.help.opacity",
         Item::PanelScale => "panel.help.scale",
         Item::Section(_) => "panel.help.sections",
@@ -292,6 +319,7 @@ pub(in crate::settings::menu) fn help(s: &State, item: Item) -> String {
         Item::BenchPlace => "panel.help.bench_position",
         Item::Measure => "menu.measure.help",
         Item::Limiter => "panel.help.limiter",
+        Item::KeyLayout if profile::current().base == bindings::Base::Unknown => "menu.keys.layout.unknown.help",
         Item::KeyLayout => "menu.keys.layout.help",
         Item::KeyContext => "menu.keys.context.help",
         Item::PadContext => "menu.pad.context.help",
@@ -323,6 +351,10 @@ pub(in crate::settings::menu) fn help(s: &State, item: Item) -> String {
         Item::DlcAddon(_) => return String::new(),
         Item::Restart => "menu.restart.help",
         Item::About(at) => return tr(&format!("menu.about.{}.help", ABOUT[usize::from(at)])),
+        Item::Body(at) => return tr(&format!("candybody.{}.help", BODY[usize::from(at)].key)),
+        Item::Fx(at) => return tr(&format!("{}.help", crate::candyfx::ROWS[usize::from(at)].id)),
+        Item::BodyWho => "candybody.who.help",
+        Item::BodyReset => "candybody.reset.help",
     };
     tr(key)
 }

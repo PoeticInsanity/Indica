@@ -31,7 +31,7 @@ download-only and download-on-toggle.
 - **Parked / not offered:** Garage Homestead Add-on 0.6 (`parked_addons` only;
   never in `components` or `download_only.entries`).
 
-## Native store layout (Reviewer-approved Option (a) in principle)
+## Native store layout
 
 Native QoL mods live **separate from `qol\live`** in the launcher-managed
 store at `%LOCALAPPDATA%\Indica\qol\native` (catalog field `native_store.path`;
@@ -40,8 +40,7 @@ tree: `native_store.shipped_in_release_tree` is `false` and `qol\live` remains
 exclusively the five bundled components above. The launcher creates the native
 store only after a user toggles a download-only entry on, fetches the exact
 official asset, verifies size/SHA-256, stages the files and asks the engine to
-load the native store (engine `mods.rs` change + batched end-of-cycle PGO gate
-are A1/Lead scope, not in this branch).
+load the native store (engine `mods.rs` and packaging scope).
 
 | Entry | Files under `%LOCALAPPDATA%\Indica\qol\native` |
 | --- | --- |
@@ -60,7 +59,7 @@ saves or Homestead/Motels settings. Neither entry may appear in the Mods tab,
 - Download asset (exact URL, Windows): https://github.com/sjackp/leonida-motels/releases/download/v0.8.0/Leonida-Motels-v0.8.0.zip
   - 184,562 bytes, SHA-256 `981a59f82daa270d7e3c24122f5b961b7ec1e59f2d59ddb1c07078afe57a8990`
   - GitHub release API digest matches; the user's manual-test copy in
-    `D:\Games\Mods\Indica-Leonida-Motels` (read-only observed, **not copied**)
+    `<mods-folder>\Indica-Leonida-Motels` (read-only observed, **not copied**)
     confirms `Motels.dll`.
 - Runtime file: `Motels.dll` 369,664 bytes, SHA-256 `44c54683eeb0594d08f971ec6a44d2458cb07ef1e2aa6badd1f46171e75e66a0`.
   - Archive root also contains `README.md`, `CHANGELOG.md`, `LICENSE`, and
@@ -141,7 +140,7 @@ saves or Homestead/Motels settings. Neither entry may appear in the Mods tab,
   Indica's CapsLock LS+RS chord; existing preferences, records and layouts are
   preserved and never overwritten.
 
-## UI/UX notes for A2 (from the catalog `ui` blocks)
+## UI/UX notes for the launcher (from the catalog `ui` blocks)
 
 - Both rows default **OFF / opt-in** and show official URL, author credit and
   exact license link before downloading. Homestead 0.4.1 shows ~91 MB archive
@@ -169,7 +168,7 @@ only in `parked_addons` with `bundled`, `catalog_approved`, `download_offered`,
 `installer_included` and `cache_included` all `false`. Only revisit if a
 ViceHook 0.33 route (VISE-plugin ABI 1.8 + ViceLuau.asi, Homestead 0.3.0) is
 live-verified. A local user test copy exists at
-`D:\Games\Mods\Indica-GarageHomesteadAddon` (read-only observed; not copied).
+`<mods-folder>\Indica-GarageHomesteadAddon` (read-only observed; not copied).
 
 ## Verification status
 

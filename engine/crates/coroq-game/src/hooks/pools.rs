@@ -12,6 +12,7 @@ pub struct CallSite {
 #[derive(Debug, Clone, Copy)]
 pub struct RecordPools {
     pub gpu_slabs_init: GuestFunction,
+    pub page_count: usize,
     pub r3_slab_size: usize,
     pub r4_slab_size: usize,
     pub frameheap_layout_init: GuestFunction,
@@ -130,6 +131,14 @@ pub struct TitleHeaps {
 }
 
 #[derive(Debug, Clone, Copy)]
+pub struct ObjectRecords {
+    pub reserve: usize,
+    pub make: CallSite,
+    pub makes: usize,
+    pub full: PatchedLoad,
+}
+
+#[derive(Debug, Clone, Copy)]
 pub struct AssetRequests {
     pub lookup: usize,
     pub lookup_entry: [u8; 6],
@@ -139,6 +148,7 @@ pub struct AssetRequests {
     pub heap: [(usize, u64); 2],
     pub request: GuestFunction,
     pub full: [PatchedLoad; 2],
+    pub records: ObjectRecords,
     pub heaps: TitleHeaps,
 }
 
@@ -190,6 +200,16 @@ pub(super) const ASSET_REQUESTS: AssetRequests = AssetRequests {
         },
         PatchedLoad { rva: 0x3E4_2A8D, old: &[0xCC, 0x31, 0xF6], new: &[0xEB, 0xF7, 0xCC] },
     ],
+    records: ObjectRecords {
+        reserve: 0x98F_1478,
+        make: CallSite { rva: 0x4B_DD74, bytes: [0xE8, 0xC7, 0x75, 0xC9, 0x04] },
+        makes: 0x515_5340,
+        full: PatchedLoad {
+            rva: 0x515_566B,
+            old: &[0xCC, 0x31, 0xFF, 0xE9, 0x65, 0xFD, 0xFF, 0xFF],
+            new: &[0x31, 0xC9, 0xEB, 0xE5, 0xCC, 0xCC, 0xCC, 0xCC],
+        },
+    },
     heaps: TitleHeaps {
         size_at: 0x1230,
         in_use_at: 0x1238,
@@ -206,6 +226,7 @@ pub(super) const RECORD_POOLS: RecordPools = RecordPools {
         entry: &[0x41, 0x57, 0x41, 0x56, 0x56, 0x57, 0x53, 0x48, 0x83, 0xEC, 0x40],
         rip_relative: &[],
     },
+    page_count: 0xA94_3914,
     r3_slab_size: 0xA94_3918,
     r4_slab_size: 0xA94_3920,
     frameheap_layout_init: GuestFunction {

@@ -125,7 +125,7 @@ internal static class AgentStore {
         foreach (var x in r.Words) w.Add(word(x));
         if (r.Game != null && !r.Words.Contains(r.Game)) w.Add(AuditGame.IsMatch(r.Game) ? r.Game : "<name>");
         Func<string,string,string> setting = (key,value) => {
-            var s = GameMenu.Find(key);
+            var s = GameMenu.Swept(key);
             if (s == null) return "<key>=<text>";
             return s.Key + "=" + String.Join(",",(value ?? "").Split(',').Select(v => s.Choices != null && s.Choices.Contains(v.Trim()) ? v.Trim() : "<text>"));
         };
@@ -134,9 +134,9 @@ internal static class AgentStore {
         if (r.Matrix != null) w.Add("--matrix " + String.Join(";",r.Matrix.Split(';').Select(part => { int eq = part.IndexOf('='); return eq > 0 ? setting(part.Substring(0,eq).Trim(),part.Substring(eq + 1)) : "<text>"; })));
         if (r.MatrixFile != null) w.Add("--matrix-file -");
         if (r.From != null) w.Add("--from -");
-        if (r.Sweep != null) w.Add("--sweep " + (GameMenu.Find(r.Sweep) != null ? r.Sweep : "<text>"));
+        if (r.Sweep != null) w.Add("--sweep " + (GameMenu.Swept(r.Sweep) != null ? r.Sweep : "<text>"));
         if (r.Values != null) w.Add("--values " + setting(r.Sweep ?? "",String.Join(",",r.Values)).Split('=').Last());
-        if (r.Zones != null) w.Add("--zones " + String.Join(",",r.Zones));
+        if (r.Zones != null || r.AllZones) w.Add("--zones " + (r.Zones != null ? String.Join(",",r.Zones) : "all"));
         if (r.Console != null) w.Add("--console " + r.Console);
         if (r.Resume != null) w.Add("--resume " + word(r.Resume));
         if (r.Backup != null) w.Add("--backup " + (IsBackup(r.Backup) ? r.Backup : "<text>"));

@@ -73,12 +73,22 @@ enum Resolved {
     Unseen,
 }
 
+#[derive(Default)]
+struct OpenLists(std::sync::OnceLock<std::sync::Weak<()>>);
+
+impl OpenLists {
+    fn now(&self) -> &std::sync::Weak<()> {
+        self.0.get_or_init(crate::host::lists_open_now)
+    }
+}
+
 fn resolve_slot(
     host: &crate::submission::descriptor::host::HostHeap,
     index: u32,
     handle: Option<u64>,
     title_wrote: bool,
     was: Was,
+    open_lists: &OpenLists,
 ) -> Resolved {
     let Some(handle) = handle else {
         return Resolved::Now(None);
@@ -92,7 +102,7 @@ fn resolve_slot(
         gone = Some(watch);
         Some(held)
     }) && let Some(watch) = gone
-        && host.unmake_stale(index, handle)
+        && host.unmake_stale(index, handle, open_lists.now())
     {
         return Resolved::Dropped(Picked { copy: None, watch, entry: crate::submission::descriptor::entry_at(handle) });
     }
@@ -385,6 +395,7 @@ impl State {
         static GONE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
         let mut alive = !GONE.load(Ordering::Relaxed) && crate::submission::descriptor::host::device_removed().is_none();
         let mut dropped = 0;
+        let open_lists = OpenLists::default();
         let lean = crate::submission::record_lean::on(crate::submission::record_lean::Piece::Heap);
         let (mut same, mut changed) = (0u64, 0u64);
         let mut next = 0;
@@ -410,7 +421,7 @@ impl State {
             let mut out: Vec<Resolved> = std::iter::repeat_with(Resolved::default).take(tasks.len()).collect();
             pool::pool().map(&mut out, |k| {
                 let (index, handle, title_wrote, was) = tasks[k];
-                resolve_slot(host, index, handle, title_wrote, was)
+                resolve_slot(host, index, handle, title_wrote, was, &open_lists)
             });
             if alive && let Some(why) = crate::submission::descriptor::host::device_removed() {
                 alive = false;
@@ -483,7 +494,7 @@ impl State {
                         gone = Some(watch);
                         Some(held)
                     }) && let Some(watch) = gone
-                        && host.unmake_stale(index, handle)
+                        && host.unmake_stale(index, handle, open_lists.now())
                     {
                         picks.dropped.dropped(index);
                         dropped += 1;

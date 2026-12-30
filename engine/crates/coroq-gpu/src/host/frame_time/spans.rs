@@ -1,9 +1,14 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
+//
+// Indica integration: Candy v1.5.1 IndicaFX frame-time field (source stand
+// be98f993ba31daf14b76654d35b8aee0ebde0852; archive SHA-256
+// 82321c38155c4743efe7db6423adbe64db52c33305745cf5e59459c7e6652936).
 
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
+use super::again::{self, Again};
 use super::wait::{Call, Early, Measure, Origin, Pace, Turned, measure, pace};
 
 pub(crate) const SLOTS: usize = 4;
@@ -99,6 +104,7 @@ struct PendingFrame {
     read: u8,
     whole: bool,
     began: Option<i64>,
+    looked: Option<i64>,
     turned: Option<Turned>,
     spans: Vec<Call>,
 }
@@ -110,8 +116,10 @@ pub(crate) enum FrameResult {
         measure: Measure,
         joined: bool,
         pace: Option<Pace>,
+        step: Option<Pace>,
         early: Option<Early>,
         course: Option<Course>,
+        again: Option<Again>,
     },
     Missed { frame: u64 },
 }
@@ -119,6 +127,7 @@ pub(crate) enum FrameResult {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Course {
     pub began: i64,
+    pub looked: Option<i64>,
     pub ended: u64,
 }
 
@@ -127,6 +136,8 @@ struct Last {
     frame: u64,
     end: u64,
     free: u64,
+    busy: u64,
+    span: u64,
 }
 
 #[derive(Debug, Default)]
@@ -146,6 +157,7 @@ impl FrameLedger {
                     read: 0,
                     whole: true,
                     began: None,
+                    looked: None,
                     turned: None,
                     spans: Vec::new(),
                 });
@@ -166,9 +178,9 @@ impl FrameLedger {
         }
     }
 
-    pub(crate) fn began(&mut self, frame: u64, counter: i64) {
+    pub(crate) fn began(&mut self, frame: u64, counter: i64, looked: Option<i64>) {
         if let Some(w) = self.waiting.iter_mut().find(|w| w.frame == frame) {
-            w.began = Some(counter);
+            (w.began, w.looked) = (Some(counter), looked);
         }
     }
 
@@ -210,21 +222,29 @@ impl FrameLedger {
             if w.read != w.expect && !stale {
                 return true;
             }
-            let before = last.filter(|l| l.frame.checked_add(1) == Some(w.frame));
-            let idle_since = before.map(|l| l.end);
+            let mut before = last.filter(|l| l.frame.checked_add(1) == Some(w.frame));
             let whole = w.whole && w.read == w.expect;
             w.spans.sort_unstable_by_key(|c| (c.start, c.end));
+            let paced = |calls: &[Call], since: Option<Last>| since.filter(|_| whole).and_then(|l| pace(calls, l.free));
+            let step = paced(&w.spans, before);
+            let again = again::taken_out(&mut w.spans).and_then(|again| {
+                let l = before.as_mut()?;
+                let price = again.price(&w.spans, l.free, [l.busy, l.span]);
+                (l.end, l.free) = (l.end.max(again.end), l.free.max(again.end));
+                price.filter(|_| whole)
+            });
+            let idle_since = before.map(|l| l.end);
             let free = w.spans.iter().map(|c| c.end).max();
-            let pace = before.filter(|_| whole).and_then(|l| pace(&w.spans, l.free));
+            let pace = paced(&w.spans, before);
             let early = w.turned.zip(pace).map(|(turned, pace)| turned.early(&w.spans, pace.idle));
             let measured = if whole { measure(&mut w.spans, idle_since) } else { None };
             out(match measured {
                 Some(m) => {
                     let ended = free.unwrap_or(m.end);
-                    *last = Some(Last { frame: w.frame, end: m.end, free: ended });
+                    *last = Some(Last { frame: w.frame, end: m.end, free: ended, busy: m.busy, span: m.span });
                     let joined = idle_since.is_some_and(|end| end <= m.end - m.span);
-                    let course = w.began.map(|began| Course { began, ended });
-                    FrameResult::Measured { frame: w.frame, measure: m, joined, pace, early, course }
+                    let course = w.began.map(|began| Course { began, looked: w.looked, ended });
+                    FrameResult::Measured { frame: w.frame, measure: m, joined, pace, step, early, course, again }
                 }
                 None => FrameResult::Missed { frame: w.frame },
             });
@@ -241,6 +261,7 @@ pub(crate) struct Times<T> {
     pub span: T,
     pub load: T,
     pub neural: T,
+    pub candy: T,
     pub generation: T,
 }
 
@@ -251,6 +272,7 @@ impl<T> Times<T> {
             span: of(self.span),
             load: of(self.load),
             neural: of(self.neural),
+            candy: of(self.candy),
             generation: of(self.generation),
         }
     }
@@ -262,6 +284,7 @@ impl Times<f64> {
         self.span += other.span;
         self.load += other.load;
         self.neural += other.neural;
+        self.candy += other.candy;
         self.generation += other.generation;
     }
 }
@@ -313,12 +336,12 @@ mod tests {
     #[test]
     fn the_course_of_an_image_ends_with_its_last_list_generated_pictures_included() {
         let mut ledger = FrameLedger::default();
-        ledger.began(3, 40);
+        ledger.began(3, 40, None);
         let mut results = Vec::new();
         for (frame, began) in [(3, Some(70)), (4, None)] {
             ledger.closed(0, Closed::Read { frame, place: 0, count: 4, whole: true });
             if let Some(began) = began {
-                ledger.began(frame, began);
+                ledger.began(frame, began, Some(began + 25));
             }
             let from = frame * 1_000;
             let stamps = [from, from + 300, from + 300, from + 340];
@@ -332,7 +355,36 @@ mod tests {
                 FrameResult::Missed { frame } => (*frame, 0, None),
             })
             .collect();
-        assert_eq!(courses, [(3, 3_300, Some(Course { began: 70, ended: 3_340 })), (4, 4_300, None)]);
+        assert_eq!(courses, [(3, 3_300, Some(Course { began: 70, looked: Some(95), ended: 3_340 })), (4, 4_300, None)]);
         assert!(ledger.waiting.is_empty());
+    }
+
+    #[test]
+    fn a_step_holds_the_second_drawing_of_the_image_before_and_the_image_does_not() {
+        let mut ledger = FrameLedger::default();
+        let mut paces = Vec::new();
+        let first: &[_] = &[(Origin::Title, 2_000, 3_000, 3_300)];
+        let both: &[_] = &[(Origin::Again, 3_100, 3_310, 3_500), (Origin::Title, 3_400, 3_500, 3_800), (Origin::Title, 3_810, 3_820, 4_000)];
+        let late: &[_] = &[(Origin::Again, 4_050, 4_060, 4_200), (Origin::Title, 4_100, 4_200, 4_600)];
+        let alone: &[_] = &[(Origin::Title, 4_500, 4_600, 4_900)];
+        for (frame, calls) in (3u64..).zip([first, both, late, alone]) {
+            ledger.closed(0, Closed::Read { frame, place: 0, count: 2 * calls.len() as u32, whole: true });
+            let stamps: Vec<u64> = calls.iter().flat_map(|&(_, _, start, end)| [start, end]).collect();
+            let sent: Vec<_> = calls.iter().map(|&(origin, sent, ..)| (Some(sent), origin)).collect();
+            ledger.read(0, frame, true, &stamps, 10_000, &sent);
+            ledger.done(frame, |result| {
+                let FrameResult::Measured { pace, step, .. } = result else { panic!("{result:?}") };
+                paces.push([pace, step].map(|pace| pace.map(|pace| [pace.work, pace.idle, pace.spare])));
+            });
+        }
+        let told = [[500 - 10, 10, -10], [700 - 10, 10, -10], [400, 0, 100], [600 - 50, 50, -50], [300, 0, 100], [300, 0, 100]].map(Some);
+        assert_eq!(paces, [[None; 2], [told[0], told[1]], [told[2], told[3]], [told[4], told[5]]]);
+        let led = |[title, step]: [Option<[i64; 3]>; 2]| {
+            let [title, step] = [title, step].map(|pace| pace.map(|[work, idle, spare]| Pace { work, idle, spare }).unwrap());
+            let Pace { work, idle, spare } = step.led_by(title);
+            [work, idle, spare]
+        };
+        let told = [[700 - 10, 10, -10], [600, 0, 100], [300, 0, 100]];
+        assert_eq!([1, 2, 3].map(|step| led(paces[step])), told, "the title's own lists tell the lead, all the rest is the card's time");
     }
 }

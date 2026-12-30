@@ -194,7 +194,7 @@ fn pick(store: &mut Store, mode: Mode) -> Option<Picked> {
     Some(Picked { target, cached, compact, live, dropped })
 }
 
-fn movable<'a>(slot: &'a Slot, shown: &HashMap<*const Hosted, u32>, target: usize) -> Option<(&'a Arc<Hosted>, u64)> {
+pub(super) fn movable<'a>(slot: &'a Slot, shown: &HashMap<*const Hosted, u32>, target: usize) -> Option<(&'a Arc<Hosted>, u64)> {
     let old = settled(slot)?;
     if shown.get(&Arc::as_ptr(old)) != Some(&1) {
         return None;
@@ -528,7 +528,7 @@ pub(super) fn say_aside() {
     );
 }
 
-fn candidates(slots: &[super::Slot], first: usize, target: usize) -> (HashMap<*const Hosted, u32>, Vec<usize>) {
+pub(super) fn candidates(slots: &[super::Slot], first: usize, target: usize) -> (HashMap<*const Hosted, u32>, Vec<usize>) {
     let inside = heap::textures_in(target);
     let mut shown: HashMap<*const Hosted, u32> = HashMap::new();
     let mut found = Vec::new();

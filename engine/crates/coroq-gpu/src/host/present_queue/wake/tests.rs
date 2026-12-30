@@ -4,6 +4,7 @@
 use windows::Win32::Foundation::E_OUTOFMEMORY;
 
 use super::*;
+use crate::presentation::upscale::dlss;
 use crate::submission::draw::title_for_test::{in_a_process_of_its_own, is_the_child};
 
 struct Bench {
@@ -45,7 +46,38 @@ impl Bench {
 
     fn asked() -> Bench {
         unsafe { std::env::set_var(Lever::PresentQueueWake.switch(), "1") };
-        Bench::new()
+        let bench = Bench::new();
+        bench.queue.wakes_from_the_start(true);
+        until("the queues beside are there", || bench.watched().ready.load(Acquire));
+        bench
+    }
+
+    fn made(&self) -> u32 {
+        let unknown: windows::core::IUnknown = self.device.cast().expect("the device");
+        unsafe {
+            (unknown.vtable().AddRef)(unknown.as_raw());
+            (unknown.vtable().Release)(unknown.as_raw())
+        }
+    }
+
+    fn made_by_the_first_picture(&mut self) -> u32 {
+        let before = self.made();
+        let (allocator, list) = unsafe {
+            let allocator: ID3D12CommandAllocator =
+                self.device.CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT).expect("an allocator");
+            let list: ID3D12GraphicsCommandList =
+                self.device.CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, &allocator, None).expect("a list");
+            list.Close().expect("closed");
+            (allocator, list)
+        };
+        let sent = self.made();
+        assert!(sent > before, "what is made on the device holds it");
+        dlssfg::generated_by_swap_chain(1);
+        let picture = self.queue.run_generated(&[], &list, None).expect("a picture sent");
+        until("the picture leaves", || self.queue.completed() == picture);
+        until("the queues beside are there", || self.watched().ready.load(Acquire));
+        self.lists.push((allocator, list));
+        self.made() - sent
     }
 
     fn behind_a_gate(&self) -> ID3D12Fence {
@@ -266,7 +298,7 @@ fn nothing_is_given_while_no_picture_is_generated() {
     let sent = bench.picture().expect("a picture sent");
     std::thread::sleep(LONG * 2);
     assert_eq!(bench.queue.completed(), sent - 1);
-    assert!(bench.queue.wake.get().is_none(), "nobody watches");
+    assert_eq!(bench.watched().sent.load(Relaxed), 0, "nobody watches");
     dlssfg::generated_by_swap_chain(1);
     bench.picture().expect("a picture sent");
     until("the first one of frame generation is given a small work", || counted(true)[5] == 1);
@@ -285,17 +317,161 @@ fn the_pictures_go_on_without_the_queues_beside() {
     if !is_the_child() {
         return in_a_process_of_its_own(module_path!(), "the_pictures_go_on_without_the_queues_beside", true);
     }
-    let mut bench = Bench::asked();
+    unsafe { std::env::set_var(Lever::PresentQueueWake.switch(), "1") };
+    static TRIED: AtomicU64 = AtomicU64::new(0);
+    fn refused(_: &ID3D12Device) -> windows::core::Result<Beside> {
+        TRIED.fetch_add(1, Relaxed);
+        Err(E_OUTOFMEMORY.into())
+    }
+    let mut bench = Bench::new();
     dlssfg::generated_by_swap_chain(1);
-    let wake = Wake::start(&bench.queue, AFTER, |_| Err(E_OUTOFMEMORY.into())).expect("a watcher");
+    let made = bench.made();
+    let wake = Wake::start(&bench.queue, AFTER, refused).expect("a watcher");
     assert!(bench.queue.wake.set(Ok(wake)).is_ok());
-    until("the watcher ends", || bench.watched().over.load(Relaxed));
+    until("the watcher ends", || bench.watched().over.load(Relaxed) && bench.made() == made);
     let mut last = 0;
     for _ in 0..50 {
         last = bench.picture().expect("a picture sent");
     }
     until("every picture leaves", || bench.queue.completed() == last);
     assert_eq!((counted(false), counted(true)), ([0; 7], [0; 7]));
+    bench.lists.clear();
+    bench.queue.wakes_from_the_start(true);
+    assert_eq!((TRIED.load(Relaxed), bench.made()), (1, made), "not tried again while the game runs");
+}
+
+#[test]
+fn the_first_picture_of_frame_generation_makes_nothing_more() {
+    if !is_the_child() {
+        return in_a_process_of_its_own(module_path!(), "the_first_picture_of_frame_generation_makes_nothing_more", true);
+    }
+    let mut bench = Bench::asked();
+    let watcher = Arc::as_ptr(bench.queue.wake.get().expect("asked for").as_ref().expect("made"));
+    assert_eq!(bench.made_by_the_first_picture(), 0, "no queue, list, buffer or fence");
+    assert_eq!(watcher, std::ptr::from_ref(bench.watched()));
+    until("it is looked after", || counted(true)[0] == 1);
+}
+
+#[test]
+fn late_makes_them_at_the_first_picture_of_frame_generation() {
+    if !is_the_child() {
+        return in_a_process_of_its_own(module_path!(), "late_makes_them_at_the_first_picture_of_frame_generation", true);
+    }
+    unsafe { std::env::set_var(Lever::PresentQueueWake.switch(), "late") };
+    vendor_profile::settle((0x10de, 0));
+    let mut bench = Bench::new();
+    bench.queue.wakes_from_the_start(true);
+    assert!(on() && bench.queue.wake.get().is_none(), "nothing is made yet");
+    let made = bench.made_by_the_first_picture();
+    assert!(made >= 10, "two queues with their lists, buffers and fences: {made}");
+    until("it is looked after", || counted(true)[0] == 1);
+}
+
+#[test]
+fn nothing_is_made_where_no_picture_can_be_generated() {
+    if !is_the_child() {
+        return in_a_process_of_its_own(module_path!(), "nothing_is_made_where_no_picture_can_be_generated", true);
+    }
+    unsafe { std::env::set_var(Lever::PresentQueueWake.switch(), "1") };
+    let bench = Bench::new();
+    bench.queue.wakes_from_the_start(false);
+    assert!(bench.queue.wake.get().is_none(), "no frame generation in this run");
+    bench.queue.wakes_from_the_start(true);
+    until("the queues beside are there", || bench.watched().ready.load(Acquire));
+}
+
+fn made_with_the_swap_chain(frame_generation: u32) -> bool {
+    unsafe { std::env::set_var(Lever::PresentQueueWake.switch(), "1") };
+    dlss::ask_upscaler(Some(dlss::OWN));
+    dlss::configure_launcher(None);
+    dlssfg::ask(frame_generation);
+    assert_eq!(dlss::wanted(), frame_generation != 0);
+    crate::host::install_warp();
+    let queue = PresentQueue::for_test(crate::host::host().expect("the host"));
+    let wake = queue.wake.get().map(|wake| wake.as_ref().expect("a watcher"));
+    if let Some(wake) = wake {
+        until("the queues beside are there", || wake.ready.load(Acquire));
+    }
+    wake.is_some()
+}
+
+#[test]
+fn the_swap_chain_brings_them_where_frame_generation_is_asked_for() {
+    if !is_the_child() {
+        return in_a_process_of_its_own(module_path!(), "the_swap_chain_brings_them_where_frame_generation_is_asked_for", true);
+    }
+    assert!(made_with_the_swap_chain(1));
+}
+
+#[test]
+fn the_swap_chain_brings_none_to_a_run_that_cannot_generate() {
+    if !is_the_child() {
+        return in_a_process_of_its_own(module_path!(), "the_swap_chain_brings_none_to_a_run_that_cannot_generate", true);
+    }
+    assert!(!made_with_the_swap_chain(0));
+}
+
+#[test]
+fn the_swap_chain_brings_them_where_the_menu_can_ask_for_frame_generation() {
+    if !is_the_child() {
+        return in_a_process_of_its_own(
+            module_path!(),
+            "the_swap_chain_brings_them_where_the_menu_can_ask_for_frame_generation",
+            true,
+        );
+    }
+    unsafe { std::env::set_var(Lever::PresentQueueWake.switch(), "1") };
+    crate::host::install_warp();
+    assert!(dlss::wanted() && !dlssfg::requested());
+    let queue = PresentQueue::for_test(crate::host::host().expect("the host"));
+    let wake = queue.wake.get().expect("asked for").as_ref().expect("a watcher");
+    until("the queues beside are there", || wake.ready.load(Acquire));
+}
+
+#[test]
+fn nothing_is_made_on_a_card_that_is_not_woken() {
+    if !is_the_child() {
+        return in_a_process_of_its_own(module_path!(), "nothing_is_made_on_a_card_that_is_not_woken", true);
+    }
+    let bench = Bench::new();
+    bench.queue.wakes_from_the_start(true);
+    assert!(!on() && bench.queue.wake.get().is_none(), "off on this card");
+}
+
+#[test]
+fn a_picture_does_not_wait_for_queues_that_are_slow_to_come() {
+    if !is_the_child() {
+        return in_a_process_of_its_own(module_path!(), "a_picture_does_not_wait_for_queues_that_are_slow_to_come", true);
+    }
+    static GO_ON: AtomicBool = AtomicBool::new(false);
+    fn slow(device: &ID3D12Device) -> windows::core::Result<Beside> {
+        until("they may come", || GO_ON.load(Acquire));
+        Beside::new(device)
+    }
+    unsafe { std::env::set_var(Lever::PresentQueueWake.switch(), "1") };
+    let mut bench = Bench::new();
+    dlssfg::generated_by_swap_chain(1);
+    let wake = Wake::start(&bench.queue, AFTER, slow).expect("a watcher");
+    assert!(bench.queue.wake.set(Ok(wake)).is_ok());
+    let mut last = 0;
+    for _ in 0..20 {
+        last = bench.picture().expect("a picture sent");
+    }
+    until("every picture leaves", || bench.queue.completed() == last);
+    assert_eq!((bench.watched().sent.load(Relaxed), bench.watched().ready.load(Acquire)), (0, false), "nobody watches yet");
+    GO_ON.store(true, Release);
+    until("they come", || bench.watched().ready.load(Acquire));
+    bench.picture().expect("a picture sent");
+    until("the pictures are looked after from there", || counted(true)[0] == 1);
+}
+
+#[test]
+fn late_alone_makes_them_late_and_the_log_says_when() {
+    assert_eq!([None, Some("1"), Some("0"), Some(" late ")].map(late_by), [false, false, false, true]);
+    let ms = Duration::from_micros(3_240);
+    assert!(made_in(ms, false).contains("were made in 3.2 ms, with the swap chain"));
+    assert!(made_in(ms, true).contains("were made in 3.2 ms, at the first picture of frame generation"));
+    assert!(not_made(ms).contains("could not be made, after 3.2 ms; they are not tried again before the next start"));
 }
 
 #[test]

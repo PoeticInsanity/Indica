@@ -22,7 +22,7 @@ internal sealed partial class Shell {
     static readonly Dictionary<string,Regex> GoneWords = new Dictionary<string,Regex> {
         {"en", LocalWords(@"privacy|consent|your data|activation code|activate this pc|nickname|\bhandle\b|\btesters?\b|data sent|legal notice|cookies|" +
             @"\bsend (it|them|a report|the error report|now)\b|\bsends the team\b|install identifier|sent identifier|from the server|, sealed,")},
-        {"fr", LocalWords(@"confidentialit|consentement|vos donn[ée]es|code d.activation|activer ce pc|\bpseudo|\btesteurs?\b|donn[ée]es envoy[ée]es|mentions l[ée]gales|cookies|" +
+        {"fr", LocalWords(@"confidentialit|consentement|(?<!pour )vos donn[ée]es|code d.activation|activer ce pc|\bpseudo|\btesteurs?\b|donn[ée]es envoy[ée]es|mentions l[ée]gales|cookies|" +
             @"envoyez|envoie à l.équipe|identifiant d.installation|identifiant envoyé|du serveur|envoyer maintenant|scellé")},
         {"de", LocalWords(@"datenschutz|einwilligung|zustimmung|deine daten|ihre daten|aktivierungscode|spitzname|\bpseudonym|\btester\b|gesendete daten|impressum|cookies|" +
             @"senden sie|sendet dem team|installationskennung|gesendete kennung|vom server|jetzt senden|versiegelt")},

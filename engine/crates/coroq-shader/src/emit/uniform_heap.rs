@@ -28,21 +28,12 @@ pub(crate) enum Mode {
 }
 
 pub(crate) fn mode() -> Mode {
-    #[cfg(test)]
-    if let Some(mode) = TEST_UNIFORM_HEAP.get() {
-        return mode;
-    }
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     if *ON.get_or_init(|| std::env::var_os("COROQ_UNIFORM_HEAP").is_none_or(|v| v != "0")) {
         Mode::Pixel
     } else {
         Mode::Off
     }
-}
-
-#[cfg(test)]
-thread_local! {
-    pub(crate) static TEST_UNIFORM_HEAP: std::cell::Cell<Option<Mode>> = const { std::cell::Cell::new(None) };
 }
 
 impl<'a> Lower<'a> {

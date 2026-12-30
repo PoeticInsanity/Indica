@@ -16,12 +16,11 @@ use crate::submission::barriers::{
 
 const GROUP: u32 = 8;
 const SETS: u32 = 64;
-const VIEWS: u32 = 5;
+const VIEWS: u32 = 6;
 const CONSTANT_WORDS: u32 = 9;
 const TIGHT_VRAM_MIB: u64 = 17_408;
 const FOUR_K_DIM: u32 = 3840;
 const GROWTH_RETRY_COOLDOWN: u32 = 60;
-const REST: D3D12_RESOURCE_STATES = D3D12_RESOURCE_STATES(0x40);
 const LAYOUT_SHADER_RESOURCE: u32 = 6;
 const SYNC_COMPUTE_SHADING: u32 = 0x80;
 
@@ -34,6 +33,7 @@ const WRITE_MASK: u32 = 1 << 5;
 const WRITE_COLOR: u32 = 1 << 6;
 const RESPONSIVITY_MODE: u32 = 1 << 7;
 const COLOR_AS_GIVEN: u32 = 1 << 8;
+const BY_ROUGHNESS: u32 = 1 << 9;
 
 const SOURCE: &str = r#"
 cbuffer Constants : register(b0)
@@ -57,10 +57,12 @@ static const uint WRITE_MASK         = 1u << 5;
 static const uint WRITE_COLOR        = 1u << 6;
 static const uint RESPONSIVITY_MODE  = 1u << 7;
 static const uint COLOR_AS_GIVEN     = 1u << 8;
+static const uint BY_ROUGHNESS       = 1u << 9;
 
 Texture2D<float4> reactive_in : register(t0);
 Texture2D<float4> transparency_in : register(t1);
 Texture2D<float4> color_in : register(t2);
+Texture2D<float4> surface_in : register(t3);
 RWTexture2D<float> mask_out : register(u0);
 RWTexture2D<float4> color_out : register(u1);
 
@@ -69,15 +71,24 @@ float clean_mask(float v)
     return isfinite(v) ? saturate(v) : 0.0;
 }
 
+static const float BRIGHTEST = 64512.0;
+
 float clean_hdr(float v)
 {
-    return (isfinite(v) && v > 0.0) ? min(v, 65000.0) : 0.0;
+    float finite = (isfinite(v) && v > 0.0) ? min(v, 65000.0) : 0.0;
+    return asuint(v) == 0x7f800000u ? BRIGHTEST : finite;
 }
 
 float hdr_luma(float4 c)
 {
     float3 rgb = float3(clean_hdr(c.x), clean_hdr(c.y), clean_hdr(c.z));
     return dot(rgb, float3(0.2126, 0.7152, 0.0722));
+}
+
+float marked_part(float4 surface)
+{
+    bool sky = !any(surface.xyz);
+    return sky ? 1.0 : smoothstep(0.15, 0.3, surface.w);
 }
 
 [numthreads(8, 8, 1)]
@@ -128,6 +139,8 @@ void main(uint3 id : SV_DispatchThreadID)
                         float ratio = luma / max(neighbor_mean, 0.25);
                         float contrast = saturate((ratio - 2.5) / 1.5);
                         firefly = saturate((luma - 4.0) / 12.0) * 0.85 * contrast;
+                        if ((flags & BY_ROUGHNESS) != 0u)
+                            firefly *= marked_part(surface_in.Load(int3(id.xy, 0)));
                     }
                 }
             }
@@ -204,7 +217,7 @@ fn pass(device: &ID3D12Device) -> Option<&'static Pass> {
 
 fn make(device: &ID3D12Device) -> Result<Pass, String> {
     let root = root_signature(device)?;
-    let pso = pipeline(device, &root)?;
+    let pso = pipeline(device, &root, SOURCE)?;
     let kind = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
     let views: ID3D12DescriptorHeap = unsafe {
         device.CreateDescriptorHeap(&D3D12_DESCRIPTOR_HEAP_DESC {
@@ -230,7 +243,7 @@ fn root_signature(device: &ID3D12Device) -> Result<ID3D12RootSignature, String> 
     let ranges = [
         D3D12_DESCRIPTOR_RANGE {
             RangeType: D3D12_DESCRIPTOR_RANGE_TYPE_SRV,
-            NumDescriptors: 3,
+            NumDescriptors: 4,
             BaseShaderRegister: 0,
             RegisterSpace: 0,
             OffsetInDescriptorsFromTableStart: 0,
@@ -240,7 +253,7 @@ fn root_signature(device: &ID3D12Device) -> Result<ID3D12RootSignature, String> 
             NumDescriptors: 2,
             BaseShaderRegister: 0,
             RegisterSpace: 0,
-            OffsetInDescriptorsFromTableStart: 3,
+            OffsetInDescriptorsFromTableStart: 4,
         },
     ];
     let params = [
@@ -273,9 +286,9 @@ fn root_signature(device: &ID3D12Device) -> Result<ID3D12RootSignature, String> 
     }
 }
 
-fn pipeline(device: &ID3D12Device, root: &ID3D12RootSignature) -> Result<ID3D12PipelineState, String> {
+fn pipeline(device: &ID3D12Device, root: &ID3D12RootSignature, source: &str) -> Result<ID3D12PipelineState, String> {
     use windows::core::s;
-    let code = crate::host::compile(SOURCE, s!("main"), s!("cs_5_1")).map_err(|e| format!("its shader ({e})"))?;
+    let code = crate::host::compile(source, s!("main"), s!("cs_5_1")).map_err(|e| format!("its shader ({e})"))?;
     unsafe {
         device.CreateComputePipelineState(&D3D12_COMPUTE_PIPELINE_STATE_DESC {
             pRootSignature: std::mem::transmute_copy(root),
@@ -403,21 +416,8 @@ fn acquire_slot<T: Clone>(
 }
 
 fn make_texture(device: &ID3D12Device, size: [u32; 2], format: DXGI_FORMAT) -> Option<ID3D12Resource> {
-    let desc = D3D12_RESOURCE_DESC {
-        Dimension: D3D12_RESOURCE_DIMENSION_TEXTURE2D,
-        Width: u64::from(size[0]),
-        Height: size[1],
-        DepthOrArraySize: 1,
-        MipLevels: 1,
-        Format: format,
-        SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
-        Flags: D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS,
-        ..Default::default()
-    };
-    let heap = D3D12_HEAP_PROPERTIES { Type: D3D12_HEAP_TYPE_DEFAULT, ..Default::default() };
-    let mut made: Option<ID3D12Resource> = None;
-    let result = unsafe { device.CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &desc, REST, None, &mut made) };
-    if let Err(e) = result {
+    let made = crate::presentation::upscale::own_texture::laid_out_to_read(device, size, format);
+    if let Err(e) = &made {
         static SAID: AtomicBool = AtomicBool::new(false);
         if !SAID.swap(true, Relaxed) {
             tracing::warn!(
@@ -427,15 +427,13 @@ fn make_texture(device: &ID3D12Device, size: [u32; 2], format: DXGI_FORMAT) -> O
                 "DLSS: a combined mask or a clamped colour could not be made (said once)"
             );
         }
-        return None;
     }
-    let made = made?;
-    crate::memory::host_pools::committed(crate::memory::host_pools::Pool::Sharpen, &heap, &made);
-    Some(made)
+    made.ok()
 }
 
 fn acquire(pool: &Mutex<Option<Ring<ID3D12Resource>>>, device: &ID3D12Device, size: [u32; 2], format: DXGI_FORMAT) -> Option<ID3D12Resource> {
-    let cap = ring_depth_for(crate::memory::ballast::effective_size() >> 20, size);
+    let copies = crate::presentation::upscale::dlss::sanitize::copies();
+    let cap = ring_depth_for(crate::memory::ballast::effective_size() >> 20, size).min(copies);
     let (texture, retired, discarded) =
         acquire_slot(pool, size, format, cap, GROWTH_RETRY_COOLDOWN, |at| make_texture(device, at, format));
     drop(discarded);
@@ -515,6 +513,7 @@ struct Args<'a> {
     reactive: Option<&'a ID3D12Resource>,
     transparency: Option<&'a ID3D12Resource>,
     color: Option<&'a ID3D12Resource>,
+    roughness: Option<&'a ID3D12Resource>,
     mask_out: Option<(&'a ID3D12Resource, DXGI_FORMAT)>,
     color_out: Option<(&'a ID3D12Resource, DXGI_FORMAT)>,
     continuous_rr: bool,
@@ -535,10 +534,11 @@ fn flags_of(args: &Args<'_>, transparency_alpha: bool) -> u32 {
         | bit(args.color_out.is_some() && args.color.is_some(), WRITE_COLOR)
         | bit(args.responsivity, RESPONSIVITY_MODE)
         | bit(args.as_given, COLOR_AS_GIVEN)
+        | bit(args.roughness.is_some(), BY_ROUGHNESS)
 }
 
 struct Inputs<'a> {
-    views: [(&'a ID3D12Resource, DXGI_FORMAT); 3],
+    views: [(&'a ID3D12Resource, DXGI_FORMAT); 4],
     words: [u32; CONSTANT_WORDS as usize],
 }
 
@@ -552,6 +552,7 @@ fn inputs_of<'a>(args: &Args<'a>) -> Option<Inputs<'a>> {
     let (r_format, _, r_size) = readable(&r_desc)?;
     let (t_format, t_alpha, t_size) = readable(&t_desc)?;
     let (c_format, _, c_size) = readable(&c_desc)?;
+    let roughness = args.roughness.map_or(Some((color, c_format)), |r| Some((r, readable(&unsafe { r.GetDesc() })?.0)))?;
     let words = [
         args.render[0],
         args.render[1],
@@ -563,7 +564,7 @@ fn inputs_of<'a>(args: &Args<'a>) -> Option<Inputs<'a>> {
         c_size[1] - 1,
         flags_of(args, t_alpha),
     ];
-    Some(Inputs { views: [(reactive, r_format), (transparency, t_format), (color, c_format)], words })
+    Some(Inputs { views: [(reactive, r_format), (transparency, t_format), (color, c_format), roughness], words })
 }
 
 fn dispatch(list: &HostList, device: &ID3D12Device, pass: &Pass, args: &Args<'_>) -> bool {
@@ -600,8 +601,8 @@ fn dispatch_on(l: &ID3D12GraphicsCommandList, device: &ID3D12Device, pass: &Pass
         for (at, (input, format)) in inputs.views.iter().enumerate() {
             device.CreateShaderResourceView(*input, Some(&srv(*format)), cpu(at as u32));
         }
-        device.CreateUnorderedAccessView(mask_res, None::<&ID3D12Resource>, Some(&uav(mask_format)), cpu(3));
-        device.CreateUnorderedAccessView(color_res, None::<&ID3D12Resource>, Some(&uav(color_out_format)), cpu(4));
+        device.CreateUnorderedAccessView(mask_res, None::<&ID3D12Resource>, Some(&uav(mask_format)), cpu(4));
+        device.CreateUnorderedAccessView(color_res, None::<&ID3D12Resource>, Some(&uav(color_out_format)), cpu(5));
         crate::submission::barriers::record_textures(l, &to_write);
         l.SetDescriptorHeaps(&[Some(pass.views.clone())]);
         l.SetComputeRootSignature(&pass.root);
@@ -636,6 +637,7 @@ pub(in crate::presentation::upscale::dlss) fn record(
         reactive,
         transparency,
         color: None,
+        roughness: None,
         mask_out: Some((&out, DXGI_FORMAT_R8_UNORM)),
         color_out: None,
         continuous_rr: false,
@@ -663,6 +665,7 @@ pub(in crate::presentation::upscale::dlss) fn record_rr(
     reactive: Option<&ID3D12Resource>,
     transparency: Option<&ID3D12Resource>,
     color: &ID3D12Resource,
+    roughness: Option<&ID3D12Resource>,
     as_given: bool,
     mask_format: Option<RrFormat>,
     clamp_color: bool,
@@ -693,6 +696,7 @@ pub(in crate::presentation::upscale::dlss) fn record_rr(
         reactive,
         transparency,
         color: Some(color),
+        roughness,
         mask_out: mask_target.as_ref().map(|(t, format, _)| (t, *format)),
         color_out: color_target.as_ref().map(|(t, format)| (t, *format)),
         continuous_rr: true,
@@ -706,7 +710,7 @@ pub(in crate::presentation::upscale::dlss) fn record_rr(
     if !ok {
         return RrPrep::default();
     }
-    for input in [reactive, transparency, Some(color)].into_iter().flatten() {
+    for input in [reactive, transparency, Some(color), roughness].into_iter().flatten() {
         list.keep(input);
     }
     let mask = mask_target.map(|(texture, _, _)| {
@@ -722,7 +726,11 @@ pub(in crate::presentation::upscale::dlss) fn record_rr(
 
 #[cfg(test)]
 fn firefly_mask(rgb: [f32; 3], neighbor_mean: f32) -> f32 {
-    let clean = |v: f32| if v.is_finite() && v > 0.0 { v.min(65000.0) } else { 0.0 };
+    let clean = |v: f32| match v {
+        f32::INFINITY => 64_512.0,
+        v if v > 0.0 => v.min(65000.0),
+        _ => 0.0,
+    };
     let c = [clean(rgb[0]), clean(rgb[1]), clean(rgb[2])];
     let luma = c[0] * 0.2126 + c[1] * 0.7152 + c[2] * 0.0722;
     if luma <= 4.0 || luma <= (neighbor_mean * 2.5).max(2.0) {
@@ -752,7 +760,8 @@ mod tests {
     #[test]
     fn fireflies_need_contrast_and_light() {
         assert_eq!(firefly_mask([4.0, 4.0, 4.0], 0.5), 0.0);
-        assert_eq!(firefly_mask([f32::NAN, f32::INFINITY, -10.0], 0.5), 0.0);
+        assert_eq!(firefly_mask([f32::NAN, f32::NEG_INFINITY, -10.0], 0.5), 0.0);
+        assert!((firefly_mask([f32::NAN, f32::INFINITY, -10.0], 0.5) - 0.85).abs() < 1e-5);
         assert_eq!(firefly_mask([12.0, 12.0, 12.0], 12.0), 0.0);
         assert!((firefly_mask([10.0, 10.0, 10.0], 1.0) - 0.425).abs() < 1e-5);
         assert!((firefly_mask([16.0, 16.0, 16.0], 1.0) - 0.85).abs() < 1e-5);
@@ -790,6 +799,7 @@ mod tests {
             reactive: r,
             transparency: r,
             color: r,
+            roughness: r,
             mask_out: None,
             color_out: None,
             continuous_rr: true,
@@ -825,6 +835,7 @@ mod tests {
                 reactive: None,
                 transparency: None,
                 color: Some(color),
+                roughness: None,
                 mask_out: Some((mask_out, DXGI_FORMAT_R8_UNORM)),
                 color_out: Some((color_out, format)),
                 continuous_rr: true,
@@ -852,6 +863,159 @@ mod tests {
         assert_eq!(twice, once, "format {}: the mask", format.0);
         let lit = twice.iter().filter(|&&mask| mask > 0).count();
         assert!((100..twice.len() - 100).contains(&lit), "{lit} fireflies");
+    }
+
+    #[test]
+    fn a_lone_bright_point_is_marked_by_how_rough_its_surface_is_only_when_the_roughness_is_given() {
+        const SIDE: u32 = 72;
+        const STEP: u32 = 8;
+        const ROUGHNESS: [f32; 9] = [0.0, 0.03, 0.15, 0.1875, 0.225, 0.2625, 0.3, 0.6, 1.0];
+        let format = DXGI_FORMAT_R32G32B32A32_FLOAT;
+        let lone = |x: u32, y: u32| x % STEP == 4 && y % STEP == 4;
+        let mut b = crate::presentation::upscale::rr::bench::Bench::new();
+        let size = [SIDE; 2];
+        let color = b.picture(format, size, |x, y| if lone(x, y) { [100.0f32, 100.0, 100.0, 1.0] } else { [0.5, 0.5, 0.5, 1.0] });
+        let normals = b.picture(format, size, |x, _| [0.0f32, 0.0, 1.0, ROUGHNESS[(x / STEP) as usize]]);
+        let masks = [0; 2].map(|_| b.picture(DXGI_FORMAT_R8_UNORM, size, |_, _| 0u8));
+        let pass = make(&b.device).expect("the combiner");
+        for (mask, roughness) in masks.iter().zip([None, Some(&normals)]) {
+            let args = Args {
+                reactive: None,
+                transparency: None,
+                color: Some(&color),
+                roughness,
+                mask_out: Some((mask, DXGI_FORMAT_R8_UNORM)),
+                color_out: None,
+                continuous_rr: true,
+                responsivity: false,
+                firefly: true,
+                as_given: true,
+                render: size,
+            };
+            let inputs = inputs_of(&args).expect("inputs it reads");
+            dispatch_on(&b.list, &b.device, &pass, &args, &inputs);
+        }
+        let read = b.read::<u8>(&[&masks[0], &masks[1]]);
+        let kept = |roughness: f32| {
+            let t = ((roughness - 0.15) / 0.15).clamp(0.0, 1.0);
+            t * t * (3.0 - 2.0 * t)
+        };
+        let whole = firefly_mask([100.0; 3], 0.5);
+        for (at, seen) in (0..SIDE * SIDE).zip(read[0].iter().zip(&read[1])) {
+            let (x, y) = (at % SIDE, at / SIDE);
+            let roughness = ROUGHNESS[(x / STEP) as usize];
+            let marked = if lone(x, y) { whole } else { 0.0 };
+            for (seen, expected) in [(*seen.0, marked), (*seen.1, marked * kept(roughness))] {
+                assert!((f32::from(seen) - expected * 255.0).abs() <= 1.0, "{x}, {y}, roughness {roughness}: {seen} for {expected}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_sky_keeps_its_mark_and_a_pane_or_water_seen_from_any_side_does_not() {
+        const SIDE: u32 = 48;
+        const STEP: u32 = 8;
+        const SURFACES: [[f32; 4]; 6] = [
+            [0.0; 4],
+            [0.0, 0.0, 1.0, 0.03],
+            [0.0, 0.0, -1.0, 0.0],
+            [1.0, 0.0, 0.0, 0.0],
+            [0.0, -1.0, 0.0, 0.0],
+            [0.577, -0.577, 0.577, 0.6],
+        ];
+        const KEEPS: [bool; 6] = [true, false, false, false, false, true];
+        let format = DXGI_FORMAT_R32G32B32A32_FLOAT;
+        let lone = |x: u32, y: u32| x % STEP == 4 && y % STEP == 4;
+        let mut b = crate::presentation::upscale::rr::bench::Bench::new();
+        let size = [SIDE; 2];
+        let color = b.picture(format, size, |x, y| if lone(x, y) { [100.0f32, 100.0, 100.0, 1.0] } else { [0.5, 0.5, 0.5, 1.0] });
+        let normals = b.picture(format, size, |x, _| SURFACES[(x / STEP) as usize]);
+        let mask = b.picture(DXGI_FORMAT_R8_UNORM, size, |_, _| 0u8);
+        let pass = make(&b.device).expect("the combiner");
+        let args = Args {
+            reactive: None,
+            transparency: None,
+            color: Some(&color),
+            roughness: Some(&normals),
+            mask_out: Some((&mask, DXGI_FORMAT_R8_UNORM)),
+            color_out: None,
+            continuous_rr: true,
+            responsivity: false,
+            firefly: true,
+            as_given: true,
+            render: size,
+        };
+        let inputs = inputs_of(&args).expect("inputs it reads");
+        dispatch_on(&b.list, &b.device, &pass, &args, &inputs);
+        let read = b.read::<u8>(&[&mask]);
+        let whole = firefly_mask([100.0; 3], 0.5) * 255.0;
+        for (at, &seen) in (0..SIDE * SIDE).zip(&read[0]) {
+            let (x, y) = (at % SIDE, at / SIDE);
+            let surface = (x / STEP) as usize;
+            let expected = if lone(x, y) && KEEPS[surface] { whole } else { 0.0 };
+            assert!((f32::from(seen) - expected).abs() <= 1.0, "{x}, {y}, {:?}: {seen} for {expected}", SURFACES[surface]);
+        }
+    }
+
+    #[test]
+    fn no_normal_that_the_panes_or_the_water_can_write_is_taken_for_the_sky() {
+        const SIDE: u32 = 4096;
+        let own = SOURCE.split_once("[numthreads").expect("the entry").0;
+        let theirs = [include_str!("../../rr/beer/notes.hlsl"), include_str!("../../rr/beer/surface.hlsl")].concat();
+        let entry = "
+            [numthreads(8, 8, 1)]
+            void main(uint3 id : SV_DispatchThreadID)
+            {
+                float3 n = f16tof32(f32tof16(unpack_normal(id.y * 4096u + id.x)));
+                mask_out[id.xy] = marked_part(float4(id.x == 5u && id.y == 7u ? 0.0 : n, 0.0));
+            }";
+        let mut b = crate::presentation::upscale::rr::bench::Bench::new();
+        let size = [SIDE; 2];
+        let given = b.picture(DXGI_FORMAT_R8_UNORM, [8; 2], |_, _| 0u8);
+        let mask = b.picture(DXGI_FORMAT_R8_UNORM, size, |_, _| 9u8);
+        let mut pass = make(&b.device).expect("the combiner");
+        pass.pso = pipeline(&b.device, &pass.root, &format!("{own}{theirs}{entry}")).expect("the normals' program");
+        let args = Args {
+            reactive: Some(&given),
+            transparency: None,
+            color: None,
+            roughness: None,
+            mask_out: Some((&mask, DXGI_FORMAT_R8_UNORM)),
+            color_out: None,
+            continuous_rr: false,
+            responsivity: false,
+            firefly: false,
+            as_given: false,
+            render: size,
+        };
+        let inputs = inputs_of(&args).expect("inputs it reads");
+        dispatch_on(&b.list, &b.device, &pass, &args, &inputs);
+        let read = b.read::<u8>(&[&mask]);
+        let taken: Vec<_> = read[0].iter().enumerate().filter(|&(_, &seen)| seen != 0).map(|(at, &seen)| (at, seen)).take(8).collect();
+        assert_eq!((read[0].len(), taken), (1 << 24, vec![(7 * 4096 + 5, 255)]), "the one point with no normal, alone");
+    }
+
+    fn stays_lit<T>(format: DXGI_FORMAT, [sky, sun]: [T; 2], lit: T)
+    where
+        T: Copy + Default + PartialEq + std::fmt::Debug,
+    {
+        const SUN: u32 = 100 * 256 + 100;
+        let texel = |i| if i == SUN { sun } else { sky };
+        for picture in cleaned_twice_or_once::<T, T>([format; 2], [256, 256], true, texel) {
+            assert_eq!(picture[SUN as usize], lit, "format {}: the sun", format.0);
+            assert_eq!(picture.iter().filter(|&&texel| texel == sky).count(), picture.len() - 1);
+        }
+    }
+
+    #[test]
+    fn a_light_past_what_a_colour_holds_stays_the_brightest_point_of_the_sky() {
+        let half = [[0x4800u16, 0x4900, 0x4A00, 0x3C00], [0x7C00, 0x7C00, 0x7C00, 0x3C00]];
+        stays_lit(DXGI_FORMAT_R16G16B16A16_FLOAT, half, [0x7BE0, 0x7BE0, 0x7BE0, 0x3C00]);
+        let small = |r: u32, g: u32, b: u32| r | g << 11 | b << 22;
+        let sun = small(0x7C0, 0x7C0, 0x3E0);
+        stays_lit(DXGI_FORMAT_R11G11B10_FLOAT, [small(0x480, 0x490, 0x250), sun], small(0x7BE, 0x7BE, 0x3DF));
+        let whole = [[8.0f32, 9.0, 10.0, 1.0], [f32::INFINITY, f32::INFINITY, f32::INFINITY, 1.0]];
+        stays_lit(DXGI_FORMAT_R32G32B32A32_FLOAT, whole, [64_512.0, 64_512.0, 64_512.0, 1.0]);
     }
 
     #[test]

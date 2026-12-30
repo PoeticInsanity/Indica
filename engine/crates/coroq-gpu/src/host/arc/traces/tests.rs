@@ -26,24 +26,36 @@ impl Drop for Folder {
     }
 }
 
+fn start(dir: &Path, version: &str, left: Option<&str>) -> Option<(String, Traces)> {
+    kept(dir, version, left, Turn::Game).map(|kept| (kept.why, kept.traces))
+}
+
+fn traced(why: &str, traces: Traces) -> Option<(String, Traces)> {
+    Some((why.to_owned(), traces))
+}
+
 #[test]
-fn the_mark_of_a_lost_arc_lasts_until_the_next_version() {
+fn a_lost_arc_is_traced_in_one_session_and_marked_until_the_next_version() {
     let folder = Folder::new("version");
     let dir = folder.0.as_path();
-    assert_eq!(kept(dir, VERSION, None), None);
+    assert_eq!(start(dir, VERSION, None), None);
     for vendor in [AMD, NVIDIA] {
         after_a_loss(dir, vendor);
         assert_eq!(folder.mark(), None, "{vendor:#06x}");
     }
-    after_a_loss(dir, INTEL);
-    for start in 0..3 {
-        assert_eq!(kept(dir, VERSION, None).as_deref(), Some(LOST), "start {start}");
+    for loss in 0..2 {
+        after_a_loss(dir, INTEL);
+        assert_eq!(kept(dir, VERSION, None, Turn::Later).map(|kept| kept.traces), Some(Traces::Later), "loss {loss}, left for later");
+        assert_eq!(start(dir, VERSION, None), traced(LOST, Traces::Now), "the session after loss {loss}");
+        for n in 0..3 {
+            assert_eq!(start(dir, VERSION, None), traced(LOST, Traces::Before), "start {n} after that one, loss {loss}");
+        }
     }
-    assert_eq!(kept(dir, "99.0.0", None), None);
+    assert_eq!(start(dir, "99.0.0", None), None);
     assert_eq!(folder.mark(), None, "the next version starts as if nothing had happened");
     std::fs::write(dir.join(MARK), "").expect("a mark cut short");
-    assert_eq!(kept(dir, VERSION, None).as_deref(), Some(LOST));
-    assert_eq!(folder.mark(), Some(format!("coroq {VERSION}: {LOST}\n")));
+    assert_eq!(start(dir, VERSION, None), traced(LOST, Traces::Now));
+    assert_eq!(folder.mark(), Some(format!("coroq {VERSION}: {LOST}{SINCE}\n")));
 }
 
 fn report(cause: &str, places: &[&str]) -> Option<String> {
@@ -81,9 +93,10 @@ fn an_end_counts_when_the_driver_may_be_its_cause() {
         if let Some(text) = report {
             std::fs::write(folder.0.join("crash-20261224-031500.txt"), text).expect("a report");
         }
-        assert_eq!(kept(&folder.0, "1.5.0", Some(left)).as_deref(), expected, "end {n}");
-        assert_eq!(kept(&folder.0, "1.5.0", None).as_deref(), expected, "the start after it, end {n}");
-        assert_eq!(folder.mark().is_some(), expected.is_some(), "end {n}");
+        let traced = |traces| expected.map(|why| (why.to_owned(), traces));
+        assert_eq!(start(&folder.0, "1.5.0", Some(left)), traced(Traces::Now), "end {n}");
+        assert_eq!(start(&folder.0, "1.5.0", None), traced(Traces::Before), "the start after it, end {n}");
+        assert_eq!(folder.mark(), expected.map(|why| format!("coroq 1.5.0: {why}{SINCE}\n")), "end {n}");
     }
 }
 
@@ -91,8 +104,16 @@ const TRACED: &str = "COROQ_TEST_ARC_TRACED";
 
 const LOSES: &str = "COROQ_TEST_ARC_LOSES";
 
+const CLOSED: &str = "COROQ_TEST_ARC_CLOSED_FROM_OUTSIDE";
+
+const PREPARES: &str = "COROQ_TEST_ARC_PREPARES";
+
 fn a_session() {
-    coroq_base::logging::init_session().expect("a log");
+    match std::env::var_os(PREPARES) {
+        Some(_) => coroq_base::logging::init_prepare(false),
+        None => coroq_base::logging::init_session(),
+    }
+    .expect("a log");
     crate::host::install_warp();
     crate::host::host().expect("the software card");
     let traced = std::env::var_os(TRACED).is_some();
@@ -101,7 +122,7 @@ fn a_session() {
     if std::env::var_os(LOSES).is_some() {
         assert!(crate::host::remove_device_for_test());
         crate::host::log_removal_context();
-    } else {
+    } else if std::env::var_os(CLOSED).is_none() {
         unclean_end::clean_exit();
     }
     coroq_base::logging::shutdown();
@@ -109,31 +130,157 @@ fn a_session() {
 }
 
 #[test]
-fn an_arc_lost_once_is_traced_again_until_the_next_version() {
-    const NAME: &str = "an_arc_lost_once_is_traced_again_until_the_next_version";
+fn an_arc_lost_once_is_traced_in_the_session_after_it() {
+    const NAME: &str = "an_arc_lost_once_is_traced_in_the_session_after_it";
     if is_the_child() {
         return a_session();
     }
     let folder = Folder::new("sessions");
     let play = |word: &str, set: &[(&str, &str)]| {
         let logs = folder.0.to_str().expect("a path");
-        let set = [&[("COROQ_LOG_DIR", logs), ("COROQ_DRED_SESSIONS", "0")], set].concat();
+        let set = [&[("COROQ_LOG_DIR", logs)], set].concat();
         of_cards(&that_are(|card| card.word == word), module_path!(), NAME, &set);
         let log = std::fs::read_to_string(folder.0.join("engine.log")).expect("the session's log");
         log.lines().filter(|line| line.contains("Arc: ")).map(str::to_owned).collect::<Vec<_>>().join("\n")
     };
-    let mark = Some(format!("coroq {VERSION}: {LOST}\n"));
+    let mark = |since| Some(format!("coroq {VERSION}: {LOST}{since}\n"));
     assert_eq!(play("b580", &[(LOSES, "1")]), "", "before a loss");
-    assert_eq!(folder.mark(), mark);
-    for start in 0..2 {
-        let said = play("b580", &[(TRACED, "1")]);
-        assert!(said.contains(LOST) && said.contains(MARK), "start {start}: {said}");
-    }
-    assert_eq!(play("b580", &[("COROQ_ARC_DRED", "0")]), "", "left out by hand");
+    assert_eq!(folder.mark(), mark(""));
+    let said = play("b580", &[("COROQ_ARC_DRED", "0")]);
+    assert!(said.contains(LOST) && said.contains("left for later"), "left out by hand: {said}");
     assert_eq!(play("rtx5080", &[]), "", "another card");
-    assert_eq!(folder.mark(), mark);
+    assert_eq!(folder.mark(), mark(""));
+    let said = play("b580", &[(TRACED, "1")]);
+    assert!(said.contains(LOST) && said.contains("In this session alone"), "{said}");
+    assert_eq!(folder.mark(), mark(SINCE));
+    for n in 0..2 {
+        let said = play("b580", &[]);
+        assert!(said.contains(LOST) && said.contains("the traces are off again"), "start {n}: {said}");
+    }
+    play("b580", &[(TRACED, "1"), ("COROQ_ARC_DRED", "1")]);
+    assert_eq!(play("b580", &[(LOSES, "1")]).lines().count(), 1, "another loss");
+    assert_eq!(folder.mark(), mark(""));
+    play("b580", &[(TRACED, "1")]);
     std::fs::write(folder.0.join(MARK), format!("coroq 0.0.1: {LOST}\n")).expect("an earlier version's mark");
     let said = play("b580", &[]);
     assert!(said.contains("Indica 0.0.1"), "{said}");
     assert_eq!(folder.mark(), None);
+}
+
+#[test]
+fn a_session_closed_from_outside_is_traced_after_and_no_more_once_one_ended_well() {
+    const NAME: &str = "a_session_closed_from_outside_is_traced_after_and_no_more_once_one_ended_well";
+    if is_the_child() {
+        return a_session();
+    }
+    let folder = Folder::new("closed");
+    let play = |set: &[(&str, &str)]| {
+        let logs = folder.0.to_str().expect("a path");
+        of_cards(&that_are(|card| card.word == "a750"), module_path!(), NAME, &[&[("COROQ_LOG_DIR", logs)], set].concat());
+    };
+    play(&[(CLOSED, "1")]);
+    assert_eq!(folder.mark(), None);
+    play(&[(TRACED, "1")]);
+    assert_eq!(folder.mark(), Some(format!("coroq {VERSION}: {NO_REPORT}{SINCE}\n")));
+    play(&[]);
+    play(&[(CLOSED, "1")]);
+    play(&[]);
+    play(&[(TRACED, "1"), ("COROQ_ARC_DRED", "1")]);
+}
+
+#[test]
+fn preparing_the_shaders_leaves_the_traced_session_to_the_next_game() {
+    const NAME: &str = "preparing_the_shaders_leaves_the_traced_session_to_the_next_game";
+    if is_the_child() {
+        return a_session();
+    }
+    let folder = Folder::new("prepares");
+    let play = |set: &[(&str, &str)]| {
+        let logs = folder.0.to_str().expect("a path");
+        of_cards(&that_are(|card| card.word == "a750"), module_path!(), NAME, &[&[("COROQ_LOG_DIR", logs)], set].concat());
+        folder.mark()
+    };
+    let mark = |since| Some(format!("coroq {VERSION}: {LOST}{since}\n"));
+    assert_eq!(play(&[(PREPARES, "1")]), None);
+    for loses in [&[(LOSES, "1")][..], &[(LOSES, "1"), (PREPARES, "1")]] {
+        assert_eq!(play(loses), mark(""), "{loses:?}");
+        for n in 0..2 {
+            assert_eq!(play(&[(PREPARES, "1"), (TRACED, "1")]), mark(""), "preparation {n} after {loses:?}");
+        }
+        assert_eq!(play(&[(TRACED, "1")]), mark(SINCE), "the game after them");
+        assert_eq!(play(&[(PREPARES, "1")]), mark(SINCE), "a preparation after that game");
+        assert_eq!(play(&[]), mark(SINCE), "the next game");
+    }
+}
+
+#[test]
+fn ends_without_a_report_are_traced_once_in_a_version() {
+    const LEFT: &str = "unix time 1700000000, process 12, coroq 1.5.0\n";
+    let folder = Folder::new("no-report");
+    let dir = folder.0.as_path();
+    assert_eq!(start(dir, "1.5.0", Some(LEFT)), traced(NO_REPORT, Traces::Now), "the first of them");
+    for n in 0..3 {
+        let next = [Some(LEFT), None].map(|left| start(dir, "1.5.0", left));
+        assert_eq!(next, [(); 2].map(|_| traced(NO_REPORT, Traces::Before)), "the ones after it, {n}");
+    }
+    std::fs::write(dir.join("crash-20261227-200000.txt"), report("hang", &[]).expect("a text")).expect("a report");
+    assert_eq!(start(dir, "1.5.0", Some(LEFT)), traced(FROZE, Traces::Now), "a freeze is traced all the same");
+    assert_eq!(start(dir, "1.5.0", None), traced(FROZE, Traces::Before));
+    assert_eq!(start(dir, "1.6.0", Some(LEFT)), None, "another version forgets");
+    leave(dir, VERSION, NO_REPORT, false);
+    assert_eq!(start(dir, VERSION, None), traced(NO_REPORT, Traces::Now), "a mark of an earlier build is used up once");
+    assert_eq!(start(dir, VERSION, None), traced(NO_REPORT, Traces::Before));
+    leave(dir, "1.5.0", NO_REPORT, false);
+    let put_off = kept(dir, "1.5.0", Some(LEFT), Turn::Later).map(|kept| (kept.why, kept.traces));
+    assert_eq!(put_off, traced(FROZE, Traces::Later), "a freeze counts while an end without a report waits");
+    assert_eq!(start(dir, "1.5.0", None), traced(FROZE, Traces::Now));
+}
+
+#[test]
+fn the_log_says_when_an_arc_is_traced_and_who_records_its_lists() {
+    let say = |why: &str, traces, title| said(&Kept { why: why.to_owned(), traces }, title);
+    let lists = "Until the next version of Indica, the title's own threads record its lists";
+    for why in [LOST, STOPPED, FROZE] {
+        assert!(say(why, Traces::Now, true).contains("In this session alone, each command is traced"), "{why}");
+        assert!(say(why, Traces::Preparing, true).contains("it will be in the next game"), "{why}");
+        assert!(say(why, Traces::Before, true).contains("the traces are off again"), "{why}");
+        assert!([Traces::Now, Traces::Preparing, Traces::Later, Traces::Before].iter().all(|&t| say(why, t, true).contains(lists)), "{why}");
+        assert!(!say(why, Traces::Before, false).contains("record its lists"), "{why}, by COROQ_DEFERRED_RECORD=1");
+    }
+    assert!(!say(NO_REPORT, Traces::Before, false).contains("record its lists"));
+}
+
+const TITLE: &str = "COROQ_TEST_ARC_TITLE_RECORDS";
+
+fn a_session_with_a_list() {
+    coroq_base::logging::init_session().expect("a log");
+    crate::host::install_warp();
+    crate::host::host().expect("the software card");
+    let list = crate::submission::list::compute_tests::list_of(0);
+    let ours = crate::submission::list::host_list(list).expect("a list of the host's").list.captures();
+    assert_eq!(ours, std::env::var_os(TITLE).is_none(), "the engine's threads record it");
+    assert_eq!(crate::diag::gpu_markers::on(), std::env::var_os(TRACED).is_some(), "it is traced");
+    unclean_end::clean_exit();
+}
+
+#[test]
+fn the_title_records_its_lists_itself_after_a_loss_traced_or_not() {
+    const NAME: &str = "the_title_records_its_lists_itself_after_a_loss_traced_or_not";
+    if is_the_child() {
+        return a_session_with_a_list();
+    }
+    let folder = Folder::new("records");
+    let play = |word: &str, set: &[(&str, &str)]| {
+        let logs = folder.0.to_str().expect("a path");
+        of_cards(&that_are(|card| card.word == word), module_path!(), NAME, &[&[("COROQ_LOG_DIR", logs)], set].concat());
+    };
+    play("b580", &[]);
+    leave(&folder.0, VERSION, LOST, false);
+    play("b580", &[(TITLE, "1"), (TRACED, "1")]);
+    play("b580", &[(TITLE, "1")]);
+    play("b580", &[(TITLE, "1"), ("COROQ_ARC_DRED", "0")]);
+    play("b580", &[("COROQ_ARC_DRED", "0"), ("COROQ_DEFERRED_RECORD", "1")]);
+    play("rtx5080", &[]);
+    std::fs::write(folder.0.join(MARK), format!("coroq 0.0.1: {LOST}\n")).expect("an earlier version's mark");
+    play("b580", &[]);
 }

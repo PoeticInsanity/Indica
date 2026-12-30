@@ -19,9 +19,10 @@ internal sealed class BenchGroup {
     List<double> Values(Func<BenchRecord,double?> of) { return Done.Select(of).Where(v => v.HasValue).Select(v => v.Value).ToList(); }
     internal double? Mean(Func<BenchRecord,double?> of) { return Benchmark.MeanOf(Values(of)); }
     internal double? Spread(Func<BenchRecord,double?> of) { return Benchmark.SpreadOf(Values(of)); }
+    internal bool FlowInSome { get { return Done.Any(r => r.Flow.HasValue) && Done.Any(r => !r.Flow.HasValue); } }
     internal bool? Steady {
         get {
-            double? mean = Mean(r => r.Fps), spread = Spread(r => r.Fps);
+            double? mean = Mean(r => r.Rendered.Fps), spread = Spread(r => r.Rendered.Fps);
             if (!mean.HasValue || !spread.HasValue || mean.Value <= 0) return null;
             return spread.Value / mean.Value * 100 <= (Done[0].Warm ? BenchHistory.WarmNoise : BenchHistory.ColdNoise);
         }
@@ -31,7 +32,7 @@ internal sealed class BenchGroup {
 internal static class BenchGroups {
     internal const int Least = 2;
 
-    static string Key(BenchRecord r) {
+    static string Same(BenchRecord r) {
         if (!r.Complete || r.Series != null || r.Fingerprint == null) return null;
         return String.Join("|",new[]{ r.At.ToLocalTime().ToString("yyyyMMdd",CultureInfo.InvariantCulture), r.Version ?? "", r.Setting("engine") ?? "", r.Setting("frame_generator") ?? "", r.Fingerprint });
     }
@@ -39,10 +40,16 @@ internal static class BenchGroups {
     internal static List<BenchGroup> Of(IEnumerable<BenchRecord> runs) {
         var ordered = runs.OrderByDescending(r => r.At).ToList();
         var groups = new List<BenchGroup>();
-        var alike = new HashSet<string>(ordered.Select(Key).Where(k => k != null).GroupBy(k => k).Where(k => k.Count() >= Least).Select(k => k.Key));
+        var told = ordered.Where(r => Same(r) != null).GroupBy(Same).ToDictionary(g => g.Key,
+            g => BenchHistory.WhenSaid.Where(k => g.Select(r => r.Setting(k)).Where(v => v != null).Distinct().Count() > 1).ToArray());
+        Func<BenchRecord,string> key = r => {
+            string same = Same(r);
+            return same == null ? null : String.Concat(new[]{ same }.Concat(told[same].Select(k => "|" + r.Setting(k))));
+        };
+        var alike = new HashSet<string>(ordered.Select(key).Where(k => k != null).GroupBy(k => k).Where(k => k.Count() >= Least).Select(k => k.Key));
         var open = new Dictionary<string,BenchGroup>(StringComparer.Ordinal);
         foreach (var r in ordered) {
-            string same = r.Series != null ? "series|" + r.Series : Key(r);
+            string same = r.Series != null ? "series|" + r.Series : key(r);
             if (r.Series == null && (same == null || !alike.Contains(same))) {
                 var alone = new BenchGroup(); alone.Runs.Add(r); groups.Add(alone);
                 continue;

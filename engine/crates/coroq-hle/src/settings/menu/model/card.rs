@@ -16,14 +16,15 @@ use coroq_gpu::{
             swap_maker, unlocker, xefg, xefg_mfg,
         },
         low_latency::{self, Row, Unarmed},
-        reflex,
-        upscale::{dlss, nr},
+        middle_image, reflex,
+        upscale::{dlss, int8, nr},
     },
 };
 
 #[cfg(any(test, feature = "overlay-shot"))]
 thread_local! {
     static SIMULATED: std::cell::Cell<Option<Tier>> = const { std::cell::Cell::new(None) };
+    pub(in crate::settings::menu) static EXTRA_IMAGE_WAITS: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
 }
 
 #[cfg(test)]
@@ -32,6 +33,17 @@ thread_local! {
     pub(in crate::settings::menu) static ANOTHER_PRESENTS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     pub(in crate::settings::menu) static AMD_DRIVER_CAN_PACE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     pub(in crate::settings::menu) static UNDER_TEN_GB: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    pub(in crate::settings::menu) static NO_ROOM_BESIDE_A_GENERATOR: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    pub(in crate::settings::menu) static GENERATED_WITH_THE_EXTRA_FRAMES: std::cell::Cell<Option<middle_image::Generated>> =
+        const { std::cell::Cell::new(None) };
+    pub(in crate::settings::menu) static GENERATION_PAUSED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    pub(in crate::settings::menu) static NEURAL_WITHOUT_THE_EXTRA_FRAMES: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    pub(in crate::settings::menu) static LEFT_OUT_BY_FSR: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    pub(in crate::settings::menu) static NO_LIGHTER_FILE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    pub(in crate::settings::menu) static NO_RATES: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    pub(in crate::settings::menu) static GIVEN_UP: std::cell::Cell<Option<&'static str>> = const { std::cell::Cell::new(None) };
+    pub(in crate::settings::menu) static OWN_FILE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    pub(in crate::settings::menu) static STREAMLINE_PRESENTS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 pub(super) fn warp_waits() -> bool {
@@ -48,6 +60,56 @@ pub(super) fn amd_driver_can_pace() -> bool {
         return true;
     }
     swap_maker::amd_driver_can_pace()
+}
+
+pub(super) fn generation_paused() -> bool {
+    #[cfg(test)]
+    if GENERATION_PAUSED.get() {
+        return true;
+    }
+    dlssfg::paused_after_losses()
+}
+
+pub(super) fn generated_with_the_extra_frames() -> middle_image::Generated {
+    #[cfg(test)]
+    if let Some(told) = GENERATED_WITH_THE_EXTRA_FRAMES.get() {
+        return told;
+    }
+    middle_image::generated_asked()
+}
+
+pub(super) fn takes_the_extra_frames() -> middle_image::Takes {
+    let takes = middle_image::takes(tier().unwrap_or(Tier::Unknown));
+    #[cfg(test)]
+    if LEFT_OUT_BY_FSR.get() {
+        return middle_image::Takes { fsr: false, ..takes };
+    }
+    takes
+}
+
+pub(super) fn neural_with_the_extra_frames() -> bool {
+    #[cfg(test)]
+    if NEURAL_WITHOUT_THE_EXTRA_FRAMES.get() {
+        return false;
+    }
+    middle_image::neural_asked()
+}
+
+pub(super) fn room_beside_a_generator() -> bool {
+    #[cfg(test)]
+    if NO_ROOM_BESIDE_A_GENERATOR.get() {
+        return false;
+    }
+    middle_image::room_beside_a_generator()
+}
+
+pub(super) fn generator_by_itself(s: &super::State) -> Generator {
+    match own_generator(s) {
+        Some("xess") => Generator::Xess,
+        Some("fsr") => Generator::Fsr,
+        _ if preview() => Generator::Dlss,
+        _ => dlssfg::by_itself(),
+    }
 }
 
 pub(super) fn under_ten_gb() -> bool {
@@ -253,8 +315,38 @@ pub(in crate::settings) fn own_wait_as(on: Option<bool>) {
     OWN_WAIT.set(on);
 }
 
+const RATES: &str = "shading_rates";
+
+pub(super) fn lacks(feature: &str) -> bool {
+    #[cfg(test)]
+    if NO_RATES.get() {
+        return feature == RATES;
+    }
+    feature == RATES && !preview() && coroq_gpu::submission::shading_rates() == Some(false)
+}
+
 pub(super) fn neural_waits() -> bool {
     if preview() { tier() == Some(Tier::Rtx40) } else { nr::at_the_next_start() }
+}
+
+pub(super) fn lighter_waits() -> bool {
+    preview() || int8::at_the_next_start()
+}
+
+pub(super) fn extra_image_waits() -> bool {
+    #[cfg(any(test, feature = "overlay-shot"))]
+    if let Some(waits) = EXTRA_IMAGE_WAITS.get() {
+        return waits;
+    }
+    !preview() && !middle_image::ready()
+}
+
+pub(super) fn lighter_there() -> bool {
+    #[cfg(test)]
+    if NO_LIGHTER_FILE.get() {
+        return false;
+    }
+    preview() || int8::there()
 }
 
 pub(super) fn amd() -> bool {
@@ -263,6 +355,37 @@ pub(super) fn amd() -> bool {
 
 pub(super) fn route_visible() -> bool {
     tier().map_or_else(fg_route_shown, |t| matches!(t, Tier::Rtx20 | Tier::Rtx30))
+}
+
+pub(super) fn multiplies_by_itself() -> bool {
+    tier().unwrap_or_else(offer::tier) == Tier::Rtx50
+}
+
+pub(super) fn release_given_up() -> Option<&'static str> {
+    #[cfg(test)]
+    if let Some(release) = GIVEN_UP.get() {
+        return Some(release);
+    }
+    unlocker::release_given_up()
+}
+
+pub(super) fn streamline_presents_instead() -> bool {
+    #[cfg(test)]
+    if STREAMLINE_PRESENTS.get() {
+        return true;
+    }
+    unlocker::streamline_presents_instead()
+}
+
+pub(super) fn own_unlocker() -> Option<String> {
+    if !matches!(tier().unwrap_or_else(offer::tier), Tier::Rtx20 | Tier::Rtx30 | Tier::Rtx40 | Tier::Rtx50) {
+        return None;
+    }
+    #[cfg(test)]
+    if OWN_FILE.get() {
+        return Some("version.dll".to_owned());
+    }
+    unlocker::own_file_name()
 }
 
 pub(super) fn mfg_unlocker_visible() -> bool {
@@ -349,17 +472,19 @@ pub(super) fn unprobed_multiplier(s: &super::State, generated: u32) -> Option<St
     if xess && generated > 0 && xefg::offered().is_some() && !preview() {
         return super::fg_reason::multiplier_reason(s, generated);
     }
-    let unlocked = super::fg_reason::mfg_unlocker_env().unwrap_or(!super::launch(s).mfg_unlocker_off);
-    unprobed_limit(card, xess, route_next(s), unlocked, generated)
+    let unlocked = super::fg_reason::mfg_unlocker_env().unwrap_or(super::launch(s).mfg_unlocker);
+    let more = card == Tier::Intel || super::fg_reason::xefg_mfg_env().unwrap_or(super::launch(s).xefg_mfg);
+    unprobed_limit(card, xess.then_some(if more { xefg_mfg::MOST_GENERATED + 1 } else { 2 }), route_next(s), unlocked, generated)
 }
 
-fn unprobed_limit(card: Tier, xess: bool, route: bool, unlocked: bool, generated: u32) -> Option<String> {
-    let (name, most) = if xess {
-        ("XeSS", if card == Tier::Intel { xefg_mfg::MOST_GENERATED + 1 } else { 2 })
+fn unprobed_limit(card: Tier, xess: Option<u32>, route: bool, unlocked: bool, generated: u32) -> Option<String> {
+    let (name, most) = if let Some(most) = xess {
+        ("XeSS", most)
     } else {
         match card {
             Tier::Rtx50 => return (generated > 3).then(|| tr("fg.why.not_asked")),
             Tier::Rtx40 if unlocked => ("DLSS", unlocker::MOST_GENERATED + 1),
+            Tier::Rtx40 if (2..=unlocker::MOST_GENERATED).contains(&generated) => return super::mfg_driver::turned_off(),
             Tier::Rtx40 => ("DLSS", 2),
             Tier::Rtx30 | Tier::Rtx20 if route => ("DLSS", unlocker::route_ceiling() + 1),
             _ => ("FSR", 2),
@@ -425,32 +550,36 @@ mod tests {
     }
 
     #[test]
-    fn xess_makes_up_to_three_pictures_on_intel_and_one_on_other_cards() {
-        for (card, most) in [(Tier::Intel, 4), (Tier::Amd, 2), (Tier::Rtx50, 2)] {
-            assert_eq!(unprobed_limit(card, true, false, true, most - 1), None, "{card:?}");
-            assert!(unprobed_limit(card, true, false, true, most).is_some_and(|said| said.contains("XeSS")), "{card:?}");
+    fn xess_makes_as_many_pictures_as_it_is_told_to() {
+        for (card, most) in [(Tier::Intel, 4), (Tier::Amd, 2), (Tier::Rtx50, 4)] {
+            assert_eq!(unprobed_limit(card, Some(most), false, true, most - 1), None, "{card:?}");
+            assert!(unprobed_limit(card, Some(most), false, true, most).is_some_and(|said| said.contains("XeSS")), "{card:?}");
         }
     }
 
     #[test]
     fn an_older_rtx_card_takes_more_than_one_picture_by_its_own_route_alone() {
-        assert_eq!(unprobed_limit(Tier::Rtx30, false, true, true, unlocker::route_ceiling()), None);
-        assert!(unprobed_limit(Tier::Rtx30, false, true, true, unlocker::route_ceiling() + 1).is_some_and(|said| said.contains("DLSS")));
-        assert!(unprobed_limit(Tier::Rtx30, false, false, true, 2).is_some_and(|said| said.contains("FSR")));
+        assert_eq!(unprobed_limit(Tier::Rtx30, None, true, true, unlocker::route_ceiling()), None);
+        assert!(unprobed_limit(Tier::Rtx30, None, true, true, unlocker::route_ceiling() + 1).is_some_and(|said| said.contains("DLSS")));
+        assert!(unprobed_limit(Tier::Rtx30, None, false, true, 2).is_some_and(|said| said.contains("FSR")));
     }
 
     #[test]
     fn a_newer_rtx_card_is_not_told_a_limit_it_does_not_have() {
         for unlocked in [false, true] {
-            assert_eq!(unprobed_limit(Tier::Rtx50, false, false, unlocked, 3), None);
+            assert_eq!(unprobed_limit(Tier::Rtx50, None, false, unlocked, 3), None);
             for beyond in [4, 5, 7] {
-                assert_eq!(unprobed_limit(Tier::Rtx50, false, false, unlocked, beyond), Some(tr("fg.why.not_asked")), "{beyond}");
+                assert_eq!(unprobed_limit(Tier::Rtx50, None, false, unlocked, beyond), Some(tr("fg.why.not_asked")), "{beyond}");
             }
         }
-        assert_eq!(unprobed_limit(Tier::Rtx40, false, false, true, 5), None);
-        assert!(unprobed_limit(Tier::Rtx40, false, false, true, 6).is_some_and(|said| said.contains("×6")));
-        assert_eq!(unprobed_limit(Tier::Rtx40, false, false, false, 1), None);
-        assert!(unprobed_limit(Tier::Rtx40, false, false, false, 2).is_some_and(|said| said.contains("×2")));
+        assert_eq!(unprobed_limit(Tier::Rtx40, None, false, true, 5), None);
+        assert!(unprobed_limit(Tier::Rtx40, None, false, true, 6).is_some_and(|said| said.contains("×6")));
+        assert_eq!(unprobed_limit(Tier::Rtx40, None, false, false, 1), None);
+        for generated in 2..=unlocker::MOST_GENERATED {
+            let said = unprobed_limit(Tier::Rtx40, None, false, false, generated).expect("a reason");
+            assert!(said.contains(&tr("menu.mfg_unlocker")), "{said}");
+        }
+        assert!(unprobed_limit(Tier::Rtx40, None, false, false, 7).is_some_and(|said| said.contains("×2")));
     }
 
     #[test]
@@ -473,7 +602,7 @@ mod tests {
             assert_eq!(mfg_unlocker_visible(), card.tier == Tier::Rtx40, "{on}");
             let xess = xess_first(card.tier, false);
             assert!(!xess_first(card.tier, true), "{on}");
-            let most = (1..8).find(|&made| unprobed_limit(card.tier, xess, false, true, made).is_some());
+            let most = (1..8).find(|&made| unprobed_limit(card.tier, xess.then_some(4), false, true, made).is_some());
             let made = match card.tier {
                 Tier::Rtx50 => (Generator::Dlss, Some(4)),
                 Tier::Rtx40 => (Generator::Dlss, Some(6)),

@@ -46,7 +46,7 @@ internal sealed class JournalSession {
     internal string Phase = "starting";
     internal int Done, Total;
     internal int? EngineCode, ExitCode;
-    internal volatile int Refused;
+    internal volatile int Refused, EnginePid;
     internal string Detail, Title;
     internal bool ErrorSeen, ErrorShown;
     internal string EndedBy;
@@ -87,8 +87,13 @@ internal sealed class JournalSession {
     internal bool MfgAsked { get { lock (said) return mfgAsked; } }
     string routeTaken;
     internal string RouteTaken { get { lock (said) return routeTaken; } }
+    string mfgChosen; bool mfgChosenLoaded;
+    internal string MfgChosen { get { lock (said) return mfgChosen; } }
+    internal bool MfgChosenLoaded { get { lock (said) return mfgChosenLoaded; } }
     internal volatile bool AntiLagActive;
     internal volatile bool Fsr4Early;
+    volatile DriverWork driverWork;
+    internal DriverWork DriverWork { get { return driverWork; } }
     internal DateTime? SceneAt { get { lock (said) return sceneAt; } }
 
     internal void Push(string raw) {
@@ -97,9 +102,13 @@ internal sealed class JournalSession {
         else if (raw == "coroq-state anti-lag off") AntiLagActive = false;
         else if (raw == Fsr4Fallback.Line) Fsr4Early = true;
         else if (raw == Fsr4Fallback.Refused) Fsr4Early = false;
+        else if (raw.StartsWith(Coroq.DriverWork.Line,StringComparison.Ordinal)) driverWork = Coroq.DriverWork.Read(raw) ?? driverWork;
         else if (raw.StartsWith(Journal.StartRefused,StringComparison.Ordinal)) {
             int code;
             if (Int32.TryParse(raw.Substring(Journal.StartRefused.Length),NumberStyles.None,CultureInfo.InvariantCulture,out code)) Refused = code;
+        } else if (raw.StartsWith(Journal.EngineIs,StringComparison.Ordinal)) {
+            int id;
+            if (Int32.TryParse(raw.Substring(Journal.EngineIs.Length),NumberStyles.None,CultureInfo.InvariantCulture,out id)) EnginePid = id;
         }
         if (worldAt == 0 && raw.IndexOf("world curtain: ",StringComparison.Ordinal) >= 0 &&
             (raw.IndexOf("first frame came",StringComparison.Ordinal) >= 0 || raw.IndexOf("world curtain: down",StringComparison.Ordinal) >= 0))
@@ -111,6 +120,8 @@ internal sealed class JournalSession {
             if (word == "loading" || word == "loaded") mfgAsked = true;
             else if (word == "scene" && !sceneAt.HasValue) sceneAt = DateTime.UtcNow;
         }
+        bool loaded; string release = MfgRelease.Said(raw,out loaded);
+        if (release != null) lock (said) { mfgChosen = release; mfgChosenLoaded = loaded; }
         string route = DlssFgRtx2030.Said(raw);
         if (route != null) lock (said) { if (routeTaken == null) routeTaken = route; }
         pending.Enqueue(raw);
@@ -151,7 +162,7 @@ internal static class Journal {
     static readonly Regex Warning = new Regex(@"\bwarn(ing)?\b|\bavertissement\b",RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     static readonly string[] Table = {"settings","resolution","console","dlss","fsr","xess","mod","mods","hook","hooks","language"};
 
-    internal const string StartRefused = "coroq-state refused ";
+    internal const string StartRefused = "coroq-state refused ", EngineIs = "coroq-state engine ";
     internal static string Clean(string raw) { return Ansi.Replace(raw ?? "","").TrimEnd(); }
     internal static string LevelOf(string message) {
         message = message ?? "";

@@ -1,12 +1,16 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
+// IndicaFX and CandyBody integration adapted from Candy v1.5.1 source stand
+// be98f993ba31daf14b76654d35b8aee0ebde0852 (archive SHA-256
+// 82321c38155c4743efe7db6423adbe64db52c33305745cf5e59459c7e6652936). Candy credits its
+// Candy-LARP build, larp-more-better v0.8.1 and Beer by Foxhound via larp-more-better.
 
 use std::sync::LazyLock;
 
 use super::super::switched;
 use super::sizes::{self, Size};
 use super::{Item, card, input_rows, key_layout, launch, number, option, pad_menu_name, sharpening, size_words, tell, tr, wanted};
-use crate::framewarp;
+use crate::{body_shape, candyfx, framewarp};
 use crate::modules::input::gameinput::{kbm_ignore, mouse};
 use crate::modules::media::{
     audio::{self, Latency},
@@ -20,16 +24,16 @@ use crate::modules::system::{
 };
 use crate::settings::padmap::PAD_CONTEXTS;
 use crate::settings::profile_text::{BENCH_PLACES, MenuOpen, MouseSettings, PadEffectSettings, PromptStyle, VehicleCamera, alert_mode};
-use crate::settings::switches::{self, SWITCHES};
+use crate::settings::switches::{self, EXTRA_IMAGE_STEPS, FOR_RECONSTRUCTION, SWITCHES, UNLOCKER_VERSION};
 use crate::settings::{Opt, State, bindings, editor, frame_rate_20_offered, lang, profile, withdrawn};
 use coroq_game::settings::{Target, unpack_size};
 use coroq_gpu::memory::{card_budget::limits, pager::texture_budget};
 use coroq_gpu::overlay::{self, advisor};
 use coroq_gpu::platform::processors::{Background, background_forced};
 use coroq_gpu::presentation::{
-    antilag,
+    antilag, color_filter,
     display::{self, Aspect, Shape, WideUi},
-    framegen::automatic,
+    framegen::{automatic, unlocker},
     hdr,
     low_latency::Row,
     upscale::{regeneration, rr},
@@ -262,17 +266,12 @@ pub(super) fn multiplier_word(text: &str) -> Option<String> {
     (!n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())).then(|| format!("\u{d7}{n}"))
 }
 
-const SEGMENTS: [&str; 11] = [
+const SEGMENTS: [&str; 6] = [
     "upscaler",
     "taa",
     "frame_generator",
     "reflex",
-    "directional_screen_space_shadow_quality",
-    "world_height_shadow_quality",
-    "ssro_sample_count",
     "decoration_resolution_shift",
-    "water_reflection_res_x",
-    "water_reflection_res_y",
     "sync_interval",
 ];
 
@@ -433,19 +432,35 @@ pub(in crate::settings::menu) fn on_word(at: usize) -> Option<usize> {
     (words.len() == 2 && words.contains(&"off")).then(|| words.iter().position(|&w| w == "on")).flatten()
 }
 
+pub(super) fn own_file_alone(item: Item) -> bool {
+    matches!(item, Item::Switch(at) if SWITCHES[usize::from(at)].key == UNLOCKER_VERSION) && card::multiplies_by_itself()
+}
+
 fn switch_row(s: &State, at: usize) -> Choices {
     let picked = usize::from(launch(s).switches[at]);
     if let Some(on) = on_word(at) {
         return switch(picked == on);
     }
     let sw = &SWITCHES[at];
+    let own_too = |words: &[&str]| words[picked] == unlocker::OWN || card::own_unlocker().is_some();
+    let words = match sw.words {
+        [listed @ .., unlocker::OWN] if !own_too(sw.words) => listed,
+        all => all,
+    };
+    if own_file_alone(Item::Switch(at as u8)) {
+        let own = words.contains(&unlocker::OWN).then(|| switch_name(sw.key, unlocker::OWN));
+        let names = std::iter::once(switch_name(sw.key, sw.words[0])).chain(own).collect();
+        return Choices::new(names, Some(usize::from(sw.words[picked] == unlocker::OWN)), list_or(Look::Steps));
+    }
     let look = match sw.key {
         "tree_distance" => Look::Levels,
-        "fsr_version" | "rr_model" | "rt_tuning" | "truekeys" => list_or(Look::Steps),
+        "fsr_version" | "rr_model" | "rt_tuning" | "truekeys" | FOR_RECONSTRUCTION | UNLOCKER_VERSION | EXTRA_IMAGE_STEPS => {
+            list_or(Look::Steps)
+        }
         _ if sw.words.len() <= 3 => Look::Segments,
         _ => Look::Steps,
     };
-    Choices::new(sw.words.iter().map(|word| switch_name(sw.key, word)).collect(), Some(picked), look)
+    Choices::new(words.iter().map(|word| switch_name(sw.key, word)).collect(), Some(picked), look)
 }
 
 fn hdr_peak(screen: hdr::ScreenHdr) -> Choices {
@@ -458,6 +473,12 @@ fn hdr_peak(screen: hdr::ScreenHdr) -> Choices {
     let now = hdr::peak_forced().unwrap_or_else(hdr::next_peak);
     Choices::new(hdr::PEAKS.iter().map(|&n| name(n)).collect(), hdr::PEAKS.iter().position(|&n| n == now), Look::Steps)
         .or(|| name(now))
+}
+
+fn filter_steps(now: u32) -> Choices {
+    let name = |percent: u32| if percent == 0 { tr("off") } else { self::percent(percent) };
+    let steps = color_filter::PERCENTS;
+    Choices::new(steps.iter().map(|&p| name(p)).collect(), steps.iter().position(|&p| p == now), Look::Levels).or(|| name(now))
 }
 
 fn hdr_paper() -> Choices {
@@ -547,10 +568,16 @@ fn rising(item: Item) -> Vec<usize> {
 }
 
 pub(in crate::settings::menu) fn stored(item: Item, k: usize) -> usize {
+    if own_file_alone(item) && k > 0 {
+        return words_of(item).len() - 1;
+    }
     rising(item).get(k).copied().unwrap_or(k)
 }
 
 pub(in crate::settings::menu) fn choices_in(s: &State, p: &profile::Profile, item: Item) -> Option<Choices> {
+    if item == Item::AchFilter {
+        return Some(super::super::achievements::filter_choices(s));
+    }
     let own = as_stored(s, p, item)?;
     let order = rising(item);
     if order.len() != own.names.len() {
@@ -586,6 +613,10 @@ fn as_stored(s: &State, p: &profile::Profile, item: Item) -> Option<Choices> {
             let mode = super::visible::hdr_shown();
             let names = hdr::Mode::ALL.iter().map(|&m| tr(super::words::hdr_mode_key(m))).collect();
             Choices::new(names, Some(mode.index()), Look::Segments)
+        }
+        Item::ColorFilter => filter_steps(color_filter::shown()),
+        Item::HdrLook => {
+            keyed(["menu.hdr_look.original", "menu.hdr_look.soft", "menu.hdr_look.contrast"], hdr::look_shown().index(), list_or(Look::Steps))
         }
         Item::HdrPeak => hdr_peak(hdr::screen_hdr()),
         Item::HdrPaper => hdr_paper(),
@@ -649,8 +680,8 @@ fn as_stored(s: &State, p: &profile::Profile, item: Item) -> Option<Choices> {
             Choices::new(names, all.iter().position(|&edges| edges == framewarp::edges()), Look::Segments)
         }
         Item::DlssFgRoute => switch(l.fg_route),
-        Item::XefgMfg => switch(!l.xefg_mfg_off),
-        Item::MfgUnlocker => switch(super::fg_reason::mfg_unlocker_env().unwrap_or(!l.mfg_unlocker_off)),
+        Item::XefgMfg => switch(super::fg_reason::xefg_mfg_env().unwrap_or(l.xefg_mfg)),
+        Item::MfgUnlocker => switch(super::fg_reason::mfg_unlocker_env().unwrap_or(l.mfg_unlocker)),
         Item::BackgroundCap => {
             let all = editor::BACKGROUND_CAPS;
             let names = all.iter().map(|&rate| if rate == 0 { tr("off") } else { fps(&rate.to_string()) }).collect();
@@ -695,6 +726,8 @@ fn as_stored(s: &State, p: &profile::Profile, item: Item) -> Option<Choices> {
         Item::SimpleClose => switch(p.simple_close),
         Item::SimpleBackground => switch(p.simple_background),
         Item::SimpleTopCenter => switch(p.simple_top_center),
+        Item::SimpleFps => switch(p.simple_fps),
+        Item::FlowShown => switch(p.flow_shown),
         Item::Opacity => percents(&opacity_steps(p.opacity), p.opacity, Look::Slider),
         Item::PanelScale => {
             let steps: Vec<u16> = PANEL_SCALES.iter().map(|&v| u16::from(v)).collect();
@@ -722,7 +755,8 @@ fn as_stored(s: &State, p: &profile::Profile, item: Item) -> Option<Choices> {
         Item::Measure => switch(coroq_gpu::diag::session::measuring()),
         Item::KeyLayout => {
             let names = ["menu.keys.layout.classic", "menu.keys.layout.action"].map(tr).to_vec();
-            Choices::new(names, key_layout(p), Look::Segments).or(|| tr("menu.keys.layout.custom"))
+            let other = if p.base == bindings::Base::Unknown { "menu.keys.layout.unknown" } else { "menu.keys.layout.custom" };
+            Choices::new(names, key_layout(p), Look::Segments).or(|| tr(other))
         }
         Item::KeyContext => {
             let names = bindings::Context::ALL.iter().map(|c| tr(&format!("menu.keys.context.{}", c.word()))).collect();
@@ -795,9 +829,28 @@ fn as_stored(s: &State, p: &profile::Profile, item: Item) -> Option<Choices> {
         }
         Item::Dlc => switch(p.dlc.enabled),
         Item::DlcAddon(at) => switch(p.dlc.owned(usize::from(at))),
+        Item::BodyWho => keyed(["candybody.who.lucia", "candybody.who.jason"], s.menu.body_who, Look::Segments),
+        Item::Body(at) => {
+            let limit = body_shape::BODY[usize::from(at)].limit;
+            let steps: Vec<i16> = (-limit..=limit).collect();
+            percents(&steps, body_shape::percent(s.menu.body_who, usize::from(at)), Look::Slider)
+        }
+        Item::Fx(at) => {
+            let (row, now) = (&candyfx::ROWS[usize::from(at)], candyfx::value(usize::from(at)));
+            match row.unit {
+                candyfx::Unit::Switch => switch(now != 0),
+                candyfx::Unit::Percent => percents(&row.steps(), now, Look::Slider),
+                candyfx::Unit::Kelvin => {
+                    let steps = row.steps();
+                    let names = steps.iter().map(|kelvin| format!("{kelvin} K")).collect();
+                    Choices::new(names, steps.iter().position(|&kelvin| kelvin == now), Look::Slider)
+                }
+            }
+        }
         Item::Title(_)
         | Item::Fold(_)
         | Item::Picker
+        | Item::BodyReset
         | Item::CycleKey
         | Item::Hotkey
         | Item::Limiter
@@ -806,10 +859,14 @@ fn as_stored(s: &State, p: &profile::Profile, item: Item) -> Option<Choices> {
         | Item::PadButton(_)
         | Item::ResetPad
         | Item::Restart
+        | Item::AchFilter
+        | Item::AchTrophy
+        | Item::AchEntry(_)
+        | Item::AchInfo(_)
         | Item::About(_) => return None,
     })
 }
 
 pub(super) fn switch_forced(at: usize) -> Option<&'static str> {
-    switches::forced(at).then(|| SWITCHES[at].env)
+    switches::forced_by(at)
 }

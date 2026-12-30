@@ -20,12 +20,14 @@ const LOW: usize = 2;
 const CPU: usize = 3;
 const GPU: usize = 4;
 const VRAM: usize = 5;
+pub(super) const NAME: usize = 6;
+pub(super) const WORD: usize = 7;
 
 #[derive(Default)]
-pub(in crate::overlay) struct Widest(Cell<[f32; 6]>);
+pub(in crate::overlay) struct Widest(Cell<[f32; 8]>);
 
 impl Widest {
-    fn keep(&self, place: usize, width: f32) -> f32 {
+    pub(super) fn keep(&self, place: usize, width: f32) -> f32 {
         let mut all = self.0.get();
         all[place] = all[place].max(width);
         self.0.set(all);
@@ -77,8 +79,9 @@ pub(super) fn draw(pen: &mut Pen, i: &Inputs) -> ([f32; 2], Option<GraphAt>) {
     }
     let width = x + SIDE * s;
     let mut height = HEIGHT * s;
-    if let Some(note) = i.note() {
-        height = pen.note(&note, SIDE * s, height - 4.0 * s, width - 2.0 * SIDE * s) + 14.0 * s;
+    let notes = i.notes();
+    if !notes.is_empty() {
+        height = pen.notes(&notes, SIDE * s, height - 4.0 * s, width - 2.0 * SIDE * s) + 14.0 * s;
     }
     ([width, height], Some(GraphAt { rect: graph, guides: Vec::new(), bare: pen.bare }))
 }
@@ -91,17 +94,24 @@ fn hero(pen: &mut Pen, w: &Words, rate: &Rate, left: f32, keep: &impl Fn(usize, 
     figures::hero(pen.out, pen.font, Style::HeroBand, left, base, &number, color);
     let x = left + keep(HERO, figures::hero_width(pen.font, Style::HeroBand, &number)) + BESIDE * s;
     let muted = ink(pen.inks.muted, 1.0);
-    if let Some((number, word)) = second_of(rate, w) {
-        let x = figures::caps(pen.out, pen.font, x, base, &w.fps, muted) + (BESIDE + PAIR) * s;
+    if let Some((number, word)) = pen.second_of(rate, w, Style::Second, f32::INFINITY) {
+        let mut x = figures::caps(pen.out, pen.font, x, base, &w.fps, muted);
+        let kind = pen.flow_above(rate, w, f32::INFINITY);
+        let named = keep(NAME, kind.as_deref().map_or(0.0, |kind| WORD_GAP * s + pen.width(Style::Label, kind)));
+        if let Some(kind) = &kind {
+            pen.text(Style::Label, x + WORD_GAP * s, base, kind, pen.inks.muted);
+        }
+        x += named + (BESIDE + PAIR) * s;
         figures::hero(pen.out, pen.font, Style::Second, x, base, &number, color);
         let x = x + keep(SECOND, figures::hero_width(pen.font, Style::Second, &number)) + PAIR * s;
-        return pen.text(Style::Label, x, base, &word, pen.inks.muted);
+        let end = pen.text(Style::Label, x, base, &word, pen.inks.muted);
+        return x + keep(WORD, end - x);
     }
     let unit = pen.base(figures::UNIT, (HEIGHT / 2.0 - 15.0) * s, 12.0);
     let end = figures::caps(pen.out, pen.font, x, unit, &w.fps, muted);
     let what = rate.beside().map_or(x, |what| {
         let base = pen.base(Style::Count, (HEIGHT / 2.0 + 1.0) * s, 14.0);
-        pen.beside(w, what, x, base)
+        pen.beside(w, what, [x, f32::INFINITY], base)
     });
     x + keep(SECOND, end.max(what) - x)
 }

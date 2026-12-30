@@ -1,20 +1,28 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
+// IndicaFX and CandyBody integration adapted from Candy v1.5.1 source stand
+// be98f993ba31daf14b76654d35b8aee0ebde0852 (archive SHA-256
+// 82321c38155c4743efe7db6423adbe64db52c33305745cf5e59459c7e6652936). Candy credits its
+// Candy-LARP build, larp-more-better v0.8.1 and Beer by Foxhound via larp-more-better.
 
 pub(crate) mod asset_pass;
 pub(crate) mod asset_requests;
 pub(crate) mod audio_start;
+pub(crate) mod bench_clock;
 pub(crate) mod bench_menu;
+pub(crate) mod bone_numbers;
 pub(crate) mod camera_fov;
 pub(crate) mod console_pace;
 pub(crate) mod content_reload;
 pub(crate) mod copy_back;
+mod counted_draws;
 pub(crate) mod cutscene_bars;
 pub(crate) mod density;
 pub(crate) mod exposure;
 pub(crate) mod far_lights;
 pub(crate) mod fence_wait;
 pub(crate) mod first_person;
+pub(crate) mod followers;
 pub(crate) mod frame_constants;
 mod frame_pages;
 mod frame_sizes;
@@ -22,20 +30,31 @@ pub(crate) mod hdr_highlights;
 pub(crate) mod heap_events;
 pub(crate) mod indoors;
 pub(crate) mod instance_list;
+mod instance_masks;
 mod jitter_steps;
 pub(crate) mod job_pool;
 pub(crate) mod job_queue;
 pub(crate) mod job_waits;
+pub(crate) mod last_collection;
 mod lasting_pools;
+pub(crate) mod light_count;
 pub(crate) mod loading_draw;
+pub(crate) mod looks_watch;
+pub(crate) mod many_doors;
 pub(crate) mod map_stage;
+pub(crate) mod marked_last;
 pub(crate) mod mips;
 pub(crate) mod missing_parts;
 pub(crate) mod mixer_lock;
 pub(crate) mod model_check;
 pub(crate) mod model_info;
+pub(crate) mod moving_lamps;
 pub(crate) mod near_detail;
+pub(crate) mod next_body;
+pub(crate) mod next_cloth;
 pub(crate) mod object_distances;
+pub(crate) mod opening_movies;
+pub(crate) mod packet_list;
 pub(crate) mod phone_exposure;
 pub(crate) mod pieces;
 pub(crate) mod pool_full;
@@ -47,21 +66,32 @@ pub(crate) mod ray_scene;
 pub(crate) mod record_pools;
 pub(crate) mod reflections;
 pub(crate) mod release_lists;
+pub(crate) mod save_wait;
 pub(crate) mod scene_queue;
 pub(crate) mod screen;
 pub(crate) mod screen_fx;
 pub(crate) mod shadow_census;
+pub(crate) mod shadow_programs;
 pub(crate) mod small_constants;
 pub(crate) mod small_objects;
+pub(crate) mod sound_effects;
+pub(crate) mod sound_orders;
+pub(crate) mod spare_threads;
 pub(crate) mod spin_fixes;
+pub(crate) mod step_lock;
+pub(crate) mod still_lamps;
 pub(crate) mod stream_pace;
 mod stream_pool;
 mod structure_room;
 pub(crate) mod subrender;
 pub(crate) mod sun_shadows;
 pub(crate) mod target_layout;
+pub(crate) mod title_cards;
+#[cfg(test)]
+mod lost_returns;
 #[cfg(test)]
 mod title_image;
+pub(crate) mod title_levels;
 pub(crate) mod title_release;
 pub(crate) mod tree_detail;
 pub(crate) mod trees;
@@ -649,14 +679,17 @@ pub fn render_phases(blake3_hex: &str, base: usize) {
     let named = coroq_telemetry::ON || coroq_hle::diag::card_time::profile_on() || coroq_hle::diag::gpu_markers::on();
     let chosen = coroq_hle::dispatch_overlap::follows_skinning()
         || coroq_hle::lists_noted::by_phase()
-        || coroq_hle::depth_first_by_phase();
+        || coroq_hle::depth_first_by_phase()
+        || coroq_hle::depth_map_by_phase()
+        || coroq_hle::triangle_lists_by_phase();
     let followed = coroq_hle::diag::frame_chain::on() || coroq_hle::tape::on();
     if !chosen && !named && !followed {
         return;
     }
     const WITHOUT: &str = "the zones of the card's time are not grouped by the title's phases, an Intel card runs the \
-                           title's small dispatches one by one, no list is noted for other threads, and no draw goes \
-                           depth first";
+                           title's small dispatches one by one, no list is noted for other threads, no draw goes \
+                           depth first, the title's map of depths is not made again, and no draw is made from lists \
+                           of triangles unless all are";
     let Some(phases) = coroq_game::hooks::find_build_hooks(blake3_hex).and_then(|h| h.render_phases) else {
         tracing::warn!("hook: none for this build (render phases): {WITHOUT}");
         return;
@@ -737,6 +770,8 @@ extern "system" fn frame_token_posting(token: u64) -> u64 {
     let original: extern "system" fn(u64) -> u64 = unsafe { std::mem::transmute(POST_FRAME_TOKEN.load(Ordering::Acquire)) };
     coroq_hle::reflex::frame_posted(token);
     coroq_hle::dlss::render_frame_begins();
+    coroq_hle::rt_tuning::render_frame_begins();
+    shadow_programs::render_frame_begins();
     original(token)
 }
 
@@ -758,6 +793,7 @@ pub fn reflex(blake3_hex: &str, base: usize) {
                 tracing::debug!("hook: {name} at title+{:#x} (Reflex)", f.rva);
                 if std::ptr::eq(original, &POST_FRAME_TOKEN) {
                     coroq_hle::dlss::render_thread_hooked();
+                    coroq_hle::rt_tuning::render_thread_hooked();
                 }
             }
             Err(e) => tracing::warn!("hook: {name} at title+{:#x} not placed: {e}; {without}", f.rva),
@@ -1553,7 +1589,9 @@ extern "system" fn settings_applied(manager: usize, settings: usize, flag: u32) 
     unsafe { coroq_hle::settings::applying(settings as *mut u8) };
     let original: extern "system" fn(usize, usize, u32) -> u64 =
         unsafe { std::mem::transmute(SETTINGS_APPLY.load(Ordering::Acquire)) };
-    original(manager, settings, flag)
+    let result = original(manager, settings, flag);
+    title_levels::applied();
+    result
 }
 
 #[cfg(feature = "diagnostics")]
@@ -1565,6 +1603,9 @@ extern "system" fn settings_updated(manager: usize) -> u64 {
 
 extern "system" fn settings_asked(manager: usize) -> u64 {
     unsafe { coroq_hle::settings::asking(manager) };
+    if coroq_hle::settings::levels::taken_here() {
+        title_levels::applied();
+    }
     let original: extern "system" fn(usize) -> u64 = unsafe { std::mem::transmute(SETTINGS_ASK.load(Ordering::Acquire)) };
     original(manager)
 }
@@ -1657,6 +1698,9 @@ pub fn settings(blake3_hex: &str, base: usize) {
         }
     }
     coroq_hle::settings::hooked(m, live);
+    if live {
+        coroq_hle::body_shape::install_for(blake3_hex, base);
+    }
     coroq_hle::settings::world_lod_at(base + m.world_lod_scale);
 }
 
@@ -1809,6 +1853,7 @@ extern "system" fn planes_written_back(player: u64, b: u64, c: u64, d: u64) -> u
         coroq_hle::textures::events::video_skipped(VideoSkip::SetIndex);
         return result;
     }
+    unsafe { title_cards::frame_decoded(p, set, p.add(sets_at + set_stride * set as usize), plane_stride) };
     let mut present = Vec::with_capacity(planes);
     for plane in 0..planes {
         let (buffer, allocate) = unsafe {

@@ -7,7 +7,7 @@ use std::time::Instant;
 use windows::Win32::Graphics::Direct3D12::ID3D12Resource;
 use windows::core::Interface;
 
-use super::{KEPT_RECENT, Name, Store};
+use super::{Name, Store, recent};
 use crate::diag::turns::Turns;
 use crate::textures::heap;
 
@@ -91,7 +91,8 @@ impl Store {
             }
             Scan::Beside => self.kept.values().map(|k| k.piece.or_else(|| made(k).and_then(heap::piece_of))).collect(),
         };
-        let recent = |k: &Kept| now.saturating_duration_since(k.at) < KEPT_RECENT;
+        let time = recent::time();
+        let recent = |k: &Kept| now.saturating_duration_since(k.at) < time;
         let of = |((&since, k), piece): ((&u64, &Kept), _)| KeptPiece { since, moment: k.moment, recent: recent(k), piece };
         self.kept.iter().zip(pieces).map(of).collect()
     }
@@ -144,7 +145,7 @@ mod tests {
         assert!(store.find(name(1), &key, 0).is_some());
         assert_eq!(told(&store), [kept(1, true), kept(3, true), kept(4, true), kept(5, true)]);
         keep(&mut store, 1);
-        store.kept.get_mut(&1).unwrap().at -= KEPT_RECENT;
+        store.kept.get_mut(&1).unwrap().at -= recent::USUAL;
         assert_eq!(told(&store), [(1, false, true), kept(3, true), kept(4, true), kept(5, true), kept(6, true)]);
         assert_eq!(store.drop_kept(3, 1), Some(64 << 10));
         assert_eq!((told(&store).len(), store.kept_bytes), (4, 4 * (64 << 10)));

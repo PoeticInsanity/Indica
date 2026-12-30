@@ -7,7 +7,6 @@ use super::deferred_record::{Arg, Pipe};
 
 const SRV: u8 = Arg::Srv as u8;
 const CBV: u8 = Arg::Cbv as u8;
-const UAV: u8 = Arg::Uav as u8;
 const TABLE: u8 = Arg::Table as u8;
 const CONSTANTS: u8 = TABLE + 1;
 
@@ -91,39 +90,60 @@ pub(super) fn told(words: &[u64]) -> Told {
     told
 }
 
-pub(super) fn issue(words: &[u64], pipe: Pipe, l: &ID3D12GraphicsCommandList) {
-    let compute = pipe == Pipe::Compute;
+pub(super) enum Argument<'a> {
+    View(Arg, u32, u64),
+    Constants(u32, u32, &'a [u32]),
+}
+
+pub(super) fn each<'a>(words: &'a [u64], mut each: impl FnMut(Argument<'a>)) {
     let mut rest = words;
     while let [head, after @ ..] = rest {
         let (kind, param) = (*head as u8, (head >> 8) as u32 & 0xFF_FFFF);
         if kind == CONSTANTS {
             let (at, count) = ((head >> 32) as u32 & 0xFFFF, (head >> 48) as usize);
             let (values, next) = after.split_at(count.div_ceil(2));
-            unsafe {
-                if compute {
-                    l.SetComputeRoot32BitConstants(param, count as u32, values.as_ptr().cast(), at);
-                } else {
-                    l.SetGraphicsRoot32BitConstants(param, count as u32, values.as_ptr().cast(), at);
-                }
-            }
+            each(Argument::Constants(param, at, unsafe { std::slice::from_raw_parts(values.as_ptr().cast(), count) }));
             rest = next;
             continue;
         }
         let [value, next @ ..] = after else { return };
-        let table = D3D12_GPU_DESCRIPTOR_HANDLE { ptr: *value };
-        unsafe {
-            match (kind, compute) {
-                (TABLE, true) => l.SetComputeRootDescriptorTable(param, table),
-                (TABLE, false) => l.SetGraphicsRootDescriptorTable(param, table),
-                (SRV, true) => l.SetComputeRootShaderResourceView(param, *value),
-                (SRV, false) => l.SetGraphicsRootShaderResourceView(param, *value),
-                (CBV, true) => l.SetComputeRootConstantBufferView(param, *value),
-                (CBV, false) => l.SetGraphicsRootConstantBufferView(param, *value),
-                (UAV, true) => l.SetComputeRootUnorderedAccessView(param, *value),
-                (UAV, false) => l.SetGraphicsRootUnorderedAccessView(param, *value),
-                _ => debug_assert!(false, "a root argument of no kind"),
-            }
-        }
+        let kind = match kind {
+            TABLE => Arg::Table,
+            SRV => Arg::Srv,
+            CBV => Arg::Cbv,
+            _ => Arg::Uav,
+        };
+        each(Argument::View(kind, param, *value));
         rest = next;
     }
+}
+
+pub(super) fn set(l: &ID3D12GraphicsCommandList, compute: bool, kind: Arg, param: u32, value: u64) {
+    let table = D3D12_GPU_DESCRIPTOR_HANDLE { ptr: value };
+    unsafe {
+        match (kind, compute) {
+            (Arg::Table, true) => l.SetComputeRootDescriptorTable(param, table),
+            (Arg::Table, false) => l.SetGraphicsRootDescriptorTable(param, table),
+            (Arg::Srv, true) => l.SetComputeRootShaderResourceView(param, value),
+            (Arg::Srv, false) => l.SetGraphicsRootShaderResourceView(param, value),
+            (Arg::Cbv, true) => l.SetComputeRootConstantBufferView(param, value),
+            (Arg::Cbv, false) => l.SetGraphicsRootConstantBufferView(param, value),
+            (Arg::Uav, true) => l.SetComputeRootUnorderedAccessView(param, value),
+            (Arg::Uav, false) => l.SetGraphicsRootUnorderedAccessView(param, value),
+        }
+    }
+}
+
+pub(super) fn issue(words: &[u64], pipe: Pipe, l: &ID3D12GraphicsCommandList) {
+    let compute = pipe == Pipe::Compute;
+    each(words, |argument| match argument {
+        Argument::View(kind, param, value) => set(l, compute, kind, param, value),
+        Argument::Constants(param, at, values) => unsafe {
+            if compute {
+                l.SetComputeRoot32BitConstants(param, values.len() as u32, values.as_ptr().cast(), at);
+            } else {
+                l.SetGraphicsRoot32BitConstants(param, values.len() as u32, values.as_ptr().cast(), at);
+            }
+        },
+    });
 }

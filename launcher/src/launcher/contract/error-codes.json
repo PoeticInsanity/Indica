@@ -292,12 +292,27 @@
       "about": "No error code has that name.",
       "fix": "Run coroq-cli explain for the list of codes."
     },
+    "usage.profile-folder": {
+      "exit": {
+        "coroq-cli": 2,
+        "coroq-engine": 1
+      },
+      "about": "COROQ_PROFILE_DIR names the folder Indica uses in place of the usual profile. What it holds is not the full path of a folder, so nothing was opened.",
+      "fix": "Give COROQ_PROFILE_DIR a full path, such as C:\\Indica-test, or remove the variable to use the usual profile."
+    },
     "usage.unknown-profile": {
       "exit": {
         "coroq-cli": 2
       },
       "about": "--profile names no preset and no agent profile.",
       "fix": "Run coroq-cli profile list for the names, or give a preset's name as the launcher shows it."
+    },
+    "usage.unknown-route": {
+      "exit": {
+        "coroq-cli": 2
+      },
+      "about": "COROQ_BENCH_ROUTE names no route of this package's benchmark.",
+      "fix": "Take a name from the message, or unset COROQ_BENCH_ROUTE to fly the usual route."
     },
     "usage.removed": {
       "exit": {

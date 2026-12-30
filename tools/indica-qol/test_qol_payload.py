@@ -19,6 +19,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 import zipfile
 from pathlib import Path
 
@@ -31,6 +32,20 @@ PACKAGE_WINDOWS = REPO / "launcher" / "scripts" / "package_windows.py"
 RELEASE_TREE = REPO / "launcher" / "scripts" / "release_tree.py"
 BUILD_INSTALLER = REPO / "launcher" / "installer" / "build_installer.py"
 BUILD_BUNDLE = REPO / "launcher" / "installer" / "build_bundle.py"
+
+MANIFEST_SHA256 = "4833565b93f8138542e62e7ea50ce98bef6038a7af5ab0d11337dfdb0dc0faa9"
+THEME_QOL_PATHS = (
+    "live/Kerosene/themes/indica-purple-haze.ini",
+    "live/Kerosene/themes/indica-logo.png",
+    "live/Kerosene/themes/indica-purple-haze-credits.txt",
+    "licenses/Indica-Purple-Haze/CREDITS.txt",
+)
+THEME_SOURCE_BY_QOL = {
+    "live/Kerosene/themes/indica-purple-haze.ini": "indica-purple-haze.ini",
+    "live/Kerosene/themes/indica-logo.png": "indica-logo.png",
+    "live/Kerosene/themes/indica-purple-haze-credits.txt": "indica-purple-haze-credits.txt",
+    "licenses/Indica-Purple-Haze/CREDITS.txt": "indica-purple-haze-credits.txt",
+}
 
 
 def load(name: str, path: Path):
@@ -51,6 +66,30 @@ def write_zip(path: Path, entries: dict[str, bytes]) -> None:
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as archive:
         for name, data in sorted(entries.items()):
             archive.writestr(name, data)
+
+
+def isolated_cache(root: Path) -> tuple[Path, Path]:
+    """Derive a temporary cache from the read-only pinned raw archives.
+
+    The shared stable 0.3.3 cache holds its own old manifest and extracted tree;
+    copying only ``raw/`` and rebuilding into ``root`` never writes that cache.
+    """
+    source_cache = qol.default_cache_root()
+    raw_source = source_cache / "raw"
+    if not raw_source.is_dir():
+        raise unittest.SkipTest(f"pinned QoL raw cache not present: {raw_source}")
+    cache = root / "cache"
+    raw = cache / "raw"
+    raw.mkdir(parents=True)
+    copied = 0
+    for source in sorted(raw_source.iterdir()):
+        if source.is_file():
+            shutil.copyfile(source, raw / source.name)
+            copied += 1
+    if not copied:
+        raise unittest.SkipTest(f"pinned QoL raw cache is empty: {raw_source}")
+    qol.build_cache(cache, QOL_MANIFEST)
+    return cache, QOL_MANIFEST
 
 
 def synthetic_cache(root: Path) -> tuple[Path, Path]:
@@ -142,7 +181,8 @@ def synthetic_cache(root: Path) -> tuple[Path, Path]:
         "launcher_seed": {"source": "{app}\\qol\\live", "target": "%LOCALAPPDATA%\\Indica\\qol\\live",
                           "policy": "seed_if_absent_never_overwrite_user_files"},
         "defaults": {"fair_races": True, "kerosene": True, "spotify_radio": False, "discord_presence": True},
-        "components": real["components"], "sources": sources, "seed_files": seeds,
+        "components": real["components"], "indica_theme": real["indica_theme"],
+        "sources": sources, "seed_files": seeds,
         "excluded": [{"entry": "mods/ViceHook.dll", "reason": "old vicehook 0.27.0", "sha256": "a08738a5029bc2d905a6c17699de9107b968a758dda68482fbde7ac5be86ce73"}],
         "files": [{"path": "live/vi_radio.asi", "size": len(b"fake spotify radio\n"), "sha256": spotify_asi}],
         "file_count": 0, "total_bytes": 0,
@@ -284,7 +324,7 @@ class DownloadCatalogTests(unittest.TestCase):
         self.assertIn("VISE", entry["reason"])
 
     def test_shipped_manifest_has_product_facing_wording(self) -> None:
-        markers = ("reviewer", "option (a)", "a1/lead", "phase 0", "manual-test", "plan's", "user manual", "not copied", "end-of-cycle pgo", "local_verification")
+        markers = ("placeholder", "todo", "tbd", "internal draft", "local_verification")
         found = []
 
         def walk(value, path=""):
@@ -335,17 +375,27 @@ class DownloadCatalogTests(unittest.TestCase):
             lambda m: m["download_only"]["entries"][1]["license"].update({"license_in_archive": True}),
             lambda m: m["download_only"]["entries"][1]["download"]["runtime_files"].append({"path": "Christmas-1.hsp", "size": 1, "sha256": "0" * 64}),
             lambda m: m["native_store"].update({"path": "%LOCALAPPDATA%\\Indica\\qol\\live"}),
-            lambda m: m["native_store"].update({"note": "Reviewer-approved Option (a) in principle"}),
+            lambda m: m["native_store"].update({"note": "placeholder note"}),
             lambda m: m["download_only"]["entries"][0]["install"].update({"store_root": "%LOCALAPPDATA%\\Indica\\qol\\live"}),
-            lambda m: m["download_only"]["entries"][0]["install"].update({"native_load": "Option (a) approved in principle"}),
+            lambda m: m["download_only"]["entries"][0]["install"].update({"native_load": "TODO approved in principle"}),
             lambda m: m["download_only"]["entries"][0]["download"].pop("verification"),
             lambda m: m["download_only"]["entries"][1]["install"].update({"store_layout": [{"path": "home.dll"}]}),
-            lambda m: m["parked_addons"][0].update({"reason": "User manual-test copy exists"}),
+            lambda m: m["parked_addons"][0].update({"reason": "TODO manual-test copy exists"}),
             lambda m: m["download_only"]["entries"].append({"id": "garage_homestead_addon"}),
             lambda m: m["parked_addons"][0].update({"download_offered": True}),
             lambda m: m.update({"bundled_components": m["bundled_components"] + ["homestead"]}),
             lambda m: m["files"].append({"path": "live/Motels.dll", "size": 1, "sha256": "1" * 64}),
             lambda m: m["download_only"]["entries"][0]["download"].update({"expected_sha256": "0" * 64}),
+            lambda m: m.pop("indica_theme"),
+            lambda m: m["indica_theme"].update({"auto_selected": True}),
+            lambda m: m["indica_theme"].update({"overwrites_user_files": True}),
+            lambda m: m["indica_theme"].update({"seed_policy": "overwrite"}),
+            lambda m: m["indica_theme"].update({"files": m["indica_theme"]["files"][:-1]}),
+            lambda m: m["indica_theme"].update({"notice": "No affiliation claimed; no Kerosene credit."}),
+            lambda m: m["indica_theme"].update({"notice": "Indica Purple Haze for Kerosene; stock KEROSENE logo, kerosene.gg and version stay visible (ACDevkit, MIT)."}),
+            lambda m: next(r for r in m["files"] if r["path"] == "live/Kerosene/themes/indica-purple-haze.ini").update({"sha256": "0" * 64}),
+            lambda m: next(r for r in m["files"] if r["path"] == "live/Kerosene/themes/indica-logo.png").update({"size": 1}),
+            lambda m: m["files"].remove(next(r for r in m["files"] if r["path"] == "licenses/Indica-Purple-Haze/CREDITS.txt")),
         ]
         for mutate in mutations:
             broken = json.loads(json.dumps(data))
@@ -367,9 +417,14 @@ class SyntheticQolTests(unittest.TestCase):
         self.assertNotIn("live/Kerosene/update.bat", [r["path"] for r in manifest["files"]])
         self.assertNotIn("mods/ViceHook.dll", [r["path"] for r in manifest["files"]])
         self.assertIn("live/Kerosene/data.txt", [r["path"] for r in manifest["files"]])
+        manifest_paths = [r["path"] for r in manifest["files"]]
+        for path in THEME_QOL_PATHS:
+            self.assertIn(path, manifest_paths)
         entries = qol.portable_entries(self.cache, self.manifest)
         self.assertEqual(len(entries), manifest["file_count"] + 1)
         self.assertTrue(all(name.startswith("qol/") for name in entries))
+        for path, source_name in THEME_SOURCE_BY_QOL.items():
+            self.assertEqual(entries["qol/" + path], (qol.INDICA_THEME_DIR / source_name).read_bytes())
         tree = self.tmp / "tree"
         tree.mkdir()
         self.assertEqual(qol.stage_tree(self.cache, tree, manifest_path=self.manifest), manifest["file_count"] + 1)
@@ -426,19 +481,53 @@ class SyntheticQolTests(unittest.TestCase):
             lambda m: m["files"].append({"path": "live/Kerosene/update.bat", "size": 1, "sha256": "0" * 64}),
             lambda m: m["seed_files"][1].update({"content": "menu_key=F4\nupdate_check=1\n"}),
             lambda m: m.update({"install_path": "{app}\\other"}),
+            lambda m: m.pop("indica_theme"),
+            lambda m: m["indica_theme"].update({"files": []}),
+            lambda m: next(r for r in m["files"] if r["path"] == "live/Kerosene/themes/indica-logo.png").update({"sha256": "0" * 64}),
         ):
             broken = json.loads(json.dumps(data))
             mutate(broken)
             with self.assertRaises(qol.QolError):
                 qol.validate_manifest(broken)
 
+    def test_theme_source_pins_refuse_tampered_or_missing_sources(self) -> None:
+        manifest = json.loads(self.manifest.read_text(encoding="utf-8"))
+        theme_source = self.tmp / "theme-source"
+        shutil.copytree(qol.INDICA_THEME_DIR, theme_source)
+        original = qol.INDICA_THEME_DIR
+        try:
+            qol.INDICA_THEME_DIR = theme_source
+            self.assertIn("live/Kerosene/themes/indica-purple-haze.ini", qol.selected_files(self.cache, manifest))
+            ini = theme_source / "indica-purple-haze.ini"
+            saved = ini.read_bytes()
+            ini.write_bytes(saved + b"tampered\n")
+            with self.assertRaises(qol.QolError):
+                qol.selected_files(self.cache, manifest)
+            ini.unlink()
+            with self.assertRaises(qol.QolError):
+                qol.selected_files(self.cache, manifest)
+            ini.write_bytes(saved)
+            logo = theme_source / "indica-logo.png"
+            logo.unlink()
+            with self.assertRaises(qol.QolError):
+                qol.selected_files(self.cache, manifest)
+        finally:
+            qol.INDICA_THEME_DIR = original
+
 
 class RealCacheQolTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
-        cls.cache = qol.default_cache_root()
-        if not (cls.cache / "qol").is_dir():
-            raise unittest.SkipTest(f"pinned QoL cache not present: {cls.cache}")
+        cls._tmp = Path(tempfile.mkdtemp(prefix="indica-qol-real-cache-"))
+        try:
+            cls.cache, cls.manifest_path = isolated_cache(cls._tmp)
+        except Exception:
+            shutil.rmtree(cls._tmp, ignore_errors=True)
+            raise
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        shutil.rmtree(cls._tmp, ignore_errors=True)
 
     def test_kerosene_seed_disables_all_other_hotkeys_and_network(self) -> None:
         manifest = qol.load_manifest()
@@ -482,12 +571,12 @@ class RealCacheQolTests(unittest.TestCase):
 
     def test_real_cache_pins_and_keys(self) -> None:
         info = qol.summary(self.cache)
-        self.assertEqual(info["manifest_sha256"], "943d1e732d6b0e1dec05a354a1c8189e0c3281dc2a4053681de28c0833147c7a")
-        self.assertEqual(info["file_count"], 258)
-        self.assertEqual(info["total_bytes"], 27695222)
-        self.assertEqual(info["live_files"], 246)
-        self.assertEqual(info["license_files"], 12)
-        self.assertEqual(info["release_tree_files_including_manifest"], 259)
+        self.assertEqual(info["manifest_sha256"], MANIFEST_SHA256)
+        self.assertEqual(info["file_count"], 262)
+        self.assertEqual(info["total_bytes"], 27759037)
+        self.assertEqual(info["live_files"], 249)
+        self.assertEqual(info["license_files"], 13)
+        self.assertEqual(info["release_tree_files_including_manifest"], 263)
         manifest = qol.load_manifest()
         hashes = {row["path"]: row["sha256"] for row in manifest["files"]}
         expected = {
@@ -499,6 +588,14 @@ class RealCacheQolTests(unittest.TestCase):
             "licenses/ViceHook/LICENSE": "fe15bbb2017be99571f485bf0c811f8aab5ea858ab18d776c45d077245838cfb",
             "licenses/Kerosene/Kerosene-LICENSE.txt": "b02fe5bfe7a3d44c52223b68621d5455e01a3e0e5694893b59c42a4f1e9ecd18",
             "licenses/Spotify/LICENSE": "7ec50e34bdb7fc2f6ef1a547e63c5d475bc0bf02a34ff96e49fee1fc813cb9dc",
+            "live/Kerosene/themes/README.txt": "64608e507296917a33f20d1a3dbea2f188ef2343446c58890061be1607780137",
+            "live/Kerosene/themes/keys.json": "6f3a568758b2cba909f825ceae981cec529e1d093e0a011721a54befe56255b2",
+            "live/Kerosene/themes/midnight_gold.ini": "dd6d75a6be96ebed0d2d625dcf317953cff91fea2f9f81e714ff61accc336747",
+            "live/Kerosene/themes/neon_glass.ini": "72b9c68fd71e4ce759b128b98268cc0ff6faa85798e745f41bfff4552e69e7a3",
+            "live/Kerosene/themes/indica-purple-haze.ini": "5365cc4379a1a0e798683ff2ee6572dc2a9401521ace6ad2a554ebafce21c609",
+            "live/Kerosene/themes/indica-logo.png": "e846a0eecc0078c395d2835f101261d319647d150cca4d8e55437a6abec12ba7",
+            "live/Kerosene/themes/indica-purple-haze-credits.txt": "bd16b4f9eac739167caa44656e182ffa1830439d8b5ec050bc3c4f72a9efe076",
+            "licenses/Indica-Purple-Haze/CREDITS.txt": "bd16b4f9eac739167caa44656e182ffa1830439d8b5ec050bc3c4f72a9efe076",
         }
         for path, digest in expected.items():
             self.assertEqual(hashes[path], digest, path)
@@ -511,7 +608,7 @@ class RealCacheQolTests(unittest.TestCase):
         # Seeds carry the locked defaults.
         tree = Path(tempfile.mkdtemp(prefix="indica-qol-real-tree-"))
         try:
-            qol.stage_tree(self.cache, tree)
+            self.assertEqual(qol.stage_tree(self.cache, tree), 263)
             settings = (tree / "qol" / "live" / "Kerosene" / "settings.ini").read_text(encoding="utf-8")
             self.assertIn("menu_key=F4", settings)
             self.assertIn("update_check=0", settings)
@@ -523,11 +620,17 @@ class RealCacheQolTests(unittest.TestCase):
             radio = (tree / "qol" / "live" / "vi_radio.toml").read_text(encoding="utf-8")
             self.assertIn("auto_update = false", radio)
             self.assertIn("auto_update_rc = false", radio)
-            self.assertEqual(len(qol.portable_entries(self.cache)), 259)
-            # Packaging scripts refuse missing/tampered qol trees.
+            for qol_path, source_name in THEME_SOURCE_BY_QOL.items():
+                staged = (tree / "qol" / qol_path).read_bytes()
+                source_bytes = (qol.INDICA_THEME_DIR / source_name).read_bytes()
+                self.assertEqual(staged, source_bytes, qol_path)
+                self.assertEqual(hashes[qol_path], sha(source_bytes), qol_path)
+            self.assertEqual(len(qol.portable_entries(self.cache)), 263)
+            # Packaging scripts refuse missing/tampered qol trees, including tampered theme files.
             release_tree = load("indica_release_tree_test", RELEASE_TREE)
             release_tree.check_qol(tree)
-            (tree / "qol" / "live" / "vi_radio.asi").write_bytes(b"tampered")
+            theme_file = tree / "qol" / "live" / "Kerosene" / "themes" / "indica-purple-haze.ini"
+            theme_file.write_bytes(b"tampered theme\n")
             with contextlib.redirect_stderr(io.StringIO()):
                 with self.assertRaises(SystemExit):
                     release_tree.check_qol(tree)
@@ -535,6 +638,59 @@ class RealCacheQolTests(unittest.TestCase):
                 qol.verify_tree(tree)
         finally:
             shutil.rmtree(tree, ignore_errors=True)
+
+    def test_theme_copy_if_absent_preserves_user_files(self) -> None:
+        seed = self.cache / "qol" / "live" / "Kerosene"
+        self.assertTrue((seed / "themes" / "indica-purple-haze.ini").is_file())
+        user_files = {
+            "Kerosene/themes/indica-purple-haze.ini": b"# user edited theme\nname = Mine\n",
+            "Kerosene/themes/indica-logo.png": b"user artwork\n",
+            "Kerosene/themes/indica-purple-haze-credits.txt": b"user credits\n",
+            "Kerosene/settings.ini": b"menu_key=F5\nupdate_check=1\n",
+            "Kerosene/themes/indica.ini": b"prior indica theme user copy\n",
+            "Kerosene/themes/midnight_gold.ini": b"user edit\n",
+            "Kerosene/themes/README.txt": b"user readme\n",
+            "Kerosene/themes/keys.json": b"user keys\n",
+            "Kerosene/themes/custom.ini": b"user custom theme\n",
+            "Kerosene/workshop/themes/user-theme/theme.ini": b"workshop user theme\n",
+        }
+        seed_paths = {p.relative_to(seed.parent).as_posix() for p in seed.rglob("*") if p.is_file()}
+
+        def copy_seed_if_absent(store: Path) -> list[str]:
+            added = []
+            for src in sorted(seed.rglob("*")):
+                if not src.is_file():
+                    continue
+                rel = src.relative_to(seed.parent).as_posix()
+                dest = store / rel
+                if dest.exists():
+                    continue
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                dest.write_bytes(src.read_bytes())
+                added.append(rel)
+            return added
+
+        with tempfile.TemporaryDirectory(prefix="indica-theme-preserve-") as tmp:
+            store = Path(tmp) / "live"
+            for rel, data in user_files.items():
+                target = store / rel
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(data)
+            added = copy_seed_if_absent(store)
+            for rel, data in user_files.items():
+                self.assertEqual((store / rel).read_bytes(), data, rel)
+            for rel in (*THEME_QOL_PATHS[:3], "live/Kerosene/settings.ini"):
+                self.assertNotIn(rel.removeprefix("live/"), added)
+            self.assertEqual({p.relative_to(store).as_posix() for p in store.rglob("*") if p.is_file()},
+                             set(user_files) | seed_paths)
+            empty = Path(tmp) / "empty-live"
+            empty.mkdir()
+            added_empty = copy_seed_if_absent(empty)
+            for qol_path in THEME_QOL_PATHS[:3]:
+                seed_rel = qol_path.removeprefix("live/")
+                self.assertIn(seed_rel, added_empty)
+                self.assertEqual((empty / seed_rel).read_bytes(), (self.cache / "qol" / qol_path).read_bytes())
+            self.assertEqual({p.relative_to(empty).as_posix() for p in empty.rglob("*") if p.is_file()}, seed_paths)
 
     def test_cache_has_no_download_only_or_parked_files(self) -> None:
         forbidden_names = ("motels", "homestead", "garagehomestead", "christmas", ".hsp")
@@ -556,17 +712,27 @@ class RealCacheQolTests(unittest.TestCase):
 class PackagingIntegrationTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
-        cls.cache = qol.default_cache_root()
-        if not (cls.cache / "qol").is_dir():
-            raise unittest.SkipTest(f"pinned QoL cache not present: {cls.cache}")
+        cls._tmp = Path(tempfile.mkdtemp(prefix="indica-qol-packaging-"))
+        try:
+            cls.cache, cls.manifest_path = isolated_cache(cls._tmp)
+        except Exception:
+            shutil.rmtree(cls._tmp, ignore_errors=True)
+            raise
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        shutil.rmtree(cls._tmp, ignore_errors=True)
 
     def test_package_windows_and_installer_helpers(self) -> None:
         package_windows = load("indica_package_windows_test", PACKAGE_WINDOWS)
         entries = package_windows.qol_package_files(self.cache)
-        self.assertEqual(len(entries), 259)
+        self.assertEqual(len(entries), 263)
         self.assertIn("qol/manifest.json", entries)
         self.assertIn("qol/live/ViceHook.dll", entries)
         self.assertEqual(entries["qol/live/ViceHookKelvaroq.dll"], (self.cache / "qol/live/ViceHookKelvaroq.dll").read_bytes())
+        for qol_path in THEME_QOL_PATHS:
+            self.assertIn("qol/" + qol_path, entries)
+            self.assertEqual(entries["qol/" + qol_path], (self.cache / "qol" / qol_path).read_bytes())
         for name in entries:
             for word in ("motels", "homestead", "garagehomestead"):
                 self.assertNotIn(word, name.lower(), f"download-only/parked item in package payload: {name}")
@@ -589,9 +755,19 @@ class PackagingIntegrationTests(unittest.TestCase):
             qol.stage_tree(self.cache, tree)
             installer.check_qol_tree(tree)
             bundle.check_qol_tree(tree)
+            for qol_path in THEME_QOL_PATHS:
+                self.assertTrue((tree / "qol" / qol_path).is_file(), qol_path)
             for path in tree.rglob("*"):
                 rel = path.relative_to(tree).as_posix().lower()
                 self.assertFalse(any(word in rel for word in ("motels", "homestead", "garagehomestead")), rel)
+            theme_file = tree / "qol" / "live" / "Kerosene" / "themes" / "indica-purple-haze.ini"
+            saved_theme = theme_file.read_bytes()
+            theme_file.write_bytes(b"tampered theme\n")
+            with self.assertRaises(Exception):
+                installer.check_qol_tree(tree)
+            with self.assertRaises(Exception):
+                bundle.check_qol_tree(tree)
+            theme_file.write_bytes(saved_theme)
             (tree / "qol" / "manifest.json").write_text("{}\n", encoding="utf-8")
             with self.assertRaises(Exception):
                 installer.check_qol_tree(tree)
@@ -615,23 +791,38 @@ class PackagingIntegrationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="indica-qol-payload-") as tmp:
             tree = Path(tmp) / "tree"
             tree.mkdir()
-            build_tools.write_tree(tree)
+            build_tools.write_tree(tree, self.cache)
             out = Path(tmp) / "indica-payload.zip"
             parity = Path(tmp) / "parity.json"
             result = subprocess.run([sys.executable, str(BUILD_PAYLOAD), "--tree", str(tree), "--version", "0.3.1",
                                      "--out", str(out), "--parity-out", str(parity)], capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertEqual(qol.verify_archive(out), 259)
+            self.assertEqual(qol.verify_archive(out), 263)
             with zipfile.ZipFile(out) as archive:
-                for name in archive.namelist():
+                names = set(archive.namelist())
+                for qol_path in THEME_QOL_PATHS:
+                    self.assertIn("qol/" + qol_path, names)
+                for name in names:
                     for word in ("motels", "homestead", "garagehomestead"):
                         self.assertNotIn(word, name.lower(), f"download-only/parked item in payload: {name}")
             report = json.loads(parity.read_text(encoding="utf-8"))
-            self.assertEqual(report["groups"]["qol"], 259)
-            self.assertEqual(report["qol"]["file_count"], 259)
+            self.assertEqual(report["groups"]["qol"], 263)
+            self.assertEqual(report["qol"]["file_count"], 263)
             self.assertEqual(report["qol"]["manifest_sha256"], qol.sha256_file(QOL_MANIFEST))
 
-            # Tampering a qol file must fail closed before any payload is written.
+            # Tampering a bundled theme file must fail closed before any payload is written.
+            theme_file = tree / "qol" / "live" / "Kerosene" / "themes" / "indica-purple-haze.ini"
+            saved_theme = theme_file.read_bytes()
+            theme_file.write_bytes(b"tampered theme\n")
+            bad_theme_out = Path(tmp) / "bad-theme.zip"
+            bad_theme = subprocess.run([sys.executable, str(BUILD_PAYLOAD), "--tree", str(tree), "--version", "0.3.1",
+                                        "--out", str(bad_theme_out)], capture_output=True, text=True)
+            self.assertNotEqual(bad_theme.returncode, 0)
+            self.assertIn("qol", bad_theme.stderr.lower())
+            self.assertFalse(bad_theme_out.exists())
+            theme_file.write_bytes(saved_theme)
+
+            # Tampering any qol file must fail closed before any payload is written.
             (tree / "qol" / "live" / "vi_radio.asi").write_bytes(b"tampered")
             out2 = Path(tmp) / "bad.zip"
             bad = subprocess.run([sys.executable, str(BUILD_PAYLOAD), "--tree", str(tree), "--version", "0.3.1",

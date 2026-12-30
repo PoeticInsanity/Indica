@@ -163,6 +163,11 @@ internal sealed partial class Shell {
             i => SetLanguage(i == 0 ? "system" : Locale.Codes[i - 1]));
         tongue.HorizontalAlignment = HorizontalAlignment.Stretch;
         body.Children.Add(tongue);
+        var coroq = PaneLink(T("coroqImport"),AskCoroqImport,null);
+        AutomationProperties.SetName(coroq,T("coroqImport"));
+        coroq.HorizontalAlignment = HorizontalAlignment.Left;
+        coroq.Margin = new Thickness(-8,18,0,0);
+        body.Children.Add(coroq);
         SetupImport(body);
         SetupFoot(foot,false,SetupNext());
     }
@@ -319,11 +324,12 @@ internal sealed partial class Shell {
         Persist();
     }
     IEnumerable<GraphicsSettings> OwnWritings(PresetPc pc) {
-        foreach (var t in new[]{ null, Tuned }.Distinct()) foreach (var with in new[]{ null, prefs.firstPreset == null ? null : new PresetPc { Lines = pc.Lines }, pc }.Distinct()) {
+        foreach (var t in new[]{ null, Tuned }.Distinct()) foreach (var with in new[]{ null, prefs.firstPreset == null ? null : new PresetPc { Lines = pc.Lines }, pc }.Distinct()) foreach (string look in new[]{ PictureLook.Console, FirstLook }.Distinct()) {
             var own = GraphicsSettings.Defaults();
             if (t != null) { own.RecommendPicture(t); own.SetRecommended(t); }
             if (with != null) GraphicsPresets.Write(GraphicsPresets.Find(FirstPreset),own,with);
             if (hardware != null && ArcRt.OffByDefault(hardware.Preferred) && own.RayTracingMode == "dxr") own.RayTracingMode = "off";
+            PictureLook.Write(look,own);
             yield return GraphicsSettings.Of(own.Written());
         }
     }
@@ -347,7 +353,7 @@ internal sealed partial class Shell {
         return given;
     }
 
-    RadioButton SetupChoice(Panel list,string group,string name,string line,string mark,TextBlock end,bool on,Action act,string warning = null) {
+    RadioButton SetupChoice(Panel list,string group,string name,string line,string mark,TextBlock end,bool on,Action act,string warning = null,Action again = null) {
         var row = new DockPanel { Margin = new Thickness(0,9,0,10) };
         if (end != null) { end.Margin = new Thickness(14,0,0,0); end.VerticalAlignment = VerticalAlignment.Top; DockPanel.SetDock(end,Dock.Right); row.Children.Add(end); }
         var words = new StackPanel();
@@ -360,7 +366,8 @@ internal sealed partial class Shell {
         if (!String.IsNullOrEmpty(line)) words.Children.Add(Words(line,13,18,P("Muted"),400,true));
         if (!String.IsNullOrEmpty(warning)) words.Children.Add(Words(warning,12,16,P("Amber"),400,true));
         row.Children.Add(words);
-        var item = new RadioButton { Style = S("Nav"), GroupName = group, Content = row, IsChecked = on, Margin = new Thickness(-12,0,-12,4) };
+        var item = new PickButton { Style = S("Nav"), GroupName = group, Content = row, IsChecked = on, Margin = new Thickness(-12,0,-12,4) };
+        if (again != null) item.Again = delegate { Guard(again); };
         AutomationProperties.SetName(item,name + (String.IsNullOrEmpty(mark) ? "" : ", " + mark) + (String.IsNullOrEmpty(line) ? "" : ", " + line) + (String.IsNullOrEmpty(warning) ? "" : ", " + warning));
         item.Checked += delegate { if (item.IsLoaded) Guard(act); };
         list.Children.Add(item);
@@ -376,6 +383,7 @@ internal sealed partial class Shell {
             SetupChoice(list,group,p.Name,p.Line,p.Note,null,p.Id == FirstPreset,delegate { ChooseFirstPreset(p.Id); },p.Warning);
         }
         body.Children.Add(list);
+        SetupImageLook(body);
         SetupFoot(foot,true,SetupNext());
     }
 
@@ -417,7 +425,7 @@ internal sealed partial class Shell {
         KeyboardNavigation.SetDirectionalNavigation(list,KeyboardNavigationMode.Cycle);
         string group = "level" + Guid.NewGuid().ToString("N");
         SetupChoice(list,group,T("levelEssential"),T("levelEssentialNote"),null,essential,!CompleteChosen,delegate { SetupLevel(false); });
-        SetupChoice(list,group,T("levelComplete"),T("levelCompleteNote"),null,complete,CompleteChosen,delegate { SetupLevel(true); });
+        SetupChoice(list,group,T("levelComplete"),T("levelCompleteNote"),null,complete,CompleteChosen,delegate { SetupLevel(true); },null,KeepComplete);
         body.Children.Add(list);
         threads = SetupIntensity(body,say);
         say();
@@ -522,7 +530,7 @@ internal sealed partial class Shell {
         if (data) SetupFolder(fold,false);
     }
     void SetupFolder(Panel list,bool cache) {
-        string label = T(cache ? "stepShaders" : "gameTabSaves"), path = demo ? (cache ? @"D:\Indica\cache" : @"D:\Indica\data") : Product.Shown(cache ? prefs.cache : prefs.data);
+        string label = T(cache ? "stepShaders" : "gameTabSaves"), path = demo ? (cache ? @"C:\Indica\cache" : @"C:\Indica\data") : Product.Shown(cache ? prefs.cache : prefs.data);
         var move = Small(Btn(T("move"),delegate { MoveStorage(cache); },"Button"));
         AutomationProperties.SetName(move,label + ", " + T("move"));
         Entry(list,label,move,cache ? path + "\n" + T("setupCacheHint") : path);

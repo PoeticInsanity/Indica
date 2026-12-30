@@ -128,12 +128,30 @@ while (-not [IO.File]::Exists($env:WARM_FIXTURE_ACK)) {
             var still = shell.ShadersOf(g);
             need(still.Still >= ShaderState.StillAfter && !still.Left.Known,"repeated counters kept a stale estimate");
             shell.warmValue.Done = shell.warmValue.Total;
+            shell.warmClock.Add((shell.Now - shell.warmStart).TotalSeconds,shell.warmValue.Done);
             shell.UpdateWarm();
             var last = shell.ShadersOf(g);
             need(last.Step == ShaderStep.Finishing && !last.Percent.HasValue && shell.PaneMade(last) == shell.T("shaderPaneSaving"),"waiting for process exit");
             need(last.Offers(ShaderAct.Play),"Play unavailable during finalization");
+            need(shell.CliStage() == "complete","the command line names the driver at once: " + shell.CliStage());
+            shell.warmStart = shell.warmStart.AddSeconds(-20);
+            shell.PrepGuardTick();
+            var driver = shell.ShadersOf(g);
+            need(driver.Phase == ShaderPhase.Preparing && driver.Still >= ShaderState.StillAfter
+                && shell.PaneMade(driver) == shell.T("shaderPaneDriverPlay"),"the wait for the driver is not said: " + shell.PaneMade(driver));
+            need(shell.CliStage() == "driver","the command line does not name the driver: " + shell.CliStage());
+            shell.warmThenPlay = g;
+            need(shell.PaneMade(shell.ShadersOf(g)) == shell.T("shaderPaneDriver"),"Play offered while the game waits for the end");
+            shell.warmThenPlay = null;
+            shell.warmSkip = true;
+            need(shell.CliStage() == "complete" && shell.PaneMade(shell.ShadersOf(g)) == shell.T("shaderPaneSaving"),"the driver named once a stop is asked");
+            shell.warmSkip = false;
+            shell.warmValue.Finishing = true;
+            need(shell.CliStage() == "complete" && shell.PaneMade(shell.ShadersOf(g)) == shell.T("shaderPaneSaving"),"the wait for the driver said once the engine saves");
+            shell.warmValue.Finishing = false;
             shell.DoShaders(g,ShaderAct.Play);
             need(shell.launchAfterWarm == g && shell.warmSkip && shell.warmThenPlay == null && shell.ShadersOf(g).Can == ShaderAct.None,"Play failed to request a handover");
+            need(shell.PaneMade(shell.ShadersOf(g)) != shell.PaneMade(driver),"the wait for the driver said once Play has ended it");
             var shortRun = Precompile.Parse("precompile 104996 105053 0");
             bool rejected = false;
             try { Precompile.Outcome(0,null,shortRun); } catch (Problem e) { rejected = e.Message == "warmupFailed"; }

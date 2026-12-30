@@ -1,5 +1,9 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
+//
+// Indica integration: selective Candy v1.5.1 port for IndicaFX wiring (source stand
+// be98f993ba31daf14b76654d35b8aee0ebde0852; archive SHA-256
+// 82321c38155c4743efe7db6423adbe64db52c33305745cf5e59459c7e6652936).
 
 use super::*;
 use super::flights::settle_now;
@@ -7,6 +11,7 @@ use super::meter::Meter;
 use super::submit::FINISHED;
 use crate::overlay::bench::drain::{self, Work};
 use crate::diag::dark_entry::{self, Route, Source};
+use crate::diag::long_present::{self, Part};
 use crate::presentation::keep_alive::By;
 
 #[derive(Default)]
@@ -63,7 +68,12 @@ fn paced_in_flight(explicit: Option<usize>, plain: bool, buffers: u32) -> usize 
 
 fn generator_effective() -> bool {
     use crate::presentation::framegen::dlssfg;
-    dlssfg::requested() && (dlssfg::running().is_some() || dlssfg::will_generate())
+    dlssfg::requested_now() && (dlssfg::running().is_some() || dlssfg::will_generate())
+}
+
+pub(crate) fn images_are_generated() -> bool {
+    use crate::presentation::framegen::{fsrswap, streamline, xefg};
+    streamline::live() || xefg::live() || fsrswap::taken() || generator_effective()
 }
 
 fn plain_route(own_queue: bool, warping: bool) -> bool {
@@ -103,7 +113,25 @@ fn oldest_excess_flight<T>(ahead: &[(T, u64)], finished: u64, limit: usize) -> O
 
 #[cfg(test)]
 mod inflight_tests {
-    use super::{native_buffers_of, oldest_excess_flight, paced_in_flight, present_max_inflight_of};
+    use super::{COMPOSED, STRAIGHT, covers, native_buffers_of, oldest_excess_flight, paced_in_flight, present_max_inflight_of, shown_as};
+
+    #[test]
+    fn a_window_covers_its_screen_or_the_desktop_composes_it() {
+        let (first, second) = ([0, 0, 3440, 1440], [-1920, 200, 0, 1280]);
+        assert!(covers([0, 0], [3440, 1440], first) && covers([-1920, 200], [1920, 1080], second));
+        assert!(covers([-8, -8], [3456, 1456], first), "a maximised window goes past the edges");
+        for (corner, size) in [([0, 0], [3440, 1439]), ([1, 0], [3440, 1440]), ([440, 0], [2560, 1440]), ([0, 0], [1920, 1080])] {
+            assert!(!covers(corner, size, first), "{corner:?} {size:?}");
+        }
+    }
+
+    #[test]
+    fn a_window_is_known_as_shown_even_where_the_system_says_nothing() {
+        assert_eq!([true, false].map(|covers| shown_as(None, || covers)), [STRAIGHT, COMPOSED]);
+        for said in [COMPOSED, 1, STRAIGHT, 3] {
+            assert_eq!(shown_as(Some(said), || unreachable!()), said);
+        }
+    }
 
     #[test]
     fn the_graphics_queue_swap_chain_takes_three_buffers_by_default() {
@@ -231,7 +259,7 @@ fn native_buffers() -> u32 {
     })
 }
 
-fn back_buffers() -> u32 {
+pub(crate) fn back_buffers() -> u32 {
     let buffers = match crate::presentation::framegen::streamline::buffers() {
         Some(buffers) => buffers,
         None if crate::presentation::framegen::xefg::asked() || crate::presentation::framewarp::setting() => BACK_BUFFER_COUNT,
@@ -256,13 +284,19 @@ pub(crate) fn screen_interval() -> Option<std::time::Duration> {
     vblanks::exact_refresh(shown_window()?).and_then(refresh_ns).map(std::time::Duration::from_nanos)
 }
 
+pub(crate) fn interval_waited_for() -> Option<std::time::Duration> {
+    screen_interval().or_else(|| Some(SEEN_NS.load(Ordering::Relaxed)).filter(|&ns| ns != 0).map(std::time::Duration::from_nanos))
+}
+
 fn refresh_ns(refresh: vblanks::Refresh) -> Option<u64> {
     let (num, den) = (u128::from(refresh.num), u128::from(refresh.den));
     (num != 0 && den != 0).then(|| u64::try_from(den * 1_000_000_000 / num).unwrap_or(u64::MAX))
 }
 
 static SYNCED_NS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static SYNCED_WITHOUT_ROOM: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 const SYNCED_TO_AN_UNKNOWN: u64 = u64::MAX;
+static SEEN_NS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 fn vsynced() -> bool {
     SYNCED_NS.load(Ordering::Relaxed) != 0
@@ -273,8 +307,26 @@ pub(crate) fn refresh_waited_for() -> Option<std::time::Duration> {
     (ns != SYNCED_TO_AN_UNKNOWN).then(|| std::time::Duration::from_nanos(ns))
 }
 
+fn waits_for_a_rate_nobody_knows() -> bool {
+    refresh_waited_for().is_none() && SEEN_NS.load(Ordering::Relaxed) == 0
+}
+
 pub(crate) fn held_by_the_screen() -> bool {
     vsynced() && !crate::submission::frame::under_the_screen()
+}
+
+fn synced_without_room(
+    own: bool, forced: Option<crate::presentation::reflex::screen_sync::Forced>, refresh: Option<vblanks::Refresh>, not_known: bool,
+) -> bool {
+    use crate::presentation::reflex::screen_sync::Forced;
+    let known = refresh.filter(|&refresh| refresh_ns(refresh).is_some());
+    let holds = |vblanks::Refresh { num, den }| crate::submission::frame::screen_holds((num, den), pictures_a_step());
+    let room = known.map_or(not_known, holds);
+    (own || forced == Some(Forced::Fixed)) && !room
+}
+
+fn pictures_a_step() -> u32 {
+    2 * (1 + crate::presentation::framegen::dlssfg::fewest_with_the_middle())
 }
 
 fn note_vsync(host: &Host, swap_chain: &SwapChain) {
@@ -284,21 +336,46 @@ fn note_vsync(host: &Host, swap_chain: &SwapChain) {
     let forced = screen_sync::forced(host).filter(|_| !own);
     let refresh = if own || forced.is_some() { shown_window().and_then(vblanks::exact_refresh) } else { None };
     let ns = refresh.and_then(refresh_ns).unwrap_or(SYNCED_TO_AN_UNKNOWN);
-    let synced = own || forced.is_some() && dlssfg::set_to_generate();
+    let synced = own || forced.is_some() && (dlssfg::set_to_generate() || crate::presentation::middle_image::shown());
     SYNCED_NS.store(if synced { ns } else { 0 }, Ordering::Relaxed);
+    let waits = own || forced == Some(screen_sync::Forced::Fixed);
+    let not_known = waits && refresh.is_none() && screen_clock::goes_on_one_not_known();
+    let by_its_clock = match (shown_window(), refresh) {
+        (Some(window), Some(refresh)) => {
+            screen_clock::known(window, refresh);
+            None
+        }
+        (Some(window), None) if not_known => screen_clock::proven(window, &swap_chain.raw),
+        _ => None,
+    };
+    let seen = if not_known { screen_clock::seen().and_then(refresh_ns) } else { None };
+    SEEN_NS.store(seen.unwrap_or(0), Ordering::Relaxed);
+    SYNCED_WITHOUT_ROOM.store(synced_without_room(own, forced, refresh.or(by_its_clock), not_known), Ordering::Relaxed);
     let follows = forced == Some(screen_sync::Forced::Follows);
     let refresh = refresh.map(|refresh| (refresh.num, refresh.den));
     crate::submission::frame::screen_waited_for(refresh, follows, driver_settings::most_pictures());
     crate::submission::frame::note_vsync(vsync_period(own));
 }
 
+#[cfg(test)]
+mod after_reads;
+mod at_rest;
+mod behind;
 mod exclusive;
 mod latency;
+pub(super) mod middle;
+pub(crate) mod one_at_a_time;
+pub(super) mod other_screen;
+pub(super) mod room;
+mod screen_clock;
+pub(crate) mod stuck;
 mod tearing;
 mod vblanks;
 pub(crate) mod warm_release;
 
 pub(crate) use exclusive::window_event as exclusive_window_event;
+#[cfg(test)]
+pub(crate) use latency::generator_lets_go;
 pub(crate) use tearing::SwapChain;
 
 pub(super) struct Presenter {
@@ -314,6 +391,15 @@ pub(super) struct Presenter {
     composed: u64,
     stand_ins: super::present_queue::StandIns,
     hdr_tried: bool,
+    whole: Option<middle::Whole>,
+    generated: Option<u64>,
+}
+
+impl Presenter {
+    fn is_read_no_more(&mut self) -> bool {
+        let kept = self.keep.wait();
+        at_rest::the_queue_that_shows() && kept
+    }
 }
 
 #[derive(Default)]
@@ -332,6 +418,17 @@ struct KeptPicture {
     format: DXGI_FORMAT,
     fresh: bool,
     at: std::time::Instant,
+}
+
+impl KeptPicture {
+    unsafe fn takes(&self, list: &ID3D12GraphicsCommandList, shown: &ID3D12Resource) {
+        let (rest, write) = (D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_COPY_DEST);
+        unsafe {
+            list.ResourceBarrier(&[transition(&self.texture, rest, write)]);
+            list.CopyResource(&self.texture, shown);
+            list.ResourceBarrier(&[transition(&self.texture, write, rest)]);
+        }
+    }
 }
 
 struct KeepList {
@@ -365,13 +462,14 @@ impl Keep {
         self.fence.as_ref().map_or(0, |f| unsafe { f.GetCompletedValue() })
     }
 
-    fn wait(&mut self) {
+    fn wait(&mut self) -> bool {
         let until = std::time::Instant::now() + std::time::Duration::from_secs(2);
         while self.finished() < self.sent && std::time::Instant::now() < until {
             std::thread::sleep(std::time::Duration::from_micros(200));
         }
         let finished = self.finished();
         self.retiring.retain(|(value, _)| *value > finished);
+        finished >= self.sent
     }
 
     fn picture_for(&mut self, device: &ID3D12Device, size: [u32; 2], format: DXGI_FORMAT) -> bool {
@@ -407,6 +505,10 @@ impl Keep {
                 false
             }
         }
+    }
+
+    fn shown(&self, size: [u32; 2], format: DXGI_FORMAT) -> Option<&KeptPicture> {
+        self.picture.as_ref().filter(|kept| kept.fresh && kept.size == size && kept.format == format)
     }
 
     fn let_go(&mut self, why: &str) {
@@ -452,6 +554,10 @@ fn snap(
     let snap = crate::diag::shown_snaps::record(device, list, back);
     unsafe { list.ResourceBarrier(&[transition(back, D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_COPY_DEST)]) };
     snap
+}
+
+fn stays_until_read<'a>(shown: impl Iterator<Item = &'a std::sync::Arc<crate::textures::resource::HostTexture>>) {
+    super::retire_sent(shown.cloned().collect::<Vec<_>>());
 }
 
 fn said_once(error: &windows::core::Error, what: &str) {
@@ -525,45 +631,60 @@ impl Host {
                 );
             }
         }
-        let mut presenter = self.presenter.lock().unwrap_or_else(|e| e.into_inner());
+        let mut presenter = long_present::locked(Part::SwapChain, &self.presenter);
+        let refused = super::present_queue::elsewhere::gives_up();
+        let shown_by_window = HWND(PRESENT_HWND.load(Ordering::Acquire) as *mut _);
+        let moved = !refused && presenter.is_some() && super::present_queue::moves::asks_for_another_chain(shown_by_window, &self.device);
         if let Some(p) = presenter.as_mut()
-            && p.pacing.replace()
+            && (refused || moved || p.pacing.replace())
+            && {
+                let _part = long_present::inside(Part::Emptied);
+                settle_now(WHY_SYNC);
+                if refused || moved { crate::presentation::framegen::dlssfg::leaves_the_chain() } else { latency::generator_lets_go() }
+            }
         {
-            settle_now(WHY_SYNC);
-            p.keep.wait();
-            if let Some(queue) = super::present_queue::swap_chain_queue() {
-                queue.idle();
+            let _part = long_present::inside(Part::Emptied);
+            if !super::present_queue::may_let_go(p.is_read_no_more(), "its replacement") {
+                return None;
             }
             crate::diag::present_intervals::detach();
+            long_present::detach();
             crate::diag::present_times::detach();
             drop(presenter.take());
+            super::present_queue::leaves_if_refused();
+            super::present_queue::moves::chain_let_go();
         }
         if presenter.is_none() {
             *presenter = match self.presenter([width, height], format) {
                 Ok(p) => Some(p),
                 Err(e) => {
                     tracing::warn!(target: "coroq_gpu::host", error = %e, "swap chain: not made");
+                    latency::generator_lets_go();
                     return None;
                 }
             };
         }
         let p = presenter.as_mut()?;
+        p.whole = None;
+        p.generated = None;
+        super::present_queue::halfway::not_followed();
         let layout = crate::presentation::display::layout([width, height]);
         let [bw, bh] = layout.buffers;
-        if (p.layout.buffers, p.format) != (layout.buffers, format) {
+        let lacks_buffers = crate::presentation::framegen::xefg::lacks_buffers();
+        if (p.layout.buffers, p.format) != (layout.buffers, format) || lacks_buffers {
             trace.note(|d| d.resized = true);
+            let _part = long_present::inside(Part::Emptied);
             settle_now(WHY_SYNC);
-            crate::presentation::framegen::dlssfg::before_resize();
+            let generated = crate::presentation::framegen::dlssfg::before_resize();
             crate::presentation::framewarp::before_resize();
             crate::presentation::framegen::streamline::swap_chain_changing();
             crate::presentation::framegen::xefg::swap_chain_changing();
-            p.keep.wait();
-            if let Some(queue) = super::present_queue::swap_chain_queue() {
-                queue.idle();
+            if !super::present_queue::may_let_go(p.is_read_no_more() && generated, "their new size") {
+                return None;
             }
             let buffers = back_buffers();
-            let resized = super::queue_lock::graphics::call(|| unsafe {
-                p.swap_chain.resize(buffers, bw, bh, format)
+            let resized = crate::presentation::framegen::xefg::asks_for_buffers(lacks_buffers, || {
+                super::queue_lock::graphics::call(|| unsafe { p.swap_chain.resize(buffers, bw, bh, format) })
             });
             match resized {
                 Ok(()) => {
@@ -598,12 +719,13 @@ impl Host {
         }
         let keep_now = crate::presentation::keep_alive::wanted() && p.keep.picture_for(&self.device, layout.buffers, format);
         let (scene_space, interface_space) = crate::presentation::hdr::frame();
-        let lit = hdr
-            && !(scene_space == crate::presentation::hdr::space::G2084_P2020
-                && scene_format == crate::presentation::hdr::FORMAT
-                && over.is_empty()
-                && crate::presentation::hdr::output_pq());
-        let whole = !lit && layout.copies([width, height]) && own == (width, height);
+        let crate::presentation::planes::Laying { lit, copied: whole, filter } = crate::presentation::planes::laying(
+            hdr,
+            format,
+            (scene_space, scene_format),
+            over.is_empty(),
+            layout.copies([width, height]) && own == (width, height),
+        );
         let source = |route| Source {
             size: [own.0, own.1],
             format: desc.Format.0,
@@ -619,11 +741,16 @@ impl Host {
             || crate::diag::capture::is_full_capture_frame(frame)
             || looking
             || curtain_looking && !crate::overlay::curtain::looks_later();
-        let read_now = read_at_once || curtain_looking;
+        let read_now = read_at_once
+            || curtain_looking && crate::overlay::curtain::look_stops_generation(crate::presentation::framegen::another_generates());
         trace.read_now = read_now;
         crate::presentation::upscale::sharpen::trim_idle();
         crate::presentation::framegen::hudless::release_idle();
-        let enhanced = crate::presentation::upscale::nr::present(self, shown, [own.0, own.1], scene_format);
+        let with_the_middle = crate::presentation::middle_image::generated_asked() != crate::presentation::middle_image::Generated::Never;
+        let followed = with_the_middle || crate::presentation::middle_image::neural_asked();
+        let around = if followed { super::middle::around() } else { super::middle::Around::default() };
+        let enhanced = crate::presentation::upscale::nr::present_among(self, shown, ([own.0, own.1], scene_format), around);
+        let enhanced = crate::presentation::upscale::nr::candy::present(self, shown, enhanced, [own.0, own.1], scene_format);
         if enhanced.is_some() && crate::presentation::framegen::hudless::looking() {
             drop(crate::presentation::framegen::hudless::take(
                 texture,
@@ -641,6 +768,9 @@ impl Host {
         let laid: Vec<crate::presentation::framegen::dlssfg::Over> = over.iter().map(|plane| (plane.0, plane.1)).collect();
         let streamline = crate::presentation::framegen::streamline::live();
         let xefg = crate::presentation::framegen::xefg::live();
+        if with_the_middle {
+            trace.around = around;
+        }
         if !streamline
             && !xefg
             && !matches!(p.pacing, latency::Binding::Waitable(_))
@@ -661,6 +791,12 @@ impl Host {
             if *TRIM && let Some(queue) = super::present_queue::swap_chain_queue() {
                 p.stand_ins.release_unused(queue);
             }
+            if with_the_middle {
+                p.generated = middle::may_follow().then_some(frame).filter(|_| trace.around.one_after);
+            }
+            if trace.around.one_after {
+                super::present_queue::halfway::followed_by_the_generator();
+            }
             vblanks::release();
             note_vsync(self, &p.swap_chain);
             p.keep.presented(false);
@@ -675,6 +811,11 @@ impl Host {
         }
         let own_queue = super::present_queue::swap_chain_queue();
         let stand_in = own_queue.and_then(|queue| p.stand_ins.take(&self.device, queue, layout.buffers, format));
+        if super::present_queue::elsewhere::gives_up()
+            || own_queue.is_some() && stand_in.is_none() && super::present_queue::stand_ins::nothing_to_draw_in(&self.device)
+        {
+            return None;
+        }
         unsafe {
             let index = p.swap_chain.raw.GetCurrentBackBufferIndex();
             let Ok(back) = p.swap_chain.raw.GetBuffer::<ID3D12Resource>(index) else {
@@ -753,27 +894,10 @@ impl Host {
                 to(&mut state, D3D12_RESOURCE_STATE_COPY_DEST);
                 list.CopyResource(target, composed);
             }
+            let laid_as = middle::Whole { frame, lit: lit.then_some((scene_space, interface_space)), copied: whole, filter };
             if drawn {
                 to(&mut state, D3D12_RESOURCE_STATE_RENDER_TARGET);
-                if lit {
-                    use crate::presentation::planes::Lit;
-                    crate::presentation::planes::bars(self, list, target, &layout);
-                    let scene = Lit { texture: composed, viewed: composed_format, space: scene_space };
-                    let interface = over.first().map(|plane| Lit {
-                        texture: &plane.0.texture,
-                        viewed: plane.1,
-                        space: interface_space.unwrap_or(crate::presentation::hdr::space::G22_P709),
-                    });
-                    crate::presentation::planes::record_hdr(self, list, target, &layout, format, &scene, interface.as_ref());
-                } else {
-                    if !whole {
-                        crate::presentation::planes::bars(self, list, target, &layout);
-                        crate::presentation::planes::record(self, list, target, &layout, format, composed, composed_format, false);
-                    }
-                    for plane in &over {
-                        crate::presentation::planes::record(self, list, target, &layout, format, &plane.0.texture, plane.1, true);
-                    }
-                }
+                self.lay_planes(list, target, (&layout, format), (composed, composed_format), &laid, laid_as);
             }
             let sl_bare = streamline && !lit && crate::presentation::framegen::streamline::bare_wanted();
             if sl_bare {
@@ -785,6 +909,7 @@ impl Host {
                     format,
                     composed,
                     scene_format,
+                    filter,
                     whole,
                     over.is_empty(),
                     copy_picture,
@@ -856,9 +981,7 @@ impl Host {
                 if state != D3D12_RESOURCE_STATE_COPY_SOURCE {
                     to(&mut state, D3D12_RESOURCE_STATE_COPY_SOURCE);
                 }
-                list.ResourceBarrier(&[transition(&k.texture, D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_COPY_DEST)]);
-                list.CopyResource(&k.texture, target);
-                list.ResourceBarrier(&[transition(&k.texture, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_COPY_SOURCE)]);
+                k.takes(list, target);
                 kept = true;
             }
             let shot = crate::overlay::bench::shots::due(layout.buffers, format)
@@ -899,7 +1022,7 @@ impl Host {
             drop(in_the_window);
             list.ResourceBarrier(&[transition(target, D3D12_RESOURCE_STATE_COPY_DEST, rest)]);
             if crate::presentation::framegen::fsrswap::taken() {
-                let hudless = (crate::presentation::framegen::hudless::looking() && !lit)
+                let hudless = (crate::presentation::framegen::hudless::looking() && !lit && filter.is_none())
                     .then(|| crate::presentation::framegen::hudless::take(texture, over.is_empty(), [own.0, own.1], format, "FSR (AMD's swap chain)"))
                     .flatten();
                 let shown = crate::presentation::framegen::fsrswap::Shown {
@@ -909,17 +1032,18 @@ impl Host {
                     own: [own.0, own.1],
                     hudless,
                     read_now,
+                    around: trace.around,
                 };
                 crate::presentation::framegen::fsrswap::before_present(list, shown);
             }
             let sl_shown = streamline.then(|| {
-                let hudless = (crate::presentation::framegen::hudless::looking() && !lit && !sl_bare)
+                let hudless = (crate::presentation::framegen::hudless::looking() && !lit && filter.is_none() && !sl_bare)
                     .then(|| crate::presentation::framegen::hudless::take(texture, over.is_empty(), [own.0, own.1], format, "DLSS (Streamline)"))
                     .flatten();
                 crate::presentation::framegen::streamline::Shown { rect: layout.picture, own: [own.0, own.1], hudless }
             });
             if let Some(shown) = &sl_shown {
-                crate::presentation::framegen::streamline::prepare(copy, read_now, [bw, bh], shown);
+                crate::presentation::framegen::streamline::prepare(copy, &trace, [bw, bh], shown);
             }
             crate::diag::card_time::close_engine_list_timing(list);
             copy.close();
@@ -936,10 +1060,12 @@ impl Host {
                     said_once(&e, "present queue: the graphics queue could not wait for the keep-alive's last list");
                 }
             }
+            super::queue_trail::sends::shows_the_image(&copy.list.direct_list());
             let (flown, behind) = match slot {
                 Some(i) => {
                     let (flown, behind) = self.execute_own(copy);
                     p.ahead[i].1 = flown;
+                    stays_until_read(std::iter::once(shown).chain(over.iter().map(|plane| plane.0)));
                     (flown, behind)
                 }
                 None => {
@@ -990,61 +1116,100 @@ impl Host {
             if let Some(look) = curtain_look {
                 crate::overlay::curtain::sent(look, flown);
             }
+            let may_follow = middle::may_follow();
+            let follows = may_follow.then_some(own_queue).flatten();
+            trace.around.one_after &= may_follow;
             {
                 let _zone = coroq_telemetry::zone!("swap chain Present");
                 let called = std::time::Instant::now();
                 exclusive::leave_before_present(&p.swap_chain.raw);
-                crate::diag::frame_file::presenting(p.swap_chain.raw.as_raw() as usize, false);
+                let chain = p.swap_chain.raw.as_raw() as usize;
+                let shown_later = follows.map(|_| crate::diag::frame_file::shown_later(chain, false));
+                if shown_later.is_none() {
+                    crate::diag::frame_file::presenting(chain, false);
+                }
                 crate::diag::teleport::observe_camera();
                 if let Some(picture) = sl_shown {
                     crate::presentation::framegen::streamline::before_present(crate::presentation::reflex::presenting(), [bw, bh], &mut trace, picture);
                 }
                 if xefg {
-                    let hudless = (crate::presentation::framegen::hudless::looking() && !lit)
+                    let hudless = (crate::presentation::framegen::hudless::looking() && !lit && filter.is_none())
                         .then(|| crate::presentation::framegen::hudless::take(texture, over.is_empty(), [own.0, own.1], format, "XeSS"))
                         .flatten();
                     let picture = crate::presentation::framegen::xefg::Shown { back: back.as_raw(), buffers: [bw, bh], rect: layout.picture, hudless };
                     crate::presentation::framegen::xefg::before_present(crate::presentation::reflex::presenting(), &mut trace, picture);
                 }
+                let through_xess = xefg && crate::presentation::framegen::xefg::takes_the_middle();
+                let through_a_runtime = through_xess
+                    || streamline && crate::presentation::framegen::streamline::takes_the_middle()
+                    || trace.around.one_after && crate::presentation::framegen::fsrswap::takes_the_middle();
+                if through_a_runtime {
+                    super::present_queue::halfway::followed_by_the_generator();
+                }
                 crate::presentation::framegen::fsrswap::submitted();
                 note_vsync(self, &p.swap_chain);
                 let vsync = p.swap_chain.vsync();
-                let generating = streamline && crate::presentation::framegen::streamline::on()
+                let beyond_the_chain = streamline && crate::presentation::framegen::streamline::on()
                     || xefg && crate::presentation::framegen::xefg::on()
-                    || crate::presentation::framegen::fsrswap::taken()
-                    || generator_effective();
+                    || crate::presentation::framegen::fsrswap::taken();
+                let generating = beyond_the_chain || generator_effective();
                 let held = vblanks::present_vblanks(
                     shown_window(),
                     vblanks::Presenting {
                         vsync,
                         tearing: p.swap_chain.tearing(),
-                        generating,
-                        warping: warped.is_some() || crate::presentation::framewarp::input::wanted(),
+                        generating: generating || follows.is_some(),
+                        warping: vblanks::warps_apart(warped.is_some() || crate::presentation::framewarp::input::wanted()),
                         cap_pacing: !crate::submission::frame::adaptive_holding(),
                     },
                 );
-                if let Some(queue) = own_queue {
+                if let Some((queue, row)) = follows.zip(shown_later) {
+                    super::present_queue::halfway::whole(queue, (self.graphics().1, p.composed), row);
+                    crate::presentation::antilag::frame_rendered();
+                    crate::presentation::antilag::frame_type(false);
+                } else if let Some(queue) = own_queue {
                     let shown_at_once = !vsync && p.swap_chain.tearing() && !generating && warped.is_none();
                     let free = shown_at_once && crate::submission::frame::limit_us() == 0;
                     super::present_queue::even::presents(queue, (self.graphics().1, p.composed), free);
+                    super::present_queue::halfway::alone(queue, (self.graphics().1, p.composed));
                 }
+                let apart = {
+                    let _part = long_present::inside(Part::OneAtATime);
+                    one_at_a_time::before(beyond_the_chain, Some((self.graphics().1, behind)))
+                };
                 let stamp = crate::diag::present_times::stamp();
                 let present_start = crate::diag::load_stall::stamp();
                 let reflex_frame = crate::presentation::reflex::presenting();
                 let present_t0 = std::time::Instant::now();
                 crate::presentation::reflex::present_call_begin(reflex_frame);
-                let result = super::queue_lock::graphics::call(|| p.swap_chain.present_held(held));
+                p.swap_chain.makes_room();
+                let result = super::queue_lock::graphics::call(|| {
+                    let _part = long_present::inside(Part::Present);
+                    p.swap_chain.present_held(held)
+                });
                 crate::presentation::reflex::present_call_end(reflex_frame);
                 let present_us = present_t0.elapsed().as_micros() as u64;
+                drop(apart);
+                if result.is_ok() { crate::overlay::latency::title_shown(); }
                 crate::presentation::reflex::note_present(present_us);
                 crate::presentation::antilag::presented(present_us, !vsync && !generating && held == 0);
                 let shown = presented(result);
+                p.whole = (shown && (follows.is_some() || through_a_runtime)).then_some(laid_as);
+                if shown && through_a_runtime && !crate::presentation::framegen::xefg::paces() {
+                    crate::overlay::perf::shown(present_t0, false);
+                }
+                if crate::presentation::framewarp::moves_images() {
+                    crate::presentation::framewarp::trace::shown("title");
+                }
                 crate::diag::load_stall::presented(present_start, false);
-                crate::diag::present_times::presented(
-                    &p.swap_chain.raw,
-                    crate::diag::present_times::Picture::Title,
-                    stamp,
-                );
+                if !(xefg && crate::presentation::framegen::xefg::watched()) {
+                    crate::diag::present_times::presented(
+                        &p.swap_chain.raw,
+                        crate::diag::present_times::Picture::Title,
+                        stamp,
+                    );
+                    crate::diag::present_times::began(crate::overlay::latency::tick());
+                }
                 dark_entry::presented(By::Title, shown);
                 crate::presentation::framegen::fsrswap::presented(shown);
                 super::present_queue::plain_presented();
@@ -1055,10 +1220,24 @@ impl Host {
                     crate::presentation::framegen::xefg::after_present(shown, &mut trace);
                 }
                 shown_how(&p.swap_chain.raw);
+                if super::middle::refreshes_are_wanted() {
+                    let warps = warped.is_some() || crate::presentation::framewarp::input::wanted();
+                    let otherwise = [
+                        (own_queue.is_none(), "the images have no queue of their own"),
+                        (vsync, "vertical sync is on"),
+                        (!p.swap_chain.tearing(), "the screen shows no image at once"),
+                        (generating, "images are generated"),
+                        (through_xess, "XeSS shows the images"),
+                        (warps, "Frame Warp moves the images"),
+                    ];
+                    let otherwise = otherwise.into_iter().find(|(otherwise, _)| *otherwise).map(|(_, why)| why);
+                    super::present_queue::refreshes::presented(&p.swap_chain.raw, otherwise);
+                }
                 crate::presentation::keep_alive::shown(crate::presentation::keep_alive::By::Title);
                 if flown != 0 {
                     record_unwaited_present(flown, air, called.elapsed());
                 }
+                let _part = long_present::inside(Part::Screen);
                 if shown && !streamline && !xefg && !crate::presentation::framegen::fsrswap::taken() {
                     latency::presented(&p.swap_chain.raw);
                 }
@@ -1091,6 +1270,40 @@ impl Host {
         }
     }
 
+    fn lay_planes(
+        &self,
+        list: &ID3D12GraphicsCommandList,
+        target: &ID3D12Resource,
+        (layout, format): (&crate::presentation::display::Layout, DXGI_FORMAT),
+        (scene, viewed): (&ID3D12Resource, DXGI_FORMAT),
+        over: &[crate::presentation::framegen::dlssfg::Over],
+        laid_as: middle::Whole,
+    ) {
+        use crate::presentation::{hdr, planes};
+        if let Some((scene_space, interface_space)) = laid_as.lit {
+            planes::bars(self, list, target, layout);
+            let scene = planes::Lit { texture: scene, viewed, space: scene_space };
+            let interface = over.first().map(|(plane, viewed)| planes::Lit {
+                texture: &plane.texture,
+                viewed: *viewed,
+                space: interface_space.unwrap_or(hdr::space::G22_P709),
+            });
+            planes::record_hdr(self, list, target, (layout, format), &scene, interface.as_ref(), laid_as.filter);
+            return;
+        }
+        if !laid_as.copied {
+            planes::bars(self, list, target, layout);
+            planes::record_scene(self, list, target, (layout, format), (scene, viewed), laid_as.filter);
+        }
+        for (plane, viewed) in over {
+            planes::record(self, list, target, layout, format, &plane.texture, *viewed, true);
+        }
+    }
+
+    pub(crate) fn shows_nothing(&self) -> bool {
+        self.presenter.lock().unwrap_or_else(|e| e.into_inner()).is_none()
+    }
+
     pub(crate) fn show_kept(&self) -> crate::presentation::keep_alive::Showing {
         use crate::presentation::keep_alive::Showing;
         super::issue::drain(super::issue::Why::Present);
@@ -1102,7 +1315,7 @@ impl Host {
         let Some(p) = presenter.as_mut() else { return Showing::Nothing };
         let size = p.layout.buffers;
         let format = p.format;
-        let picture = p.keep.picture.as_ref().filter(|k| k.fresh && k.size == size && k.format == format).map(|k| k.texture.clone());
+        let picture = p.keep.shown(size, format).map(|k| k.texture.clone());
         let curtain = crate::overlay::curtain::opaque();
         if crate::presentation::framegen::streamline::live()
             || crate::presentation::framegen::xefg::live()
@@ -1204,14 +1417,18 @@ impl Host {
         p.keep.retiring.extend(panels.into_iter().map(|kept| (value, kept)));
         super::present_queue::wrote_buffer(own_queue.is_some());
         crate::presentation::framegen::fsrswap::present_plain();
+        let apart = one_at_a_time::before(false, p.keep.fence.as_ref().map(|fence| (fence, value)));
+        p.swap_chain.makes_room();
         let result = super::queue_lock::graphics::call(|| unsafe { p.swap_chain.present() });
+        drop(apart);
         dark_entry::presented(By::KeepAlive, result.0 == 0);
         if result.is_err() {
+            let why = room::why_not_shown();
             static SAID: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-            if !SAID.swap(true, Ordering::Relaxed) {
+            if matches!(why, Showing::Failed) && !SAID.swap(true, Ordering::Relaxed) {
                 tracing::warn!(result = format_args!("{:#010x}", result.0 as u32), message = %result.message(), "keep-alive: Present failed");
             }
-            return Showing::Failed;
+            return why;
         }
         Showing::Shown
     }
@@ -1260,9 +1477,9 @@ impl Host {
                 } else {
                     super::present_queue::Holder::Nobody
                 };
-                let elsewhere = super::adapter::display_elsewhere(hwnd, self.device.GetAdapterLuid()) == Some(true);
-                let queue =
-                    super::present_queue::make(&self.device, graphics, holder, elsewhere).map_or(graphics, |own| &own.queue);
+                let screen = super::adapter::shown_on(hwnd, self.device.GetAdapterLuid());
+                super::present_queue::elsewhere::is_about(screen, || super::adapter::pair_under(hwnd, self.device.GetAdapterLuid()));
+                let queue = super::present_queue::make(&self.device, graphics, holder, screen).map_or(graphics, |own| &own.queue);
                 let wrapped = holder == super::present_queue::Holder::FsrSwapChain;
                 let buffers = back_buffers();
                 latency::Binding::create(timing, wrapped, |policy| {
@@ -1308,13 +1525,21 @@ impl Host {
             };
             follow_buffers(made_with);
             let swap_chain = crate::presentation::framegen::fsrswap::wrap(swap_chain, &self.queues[crate::submission::queue::host_queues::GRAPHICS]);
-            swap_maker::made_by(if crate::presentation::framegen::fsrswap::taken() { Maker::Amd } else { maker_of_chain });
+            let maker_of_chain = if crate::presentation::framegen::fsrswap::taken() { Maker::Amd } else { maker_of_chain };
+            swap_maker::made_by(maker_of_chain);
+            super::present_queue::moves::chain_made(hwnd, matches!(maker_of_chain, Maker::Engine));
             exclusive::keep_alt_enter_off(hwnd, &maker, &factory, &swap_chain);
             crate::diag::screen_frames::watch(&swap_chain);
-            tracing::info!(target: "coroq_gpu::host", "window: {}", super::adapter::display_line(hwnd, self.device.GetAdapterLuid()));
+            let own_queue = super::present_queue::swap_chain_queue().is_some();
+            for line in super::adapter::display_lines(hwnd, self.device.GetAdapterLuid(), own_queue) {
+                tracing::info!(target: "coroq_gpu::host", "window: {line}");
+            }
             let copy = self.new_list()?;
             copy.close();
             crate::diag::present_intervals::watch(&swap_chain);
+            if matches!(maker_of_chain, Maker::Engine) {
+                long_present::watch(&swap_chain);
+            }
             crate::presentation::reflex::flip_times::watch(hwnd);
             pacing.publish();
             tracing::info!(
@@ -1352,6 +1577,8 @@ impl Host {
                 composed: 0,
                 stand_ins: super::present_queue::StandIns::default(),
                 hdr_tried: false,
+                whole: None,
+                generated: None,
             })
         }
     }
@@ -1465,35 +1692,68 @@ pub(crate) fn shown_client() -> Option<([i32; 2], [u32; 2])> {
     })
 }
 
-pub(crate) fn shown_how(swap_chain: &windows::Win32::Graphics::Dxgi::IDXGISwapChain3) {
+const COMPOSED: i32 = 0;
+const STRAIGHT: i32 = 2;
+
+fn covers_its_screen() -> bool {
+    use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow};
+    let Some((corner, size)) = shown_client() else { return false };
+    let screen = in_pixels(|hwnd| {
+        let mut screen = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+        let known = unsafe { GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &mut screen) };
+        known.as_bool().then_some(screen.rcMonitor)
+    });
+    screen.is_some_and(|screen| covers(corner, size, [screen.left, screen.top, screen.right, screen.bottom]))
+}
+
+fn covers([x, y]: [i32; 2], [width, height]: [u32; 2], [left, top, right, bottom]: [i32; 4]) -> bool {
+    let end = |from: i32, long: u32| i64::from(from) + i64::from(long);
+    x <= left && y <= top && end(x, width) >= i64::from(right) && end(y, height) >= i64::from(bottom)
+}
+
+fn said_by_the_system(swap_chain: &windows::Win32::Graphics::Dxgi::IDXGISwapChain3) -> windows::core::Result<i32> {
     use windows::Win32::Graphics::Dxgi::{DXGI_FRAME_STATISTICS_MEDIA, IDXGISwapChainMedia};
+    let media = windows::core::Interface::cast::<IDXGISwapChainMedia>(swap_chain)?;
+    let mut stats = DXGI_FRAME_STATISTICS_MEDIA::default();
+    unsafe { media.GetFrameStatisticsMedia(&mut stats) }?;
+    Ok(stats.CompositionMode.0)
+}
+
+fn shown_as(told: Option<i32>, covers_its_screen: impl FnOnce() -> bool) -> i32 {
+    told.unwrap_or_else(|| if covers_its_screen() { STRAIGHT } else { COMPOSED })
+}
+
+pub(crate) fn shown_how(swap_chain: &windows::Win32::Graphics::Dxgi::IDXGISwapChain3) {
     static PRESENTS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     static LAST: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(-1);
     if !PRESENTS.fetch_add(1, Ordering::Relaxed).is_multiple_of(120) {
         return;
     }
-    let Ok(media) = windows::core::Interface::cast::<IDXGISwapChainMedia>(swap_chain) else { return };
-    let mut stats = DXGI_FRAME_STATISTICS_MEDIA::default();
-    if let Err(e) = unsafe { media.GetFrameStatisticsMedia(&mut stats) } {
-        static SAID: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-        if !SAID.swap(true, Ordering::Relaxed) {
-            tracing::info!(
-                target: "coroq_gpu::host",
-                code = format_args!("{:#010x}", e.code().0 as u32),
-                message = %e.message(),
-                "swap chain: the system does not say how it shows the frames (its media statistics refused; said once)"
-            );
+    let told = said_by_the_system(swap_chain);
+    super::present_queue::refreshes::shown_how(shown_as(told.as_ref().ok().copied(), covers_its_screen));
+    let mode = match told {
+        Ok(mode) => mode,
+        Err(e) => {
+            static SAID: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+            if !SAID.swap(true, Ordering::Relaxed) {
+                tracing::info!(
+                    target: "coroq_gpu::host",
+                    code = format_args!("{:#010x}", e.code().0 as u32),
+                    message = %e.message(),
+                    "swap chain: the system does not say how it shows the frames: a window that covers its screen is taken as shown \
+                     straight, any other as composed (said once)"
+                );
+            }
+            return;
         }
-        return;
-    }
-    let mode = stats.CompositionMode.0;
+    };
     if LAST.swap(mode, Ordering::Relaxed) == mode {
         return;
     }
     let how = match mode {
-        0 => "composed by the desktop (DWM)",
+        COMPOSED => "composed by the desktop (DWM)",
         1 => "in an overlay plane (MPO)",
-        2 => "by independent flip, straight to the screen",
+        STRAIGHT => "by independent flip, straight to the screen",
         _ => "composition failed",
     };
     let buffers = unsafe { swap_chain.GetDesc1() }.map(|d| [d.Width, d.Height]).ok();

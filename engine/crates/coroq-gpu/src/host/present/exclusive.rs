@@ -122,6 +122,10 @@ pub(super) fn leave_before_present(swap_chain: &IDXGISwapChain3) {
     if !exclusive {
         return;
     }
+    if !crate::host::present_queue::may_let_go(super::at_rest::the_queue_that_shows(), "leaving full screen") {
+        CHECK_ASKED.store(true, Relaxed);
+        return;
+    }
     if let Err(e) = unsafe { swap_chain.SetFullscreenState(false, None) } {
         tracing::warn!(
             target: "coroq_gpu::host",

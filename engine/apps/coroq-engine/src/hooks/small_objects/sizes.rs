@@ -59,6 +59,14 @@ impl Objects {
         }
     }
 
+    pub(super) unsafe fn each(&self) -> impl Iterator<Item = ([f32; 3], [f32; 3])> {
+        (0..self.count).map(|k| unsafe { (self.middle.map(|of| of.add(k).read()), self.half.map(|of| of.add(k).read())) })
+    }
+
+    pub(super) unsafe fn away(&self) -> impl Iterator<Item = u64> {
+        (0..self.count).map(|k| unsafe { self.outside.add(k).read() | self.hidden.map_or(0, |hidden| hidden.add(k).read()) })
+    }
+
     #[target_feature(enable = "avx2,fma")]
     unsafe fn in_sight(&self, first: usize, bit: usize) -> u32 {
         let four = |of: *const u64| unsafe { _mm256_loadu_si256(of.add(first).cast()) };

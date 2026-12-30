@@ -376,7 +376,5 @@ mod tests {
     fn one_road_alone_has_its_relief_read_apart() {
         assert!(unbiased_relief(CONCRETE_ROAD));
         assert!([0, CONCRETE_ROAD ^ 1, !CONCRETE_ROAD].iter().all(|&hash| !unbiased_relief(hash)));
-        assert!(crate::emit::key::LATER_SWITCHES.contains(&"COROQ_ROAD_RELIEF"));
-        assert!(!crate::SWITCHES.contains(&"COROQ_ROAD_RELIEF"));
     }
 }

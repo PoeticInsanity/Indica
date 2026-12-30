@@ -118,6 +118,7 @@ void comp_main()
         uint _374 = WaveReadLaneFirst(uint(_219.y));
         bool _377 = (1u & (_366 >> 1u)) == 1u;
         uint _378 = _377 ? 0u : _374;
+        COROQ_GROUP32_TURN();
         heap_RWTexture2D_float4(min(asuint(asfloat(table_lists.Load<uint>((_185 >> 2u) * 4 + 0))), 999999u))[uint2(_360, _361)] = 0.0f.xxxx;
         uint _395 = min((((_110 + 4384u) >> 5u) << 2u), 2147483584u);
         uint _407 = 63u & _230;
@@ -4140,13 +4141,19 @@ void comp_main()
             _36543 = _36542;
             _35269 = _36555;
         }
+#if COROQ_HOST_WAVE != 32
+        if (coroq_group32_differs_among(!((_659 <= _431) || (_650 <= _552)), asfloat(_17455)))
+        {
+            _17457 = 0u;
+        }
+#endif
         bool runTail = false;
         uint _33227;
         uint _33228;
         uint _33229;
         uint _33231;
         bool _35267;
-        if (_35269)
+        if (COROQ_GROUP32_ALL(_35269))
         {
             uint _17466 = asuint(asfloat(table_lists.Load<uint>((_245 >> 2u) * 4 + 0)));
             uint _17467 = min(_17466, 999999u);
@@ -4155,7 +4162,7 @@ void comp_main()
             precise float _17478 = _311 - _1152;
             precise float _17480 = _329 - _1156;
             precise float _17481 = _17477 * _17477;
-            uint4 _17482 = WaveActiveBallot(0u != _17459);
+            uint4 _17482 = coroq_group32_ballot(0u != _17459);
             precise float _17486 = _17478 * _17478;
             precise float _17487 = _17486 + _17481;
             uint _17489 = _268 + 128u;
@@ -4202,7 +4209,7 @@ void comp_main()
                 uint _17602 = min((_17598 ? 606783u : _17596), 999999u);
                 _17617 = (asuint(asfloat(uint2(_141, heap_ByteAddressBuffer(_17602).Load<uint>(((min(((_17598 ? (_17596 << 4u) : 0u) + 208u), 2147483584u) >> 2u) + 1u) * 4 + 0))).y) != 0u) ? 4294967295u : 0u;
             }
-            uint4 _17619 = WaveActiveBallot(4294967295u == _17617);
+            uint4 _17619 = coroq_group32_ballot(4294967295u == _17617);
             bool _17624 = uint(countbits(_17619.x) != 0u) != 0u;
             uint _17629 = asuint(asfloat(table_lists.Load<uint>((_245 >> 2u) * 4 + 0)));
             uint _17630 = min(_17629, 999999u);
@@ -7164,7 +7171,7 @@ void comp_main()
                 _36554 = _36553;
                 _35315 = _36652;
             }
-            if (_35315)
+            if (COROQ_GROUP32_ALL(_35315))
             {
                 uint _30642 = min((((_110 + 3520u) >> 5u) << 2u), 2147483584u);
                 uint _30643 = _17624 ? 0u : 1065353216u;
@@ -8139,35 +8146,37 @@ void comp_main()
                     _33232 = asuint(_32614);
                 }
                 uint _33258;
-                if (countbits(WaveActiveBallot(!(WaveReadLaneAt(_33228, firstbitlow(WaveActiveBallot(true).x)) == _33228)).x) != 0u)
+                if (coroq_group32_differs(_33228))
                 {
                     _33258 = 0u;
                 }
                 else
                 {
-                    _33258 = ((_33229 == _33228) && (((countbits(WaveActiveBallot(!(WaveReadLaneAt(_33229, firstbitlow(WaveActiveBallot(true).x)) == _33229)).x) != 0u) ? 0u : 1u) != 0u)) ? 4294967295u : 0u;
+                    bool _33229_differs = coroq_group32_differs(_33229);
+                    _33258 = ((_33229 == _33228) && !_33229_differs) ? 4294967295u : 0u;
                 }
                 uint _33284;
-                if (countbits(WaveActiveBallot(!(WaveReadLaneAt(_33231, firstbitlow(WaveActiveBallot(true).x)) == _33231)).x) != 0u)
+                if (coroq_group32_differs(_33231))
                 {
                     _33284 = 0u;
                 }
                 else
                 {
-                    _33284 = ((_33227 == _33231) && (((countbits(WaveActiveBallot(!(WaveReadLaneAt(_33227, firstbitlow(WaveActiveBallot(true).x)) == _33227)).x) != 0u) ? 0u : 1u) != 0u)) ? 4294967295u : 0u;
+                    bool _33227_differs = coroq_group32_differs(_33227);
+                    _33284 = ((_33227 == _33231) && !_33227_differs) ? 4294967295u : 0u;
                 }
-                uint _33291 = WaveActiveMin((_33231 < _33227) ? _33231 : _33227);
-                float _33293 = WaveActiveSum(asfloat(_33232));
-                float _33295 = WaveActiveSum(asfloat(_33230));
+                uint _33291 = coroq_group32_min_u((_33231 < _33227) ? _33231 : _33227);
+                float _33293 = coroq_group32_sum(asfloat(_33232));
+                float _33295 = coroq_group32_sum(asfloat(_33230));
                 precise float _33296 = 1.0f / _17568;
                 float _33297 = asfloat(_30634);
                 float _33301 = asfloat(_30635);
                 precise float _33302 = _33301 * _33296;
-                float _33311 = WaveActiveMin(asfloat((((-1000.0f) < _33297) || ((-1000.0f) > _33297)) ? asuint(((_33301 == 0.0f) || (_33296 == 0.0f)) ? 0.0f : _33302) : 1176256512u));
+                float _33311 = coroq_group32_min(asfloat((((-1000.0f) < _33297) || ((-1000.0f) > _33297)) ? asuint(((_33301 == 0.0f) || (_33296 == 0.0f)) ? 0.0f : _33302) : 1176256512u));
                 bool _33317 = 4294967295u == _33258;
                 uint _33318 = ((10000.0f < _33311) || (10000.0f > _33311)) ? asuint(_33311) : 0u;
                 float _33319 = asfloat(_33318);
-                uint4 _33325 = WaveActiveBallot(_33317 ? false : (4.0f < float(uint(_33319))));
+                uint4 _33325 = coroq_group32_ballot(_33317 ? false : (4.0f < float(uint(_33319))));
                 bool _33330 = uint(countbits(_33325.x) != 0u) != 0u;
                 precise float _33343 = 1.0f / float((_33291 > 1u) ? _33291 : 1u);
                 float _33344 = asfloat(_17624 ? asuint((((1077936128u | _33318) & 2147483647u) == 0u) ? asfloat(1077936128u & _33318) : max(3.0f, _33319)) : _33318);
@@ -8177,6 +8186,7 @@ void comp_main()
                 float _33353 = min(_33352, 0.0f);
                 uint _33362 = uint(((_33351 & 2147483647u) > 2139095040u) ? min(_33353, 64.0f) : max(_33353, min(max(_33352, 0.0f), 64.0f)));
                 heap_RWTexture2D_float4(min(asuint(asfloat(table_lists.Load<uint>((min((((_106 + 512u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0))), 999999u))[uint2(_360, _361)] = asfloat(_33362).xxxx;
+                COROQ_GROUP32_TURN();
                 if (0u == ((_104 << 2u) + _101))
                 {
                     uint _33379 = min((((_106 + 384u) >> 5u) << 2u), 2147483584u);

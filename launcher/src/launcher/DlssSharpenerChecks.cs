@@ -28,8 +28,8 @@ internal sealed partial class Shell {
         var spec = ((Dictionary<string,object>)contract["keys"]).Get(key) as Dictionary<string,object>;
         need(spec != null,key + " in the contract");
         var values = ((ArrayList)spec["values"]).Cast<object>().Select(v => v as string).ToArray();
-        need(spec.Get("type") as string == "word" && values.SequenceEqual(filters) && filters.SequenceEqual(new[]{"nis","cas"})
-            && spec.Get("default") as string == "nis" && !spec.ContainsKey("nullable"),"a word of nis and cas, nis by default, never null");
+        need(spec.Get("type") as string == "word" && values.SequenceEqual(filters) && filters.SequenceEqual(new[]{"nis","cas","rcas"})
+            && spec.Get("default") as string == "nis" && !spec.ContainsKey("nullable"),"a word of nis, cas and rcas, nis by default, never null");
         need(spec.Get("effect") as string == "live" && GraphicsSettings.Effects[key] == "live" && When(key) == "live","live");
         need(spec.Get("label") as string == "menu.dlss_sharpener" && spec.Get("card") as string == "NVIDIA RTX","its label menu.dlss_sharpener, NVIDIA RTX");
         var texts = new[]{"menu.dlss_sharpener","menu.dlss_sharpener.nis","menu.row.sharpening.dlss","search.menu.dlss_sharpener"};
@@ -58,11 +58,11 @@ internal sealed partial class Shell {
             var g = fileWith(new Dictionary<string,object> { {key,filter} });
             need(g.DlssSharpener == filter && g.Refused.Count == 0,filter + " taken");
         }
-        foreach (var loose in new Dictionary<string,string> { {" CAS ","cas"}, {"NIS","nis"}, {"\tcas","cas"} }) {
+        foreach (var loose in new Dictionary<string,string> { {" CAS ","cas"}, {"NIS","nis"}, {"\tcas","cas"}, {"Rcas ","rcas"} }) {
             var g = fileWith(new Dictionary<string,object> { {key,loose.Key} });
             need(g.DlssSharpener == loose.Value && g.Refused.Count == 0,json(loose.Key) + " taken as " + loose.Value);
         }
-        foreach (object v in new object[]{"rcas","fsr","nvidia","none","off","","0","1",1,0,true,null}) {
+        foreach (object v in new object[]{"lanczos","fsr","nvidia","none","off","","0","1",1,0,true,null}) {
             var g = fileWith(new Dictionary<string,object> { {key,v} });
             need(g.DlssSharpener == "nis" && g.Refused.SequenceEqual(v == null ? new string[0] : new[]{key}),json(v) + ": read as nis, refused unless null (" + g.DlssSharpener + ", refused " + list(g.Refused) + ")");
         }
@@ -78,7 +78,7 @@ internal sealed partial class Shell {
         need(back.DlssSharpener == "cas" && back.Refused.Count == 0,"read back as written");
         back.DlssSharpener = "nis"; back.Save(dir,"launcher");
         need(disk().Get(key) as string == "nis","nis written as the word \"nis\" (" + json(disk().Get(key)) + ")");
-        foreach (string word in new[]{"rcas","CAS",null}) {
+        foreach (string word in new[]{"lanczos","CAS",null}) {
             bool thrown = false;
             try { back.DlssSharpener = word; } catch (ArgumentException) { thrown = true; }
             need(thrown && back.DlssSharpener == "nis",json(word) + " never set");
@@ -91,7 +91,7 @@ internal sealed partial class Shell {
         need(disk().Get(key) as string == "cas","F10's filter left as the file says it");
         foreach (string filter in filters)
             need(Presets.Refused(new Dictionary<string,object> { {key,filter} }) == null,"a preset takes " + filter);
-        foreach (object v in new object[]{"rcas",1,null,true})
+        foreach (object v in new object[]{"lanczos",1,null,true})
             need(Presets.Refused(new Dictionary<string,object> { {key,v} }) != null,"a preset refuses " + json(v));
 
         UiContext();
@@ -101,8 +101,8 @@ internal sealed partial class Shell {
             Environment.SetEnvironmentVariable(SharpenModeVariable,null);
             const string sharpening = "upscaler_sharpening";
             var words = new Dictionary<string,string[]> {
-                {"en",new[]{"Sharpening with DLSS","Two filters, each from 1 to 10. CAS is gentler on edges that are already sharp and leaves fewer halos than NIS."}},
-                {"fr",new[]{"Nettet\u00E9 avec DLSS","Deux filtres, chacun de 1 \u00E0 10. CAS est plus doux sur les contours d\u00E9j\u00E0 nets et laisse moins de halos que NIS."}} };
+                {"en",new[]{"Sharpening with DLSS","Three filters, each from 1 to 10. CAS is gentler on edges that are already sharp and leaves fewer halos than NIS. RCAS is FSR\u2019s own filter."}},
+                {"fr",new[]{"Nettet\u00E9 avec DLSS","Trois filtres, chacun de 1 \u00E0 10. CAS est plus doux sur les contours d\u00E9j\u00E0 nets et laisse moins de halos que NIS. RCAS est le filtre de FSR."}} };
             foreach (string code in new[]{"en","fr"}) {
                 var shell = SettingsWindow(Path.Combine(root,"dlss-sharpener-" + code),code);
                 need(shell.locale.Code == code,code + ": the window in its language");
@@ -127,12 +127,14 @@ internal sealed partial class Shell {
                 need(MenuMap.RowOf(key) == sharpening && row().Label == GameMenu.Label(Setting(sharpening),code,false),code + ": the filter on the sharpening's row (" + MenuMap.RowOf(key) + ")");
                 var said = shell.RowSaid(sharpening);
                 need(said.Contains(help) && said.Contains(shell.M("menu.when.live")) && row().When == SettingRow.Live && !shell.RowWaits(sharpening),code + ": F10's line in its help, live (" + String.Join(" | ",said) + ")");
-                need(row().Labels.SequenceEqual(new[]{off}.Concat(steps("NIS")).Concat(steps("CAS"))) && steps("CAS").Length == 10,code + ": Off, NIS 1 to 10, CAS 1 to 10 (" + String.Join(" | ",row().Labels) + ")");
+                need(row().Labels.SequenceEqual(new[]{off}.Concat(steps("NIS")).Concat(steps("CAS")).Concat(steps("RCAS"))) && steps("CAS").Length == 10,code + ": Off, NIS 1 to 10, CAS 1 to 10, RCAS 1 to 10 (" + String.Join(" | ",row().Labels) + ")");
                 need(row().Free && row().Value == "NIS 5" && shell.demoGraphics.Field(key) == null,code + ": NIS picked and free, nothing written (" + row().Value + ")");
                 shell.RowPick(sharpening,"CAS 5");
                 need(shell.demoGraphics.Field(key) as string == "cas" && shell.demoGraphics.Sharpen == 0.5 && shell.RowDrawn(sharpening).Now.Value == "CAS 5",code + ": CAS written \"cas\", picked once drawn again");
                 shell.RowPick(sharpening,"NIS 8");
                 need(shell.demoGraphics.Field(key) as string == "nis" && shell.demoGraphics.Sharpen == 0.8 && shell.RowDrawn(sharpening).Now.Value == "NIS 8",code + ": NIS written \"nis\" with its strength, picked once drawn again");
+                shell.RowPick(sharpening,"RCAS 3");
+                need(shell.demoGraphics.Field(key) as string == "rcas" && shell.demoGraphics.Sharpen == 0.3 && shell.RowDrawn(sharpening).Now.Value == "RCAS 3",code + ": RCAS written \"rcas\" with its strength, picked once drawn again");
                 build(GraphicsSettings.FromText("{\"format\":\"coroq-graphics\",\"version\":1,\"upscaler\":\"dlss\",\"sharpen\":0.4,\"dlss_sharpener\":\"cas\"}"),true);
                 need(row().Value == "CAS 4" && row().Free,code + ": the file's cas picked (" + row().Value + ")");
                 row().Reset();
@@ -160,7 +162,7 @@ internal sealed partial class Shell {
                 need(found.Contains(sharpening),code + ": found by " + keyword + " (" + String.Join(" | ",found) + ")");
 
                 string forcedWords = GameMenu.Format(shell.M("menu.status.forced"),SharpenModeVariable);
-                foreach (var forced in new Dictionary<string,string> { {"cas","CAS"}, {" NIS ","NIS"}, {"0","NIS"}, {"CAS","CAS"} }) {
+                foreach (var forced in new Dictionary<string,string> { {"cas","CAS"}, {" NIS ","NIS"}, {"0","NIS"}, {"CAS","CAS"}, {"Rcas","RCAS"} }) {
                     Environment.SetEnvironmentVariable(SharpenModeVariable,forced.Key);
                     string written = forced.Value == "CAS" ? "nis" : "cas";
                     var file = GraphicsSettings.FromText("{\"format\":\"coroq-graphics\",\"version\":1,\"upscaler\":\"dlss\",\"sharpen\":0.5,\"dlss_sharpener\":\"" + written + "\"}");
@@ -173,17 +175,17 @@ internal sealed partial class Shell {
                 Environment.SetEnvironmentVariable(SharpenModeVariable,"cas");
                 build(settings("dlss",0),true);
                 need(row().Value == off && row().Labels.SequenceEqual(new[]{off}.Concat(steps("CAS"))) && shell.RowSaid(sharpening).Contains(forcedWords),code + ": the variable and the sharpening off, both said");
-                foreach (string ignored in new[]{"rcas","1",""}) {
+                foreach (string ignored in new[]{"lanczos","1",""}) {
                     Environment.SetEnvironmentVariable(SharpenModeVariable,ignored);
                     build(GraphicsSettings.FromText("{\"format\":\"coroq-graphics\",\"version\":1,\"upscaler\":\"dlss\",\"sharpen\":0.5,\"dlss_sharpener\":\"cas\"}"),true);
-                    need(row().Free && row().Value == "CAS 5" && offered("NIS") && !shell.RowSaid(sharpening).Contains(forcedWords),code + ": " + SharpenModeVariable + "=" + json(ignored) + " leaves the file's choice, both filters");
+                    need(row().Free && row().Value == "CAS 5" && offered("NIS") && !shell.RowSaid(sharpening).Contains(forcedWords),code + ": " + SharpenModeVariable + "=" + json(ignored) + " leaves the file's choice, every filter");
                 }
                 Environment.SetEnvironmentVariable(SharpenModeVariable,null);
             }
         } finally { Environment.SetEnvironmentVariable(SharpenModeVariable,savedVariable); }
-        Console.WriteLine("dlssSharpener: dlss_sharpener as the contract has it (nis, cas; nis by default; live; NVIDIA RTX; F10's texts in " + Locale.Codes.Length + " languages),"
+        Console.WriteLine("dlssSharpener: dlss_sharpener as the contract has it (nis, cas, rcas; nis by default; live; NVIDIA RTX; F10's texts in " + Locale.Codes.Length + " languages),"
             + " its four cases and every other value read as the engine reads them, written as its word, presets;"
-            + " on the sharpening's row where the DLSS model shows, live, Off first, NIS and CAS from 1 to 10 written with their strength, found by F10's keywords;"
+            + " on the sharpening's row where the DLSS model shows, live, Off first, NIS, CAS and RCAS from 1 to 10 written with their strength, found by F10's keywords;"
             + " " + SharpenModeVariable + " leaves its filter alone; English and French");
     }
 }

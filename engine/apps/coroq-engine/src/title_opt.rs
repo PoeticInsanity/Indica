@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use iced_x86::{Decoder, DecoderOptions, FlowControl};
 
 mod clock;
+mod context_clears;
 mod job_packets;
 mod native_jobs;
 mod priority_scan;
@@ -1321,11 +1322,13 @@ pub fn install(blake3_hex: &str, base: usize, info: &coroq_image::Image) {
     let read_first_on = env_default_on("COROQ_READ_BIT_FIRST");
     let job_packets_on = env_opt_in("COROQ_JOB_PACKETS");
     let sim_pieces_on = env_opt_in("COROQ_SIM_PIECES");
-    let update_ahead_on = env_opt_in("COROQ_UPDATE_AHEAD");
+    let update_ahead_on =
+        sim_pieces::ahead_wanted(parse_env_bool("COROQ_UPDATE_AHEAD"), sim_pieces_on, coroq_hle::platform::processors::usable());
     let clock_carry_on = env_default_on("COROQ_CLOCK_CARRY");
     let step_floors_on = env_default_on("COROQ_STEP_FLOORS");
     let clock_told_on = env_default_on("COROQ_CLOCK_TOLD");
     let script_rate_on = env_default_on("COROQ_SCRIPT_RATE");
+    let context_clears_on = context_clears::wanted();
     PSO_CACHE_VERIFY.store(pso_verify, Ordering::Release);
     tracing::info!(
         COROQ_PSO_CACHE = u8::from(pso_on),
@@ -1378,7 +1381,8 @@ pub fn install(blake3_hex: &str, base: usize, info: &coroq_image::Image) {
         || clock_carry_on
         || step_floors_on
         || clock_told_on
-        || script_rate_on)
+        || script_rate_on
+        || context_clears_on)
     {
         return;
     }
@@ -1478,6 +1482,9 @@ pub fn install(blake3_hex: &str, base: usize, info: &coroq_image::Image) {
     }
     if script_rate_on {
         clock::tell_scripts_a_known_rate(base);
+    }
+    if context_clears_on {
+        context_clears::install(base, info);
     }
 }
 

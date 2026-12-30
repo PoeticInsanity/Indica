@@ -228,21 +228,68 @@ internal static class SettingsBackup {
         if (name.StartsWith("local/mods/",StringComparison.Ordinal)) return Path.Combine(local,"Indica","mods",name.Substring("local/mods/".Length).Replace('/','\\'));
         throw new InvalidDataException("unknown target " + name);
     }
+    internal static Action<int,string> RestoreStep;
     internal static Preferences Restore(string home,Preferences prefs,string file,string localRoot = null) {
         Manifest m;
         if (!Inspect(file,out m) || m == null) throw new InvalidDataException("backupBad");
-        Write(home,prefs,"beforeRestore",Path.GetFileNameWithoutExtension(file),localRoot);
         var contents = new Dictionary<string,byte[]>();
         using (var disk = new FileStream(file,FileMode.Open,FileAccess.Read,FileShare.Read))
         using (var archive = new ZipArchive(disk,ZipArchiveMode.Read)) {
             foreach (var e in m.entries) {
                 var zipEntry = archive.GetEntry(e.path);
+                if (zipEntry == null) throw new InvalidDataException("missing entry");
                 using (var stream = zipEntry.Open()) using (var memory = new MemoryStream()) { stream.CopyTo(memory); contents[e.path] = memory.ToArray(); }
                 if (Hash(contents[e.path]) != e.sha256) throw new InvalidDataException("checksum mismatch");
             }
         }
-        foreach (var pair in contents) WriteBytesAtomic(Target(home,localRoot,pair.Key),pair.Value);
+        var targets = new List<string>();
+        var bytes = new List<byte[]>();
+        foreach (var e in m.entries) {
+            string target = Target(home,localRoot,e.path);
+            if (Directory.Exists(target)) throw new IOException("settings backup target is a folder");
+            targets.Add(target);
+            bytes.Add(contents[e.path]);
+        }
+        var before = new List<byte[]>();
+        foreach (string target in targets) before.Add(File.Exists(target) ? File.ReadAllBytes(target) : null);
+        Write(home,prefs,"beforeRestore",Path.GetFileNameWithoutExtension(file),localRoot);
+        var createdDirs = new List<string>();
+        int written = 0;
+        try {
+            for (int i = 0; i < targets.Count; i++) {
+                var step = RestoreStep;
+                if (step != null) step(i,targets[i]);
+                RememberFolder(Path.GetDirectoryName(targets[i]),createdDirs);
+                WriteBytesAtomic(targets[i],bytes[i]);
+                written++;
+            }
+        } catch {
+            for (int i = written - 1; i >= 0; i--) {
+                try {
+                    if (before[i] == null) { if (File.Exists(targets[i])) File.Delete(targets[i]); }
+                    else WriteBytesAtomic(targets[i],before[i]);
+                } catch (Exception e) { if (e is OutOfMemoryException) throw; }
+            }
+            foreach (string dir in createdDirs.OrderByDescending(d => d.Length)) {
+                try { if (Directory.Exists(dir) && !Directory.EnumerateFileSystemEntries(dir).Any()) Directory.Delete(dir); }
+                catch (Exception e) {
+                    if (e is OutOfMemoryException) throw;
+                    if (!(e is IOException || e is UnauthorizedAccessException)) throw;
+                }
+            }
+            throw;
+        }
         return contents.ContainsKey("roaming/settings") ? Preferences.Load(home) : prefs;
+    }
+    static void RememberFolder(string folder,List<string> created) {
+        if (String.IsNullOrEmpty(folder)) return;
+        string full = Files.Full(folder);
+        while (!String.IsNullOrEmpty(full) && !Directory.Exists(full)) {
+            created.Add(full);
+            string parent = Path.GetDirectoryName(full);
+            if (parent == null || Files.Names.Equals(parent,full)) break;
+            full = parent;
+        }
     }
 }
 }

@@ -4,6 +4,7 @@ use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use std::sync::{Arc, Condvar, Mutex, OnceLock, RwLock, Weak};
 use std::time::{Duration, Instant};
 
+use crate::diag::turns::Turns;
 use crate::memory::shadow::Shadow;
 
 #[inline]
@@ -14,6 +15,28 @@ pub(crate) fn on() -> bool {
         tracing::info!(on, "buffer view copies made ahead of the draw on a worker thread (COROQ_BUFFER_AHEAD; 0 turns it off)");
         on
     })
+}
+
+const PER_ITEM: &str = "COROQ_CLOCK_PER_ITEM";
+
+fn per_item() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    static TURNS: Turns = Turns::of(PER_ITEM);
+    let on = *ON.get_or_init(|| {
+        let on = std::env::var(PER_ITEM).is_ok_and(|v| v.trim() == "1");
+        tracing::info!(
+            on,
+            "buffer views: the clock is read {} ({PER_ITEM}=1: for each view)",
+            if on { "for each view, as before" } else { "only where its answer is used" }
+        );
+        on
+    });
+    on && TURNS.on()
+}
+
+#[inline]
+fn timed() -> bool {
+    tracing::enabled!(tracing::Level::DEBUG) || per_item()
 }
 
 fn loading_on() -> bool {
@@ -38,6 +61,7 @@ fn loading_on() -> bool {
 }
 
 const REHAND_MS: u128 = 2_000;
+const TICKS_OFF_MOST_MS: u64 = 100;
 const MOST_NOTED: usize = 32_768;
 const MOST_QUEUED: usize = 16_384;
 const WORKER_BATCH: usize = 64;
@@ -84,12 +108,32 @@ fn add(c: C, n: u64) {
 struct Note {
     end: u64,
     first: Instant,
+    ticks: u64,
     copy: Option<Weak<Shadow>>,
+}
+
+fn ticks_now() -> u64 {
+    unsafe { windows_sys::Win32::System::SystemInformation::GetTickCount64() }
+}
+
+fn lately_for_sure(age: u64) -> Option<bool> {
+    const REHAND: u64 = REHAND_MS as u64;
+    if age + TICKS_OFF_MOST_MS <= REHAND {
+        Some(true)
+    } else if age >= REHAND + TICKS_OFF_MOST_MS {
+        Some(false)
+    } else {
+        None
+    }
 }
 
 impl Note {
     fn lately(&self, now: Instant) -> bool {
         now.saturating_duration_since(self.first).as_millis() < REHAND_MS
+    }
+
+    fn lately_at(&self, ticks: u64) -> bool {
+        lately_for_sure(ticks.saturating_sub(self.ticks)).unwrap_or_else(|| self.lately(Instant::now()))
     }
 
     fn alive(&self, now: Instant) -> bool {
@@ -125,10 +169,13 @@ pub(crate) fn written(address: u64, len: u64) {
         return;
     }
     let Some(end) = address.checked_add(len) else { return };
-    let now = Instant::now();
-    if NOTED.read().unwrap_or_else(|e| e.into_inner()).get(&address).is_some_and(|n| n.end == end && n.lately(now)) {
+    let asked = per_item().then(Instant::now);
+    let ticks = if asked.is_none() { ticks_now() } else { 0 };
+    let lately = |n: &Note| asked.map_or_else(|| n.lately_at(ticks), |now| n.lately(now));
+    if NOTED.read().unwrap_or_else(|e| e.into_inner()).get(&address).is_some_and(|n| n.end == end && lately(n)) {
         return;
     }
+    let (now, ticks) = (asked.unwrap_or_else(Instant::now), ticks_now());
     {
         let mut noted = NOTED.write().unwrap_or_else(|e| e.into_inner());
         if noted.get(&address).is_some_and(|n| n.end == end && n.lately(now)) {
@@ -141,7 +188,7 @@ pub(crate) fn written(address: u64, len: u64) {
                 add(C::NotesCleared, 1);
             }
         }
-        noted.insert(address, Note { end, first: now, copy: None });
+        noted.insert(address, Note { end, first: now, ticks, copy: None });
     }
     if crate::memory::regions::in_graphics_heap(address as usize, end as usize) {
         add(C::InHeap, 1);
@@ -344,12 +391,14 @@ fn idle_less(bytes: u64) {
 
 #[inline]
 pub(crate) fn fetch_begin() -> Option<Instant> {
-    on().then(Instant::now)
+    (on() && timed()).then(Instant::now)
 }
 
 pub(crate) fn fetch_end(began: Option<Instant>, copy: usize) {
-    let Some(began) = began else { return };
-    let ns = began.elapsed().as_nanos() as u64;
+    if !on() {
+        return;
+    }
+    let ns = began.map_or(0, |began| began.elapsed().as_nanos() as u64);
     if copy != 0 && AHEAD_N.load(Relaxed) != 0 {
         let mut g = AHEAD.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(map) = g.as_mut()
@@ -414,20 +463,67 @@ pub(crate) fn line() {
 
 #[cfg(test)]
 mod tests {
-    use super::{LOADING_AFTER, LOADING_BYTES, LOADING_BYTES_MOST, LOADING_COPIES, Note, REHAND_MS, fits, loads, turn_over};
+    use super::{
+        AHEAD, AHEAD_N, Ahead, LOADING_AFTER, LOADING_BYTES, LOADING_BYTES_MOST, LOADING_COPIES, Note, REHAND_MS, fetch_end, fits,
+        lately_for_sure, loads, ticks_now, turn_over,
+    };
+    use std::collections::HashMap;
     use std::sync::Weak;
+    use std::sync::atomic::Ordering::Relaxed;
     use std::time::{Duration, Instant};
 
     #[test]
     fn a_full_table_keeps_only_notes_with_a_live_copy_or_handed_lately() {
         let now = Instant::now();
         let old = now.checked_sub(Duration::from_millis(REHAND_MS as u64 + 1)).unwrap();
-        let note = |first, copy| Note { end: 1, first, copy };
+        let note = |first, copy| Note { end: 1, first, ticks: 0, copy };
         assert!(!note(old, None).alive(now), "old, never made");
         assert!(!note(old, Some(Weak::new())).alive(now), "old, its copy let go");
         assert!(note(now, None).alive(now), "handed lately");
         assert!(note(now, Some(Weak::new())).alive(now), "handed lately, its copy let go");
         assert!(!note(old, None).lately(now));
+    }
+
+    #[test]
+    fn a_copy_that_is_drawn_leaves_the_list_of_those_made_ahead_with_or_without_a_time() {
+        for (id, began) in [(1, None), (2, Some(Instant::now()))] {
+            {
+                let mut ahead = AHEAD.lock().unwrap_or_else(|e| e.into_inner());
+                let ahead = ahead.get_or_insert_with(HashMap::new);
+                ahead.insert(id, Ahead { copy: Weak::new(), bytes: 0, frame: u64::MAX });
+                AHEAD_N.store(ahead.len() as u64, Relaxed);
+            }
+            fetch_end(began, id);
+            let ahead = AHEAD.lock().unwrap_or_else(|e| e.into_inner());
+            assert!(ahead.as_ref().is_some_and(|ahead| !ahead.contains_key(&id)), "{began:?}");
+        }
+    }
+
+    #[test]
+    fn the_coarse_clock_answers_as_the_fine_one_or_leaves_it_to_it() {
+        let mut asked = 0;
+        for age in 0..5_000u64 {
+            for off in -32i64..=32 {
+                match lately_for_sure(age.saturating_add_signed(off)) {
+                    Some(lately) => assert_eq!(lately, u128::from(age) < REHAND_MS, "{age} ms, off by {off}"),
+                    None => asked += 1,
+                }
+            }
+        }
+        assert!(asked > 0 && asked < 5_000 * 65 / 20, "the fine clock is read only near the limit: {asked}");
+    }
+
+    #[test]
+    fn a_note_near_the_limit_is_judged_by_the_fine_clock() {
+        let (now, ticks) = (Instant::now(), ticks_now());
+        let aged = |ms| Note {
+            end: 1,
+            first: now.checked_sub(Duration::from_millis(ms)).unwrap(),
+            ticks: ticks.saturating_sub(REHAND_MS as u64),
+            copy: None,
+        };
+        assert!(aged(1_000).lately_at(ticks), "the coarse clock is at the limit, the fine one well before");
+        assert!(!aged(3_000).lately_at(ticks), "the coarse clock is at the limit, the fine one well past");
     }
 
     #[test]

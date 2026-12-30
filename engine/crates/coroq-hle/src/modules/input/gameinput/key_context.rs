@@ -87,7 +87,7 @@ pub(super) fn pad(keys: &[KeyState], context: Context, on_foot: Bindings) -> Pad
     CARRIED.lock().unwrap_or_else(|e| e.into_inner()).pad(keys, context, layout)
 }
 
-fn layout_now(context: Context) -> Bindings {
+pub(super) fn layout_now(context: Context) -> Bindings {
     if *crate::settings::profile::KEYS_FIXED {
         Bindings::of_context(context)
     } else {

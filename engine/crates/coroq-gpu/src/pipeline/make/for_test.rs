@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use super::super::host::emulated::tests::groups_as_vertices;
 use super::{GraphicsState, HostPipeline, Pending, Shader, pressure};
 
-fn once_there_is_room<T>(mut make: impl FnMut() -> Option<T>) -> Option<T> {
+pub(in crate::pipeline) fn once_there_is_room<T>(mut make: impl FnMut() -> T) -> T {
     const LONGEST: Duration = Duration::from_secs(60);
     let _made_for = pressure::MadeFor::begin(pressure::For::Draw);
     let from = Instant::now();

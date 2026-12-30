@@ -108,6 +108,8 @@ internal sealed partial class Shell {
                 need(read("balanced",advised) == "balanced","chosen: kept beside the advice " + advised);
                 need(read("a newer mode",advised) == advised + ", refused","a word not known: told, and the mode advised (" + read("a newer mode",advised) + ")");
             }
+            need(GraphicsSettings.FromText(file("a newer mode","performance")).ModeAdvised() == "performance" && GraphicsSettings.FromText(file(null,"performance")).ModeAdvised() == "performance"
+                && GraphicsSettings.FromText(file("balanced","performance")).ModeAdvised() == null,"the advice is said wherever it decides");
             foreach (object advised in new object[]{null,"custom","a newer mode",7}) need(read(null,advised) == "quality","no advice (" + advised + "): Quality");
             File.WriteAllText(path,file(null,"performance"));
             var kept = GraphicsSettings.Load(game);
@@ -132,12 +134,16 @@ internal sealed partial class Shell {
             Func<SettingRow> row = () => shell.RowNow("upscaler_mode");
             string performance = shell.DlssName("performance"), quality = shell.DlssName("quality");
             need(row().Value == performance && !row().Changed,"the page: the mode advised, not marked as changed (" + row().Value + ")");
+            Func<bool> follows = () => row().Notes.Contains(GameMenu.Format(shell.M("menu.mode.advised"),performance));
+            need(follows(),"the page says that the mode follows the advice (" + String.Join(" / ",row().Notes) + ")");
             shell.RowPick("upscaler_mode",quality);
-            need(row().Value == quality && row().Resets,"another mode: changed, and it can be put back");
+            need(row().Value == quality && row().Resets && !follows(),"another mode: changed, and it can be put back");
             row().Reset();
-            need(row().Value == performance && !row().Changed && said(shell.demoGraphics) == "left alone","put back: the mode advised (" + row().Value + ", " + said(shell.demoGraphics) + ")");
+            need(row().Value == performance && !row().Changed && follows() && said(shell.demoGraphics) == "left alone","put back: the mode advised (" + row().Value + ", " + said(shell.demoGraphics) + ")");
             Environment.SetEnvironmentVariable("COROQ_MODE_ADVISED","0");
             need(read(null,"performance") == "quality" && read("balanced","performance") == "balanced","the switch: Quality on every card");
+            shell.demoGraphics = GraphicsSettings.FromText(file(null,"performance"));
+            need(row().Value == quality && !follows(),"the switch: nothing follows the advice (" + row().Value + ")");
         } finally { Environment.SetEnvironmentVariable("COROQ_MODE_ADVISED",was); }
     }
 }

@@ -2,19 +2,32 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use std::collections::VecDeque;
-use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
-use std::sync::{Condvar, Mutex, MutexGuard, PoisonError, TryLockError};
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering::Relaxed, Ordering::SeqCst};
+use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use super::ahead::LOOKS_EVERY;
+use super::ahead::{LOOKS_EVERY, goes_on_in_play};
 use super::{change, dlss, reset};
+use crate::diag::{long_present, long_send};
 
 type Release = Box<dyn FnOnce() + Send>;
 
 struct Calls {
     one: Mutex<()>,
+    holder: AtomicU32,
     makers: Mutex<Makers>,
     waited_us: AtomicU64,
+    passing: AtomicU32,
+}
+
+const LET_PASS: Duration = Duration::from_millis(100);
+
+pub(crate) struct Passing<'a>(&'a Calls);
+
+impl Drop for Passing<'_> {
+    fn drop(&mut self) {
+        self.0.passing.fetch_sub(1, SeqCst);
+    }
 }
 
 struct Makers {
@@ -29,6 +42,10 @@ pub(crate) fn lock() -> MutexGuard<'static, ()> {
     NGX.lock()
 }
 
+pub(crate) fn lock_if_free() -> Option<MutexGuard<'static, ()>> {
+    NGX.free()
+}
+
 pub(crate) fn lock_to_make(settle: impl FnOnce()) -> Making<'static> {
     NGX.lock_to_make(settle)
 }
@@ -41,8 +58,13 @@ pub(crate) fn making() -> bool {
     NGX.making()
 }
 
-pub(crate) fn free_within(patience: Duration) -> bool {
-    NGX.free_within(patience)
+pub(crate) fn passes_within(patience: Duration) -> Option<Passing<'static>> {
+    NGX.passes_within(patience)
+}
+
+#[cfg(test)]
+pub(crate) fn one_passes() -> bool {
+    NGX.passing.load(SeqCst) > 0
 }
 
 pub(crate) fn release(release: impl FnOnce() + Send + 'static) {
@@ -99,28 +121,40 @@ impl Calls {
     const fn new() -> Calls {
         Calls {
             one: Mutex::new(()),
+            holder: AtomicU32::new(0),
             makers: Mutex::new(Makers { at_work: 0, since: None, left: Vec::new() }),
             waited_us: AtomicU64::new(0),
+            passing: AtomicU32::new(0),
         }
     }
 
     fn free(&self) -> Option<MutexGuard<'_, ()>> {
-        match self.one.try_lock() {
-            Ok(free) => Some(free),
-            Err(TryLockError::Poisoned(free)) => Some(free.into_inner()),
-            Err(TryLockError::WouldBlock) => None,
-        }
+        super::lock_if_free(&self.one).inspect(|_| self.is_held())
+    }
+
+    fn is_held(&self) {
+        self.holder.store(long_send::this_thread(), Relaxed);
+    }
+
+    fn one(&self) -> MutexGuard<'_, ()> {
+        let one = {
+            let _long = long_send::behind(long_send::Call::LibraryTurn, self.holder.load(Relaxed));
+            held(&self.one)
+        };
+        self.is_held();
+        one
     }
 
     fn lock(&self) -> MutexGuard<'_, ()> {
         if let Some(free) = self.free() {
             return free;
         }
+        let _part = long_present::inside(long_present::Part::Upscaler);
         if !self.making() {
-            return held(&self.one);
+            return self.one();
         }
         let began = Instant::now();
-        let held = held(&self.one);
+        let held = self.one();
         self.waited(began);
         held
     }
@@ -133,18 +167,33 @@ impl Calls {
         held(&self.makers).at_work > 0
     }
 
-    fn free_within(&self, patience: Duration) -> bool {
+    fn passes_within(&self, patience: Duration) -> Option<Passing<'_>> {
         let began = Instant::now();
         loop {
+            self.passing.fetch_add(1, SeqCst);
+            let passing = Passing(self);
             if self.free().is_some() {
-                return true;
+                return Some(passing);
             }
-            let Some(since) = held(&self.makers).since else { return true };
+            let Some(since) = held(&self.makers).since else { return Some(passing) };
+            drop(passing);
             if since.elapsed() >= patience {
-                return false;
+                return None;
             }
             std::thread::sleep(Duration::from_millis(1));
             self.waited(began);
+        }
+    }
+
+    fn lock_once_passed(&self, waits: bool) -> MutexGuard<'_, ()> {
+        let began = Instant::now();
+        loop {
+            let one = self.one();
+            if !waits || self.passing.load(SeqCst) == 0 || began.elapsed() >= LET_PASS {
+                return one;
+            }
+            drop(one);
+            std::thread::sleep(LOOKS_EVERY);
         }
     }
 
@@ -185,7 +234,7 @@ pub(crate) struct Told<'a>(&'a Calls);
 
 impl<'a> Told<'a> {
     pub(crate) fn lock(&self) -> MutexGuard<'a, ()> {
-        let one = held(&self.0.one);
+        let one = self.0.lock_once_passed(goes_on_in_play());
         self.0.release_what_is_left();
         one
     }
@@ -339,22 +388,45 @@ mod tests {
     fn a_making_that_lasts_is_not_waited_for_beyond_the_patience_asked_for() {
         let ms = Duration::from_millis;
         let calls = Calls::new();
-        assert!(calls.free_within(Duration::ZERO), "nothing is being made");
+        assert!(calls.passes_within(Duration::ZERO).is_some(), "nothing is being made");
         let told = calls.announce();
-        assert!(calls.free_within(Duration::ZERO), "what is only announced holds nothing up yet");
+        assert!(calls.passes_within(Duration::ZERO).is_some(), "what is only announced holds nothing up yet");
         let held = calls.lock();
-        assert!(!calls.free_within(ms(5)), "past its first five milliseconds");
-        assert!(!calls.free_within(Duration::ZERO), "the patience counts from the start of the making");
+        assert!(calls.passes_within(ms(5)).is_none(), "past its first five milliseconds");
+        assert!(calls.passes_within(Duration::ZERO).is_none(), "the patience counts from the start of the making");
         std::thread::scope(|threads| {
-            threads.spawn(|| assert!(calls.free_within(Duration::from_secs(60)), "one that ends in time is waited for"));
+            threads.spawn(|| assert!(calls.passes_within(Duration::from_secs(60)).is_some(), "one that ends in time is waited for"));
             std::thread::sleep(ms(20));
             drop(held);
         });
         assert!(waited(&calls) >= ms(5), "and the wait is counted");
         drop(told);
         let short = calls.lock();
-        assert!(calls.free_within(Duration::ZERO), "a short call that is no making is no reason to do without");
+        assert!(calls.passes_within(Duration::ZERO).is_some(), "a short call that is no making is no reason to do without");
         drop(short);
+    }
+
+    #[test]
+    fn a_picture_that_was_let_through_is_over_before_the_making_begins() {
+        let calls = Calls::new();
+        let passing = calls.passes_within(Duration::ZERO).expect("nothing is being made");
+        drop(calls.lock_once_passed(false));
+        let began = Instant::now();
+        std::thread::scope(|threads| {
+            let maker = threads.spawn(|| {
+                let _held = calls.lock_once_passed(true);
+                began.elapsed()
+            });
+            std::thread::sleep(Duration::from_millis(20));
+            drop(calls.lock());
+            assert!(!maker.is_finished(), "the picture's own call was not held up");
+            drop(passing);
+            assert!(maker.join().unwrap() >= Duration::from_millis(20));
+        });
+        let _endless = calls.passes_within(Duration::ZERO);
+        let began = Instant::now();
+        drop(calls.lock_once_passed(true));
+        assert!(began.elapsed() >= LET_PASS, "one that never ends does not keep the part from being made");
     }
 
     #[test]

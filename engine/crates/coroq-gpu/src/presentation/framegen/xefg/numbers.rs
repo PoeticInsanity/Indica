@@ -6,35 +6,50 @@ use std::collections::VecDeque;
 const APART: u32 = 1 << 30;
 const KEPT: usize = 16;
 
+struct Slept {
+    frame: u64,
+    id: u32,
+    one_after: bool,
+}
+
 pub(super) struct Numbers {
     last: u32,
-    slept: VecDeque<(u64, u32)>,
+    left: Option<u32>,
+    slept: VecDeque<Slept>,
 }
 
 impl Numbers {
     pub(super) const fn new() -> Self {
-        Self { last: APART, slept: VecDeque::new() }
+        Self { last: APART, left: None, slept: VecDeque::new() }
     }
 
-    pub(super) fn next(&mut self) -> u32 {
+    pub(super) fn next(&mut self) -> (Option<u32>, u32) {
         self.last += 1;
-        self.last
+        (self.left.take(), self.last)
     }
 
-    pub(super) fn slept(&mut self, frame: u64, id: u32) {
+    pub(super) fn slept(&mut self, frame: u64, id: u32, one_after: bool) {
         if self.slept.len() == KEPT {
             self.slept.pop_front();
         }
-        self.slept.push_back((frame, id));
+        self.slept.push_back(Slept { frame, id, one_after });
+        if one_after {
+            self.last += 1;
+            self.left = Some(self.last);
+        }
     }
 
     pub(super) fn of(&self, frame: u64) -> Option<u32> {
-        self.slept.iter().find(|(known, _)| *known == frame).map(|(_, id)| *id)
+        self.slept.iter().find(|slept| slept.frame == frame).map(|slept| slept.id)
+    }
+
+    pub(super) fn after(&self, id: u32) -> Option<u32> {
+        self.slept.iter().find(|slept| slept.id == id && slept.one_after).map(|_| id + 1)
     }
 
     pub(super) fn renumbered(&mut self, frame: u64, to: u64) {
-        if let Some((known, _)) = self.slept.iter_mut().find(|(known, _)| *known == frame) {
-            *known = to;
+        if let Some(slept) = self.slept.iter_mut().find(|slept| slept.frame == frame) {
+            slept.frame = to;
         }
     }
 }
@@ -60,12 +75,17 @@ mod tests {
     }
 
     fn tick(numbers: &mut Numbers, runtime: &mut Runtime, frame: u64) -> bool {
-        let id = numbers.next();
+        tick_with(numbers, runtime, frame, false)
+    }
+
+    fn tick_with(numbers: &mut Numbers, runtime: &mut Runtime, frame: u64, one_after: bool) -> bool {
+        let (left, id) = numbers.next();
+        let expected = left.is_none_or(|left| runtime.sleep(left));
         let taken = runtime.sleep(id);
         if taken {
-            numbers.slept(frame, id);
+            numbers.slept(frame, id, one_after);
         }
-        taken
+        expected && taken
     }
 
     #[test]
@@ -87,6 +107,22 @@ mod tests {
         }
         assert_eq!(runtime.slept.len(), 2_000);
         assert_eq!(numbers.slept.len(), KEPT);
+    }
+
+    #[test]
+    fn an_image_in_the_middle_has_the_number_between_two_of_the_title_s() {
+        let (mut numbers, mut runtime) = (Numbers::new(), Runtime { last: None, slept: Vec::new() });
+        let with_one = |frame: u64| matches!(frame % 10, 2..=6);
+        for frame in 0..60 {
+            assert!(tick_with(&mut numbers, &mut runtime, frame, with_one(frame)), "{frame}: each number sleeps once, in its order");
+            for told in frame.saturating_sub(3)..=frame {
+                let id = numbers.of(told).expect("a title's image keeps its number");
+                assert_eq!(numbers.after(id), with_one(told).then_some(id + 1), "{told}, told at {frame}");
+                let next = numbers.of(told + 1).filter(|_| told < frame);
+                assert!(next.is_none_or(|next| next == id + 1 + u32::from(with_one(told))));
+            }
+        }
+        assert_eq!(numbers.after(APART + 5_000), None);
     }
 
     #[test]

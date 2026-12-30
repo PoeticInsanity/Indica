@@ -19,7 +19,8 @@ internal sealed partial class Shell {
     const int PictureWidth = 400;
     Panel shotGrid;
     TextBlock shotEmpty;
-    int shotGeneration;
+    Button shotAll;
+    int shotLimit, shotGeneration;
 
     internal sealed class Screenshot { internal string Path; internal DateTime Time; internal long Size; }
     internal static bool Pictured(string path,FileAttributes listed,long size) { return size >= 64 && !FolderPath.Linked(path,listed); }
@@ -111,10 +112,13 @@ internal sealed partial class Shell {
     }
 
     void ScreenshotsGroup(Panel body) {
+        shotLimit = PicturesShown;
         PictureHead(body,T("screenshots"),PaneLink(T("openFolder"),OpenScreenshots,null));
         shotGrid = PictureGrid(T("screenshots"));
         shotEmpty = Quiet(T("shotsEmpty")); shotEmpty.Visibility = Visibility.Collapsed;
-        body.Children.Add(shotGrid); body.Children.Add(shotEmpty);
+        shotAll = TextLink(T("listShowAll",Grouped(0)),delegate { shotLimit = Int32.MaxValue; FillScreenshots(); });
+        shotAll.Visibility = Visibility.Collapsed; shotAll.Margin = new Thickness(0,6,0,0);
+        body.Children.Add(shotGrid); body.Children.Add(shotEmpty); body.Children.Add(shotAll);
         FillScreenshots();
     }
     void OpenScreenshots() {
@@ -125,14 +129,14 @@ internal sealed partial class Shell {
     }
     async void FillScreenshots() {
         if (shotGrid == null) return;
-        int generation = ++shotGeneration;
+        int generation = ++shotGeneration, limit = shotLimit;
         string folder = ScreenshotsFolder(), kept = KeptScreenshots(home);
         List<Screenshot> shots;
         try { shots = demo ? demoSavesEmpty ? new List<Screenshot>() : DemoScreenshots() : await Task.Run(() => Screenshots(folder,kept)); }
         catch (Exception e) { if (!(e is IOException || e is UnauthorizedAccessException)) throw; shots = new List<Screenshot>(); }
         if (generation != shotGeneration || shotGrid == null) return;
         shotGrid.Children.Clear();
-        foreach (var shot in shots.Take(PicturesShown)) {
+        foreach (var shot in shots.Take(limit)) {
             var s = shot;
             var tile = Tile(T("screenshots"),Dated(shot.Time),delegate { OpenScreenshot(s); },() => ScreenshotMenu(s),delegate { DeleteScreenshot(s); });
             tile.Host.Tag = shot;
@@ -140,10 +144,14 @@ internal sealed partial class Shell {
             if (s.Path != null) LoadPicture(tile,() => Thumbnail(s.Path,PictureWidth));
             else DemoPicture(tile);
         }
+        bool more = shots.Count > limit;
         shotGrid.Visibility = shots.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        shotEmpty.Visibility = shots.Count > 0 && shots.Count <= PicturesShown ? Visibility.Collapsed : Visibility.Visible;
-        shotEmpty.Text = shots.Count > PicturesShown ? T("shotsMore",Grouped(shots.Count - PicturesShown)) : T("shotsEmpty");
+        shotEmpty.Visibility = shots.Count > 0 && !more ? Visibility.Collapsed : Visibility.Visible;
+        shotEmpty.Text = more ? T("shotsMore",Grouped(shots.Count - PicturesShown)) : T("shotsEmpty");
         shotEmpty.Margin = new Thickness(0,shots.Count > 0 ? 12 : 0,0,0);
+        shotAll.Visibility = more ? Visibility.Visible : Visibility.Collapsed;
+        string all = T("listShowAll",Grouped(shots.Count));
+        if (!Equals(shotAll.Content,all)) { shotAll.Content = all; AutomationProperties.SetName(shotAll,all); }
     }
     MenuEntry[] ScreenshotMenu(Screenshot shot) {
         return new[]{ new MenuEntry("image",T("open"),delegate { OpenScreenshot(shot); }), new MenuEntry("folder-open",T("shotShow"),delegate { if (Present(shot)) ShowFile(shot.Path); }),

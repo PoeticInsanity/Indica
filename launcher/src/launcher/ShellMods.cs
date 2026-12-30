@@ -37,28 +37,36 @@ internal sealed partial class Shell {
         internal int At, Of;
         internal string Bad;
         internal string File { get { return System.IO.Path.GetFileName(Path ?? Name); } }
+        internal bool Script { get { return !Hook && Mods.Script(Name); } }
     }
     List<ModEntry> ModEntries(GameEntry g) {
         var hooks = HookList(g); var rest = HooksOff(g);
         var files = demoModsEmpty ? new List<ModFile>() : ModFiles().Where(f => !hooks.Concat(rest).Contains(f.Path,Files.Names)).ToList();
         var rows = Mods.Rows(ModList(g),files);
-        int on = rows.Count(r => r.Order > 0);
+        var on = rows.Where(r => r.Order > 0).ToLookup(r => Mods.Script(r.Name));
         Func<ModRow,ModEntry> mod = r => {
-            var kind = r.File == null || demo ? DllKind.Mod : KindIn(r.File.Path);
-            return new ModEntry { Name = r.Name, Path = r.File == null ? null : r.File.Path, On = r.Order > 0, At = r.Order - 1, Of = on, Missing = r.File == null, Hook = kind == DllKind.Hook,
-                Bad = kind == DllKind.Narrow ? "modsNarrow" : kind == DllKind.Wrong ? "modsBroken" : null };
+            string loader = null;
+            var kind = r.File == null || demo ? DllKind.Mod : KindIn(r.File.Path,out loader);
+            var group = on[Mods.Script(r.Name)].ToList();
+            return new ModEntry { Name = r.Name, Path = r.File == null ? null : r.File.Path, On = r.Order > 0, At = group.IndexOf(r), Of = group.Count, Missing = r.File == null, Hook = kind == DllKind.Hook,
+                Bad = WhyNot(kind,loader) };
         };
         Func<string,int,int,ModEntry> hook = (path,at,of) => new ModEntry { Name = path, Path = path, Hook = true, On = at >= 0, At = at, Of = of, Missing = !demo && !File.Exists(path) };
-        return rows.Where(r => r.Order > 0).Select(mod).Concat(hooks.Select((p,i) => hook(p,i,hooks.Count)))
+        return on[false].Select(mod).Concat(hooks.Select((p,i) => hook(p,i,hooks.Count))).Concat(on[true].Select(mod))
             .Concat(rows.Where(r => r.Order == 0).Select(mod)).Concat(rest.Select(p => hook(p,-1,0))).ToList();
     }
-    static readonly Dictionary<string,DllKind> kinds = new Dictionary<string,DllKind>(Files.Names);
-    static DllKind KindIn(string path) {
-        DllKind kind;
+    string WhyNot(DllKind kind,string loader) {
+        return kind == DllKind.Plugin ? T("modsAsi",loader) : kind == DllKind.Narrow ? T("modsNarrow") : kind == DllKind.Wrong ? T("modsBroken") : null;
+    }
+    static readonly Dictionary<string,Tuple<DllKind,string>> kinds = new Dictionary<string,Tuple<DllKind,string>>(Files.Names);
+    static DllKind KindIn(string path,out string loader) {
+        loader = null;
         try {
             string key = path + "|" + File.GetLastWriteTimeUtc(path).Ticks;
-            if (!kinds.TryGetValue(key,out kind)) kinds[key] = kind = Mods.KindOf(path);
-            return kind;
+            Tuple<DllKind,string> kind;
+            if (!kinds.TryGetValue(key,out kind)) { var read = Mods.KindOf(path,out loader); kinds[key] = kind = Tuple.Create(read,loader); }
+            loader = kind.Item2;
+            return kind.Item1;
         } catch (Exception e) { if (!(e is IOException || e is UnauthorizedAccessException)) throw; return DllKind.Mod; }
     }
 
@@ -182,11 +190,7 @@ internal sealed partial class Shell {
         ModsChanged();
     }
     void MoveMod(GameEntry g,ModEntry mod,int to) {
-        var list = mod.Hook ? HookList(g) : ModList(g);
-        int from = list.FindIndex(n => Files.Names.Equals(n,mod.Name));
-        if (playing || from < 0 || to < 0 || to >= list.Count || to == from) return;
-        string item = list[from]; list.RemoveAt(from); list.Insert(to,item);
-        ModsChanged();
+        if (!playing && Mods.Move(mod.Hook ? HookList(g) : ModList(g),n => mod.Hook || Mods.Script(n) == mod.Script,mod.Name,to)) ModsChanged();
     }
     FrameworkElement Movable(GameEntry g,ModEntry mod,Border face) {
         var place = new Grid { AllowDrop = true, Background = Brushes.Transparent, Tag = mod };
@@ -196,7 +200,7 @@ internal sealed partial class Shell {
         Point start = new Point(); bool armed = false;
         Func<DragEventArgs,ModEntry> dragged = e => {
             var other = e.Data.GetData(DragFormat) as ModEntry;
-            return other != null && other != mod && other.Hook == mod.Hook ? other : null;
+            return other != null && other != mod && other.Hook == mod.Hook && other.Script == mod.Script ? other : null;
         };
         face.PreviewMouseLeftButtonDown += (s,e) => { armed = !OnButton(e.OriginalSource as DependencyObject,face); start = e.GetPosition(face); };
         face.PreviewMouseLeftButtonUp += delegate { armed = false; };
@@ -273,86 +277,40 @@ internal sealed partial class Shell {
         return d;
     }
 
-    sealed class LoadNote { internal bool Loaded, Conflict; internal string Reason; }
     sealed class ModNote { internal string Text, Tone, Raw; }
     Dictionary<string,LoadNote> LastSessionLoads() {
-        var notes = new Dictionary<string,LoadNote>(StringComparer.OrdinalIgnoreCase);
-        if (demo) {
-            notes["loose-files.dll"] = new LoadNote { Loaded = false, Reason = "refused: The specified module could not be found. (os error 126)" };
-            return notes;
-        }
-        string log = Path.Combine(home,"session.log");
-        string[] lines;
-        DateTime ended;
-        try { if (!File.Exists(log)) return notes; lines = File.ReadAllLines(log); ended = File.GetLastWriteTimeUtc(log); }
-        catch (Exception e) { if (e is IOException || e is UnauthorizedAccessException) return notes; throw; }
-        var line = new Regex(@"^\s*(mod|host dll)\s+""?(.+?)""?\s+(loaded|did not load|refused|not found)\b:?(.*)$");
-        var hooks = new List<string>();
-        DateTime? began = null;
-        var stamp = new Regex(@"\b(20\d\d-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z)");
-        foreach (string raw in lines) {
-            if (!began.HasValue) { var s = stamp.Match(raw); DateTime t; if (s.Success && DateTime.TryParse(s.Groups[1].Value,CultureInfo.InvariantCulture,DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal,out t)) began = t; }
-            var m = line.Match(raw);
-            if (!m.Success) continue;
-            string name = m.Groups[2].Value.Trim().Replace(@"\\",@"\"), verb = m.Groups[3].Value, rest = m.Groups[4].Value.Trim();
-            if (m.Groups[1].Value == "host dll" && verb == "loaded") hooks.Add(name);
-            bool loaded = verb == "loaded" && !rest.Contains("no entry") && !rest.Contains("(refused");
-            notes[Path.GetFileName(name)] = new LoadNote { Loaded = loaded, Reason = loaded ? null : (verb + " " + rest).Trim() };
-        }
-        if (hooks.Count >= 2) foreach (string hook in hooks) {
-            try {
-                string shvi = Path.Combine(Path.GetDirectoryName(hook),"shvi.log");
-                if (!File.Exists(shvi)) continue;
-                DateTime written = File.GetLastWriteTimeUtc(shvi);
-                if (written > ended.AddMinutes(1) || (began.HasValue && written < began.Value.AddSeconds(-5)) || (!began.HasValue && written < ended.AddHours(-12))) continue;
-                string text = File.ReadAllText(shvi);
-                if (text.Contains("tick hook failed") || text.Contains(" 0 raw hits") || text.Contains("tick needs the script_call detour")) {
-                    LoadNote note;
-                    if (notes.TryGetValue(Path.GetFileName(hook),out note)) note.Conflict = true;
-                }
-            } catch (Exception e) { if (!(e is IOException || e is UnauthorizedAccessException || e is ArgumentException || e is NotSupportedException)) throw; }
-        }
-        return notes;
-    }
-    internal static string WhyNotLoaded(string raw) {
-        Func<string,bool> has = part => raw != null && raw.IndexOf(part,StringComparison.OrdinalIgnoreCase) >= 0;
-        if (has("missing from mods folder") || has("os error 2)") || has("os error 3)")) return "modsWhyGone";
-        if (has("os error 126)")) return "modsWhyLibrary";
-        if (has("os error 193)") || has("os error 216)")) return "modsWhyKind";
-        if (has("os error 1114)")) return "modsWhyStart";
-        if (has("os error 5)") || has("os error 225)") || has("os error 577)")) return "modsWhyBlocked";
-        if (has("callback returned")) return "modsWhyItself";
-        if (has("missing mapped-title callback") || has("no entry")) return "modsWhyNotHook";
-        return null;
+        if (!demo) return ModLoads.Read(home).Notes;
+        return new Dictionary<string,LoadNote>(StringComparer.OrdinalIgnoreCase) { {"loose-files.dll",new LoadNote { Reason = "refused: The specified module could not be found. (os error 126)" }} };
     }
     ModNote ModTrouble(ModEntry mod,Dictionary<string,LoadNote> loads) {
         if (mod.Missing) return new ModNote { Text = mod.Hook ? Cap(T("modsWhyGone")) : T("modMissing"), Tone = "Danger" };
-        if (mod.Bad != null) return new ModNote { Text = Cap(T(mod.Bad)), Tone = "Danger" };
+        if (mod.Bad != null) return new ModNote { Text = Cap(mod.Bad), Tone = "Danger" };
         LoadNote note;
         if (!mod.On || !loads.TryGetValue(mod.File,out note)) return null;
         if (note.Conflict) return new ModNote { Text = T("modsStateConflict"), Tone = "Amber" };
         if (note.Loaded) return null;
-        string why = WhyNotLoaded(note.Reason);
-        return new ModNote { Text = why == null ? T("modsRefused") : T("modsStateRefused",T(why)), Tone = "Danger", Raw = note.Reason };
+        string why = ModLoads.Why(locale,mod.Script,note.Reason);
+        return new ModNote { Text = why == null ? T("modsRefused") : T("modsStateRefused",why), Tone = "Danger", Raw = note.Reason };
     }
 
     void AddModDialog() {
         if (demo || playing) return;
-        var dialog = new Microsoft.Win32.OpenFileDialog { Filter = T("dllFilter") + " (*.dll)|*.dll", CheckFileExists = true, Multiselect = true, Title = T("modsAdd").TrimEnd('…') };
+        var dialog = new Microsoft.Win32.OpenFileDialog { Filter = T("dllFilter") + " (*.dll;*.asi)|*.dll;*.asi", CheckFileExists = true, Multiselect = true, Title = T("modsAdd").TrimEnd('…') };
         if (dialog.ShowDialog(this) == true) AddMods(dialog.FileNames);
     }
     void AddMods(IEnumerable<string> paths) {
         if (demo) return;
         if (playing) throw new Problem("whilePlaying");
         var refused = new List<string>(); var mods = new List<string>(); var hooks = new List<string>();
-        Action<string,string> refuse = (name,why) => refused.Add(T("modsRefusal",name,T(why)));
+        Action<string,string> refuse = (name,why) => refused.Add(T("modsRefusal",name,why));
         foreach (string path in paths.Select(Files.Full)) {
             string name = Path.GetFileName(path);
-            if (!File.Exists(path) || !Mods.ValidName(name)) { refuse(name,Mods.Scripts(new[]{path}) ? "modsAsi" : "modsNotDll"); continue; }
-            DllKind kind;
-            try { kind = Mods.KindOf(path); }
-            catch (Exception e) { if (!(e is IOException || e is UnauthorizedAccessException)) throw; refused.Add(T("modsRefusal",name,Files.Reason(e))); continue; }
-            if (kind == DllKind.Narrow || kind == DllKind.Wrong) refuse(name,kind == DllKind.Narrow ? "modsNarrow" : "modsBroken");
+            if (!File.Exists(path) || !Mods.ValidName(name)) { refuse(name,T("modsNotDll")); continue; }
+            DllKind kind; string loader;
+            try { kind = Mods.KindOf(path,out loader); }
+            catch (Exception e) { if (!(e is IOException || e is UnauthorizedAccessException)) throw; refuse(name,Files.Reason(e)); continue; }
+            string why = WhyNot(kind,loader);
+            if (why != null) refuse(name,why);
             else if (kind == DllKind.Hook && Preferences.HookPath(path)) hooks.Add(path);
             else mods.Add(path);
         }
@@ -367,7 +325,7 @@ internal sealed partial class Shell {
                 foreach (string path in mods) {
                     string name = Path.GetFileName(path);
                     try { CopyMod(path,dest(path)); }
-                    catch (Exception e) { if (!(e is IOException || e is UnauthorizedAccessException)) throw; refused.Add(T("modsRefusal",name,Files.Reason(e))); continue; }
+                    catch (Exception e) { if (!(e is IOException || e is UnauthorizedAccessException)) throw; refuse(name,Files.Reason(e)); continue; }
                     Mods.Toggle(ModList(g),name,true); names.Add(name);
                 }
                 foreach (string path in hooks) { Mods.ToggleHook(HookList(g),HooksOff(g),path,true); names.Add(Path.GetFileName(path)); }
@@ -407,13 +365,7 @@ internal sealed partial class Shell {
             ModsChanged();
         });
     }
-    string SetAside(string path) {
-        Directory.CreateDirectory(RemovedFolder);
-        string dest = Path.Combine(RemovedFolder,Path.GetFileName(path));
-        if (File.Exists(dest)) dest = Path.Combine(RemovedFolder,Path.GetFileNameWithoutExtension(path) + "-" + DateTime.Now.ToString("yyyyMMdd-HHmmss",CultureInfo.InvariantCulture) + ".dll");
-        File.Move(path,dest);
-        return dest;
-    }
+    string SetAside(string path) { return Mods.SetAside(RemovedFolder,path); }
     void RestoreMod(ModFile file) {
         if (demo || playing) return;
         string dest = Path.Combine(ModsFolder,file.Name);

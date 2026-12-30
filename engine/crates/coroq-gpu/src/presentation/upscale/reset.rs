@@ -265,6 +265,8 @@ static BEGUN: AtomicU64 = AtomicU64::new(0);
 const MADE_ANEW_FRAMES: u64 = 8;
 
 pub(super) fn begin(changed: bool, render_hook: bool) {
+    crate::submission::indirect::whole::renderer_made_again();
+    crate::raytracing::structures::unsent_bottoms::renderer_made_again();
     let guarded = title_aa_guard();
     if arm(changed, guarded, render_hook) {
         crate::memory::sparse::gives_way::renderer_reset();

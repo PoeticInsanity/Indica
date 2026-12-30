@@ -8,7 +8,9 @@ use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use crate::host::frame_time::{Mean, Times, recent};
+use crate::presentation::middle_image;
 
+use super::latency::Latency;
 use super::panel::pacing::HISTORY;
 
 pub fn unified_metrics() -> bool {
@@ -136,26 +138,43 @@ fn processor_ms(elapsed_ms: f32, frames: u32, held_ms: f32) -> f32 {
 pub(crate) struct Timing {
     pub fps: f32,
     pub displayed: f32,
+    pub extra: f32,
     pub frame_ms: f32,
     pub cpu_ms: Option<f32>,
     pub gpu_ms: Option<f32>,
     pub neural_ms: Option<f32>,
     pub generation_ms: Option<f32>,
+    pub latency: Option<Latency>,
 }
 
 pub(crate) fn timing() -> Timing {
     let card = recent::mean();
     let part = |ms: fn(&Times<f32>) -> f32| card.as_ref().map(ms).filter(|&ms| ms > 0.0);
-    with_frames(|f| Timing {
+    let step = with_frames(|f| Timing {
         fps: f.fps,
         displayed: f.displayed,
+        extra: f.extra,
         frame_ms: f.frame_ms,
         cpu_ms: f.cpu_ms,
         gpu_ms: part(|card| card.load),
         neural_ms: part(|card| card.neural),
         generation_ms: part(|card| card.generation),
-    })
-    .unwrap_or_default()
+        latency: super::latency::figure(f.frame_ms),
+    });
+    of_a_picture(step.unwrap_or_default(), middle_image::seen_by_the_player())
+}
+
+pub(super) fn pictures_of_a_step() -> f32 {
+    pictures(middle_image::seen_by_the_player())
+}
+
+fn pictures(extra_ms: Option<f32>) -> f32 {
+    if extra_ms.is_some() { 2.0 } else { 1.0 }
+}
+
+fn of_a_picture(step: Timing, extra_ms: Option<f32>) -> Timing {
+    let each = |ms: f32| ms / pictures(extra_ms);
+    Timing { cpu_ms: step.cpu_ms.map(each), gpu_ms: step.gpu_ms.map(|ms| each(ms + extra_ms.unwrap_or_default())), ..step }
 }
 
 const FIGURES: Duration = Duration::from_millis(500);
@@ -165,19 +184,27 @@ const BREAK: Duration = Duration::from_secs(5);
 struct Count {
     since: Instant,
     frames: u32,
+    middle: u32,
     shown: u64,
     held: Held,
 }
 
 impl Count {
-    fn from(now: Instant) -> Count {
+    fn from(now: Instant, held: Held) -> Count {
         Count {
             since: now,
             frames: 0,
+            middle: 0,
             shown: super::presents::shown(),
-            held: Held::now(),
+            held,
         }
     }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Timed {
+    AtTheCall,
+    AsShown,
 }
 
 pub(crate) struct Frames {
@@ -185,34 +212,49 @@ pub(crate) struct Frames {
     total: u64,
     last: Option<Instant>,
     timed: Option<u64>,
+    by: Timed,
+    held: Held,
     count: Count,
     pub fps: f32,
     pub frame_ms: f32,
     pub displayed: f32,
+    extra: f32,
     cpu_ms: Option<f32>,
 }
 
 impl Frames {
     fn new(now: Instant) -> Frames {
+        let held = Held::now();
         Frames {
             times: VecDeque::with_capacity(HISTORY),
             total: 0,
             last: None,
             timed: None,
-            count: Count::from(now),
+            by: Timed::AtTheCall,
+            held,
+            count: Count::from(now, held),
             fps: 0.0,
             frame_ms: 0.0,
             displayed: 0.0,
+            extra: 0.0,
             cpu_ms: None,
         }
     }
 
     fn step(&mut self, now: Instant) -> bool {
+        self.picture(now, Timed::AtTheCall, false)
+    }
+
+    fn picture(&mut self, now: Instant, by: Timed, middle: bool) -> bool {
+        if std::mem::replace(&mut self.by, by) != by {
+            self.last = None;
+            self.count = Count::from(now, self.held);
+        }
         let Some(last) = self.last.replace(now) else { return false };
         let elapsed = now.duration_since(last);
         if elapsed >= BREAK {
             self.times.clear();
-            self.count = Count::from(now);
+            self.count = Count::from(now, self.held);
             return false;
         }
         if self.times.len() == HISTORY {
@@ -221,6 +263,7 @@ impl Frames {
         self.times.push_back(elapsed.as_secs_f32() * 1000.0);
         self.total += 1;
         self.count.frames += 1;
+        self.count.middle += u32::from(middle);
         self.counted(now)
     }
 
@@ -242,12 +285,12 @@ impl Frames {
         if elapsed < FIGURES {
             return false;
         }
-        let next = Count::from(now);
+        let next = Count::from(now, self.held);
         let (seconds, ms) = (elapsed.as_secs_f32(), elapsed.as_secs_f32() * 1000.0);
-        self.fps = was.frames as f32 / seconds;
+        [self.fps, self.extra] = [was.frames, was.middle].map(|pictures| pictures as f32 / seconds);
         self.frame_ms = ms / was.frames as f32;
         self.displayed = next.shown.saturating_sub(was.shown) as f32 / seconds;
-        self.cpu_ms = Some(processor_ms(ms, was.frames, next.held.longest_ms(was.held)));
+        self.cpu_ms = Some(processor_ms(ms, was.frames - was.middle, next.held.longest_ms(was.held)));
         self.count = next;
         true
     }
@@ -264,7 +307,7 @@ pub(in crate::overlay) fn capture_frames(times: VecDeque<f32>, timing: Timing) {
     let mut frames = Frames::new(Instant::now());
     frames.times = times;
     (frames.fps, frames.frame_ms, frames.displayed) = (timing.fps, timing.frame_ms, timing.displayed);
-    frames.cpu_ms = timing.cpu_ms;
+    (frames.extra, frames.cpu_ms) = (timing.extra, timing.cpu_ms);
     *lock() = Some(frames);
 }
 
@@ -298,7 +341,8 @@ pub(crate) fn frame(timed: Option<u64>) {
     let mut held = lock();
     let f = held.get_or_insert_with(|| Frames::new(now));
     f.timed = timed;
-    let fresh = f.step(now);
+    f.held = Held::now();
+    let fresh = !crate::host::pictures_are_followed() && f.step(now);
     if visible() {
         if !super::corner_shown() {
             super::show_corner();
@@ -310,6 +354,13 @@ pub(crate) fn frame(timed: Option<u64>) {
         });
     }
     drop(held);
+    if fresh {
+        super::panel::system::counted();
+    }
+}
+
+pub(crate) fn shown(at: Instant, middle: bool) {
+    let fresh = lock().as_mut().is_some_and(|f| f.picture(at, Timed::AsShown, middle));
     if fresh {
         super::panel::system::counted();
     }
@@ -343,6 +394,17 @@ mod tests {
     }
 
     #[test]
+    fn a_step_that_draws_two_pictures_gives_the_time_of_each() {
+        let step = Timing { fps: 80.0, frame_ms: 12.5, cpu_ms: Some(24.6), gpu_ms: Some(12.3), ..Timing::default() };
+        let of = |extra_ms| {
+            let each = of_a_picture(step, extra_ms);
+            (each.fps, each.frame_ms, each.cpu_ms.unwrap(), each.gpu_ms.unwrap())
+        };
+        assert_eq!(of(None), (80.0, 12.5, 24.6, 12.3));
+        assert_eq!(of(Some(10.3)), (80.0, 12.5, 12.3, 11.3));
+    }
+
+    #[test]
     fn figures_count_whole_intervals_every_half_second() {
         let start = Instant::now();
         let at = |ms: u64| start + Duration::from_millis(ms);
@@ -369,6 +431,45 @@ mod tests {
         assert_eq!(last.iter().map(|ms| ms.round() as u32).collect::<Vec<_>>(), [30, 40]);
         last.clear();
         assert_eq!((f.recent(&mut last, 5_000.0), last.len()), (4, 4));
+    }
+
+    #[test]
+    fn a_picture_between_two_of_the_titles_counts_and_leaves_the_processors_time_alone() {
+        let start = Instant::now();
+        let at = |ms: u64| start + Duration::from_millis(ms);
+        let mut f = Frames::new(start);
+        (0..4).for_each(|k| _ = f.step(at(k * 7)));
+        assert_eq!(f.times.len(), 3);
+        for k in 0..=20u64 {
+            f.picture(at(100 + k * 25), Timed::AsShown, false);
+            let shown = f.picture(at(112 + k * 25), Timed::AsShown, true);
+            assert!(!shown || k == 20);
+        }
+        assert_eq!(f.times.len(), 3 + 41, "the time from the last call to the first picture seen is no picture's");
+        assert!((f.fps - 80.0).abs() < 1.0 && (f.frame_ms - 12.5).abs() < 0.2, "{} {}", f.fps, f.frame_ms);
+        assert!((f.extra - 40.0).abs() < 1.0, "half of them are not the title's: {}", f.extra);
+        assert!((f.cpu_ms.unwrap() - 25.0).abs() < 0.7, "{:?}", f.cpu_ms);
+        f.step(at(700));
+        assert_eq!(f.times.len(), 3 + 41);
+    }
+
+    #[test]
+    fn a_late_picture_between_two_of_the_titles_lowers_the_slowest_frames() {
+        let start = Instant::now();
+        let lows = |late: u64| {
+            let mut f = Frames::new(start);
+            for k in 0..400u64 {
+                let at = |ms: u64| start + Duration::from_millis(k * 24 + ms);
+                f.picture(at(0), Timed::AsShown, false);
+                f.picture(at(12 + if k % 20 == 7 { late } else { 0 }), Timed::AsShown, true);
+            }
+            let mut window = Vec::new();
+            super::super::panel::pacing::window(&f.times, &mut window);
+            let summary = super::super::panel::pacing::summary(&mut window, true).unwrap();
+            (summary.average_fps.round(), summary.low1.unwrap().round())
+        };
+        assert_eq!(lows(0), (83.0, 83.0));
+        assert_eq!(lows(8), (83.0, 50.0), "the title's own frames all come on time");
     }
 
     #[test]

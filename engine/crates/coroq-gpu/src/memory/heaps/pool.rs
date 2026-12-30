@@ -305,6 +305,21 @@ impl<H: Clone> Pool<H> {
         out
     }
 
+    pub(super) fn longest_idle_past(&mut self, now: u64, idle_ms: u64, mut keep: Keep) -> Option<Heap<H>> {
+        let mut empty: Vec<(u64, usize, u64)> = self
+            .idle(now, 0)
+            .filter_map(|number| self.heaps[number].as_ref().map(|h| (h.empty_ms.unwrap_or(now), number, h.size)))
+            .collect();
+        empty.sort_unstable_by(|a, b| b.cmp(a));
+        let (since, number, _) = empty.into_iter().filter(|&(_, _, size)| !keep.takes(size)).last()?;
+        if now.saturating_sub(since) < idle_ms {
+            return None;
+        }
+        let gone = self.heaps[number].take()?;
+        self.released(gone.device);
+        Some(gone)
+    }
+
     pub(super) fn idle_spares(&mut self, now: u64, pressed: bool) -> Vec<Heap<H>> {
         self.idle_spares_after(now, pressed, SPARE_IDLE_MS)
     }
@@ -318,18 +333,16 @@ impl<H: Clone> Pool<H> {
         if !pressed {
             return Vec::new();
         }
-        self.idle_spares_past(now, idle_ms, 0)
+        self.idle_spares_past(now, idle_ms, Keep::NONE)
     }
 
-    pub(super) fn idle_spares_past(&mut self, now: u64, idle_ms: u64, keep: usize) -> Vec<Heap<H>> {
+    pub(super) fn idle_spares_past(&mut self, now: u64, idle_ms: u64, mut keep: Keep) -> Vec<Heap<H>> {
         let mut out = Vec::new();
-        let mut empties = 0;
         for slot in &mut self.heaps {
             let Some(h) = slot.as_ref().filter(|h| h.empty()) else {
                 continue;
             };
-            empties += 1;
-            if empties > keep
+            if !keep.takes(h.size)
                 && h.empty_ms
                     .is_some_and(|since| now.saturating_sub(since) >= idle_ms)
             {
@@ -340,6 +353,38 @@ impl<H: Clone> Pool<H> {
             self.released(h.device);
         }
         out
+    }
+}
+
+impl<H> Pool<H> {
+    pub(super) fn idle(&self, now: u64, idle_ms: u64) -> impl Iterator<Item = usize> {
+        self.heaps.iter().enumerate().filter_map(move |(number, h)| {
+            let h = h.as_ref().filter(|h| h.side == self.side && h.empty())?;
+            h.empty_ms.is_some_and(|since| now.saturating_sub(since) >= idle_ms).then_some(number)
+        })
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Keep {
+    pub(super) heaps: usize,
+    pub(super) bytes: u64,
+}
+
+impl Keep {
+    pub(super) const NONE: Keep = Keep { heaps: 0, bytes: 0 };
+
+    pub(super) fn heaps(heaps: usize) -> Keep {
+        Keep { heaps, bytes: u64::MAX }
+    }
+
+    fn takes(&mut self, size: u64) -> bool {
+        let takes = self.heaps > 0 && self.bytes > 0;
+        if takes {
+            self.heaps -= 1;
+            self.bytes = self.bytes.saturating_sub(size);
+        }
+        takes
     }
 }
 

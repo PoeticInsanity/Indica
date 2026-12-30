@@ -10,19 +10,18 @@ const SWITCH: &str = "COROQ_COPIES_DURING_CHANGES";
 static TURNS: Turns = Turns::of(SWITCH);
 
 fn asked(value: Option<&str>) -> bool {
-    value.is_some_and(|value| value.trim() == "1")
+    value.is_none_or(|value| value.trim() != "0")
 }
 
 fn on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
         let on = asked(std::env::var(SWITCH).ok().as_deref());
-        if on {
-            tracing::info!(
-                "copy table: a title buffer is found while another one is added or removed, and the graphics heap's copy \
-                 without the table's lock ({SWITCH}=1; COROQ_TURNS={SWITCH}:16f compares both)"
-            );
-        }
+        tracing::info!(
+            on,
+            "copy table: a title buffer is found while another one is added or removed, and the graphics heap's copy \
+             without the table's lock ({SWITCH}: on unless 0; COROQ_TURNS={SWITCH}:16f compares both)"
+        );
         on
     })
 }

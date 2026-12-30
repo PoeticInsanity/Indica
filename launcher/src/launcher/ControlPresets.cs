@@ -142,6 +142,12 @@ internal static class ControlPresets {
         var preset = Find(which);
         if (preset == null) throw new ArgumentOutOfRangeException("which");
         bool modern = IsModern(preset);
+        // Choosing Indica or Modern over an internal PC-standard file clears its
+        // marker and returns it to the Action baseline before the preset fields are written.
+        if (GameMenu.BaseOf(before) == KeyBase.Pc) {
+            string plain = GameMenu.WithoutFields(before ?? "",k => k == "keys.layout");
+            before = plain.Replace(GameMenu.BaseComment + "\r\n","").Replace(GameMenu.BaseComment + "\n","");
+        }
         string text = StripLegacyPresetExtras(before ?? "");
         for (int context = 0; context < GameMenu.Contexts.Length; context++) {
             int[][] want = ExpectedKeys(context,modern);
@@ -153,7 +159,7 @@ internal static class ControlPresets {
             if (Same(GameMenu.ReadContextKeys(text,context),want)) continue;
             text = GameMenu.WithContextKeys(text,want,context);
         }
-        text = DropEmptySections(StripLegacyPresetExtras(text),"keys.aircraft");
+        text = DropEmptySections(text,"keys.aircraft");
         int[][] foot = ExpectedKeys(0,modern);
         int rb = Array.IndexOf(GameMenu.Actions,"RB");
         text = GameMenu.WithSectionField(text,"keys","DpadDown",KeyValue(foot[Array.IndexOf(GameMenu.Actions,"DpadDown")]));

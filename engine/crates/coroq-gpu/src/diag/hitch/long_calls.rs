@@ -4,6 +4,7 @@
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 
 use super::Activity;
+use crate::memory::host_pools::Place;
 
 const LEAST_US: u64 = 20_000;
 const LINES: u32 = 400;
@@ -24,15 +25,24 @@ fn let_go(kind: Activity) -> bool {
 #[inline]
 pub(super) fn of(kind: Activity, micros: u64) {
     if micros >= LEAST_US && let_go(kind) {
-        say(kind.label(), micros);
+        say(kind.label(), micros, "");
     }
 }
 
 #[inline]
 pub(crate) fn note(what: &'static str, micros: u64) {
+    made(what, micros, None);
+}
+
+#[inline]
+pub(crate) fn made(what: &'static str, micros: u64, heap: Option<(u64, Place)>) {
     if micros >= LEAST_US {
-        say(what, micros);
+        say(what, micros, &heap.map_or_else(String::new, |(bytes, place)| lies(bytes, place)));
     }
+}
+
+fn lies(bytes: u64, place: Place) -> String {
+    format!(", {} MB {}", bytes >> 20, if place == Place::Card { "on the card" } else { "in the PC" })
 }
 
 const OBJECT_US: u64 = 5_000;
@@ -73,32 +83,35 @@ fn the_object_that_was_long_to_let_go_is_said_with_its_size() {
 }
 
 #[cold]
-fn say(what: &str, micros: u64) {
+fn say(what: &str, micros: u64, lies: &str) {
     if super::on()
-        && let Some(line) = line(what, micros, std::thread::current().name(), SAID.fetch_add(1, Relaxed))
+        && let Some(line) = line(what, micros, std::thread::current().name(), lies, SAID.fetch_add(1, Relaxed))
     {
         tracing::info!(target: "coroq_gpu::host", "{line}");
     }
 }
 
-fn line(what: &str, micros: u64, thread: Option<&str>, before: u32) -> Option<String> {
+fn line(what: &str, micros: u64, thread: Option<&str>, lies: &str, before: u32) -> Option<String> {
     let last = match (before + 1).cmp(&LINES) {
         std::cmp::Ordering::Less => "",
         std::cmp::Ordering::Equal => "; the last one said",
         std::cmp::Ordering::Greater => return None,
     };
     let ms = micros as f64 / 1e3;
-    Some(format!("long call: {ms:.1} ms, now over, {what} (thread {}){last}", thread.unwrap_or("without a name")))
+    let thread = thread.unwrap_or("without a name");
+    Some(format!("long call: {ms:.1} ms, now over, {what} (thread {thread}){lies}{last}"))
 }
 
 #[test]
 fn a_long_call_is_said_with_its_thread_and_only_so_many_are() {
-    let said = |before| line("copies' fresh heaps", 57_440, Some("coroq-placed-heap-ahead"), before);
-    let text = "long call: 57.4 ms, now over, copies' fresh heaps (thread coroq-placed-heap-ahead)";
+    let heap = lies(128 << 20, Place::Pc);
+    let said = |before| line("copies' fresh heaps", 57_440, Some("coroq-placed-heap-ahead"), &heap, before);
+    let text = "long call: 57.4 ms, now over, copies' fresh heaps (thread coroq-placed-heap-ahead), 128 MB in the PC";
     assert_eq!(said(0).as_deref(), Some(text));
     assert_eq!(said(LINES - 1), Some(format!("{text}; the last one said")));
     assert_eq!([said(LINES), said(u32::MAX - 1)], [None, None]);
-    let unnamed = line("an execute call", LEAST_US, None, 0);
+    assert_eq!(lies(32 << 20, Place::Card), ", 32 MB on the card");
+    let unnamed = line("an execute call", LEAST_US, None, "", 0);
     assert_eq!(unnamed.as_deref(), Some("long call: 20.0 ms, now over, an execute call (thread without a name)"));
 }
 

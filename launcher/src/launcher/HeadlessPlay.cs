@@ -9,7 +9,7 @@ using System.Linq;
 
 namespace Coroq {
 internal static class HeadlessPlay {
-    // Loose hooks for A2's Discord presence: a headless --play launch has no Shell window.
+    // Loose hooks for Discord presence: a headless --play launch has no Shell window.
     // Seeded directly to the shared no-window presence module; tests/integrators may replace them.
     internal static Action<string,GraphicsSettings,DateTime> PresenceStarted = PresenceHeadless.Started;
     internal static Action PresenceEnded = PresenceHeadless.Ended;
@@ -38,6 +38,10 @@ internal static class HeadlessPlay {
         QuickPlay.ClearPending();
         var previousPreferences = PresenceHeadless.ActivePreferences;
         PresenceHeadless.ActivePreferences = prefs;
+        if (prefs != null) {
+            AchievementsIntegration.BeginSession(home,prefs);
+            AchievementsIntegration.Sync(home,prefs);
+        }
         try { return Play(home,prefs,path); }
         catch (Exception e) {
             if (e is OutOfMemoryException) throw;
@@ -45,6 +49,7 @@ internal static class HeadlessPlay {
             try { Log(home,"Headless play: " + (e is Problem ? locale.Error(e) : e.GetType().Name + ": " + e.Message)); } catch (Exception) {}
             return 1;
         } finally {
+            AchievementsIntegration.StopWatch();
             PresenceHeadless.ActivePreferences = previousPreferences;
         }
     }
@@ -123,7 +128,7 @@ internal static class HeadlessPlay {
                 string history = PlayerProfiles.HistoryOf(prefs,home), buildId = Product.Build().patched_tree ?? "unknown";
                 exit = Session.Run(prefs,history,buildId,snapshots,delegate { Product.HandForeground(); return StartEngine(home,command,engineRun); },(copy,e) => {
                     Log(home,"Saves: the copy " + copy + " was not made: " + e.GetType().Name + ": " + e.Message);
-                });
+                },() => Product.Engines() != EngineState.None);
             } catch (Exception e) {
                 if (e is OutOfMemoryException) throw;
                 Log(home,"Headless play: the session stopped: " + (e is Problem ? locale.Error(e) : e.GetType().Name + ": " + e.Message));

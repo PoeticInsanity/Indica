@@ -5,12 +5,12 @@
 #![allow(clippy::not_unsafe_ptr_arg_deref)]
 
 use std::ffi::c_void;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 
 use super::outputs::{self, Out, Owned};
-use super::{audio_return, output_watch, realtime, realtime_host};
+use super::{audio_return, output_watch, quiet_exit, realtime, realtime_host};
 use crate::modules::system::xgameruntime::{HRESULT, S_OK};
 use crate::{HleModule, hle_export};
 
@@ -1317,6 +1317,7 @@ extern "system" fn stream_activate_object(this: *mut Stream, kind: u32, out: Out
             stream: this,
             buffer: std::sync::atomic::AtomicPtr::new(std::ptr::null_mut()),
             bytes: AtomicU32::new(0),
+            faded: AtomicBool::new(quiet_exit::is_cut()),
             watch: Mutex::new(output_watch::Watch::default()),
         });
         unsafe { out.write(Box::into_raw(proxy).cast()) };
@@ -1344,6 +1345,7 @@ fn watch_fill(this: *mut Stream) {
     if objects.is_empty() {
         return;
     }
+    let cut = quiet_exit::is_cut();
     let mut front: [Option<&[f32]>; 2] = [None, None];
     let (mut all_silent, mut any_sounds, mut looked) = (true, false, 0u32);
     for &object in &objects {
@@ -1351,6 +1353,9 @@ fn watch_fill(this: *mut Stream) {
         let (buffer, bytes) = (o.buffer.load(Ordering::Relaxed), o.bytes.load(Ordering::Relaxed));
         if buffer.is_null() || bytes < 4 {
             continue;
+        }
+        if cut {
+            quiet_exit::hush(unsafe { std::slice::from_raw_parts_mut(buffer.cast::<f32>(), bytes as usize / 4) }, &o.faded);
         }
         let samples = unsafe { std::slice::from_raw_parts(buffer.cast::<f32>(), bytes as usize / 4) };
         let seen = lock(&o.watch).period(samples);
@@ -1363,6 +1368,9 @@ fn watch_fill(this: *mut Stream) {
             FRONT_RIGHT => front[1] = Some(samples),
             _ => {}
         }
+    }
+    if cut && looked > 0 {
+        quiet_exit::say_cut();
     }
     if looked > 0 {
         let probe = output_watch::Probe {
@@ -1489,6 +1497,7 @@ pub struct Object {
     stream: *mut Stream,
     buffer: std::sync::atomic::AtomicPtr<u8>,
     bytes: AtomicU32,
+    faded: AtomicBool,
     watch: Mutex<output_watch::Watch>,
 }
 
@@ -1829,5 +1838,83 @@ mod opening_tests {
         assert!(!openings.waits(third));
         openings.begin();
         assert!(!openings.waits(third));
+    }
+}
+
+#[cfg(test)]
+mod exit_tests {
+    use super::*;
+
+    #[repr(C)]
+    struct Played {
+        vtable: *const usize,
+        buffer: [f32; 16],
+        heard: Vec<[f32; 16]>,
+    }
+
+    extern "system" fn count(_: *mut Played) -> u32 {
+        1
+    }
+
+    extern "system" fn give(this: *mut Played, buffer: *mut *mut u8, bytes: *mut u32) -> HRESULT {
+        unsafe {
+            buffer.write((&raw mut (*this).buffer).cast());
+            bytes.write(64);
+        }
+        S_OK
+    }
+
+    extern "system" fn play(this: *mut Played) -> HRESULT {
+        let this = unsafe { &mut *this };
+        this.heard.push(this.buffer);
+        S_OK
+    }
+
+    #[test]
+    fn what_the_title_still_plays_after_the_exit_began_is_not_heard() {
+        let mut methods = [0usize; 11];
+        methods[1] = count as *const () as usize;
+        methods[2] = count as *const () as usize;
+        methods[3] = give as *const () as usize;
+        methods[9] = play as *const () as usize;
+        let mut played = Played { vtable: methods.as_ptr(), buffer: [0.0; 16], heard: Vec::new() };
+        let host: *mut Host = (&raw mut played).cast();
+        let stream = Box::into_raw(Box::new(Stream {
+            vtable: &STREAM_METHODS,
+            host,
+            refs: AtomicU32::new(2),
+            relabeled: false,
+            rate: 48_000,
+            clock: realtime::FillClock::new(),
+            watched: true,
+            statics: 1,
+            filled: Mutex::new(Vec::new()),
+            mix: Mutex::new(output_watch::MixWatch::default()),
+        }));
+        let object = Box::into_raw(Box::new(Object {
+            vtable: &OBJECT_METHODS,
+            host,
+            refs: AtomicU32::new(1),
+            kind: FRONT_LEFT,
+            stream,
+            buffer: std::sync::atomic::AtomicPtr::new(std::ptr::null_mut()),
+            bytes: AtomicU32::new(0),
+            faded: AtomicBool::new(quiet_exit::is_cut()),
+            watch: Mutex::new(output_watch::Watch::default()),
+        }));
+        let period = || {
+            let (mut buffer, mut bytes) = (std::ptr::null_mut(), 0);
+            assert_eq!((object_get_buffer(object, &mut buffer, &mut bytes), bytes), (S_OK, 64));
+            unsafe { std::slice::from_raw_parts_mut(buffer.cast::<f32>(), 16) }.fill(0.5);
+            assert_eq!(stream_end(stream), S_OK);
+        };
+        period();
+        quiet_exit::cut();
+        period();
+        period();
+        assert_eq!((object_release(object), stream_release(stream)), (0, 0));
+        assert_eq!(played.heard[0], [0.5; 16]);
+        assert!(played.heard[1].windows(2).all(|w| w[0] > w[1]) && played.heard[1][15] == 0.0, "{:?}", played.heard[1]);
+        assert_eq!(played.heard[2], [0.0; 16]);
     }
 }

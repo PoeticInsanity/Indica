@@ -3,6 +3,7 @@
 cbuffer Sizes : register(b0) {
     uint2 renderSize;
     uint2 outputSize;
+    float2 jitter;
 };
 Texture2D<float4> scene : register(t0);
 RWTexture2D<float4> resolved : register(u0);
@@ -10,7 +11,7 @@ RWTexture2D<float4> resolved : register(u0);
 [numthreads(8, 8, 1)]
 void main(uint3 id : SV_DispatchThreadID) {
     if (any(id.xy >= outputSize)) return;
-    float2 pos = (float2(id.xy) + 0.5) * float2(renderSize) / float2(outputSize) - 0.5;
+    float2 pos = (float2(id.xy) + 0.5) * float2(renderSize) / float2(outputSize) - 0.5 + jitter;
     pos = clamp(pos, 0.0, float2(renderSize - 1));
     uint2 a = uint2(pos);
     uint2 b = min(a + 1, renderSize - 1);

@@ -1,14 +1,14 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use std::cell::Cell;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use windows::Win32::Graphics::Direct3D12::ID3D12PipelineState;
 
 pub(crate) const SLOW_LOAD_US: u64 = 20_000;
-const RECHECK_US: u64 = 100_000;
 const RECHECK_MOST: u64 = 16_384;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -17,6 +17,9 @@ pub(crate) struct DriverWork {
     pub(crate) load_us: u64,
     pub(crate) slow: u64,
     pub(crate) slow_us: u64,
+    pub(crate) again: u64,
+    pub(crate) again_us: u64,
+    pub(crate) again_most_us: u64,
     pub(crate) compiled: u64,
     pub(crate) compiled_us: u64,
     pub(crate) same: u64,
@@ -24,12 +27,17 @@ pub(crate) struct DriverWork {
 }
 
 impl DriverWork {
+    pub(crate) const AGAIN_US: u64 = 100_000;
+
     pub(crate) fn since(&self, before: &DriverWork) -> DriverWork {
         DriverWork {
             loads: self.loads.saturating_sub(before.loads),
             load_us: self.load_us.saturating_sub(before.load_us),
             slow: self.slow.saturating_sub(before.slow),
             slow_us: self.slow_us.saturating_sub(before.slow_us),
+            again: self.again.saturating_sub(before.again),
+            again_us: self.again_us.saturating_sub(before.again_us),
+            again_most_us: self.again_most_us,
             compiled: self.compiled.saturating_sub(before.compiled),
             compiled_us: self.compiled_us.saturating_sub(before.compiled_us),
             same: self.same.saturating_sub(before.same),
@@ -38,7 +46,7 @@ impl DriverWork {
     }
 }
 
-static COUNTS: [AtomicU64; 8] = [const { AtomicU64::new(0) }; 8];
+static COUNTS: [AtomicU64; 11] = [const { AtomicU64::new(0) }; 11];
 static LONGEST_US: AtomicU64 = AtomicU64::new(0);
 static RECHECKED: AtomicU64 = AtomicU64::new(0);
 
@@ -50,6 +58,20 @@ const COMPILED: usize = 4;
 const COMPILED_US: usize = 5;
 const SAME: usize = 6;
 const DIFFERS: usize = 7;
+const AGAIN: usize = 8;
+const AGAIN_TIME: usize = 9;
+const AGAIN_MOST: usize = 10;
+
+thread_local! {
+    static CALL: Cell<Duration> = const { Cell::new(Duration::ZERO) };
+}
+
+pub(super) fn call<T>(driver: impl FnOnce() -> T) -> T {
+    let began = Instant::now();
+    let made = driver();
+    CALL.set(began.elapsed());
+    made
+}
 
 pub(crate) fn driver_work() -> DriverWork {
     let at = |i: usize| COUNTS[i].load(Relaxed);
@@ -58,6 +80,9 @@ pub(crate) fn driver_work() -> DriverWork {
         load_us: at(LOAD_US),
         slow: at(SLOW),
         slow_us: at(SLOW_US),
+        again: at(AGAIN),
+        again_us: at(AGAIN_TIME),
+        again_most_us: at(AGAIN_MOST),
         compiled: at(COMPILED),
         compiled_us: at(COMPILED_US),
         same: at(SAME),
@@ -77,8 +102,8 @@ pub(super) fn slow(us: u64) -> bool {
     us >= SLOW_LOAD_US
 }
 
-pub(super) fn loaded(took: Duration, pso: &ID3D12PipelineState, stored: &[u8]) {
-    let us = us(took);
+pub(super) fn loaded(pso: &ID3D12PipelineState, stored: &[u8]) {
+    let us = us(CALL.get());
     COUNTS[LOADS].fetch_add(1, Relaxed);
     COUNTS[LOAD_US].fetch_add(us, Relaxed);
     LONGEST_US.fetch_max(us, Relaxed);
@@ -87,13 +112,19 @@ pub(super) fn loaded(took: Duration, pso: &ID3D12PipelineState, stored: &[u8]) {
     }
     COUNTS[SLOW].fetch_add(1, Relaxed);
     COUNTS[SLOW_US].fetch_add(us, Relaxed);
-    if us >= RECHECK_US && recheck_on() && RECHECKED.fetch_add(1, Relaxed) < RECHECK_MOST {
+    if us < DriverWork::AGAIN_US {
+        return;
+    }
+    COUNTS[AGAIN].fetch_add(1, Relaxed);
+    COUNTS[AGAIN_TIME].fetch_add(us, Relaxed);
+    COUNTS[AGAIN_MOST].fetch_max(us, Relaxed);
+    if recheck_on() && RECHECKED.fetch_add(1, Relaxed) < RECHECK_MOST {
         recheck(pso, stored, us);
     }
 }
 
-pub(super) fn compiled(took: Duration) {
-    let us = us(took);
+pub(super) fn compiled() {
+    let us = us(CALL.get());
     COUNTS[COMPILED].fetch_add(1, Relaxed);
     COUNTS[COMPILED_US].fetch_add(us, Relaxed);
     LONGEST_US.fetch_max(us, Relaxed);
@@ -153,7 +184,8 @@ fn same(fresh: &[u8], stored: &[u8]) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{DriverWork, same, slow};
+    use super::{CALL, DriverWork, call, same, slow};
+    use std::time::Duration;
 
     #[test]
     fn a_load_of_twenty_ms_or_more_is_the_drivers_compile() {
@@ -164,11 +196,34 @@ mod tests {
 
     #[test]
     fn the_minute_takes_the_difference_and_never_goes_below_zero() {
-        let before = DriverWork { loads: 10, load_us: 500, slow: 2, slow_us: 300, compiled: 1, compiled_us: 40, same: 1, differs: 0 };
-        let now = DriverWork { loads: 25, load_us: 900, slow: 2, slow_us: 300, compiled: 1, compiled_us: 40, same: 3, differs: 1 };
+        let before = DriverWork {
+            loads: 10,
+            load_us: 500,
+            slow: 2,
+            slow_us: 300,
+            again: 1,
+            again_us: 200,
+            again_most_us: 200,
+            compiled: 1,
+            compiled_us: 40,
+            same: 1,
+            differs: 0,
+        };
+        let now = DriverWork { loads: 25, load_us: 900, again: 4, again_us: 1_100, again_most_us: 700, same: 3, differs: 1, ..before };
         let d = now.since(&before);
         assert_eq!((d.loads, d.load_us, d.slow, d.compiled, d.same, d.differs), (15, 400, 0, 0, 2, 1));
+        assert_eq!((d.again, d.again_us, d.again_most_us), (3, 900, 700));
         assert_eq!(before.since(&now).loads, 0);
+    }
+
+    #[test]
+    fn only_the_drivers_own_call_is_timed() {
+        let wait = Duration::from_millis(30);
+        std::thread::sleep(wait);
+        assert_eq!(call(|| 7), 7);
+        assert!(CALL.get() < wait);
+        call(|| std::thread::sleep(wait));
+        assert!(CALL.get() >= wait);
     }
 
     #[test]

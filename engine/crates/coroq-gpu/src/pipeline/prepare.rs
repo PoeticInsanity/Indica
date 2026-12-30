@@ -6,7 +6,7 @@ use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
-pub(crate) use super::make::depth_first;
+pub(crate) use super::make::{depth_first, lists};
 
 static RECORD_ONLY: AtomicBool = AtomicBool::new(false);
 

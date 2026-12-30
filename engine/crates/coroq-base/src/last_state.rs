@@ -32,6 +32,8 @@ static BLOCK: Block = Block {
 };
 
 static WRITING: AtomicBool = AtomicBool::new(false);
+static OVER: AtomicBool = AtomicBool::new(false);
+const TRIES: usize = 1000;
 
 pub fn address() -> usize {
     (&raw const BLOCK) as usize
@@ -45,11 +47,23 @@ pub fn append(parts: &[&str]) -> bool {
     write(usize::MAX, parts)
 }
 
+pub fn ends_with(parts: &[&str]) -> bool {
+    OVER.store(true, Ordering::Release);
+    (0..TRIES).any(|_| append(parts) || {
+        std::thread::yield_now();
+        false
+    })
+}
+
 fn write(from: usize, parts: &[&str]) -> bool {
     if WRITING
         .compare_exchange(false, true, Ordering::Acquire, Ordering::Relaxed)
         .is_err()
     {
+        return false;
+    }
+    if from == 0 && OVER.load(Ordering::Acquire) {
+        WRITING.store(false, Ordering::Release);
         return false;
     }
     let len = BLOCK.len.load(Ordering::Relaxed) as usize;

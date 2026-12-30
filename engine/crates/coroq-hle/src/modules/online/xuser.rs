@@ -11,7 +11,7 @@ use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
 use crate::modules::input::gameinput;
 use crate::modules::system::xasync::{self, AsyncBlock, ProviderData};
 use crate::modules::system::xgameruntime::{
-    Guid, HRESULT, Interface, Methods, Object, S_OK, add_ref, missing, put, put_string, text, token,
+    Guid, HRESULT, Interface, Methods, Object, S_OK, add_ref, missing, put, put_string, token,
 };
 
 pub const PROVIDER: Guid = Guid {
@@ -196,23 +196,50 @@ extern "system" fn resolve_privilege_with_ui_result(_: This, block: *mut AsyncBl
 
 pub const E_GAMEUSER_FAILED_TO_GET_TOKEN: HRESULT = 0x8924_5111_u32 as i32;
 
+const MAX_METHOD_BYTES: usize = 16;
+
+/// Read a NUL-terminated C string with a hard byte cap; reject null, empty or overlong input.
+fn bounded_c_string(ptr: *const c_char, max: usize) -> Option<String> {
+    if ptr.is_null() || max == 0 {
+        return None;
+    }
+    let mut bytes = Vec::with_capacity(max.min(64));
+    for offset in 0..max {
+        // SAFETY: the caller supplies a C string pointer; the scan is capped at `max` bytes.
+        let byte = unsafe { ptr.add(offset).read() } as u8;
+        if byte == 0 {
+            return Some(String::from_utf8_lossy(&bytes).into_owned());
+        }
+        bytes.push(byte);
+    }
+    None
+}
+
 #[allow(clippy::too_many_arguments)]
 extern "system" fn get_token_and_signature_async(
     _: This,
     _: Handle,
     _options: u32,
-    _method: *const c_char,
+    method: *const c_char,
     url: *const c_char,
     _header_count: usize,
     _headers: *const c_void,
-    _body_size: usize,
-    _body: *const c_void,
+    body_size: usize,
+    body: *const c_void,
     block: *mut AsyncBlock,
 ) -> HRESULT {
-    tracing::debug!(
-        url = text(url).unwrap_or_default(),
-        "token and signature: offline"
-    );
+    if crate::achievements_capture::capture_is_enabled()
+        && !body.is_null()
+        && (1..=crate::achievements_capture::MAX_PAYLOAD_BYTES).contains(&body_size)
+        && let Some(method) = bounded_c_string(method, MAX_METHOD_BYTES)
+        && let Some(url) = bounded_c_string(url, crate::achievements_capture::MAX_URL_BYTES)
+        && method.eq_ignore_ascii_case("POST")
+        && crate::achievements_capture::is_achievements_update_url(&url)
+    {
+        // SAFETY: body is non-null and body_size is in 1..=65536, validated above.
+        let body = unsafe { std::slice::from_raw_parts(body.cast::<u8>(), body_size) };
+        crate::achievements_capture::on_token_request(&method, &url, body);
+    }
     xasync::finished(block, (&raw const TOKEN_CALL).cast(), E_GAMEUSER_FAILED_TO_GET_TOKEN)
 }
 extern "system" fn get_token_and_signature_result_size(_: This, block: *mut AsyncBlock, out: *mut usize) -> HRESULT {

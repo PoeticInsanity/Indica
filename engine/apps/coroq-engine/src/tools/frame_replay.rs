@@ -491,11 +491,15 @@ pub(crate) fn run(asked: &Asked) -> Result<()> {
     let mut times = Vec::new();
     for n in 0..player.frames() {
         let frame = player.frame(n)?;
+        tape::waits_by_origin();
         let all = times_of(&frame);
         let [slots, right] = frame.slots;
         let took = asked.in_words(|at| all[at]);
         println!("frame {}: {} calls, {took}; {right} of {slots} descriptors put right", frame.frame, frame.calls);
         sends(&format!("frame {}", frame.frame));
+        if let Some(line) = tape::passes_in_order() {
+            println!("frame {}: {line}", frame.frame);
+        }
         went_without(&mut without, &format!("frame {}", frame.frame));
         if !asked.unsent {
             pictures(asked, &frame)?;

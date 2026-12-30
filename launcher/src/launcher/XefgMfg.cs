@@ -10,9 +10,8 @@ internal static class XefgMfg {
     internal const string MenuKey = "menu.xefg_mfg";
     internal static readonly string[] Multipliers = {"3x","4x"};
 
-    internal static bool On(GraphicsSettings g) { object v = g.Field(Field); return !(v is bool) || (bool)v; }
-    internal static void Set(GraphicsSettings g,bool on) { g.SetField(Field,on ? null : (object)false); }
-    internal static bool ByDefault(GraphicsSettings g) { return g.Field(Field) == null; }
+    internal static bool On(GraphicsSettings g) { return Equals(g.Field(Field),true); }
+    internal static void Set(GraphicsSettings g,bool on) { g.SetField(Field,on ? (object)true : null); }
     internal static string Lock(string variable,string forcedText) { return MfgUnlocker.Forced(variable) == null ? null : GameMenu.Format(forcedText,Env); }
     internal static bool? ForcedOn(string value) {
         string v = (MfgUnlocker.Forced(value) ?? "").ToLowerInvariant();
@@ -20,7 +19,7 @@ internal static class XefgMfg {
         if (v == "1" || v == "on" || v == "true" || v == "yes") return true;
         return null;
     }
-    internal static bool Effective(string variable) { return ForcedOn(variable) == true; }
+    internal static bool Effective(GraphicsSettings g,string variable) { return ForcedOn(variable) ?? On(g); }
 
     internal static bool? IntelSaid(string family,string tier) {
         foreach (string word in new[]{family,tier})

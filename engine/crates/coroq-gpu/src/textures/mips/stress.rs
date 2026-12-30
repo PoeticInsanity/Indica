@@ -14,6 +14,7 @@ use crate::submission::descriptor as title;
 use crate::submission::draw::city::Said;
 use crate::submission::draw::title_for_test::{a_process_for, in_a_process_of_its_own, is_the_child};
 
+mod same_order;
 mod written_slots;
 
 const CONTENTS: usize = 6_000;
@@ -30,14 +31,17 @@ const UNLOCKED: &str = "COROQ_EVACUATION_UNLOCKED";
 const LISTS: &str = "COROQ_LEVEL_LISTS";
 const SLOTS: &str = "COROQ_SLOTS_APART";
 const AHEAD: &str = "COROQ_WRITTEN_SLOTS_AHEAD";
-const A_SMALL_STORE_MOVED_OFTEN: [(&str, &str); 5] = [
+const SHARED: &str = "COROQ_SLOTS_SHARED";
+const A_SMALL_STORE_MOVED_OFTEN: [(&str, &str); 7] = [
     (SLOTS, "0"),
+    (AHEAD, "0"),
+    (SHARED, "0"),
     ("COROQ_MIP_KEPT_HIGH", "0"),
     ("COROQ_CARD_EVACUATE", "1"),
     ("COROQ_EVACUATION_EVERY_MS", "50"),
     ("COROQ_EVACUATION_APART", "1"),
 ];
-const SET_UPS: [(&str, &[(&str, &str)]); 13] = [
+const SET_UPS: [(&str, &[(&str, &str)]); 16] = [
     ("by default", &[]),
     ("under Direct3D's debug layer", &[(CHECKED, "1")]),
     ("moved without the lock", &[(UNLOCKED, "1")]),
@@ -54,6 +58,15 @@ const SET_UPS: [(&str, &[(&str, &str)]); 13] = [
         (LISTS, "1"),
         (SLOTS, "1"),
         (TURNS, "COROQ_WRITTEN_SLOTS_AHEAD:20f,COROQ_LEVEL_LISTS:40f,COROQ_SLOTS_APART:80f"),
+    ]),
+    ("their slots made by several threads", &[(SHARED, "4")]),
+    ("their slots made by several threads, under Direct3D's debug layer", &[(SHARED, "4"), (CHECKED, "1")]),
+    ("their slots made by several threads, and all the above, in turns", &[
+        (SHARED, "4"),
+        (AHEAD, "1"),
+        (LISTS, "1"),
+        (SLOTS, "1"),
+        (TURNS, "COROQ_SLOTS_SHARED:10f,COROQ_WRITTEN_SLOTS_AHEAD:20f,COROQ_LEVEL_LISTS:40f,COROQ_SLOTS_APART:80f"),
     ]),
     ("as in 1.4.2", &[(APART, "0"), (LEAN, "1")]),
 ];
@@ -355,12 +368,16 @@ fn until(what: &str, mut done: impl FnMut() -> bool) {
     }
 }
 
-fn heap_of_views(places: usize) -> u64 {
+fn heap_of_the_title(places: usize) -> &'static title::Heap {
     let mut heap: *const () = std::ptr::null();
     let words = [0u32, places as u32, 1, 0, 0, 0, 0, 0];
     let iid = &crate::textures::resource::PAGEABLE_IIDS[0];
     assert_eq!(title::create_heap(std::ptr::null(), words.as_ptr().cast(), iid, (&raw mut heap).cast()), 0);
-    let heap = title::heap(heap.cast());
+    title::heap(heap.cast())
+}
+
+fn heap_of_views(places: usize) -> u64 {
+    let heap = heap_of_the_title(places);
     assert!(heap.host().is_some(), "no heap of views on the card's side");
     heap.end() - 32 * places as u64
 }
@@ -469,7 +486,11 @@ fn all_at_once(seconds: u64, seed: u64) {
     let apart = std::env::var(SLOTS).is_ok_and(|asked| asked == "1");
     assert_eq!(apart, shown != 0, "{shown} slots shown by a thread of their own");
     let ahead = title::written_ahead::SEEN_FOR_TEST.load(Relaxed);
-    assert_eq!(std::env::var(AHEAD).is_ok(), ahead != 0, "{ahead} written slots seen ahead of a submission");
+    let asked = std::env::var(AHEAD).is_ok_and(|asked| asked == "1");
+    assert_eq!(asked, ahead != 0, "{ahead} written slots seen ahead of a submission");
+    let helped = title::passes::HELPED_FOR_TEST.load(Relaxed);
+    println!("{helped} written slots made by threads that help the one that submits");
+    assert_eq!(std::env::var(SHARED).is_ok_and(|shared| shared != "0"), helped != 0, "{helped} written slots made by several threads");
     let wrong: Vec<_> = PREMISE_NAMES.iter().zip(&WRONG).filter(|(_, n)| n.load(Relaxed) != 0).collect();
     assert!(wrong.is_empty(), "{wrong:?}");
     assert_eq!(crate::host::debug_layer::messages(), 0, "messages of Direct3D's debug layer");
@@ -485,7 +506,7 @@ fn textures_come_and_go_on_every_thread_at_once() {
     }
     for (name, set_up) in SET_UPS {
         println!("{name}, seed {seed}:");
-        for name in [APART, LEAN, TURNS, CHECKED, UNLOCKED, LISTS, SLOTS, AHEAD] {
+        for name in [APART, LEAN, TURNS, CHECKED, UNLOCKED, LISTS, SLOTS, AHEAD, SHARED] {
             unsafe { std::env::remove_var(name) };
         }
         for (name, value) in A_SMALL_STORE_MOVED_OFTEN.iter().chain(set_up) {

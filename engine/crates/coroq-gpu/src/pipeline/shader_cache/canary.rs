@@ -8,8 +8,8 @@ use super::super::content_cache::Cache;
 use super::measure::{self, Form};
 use super::output::{Basis, Lookup};
 use super::body;
-use coroq_shader::emit::HostShader;
 use coroq_shader::emit::key::Covered;
+use coroq_shader::emit::{HostShader, was};
 
 const CANARY_LIMIT: usize = 8;
 
@@ -37,7 +37,7 @@ impl Canary {
             if let Some(trust) = &lookup.trust {
                 trust.reject(&self.container, Form::of(self.form).name(), lookup.basis, actual);
             }
-            if let Some(made) = made {
+            if let Some(made) = made.filter(|_| !lookup.before) {
                 self.cache
                     .put(&lookup.source, &body::bind(&lookup.source, made))
                     .map_err(|e| format!("{e:#}"))?;
@@ -65,7 +65,8 @@ impl Worker {
                 unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL) };
                 let mut completed = 0;
                 for job in rx.into_iter().take(CANARY_LIMIT) {
-                    let translate = || measure::translate_form(&job.container, Form::of(job.form)).map_err(|e| e.to_string());
+                    let made = || measure::translate_form(&job.container, Form::of(job.form)).map_err(|e| e.to_string());
+                    let translate = || if job.lookup.before { was::as_it_was(made) } else { made() };
                     if job.replay(translate)? {
                         completed += 1;
                     }

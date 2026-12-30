@@ -56,22 +56,23 @@ pub(super) fn has(start: usize) -> bool {
     FOUND.load(Relaxed) != 0 && known().has(start, crate::memory::regions::pool_placements())
 }
 
-pub(crate) fn keep_apart(start: u64, bytes: u64) {
+pub(crate) fn keep_apart(start: u64, bytes: u64) -> bool {
     if !on() || crate::memory::regions::pool_range_of(start as usize).is_none() {
-        return;
+        return false;
     }
     if !known().add(start as usize, crate::memory::regions::pool_placements()) {
-        return;
+        return false;
     }
     let found = FOUND.fetch_add(1, Relaxed) + 1;
     let made_before = crate::memory::shadow::let_go_owned(start);
     if found <= 32 {
         tracing::info!(
             made_before,
-            "alias pool: the buffer at {start:#x}+{bytes:#x}, which a program left out would write, gets memory of its \
-             own (COROQ_ALIAS_UNWRITTEN; the first 32 are said)"
+            "alias pool: the buffer at {start:#x}+{bytes:#x}, which a program left out would write, or which the image in the middle reads \
+             as the title's image left it, gets memory of its own (COROQ_ALIAS_UNWRITTEN; the first 32 are said)"
         );
     }
+    true
 }
 
 #[cfg(test)]

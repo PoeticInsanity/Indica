@@ -7,17 +7,7 @@ using System.Windows.Controls;
 
 namespace Coroq {
 internal sealed partial class Shell {
-    const string MfgDriverShot = "settings-pc-mfg";
-
-    static void SetMfgLaptop(Gpu gpu) {
-        gpu.name = "NVIDIA GeForce RTX 5070 Ti Laptop GPU";
-        gpu.driver = "32.0.15.7215";
-        gpu.driver_date = null;
-    }
-
-    void CheckMfgCapture() {
-        var message = LogicalAll<TextBlock>(root).Single(t => t.Text == Tied("572.15\n" + Phrase(T("adviceMfgDriver","572.16"))));
-        ScrollToShow(message);
+    partial void CheckMfgCapture(TextBlock message) {
         var row = (FrameworkElement)message.Parent;
         if (LogicalAll<Button>(row).Any() || Overflows(row).Any()) throw new InvalidOperationException("Driver row overflow");
         var box = message.TransformToAncestor(root).TransformBounds(new Rect(message.RenderSize));
@@ -31,7 +21,7 @@ internal sealed partial class Shell {
         SetMfgLaptop(gpu);
         var today = new DateTime(2026,12,1);
         var en = new Locale("en");
-        Func<Locale,HardwareCheck> check = l => Requirements.Checks(pc,l,today,100L << 30,@"D:\cache",n => n.ToString(),null)
+        Func<Locale,HardwareCheck> check = l => Requirements.Checks(pc,l,today,100L << 30,@"C:\cache",n => n.ToString(),null)
             .Single(c => c.Key == "driver");
         Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("mfgDriver: " + what); };
         foreach (var code in Locale.Codes) {

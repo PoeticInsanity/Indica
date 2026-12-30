@@ -40,6 +40,28 @@ impl Presenting {
     }
 }
 
+const WITH_FRAME_WARP: &str = "COROQ_FRAME_WARP_VBLANKS";
+
+fn with_frame_warp_by(value: Option<&str>) -> bool {
+    value.is_some_and(|v| v.trim() == "1")
+}
+
+pub(super) fn warps_apart(warps: bool) -> bool {
+    static HELD_TOO: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    static TURNS: crate::diag::turns::Turns = crate::diag::turns::Turns::of(WITH_FRAME_WARP);
+    warps
+        && !(*HELD_TOO.get_or_init(|| {
+            let on = with_frame_warp_by(std::env::var(WITH_FRAME_WARP).ok().as_deref());
+            tracing::info!(
+                on,
+                "presents: with Frame Warp, vsync and a frame limit that divides the refresh rate, each image {} \
+                 ({WITH_FRAME_WARP}: off unless 1)",
+                if on { "stays for as many refreshes as the one before" } else { "goes to the next refresh" }
+            );
+            on
+        }) && TURNS.on())
+}
+
 fn per_frame(refresh: Refresh, interval: Duration) -> u32 {
     if refresh.den == 0 || refresh.num <= refresh.den {
         return 1;
@@ -110,7 +132,37 @@ pub(super) fn say(vblanks: u32, refresh: Option<Refresh>, interval: Duration) {
 
 const REFRESH_READ_EVERY: Duration = Duration::from_secs(2);
 
+const TOLD: &str = "COROQ_SCREEN_REFRESH";
+
+fn told_by(value: Option<&str>) -> Option<Option<Refresh>> {
+    let value = value?.trim();
+    if value == "unknown" {
+        return Some(None);
+    }
+    let hz = value.parse().ok().filter(|hz| (24..=1000).contains(hz))?;
+    Some(Some(Refresh { num: hz, den: 1 }))
+}
+
+fn told() -> Option<Option<Refresh>> {
+    static REFRESH: std::sync::OnceLock<Option<Option<Refresh>>> = std::sync::OnceLock::new();
+    *REFRESH.get_or_init(|| {
+        let told = told_by(std::env::var(TOLD).ok().as_deref());
+        match told {
+            Some(Some(refresh)) => {
+                tracing::warn!("the screen is taken for one of {} Hz, whatever it is ({TOLD}), for a trial", refresh.num)
+            }
+            Some(None) => tracing::warn!("the refresh rate of the screen is taken as not known ({TOLD}), for a trial"),
+            None => {}
+        }
+        told
+    })
+}
+
 pub(super) fn exact_refresh(hwnd: HWND) -> Option<Refresh> {
+    told().unwrap_or_else(|| read_refresh(hwnd))
+}
+
+fn read_refresh(hwnd: HWND) -> Option<Refresh> {
     static READ: Mutex<Option<(usize, Instant, Option<Refresh>)>> = Mutex::new(None);
     let mut read = READ.lock().unwrap_or_else(|e| e.into_inner());
     match *read {
@@ -185,6 +237,13 @@ mod tests {
 
     fn fps(fps: u64) -> Duration {
         Duration::from_micros((1_000_000 + fps / 2) / fps)
+    }
+
+    #[test]
+    fn a_trial_takes_the_screen_for_one_of_another_refresh() {
+        assert_eq!(["48", " 50 "].map(|hz| told_by(Some(hz))), [48, 50].map(|hz| Some(Some(Refresh::hz(hz)))));
+        assert_eq!(told_by(Some("unknown")), Some(None));
+        assert_eq!([None, Some(""), Some("0"), Some("23"), Some("fast")].map(told_by), [None; 5]);
     }
 
     fn on() -> Presenting {
@@ -440,6 +499,30 @@ mod tests {
                 );
             }
         }
+    }
+
+    fn stays(presenting: Presenting) -> std::collections::BTreeSet<u128> {
+        const REFRESH: Refresh = Refresh::hz(120);
+        let display = Display { refresh: REFRESH };
+        let cap = Duration::from_nanos(16_666_667);
+        let (clock, k) = held(presenting, || Some(REFRESH), || cap).map_or((cap, 1), |(k, refresh)| (cap.min(hold_period(refresh, k)), k));
+        let mut shown = 0;
+        (0..600u128)
+            .map(|n| {
+                let late = 7_000_000 + n * 7_919 % 31 * 100_000;
+                let at = display.first_at_or_after(n * clock.as_nanos() + late).max(shown + u128::from(k));
+                at - std::mem::replace(&mut shown, at)
+            })
+            .skip(200)
+            .collect()
+    }
+
+    #[test]
+    fn with_frame_warp_too_a_cap_shows_each_image_for_as_many_refreshes() {
+        assert_eq!([None, Some("1"), Some("0")].map(with_frame_warp_by), [false, true, false]);
+        assert!(warps_apart(true) && !warps_apart(false), "off by default");
+        assert_eq!(stays(on()), [2].into(), "held, as without Frame Warp");
+        assert_eq!(stays(Presenting { warping: true, ..on() }), [1, 2, 3].into(), "as it is by default");
     }
 
     #[test]

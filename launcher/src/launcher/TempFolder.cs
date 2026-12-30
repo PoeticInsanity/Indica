@@ -8,7 +8,7 @@ internal static class TempFolder {
     internal const string Switch = "COROQ_TEMP_FALLBACK";
     internal static readonly string[] Names = { "TEMP", "TMP" };
 
-    static bool Refused(Exception e) {
+    internal static bool Refused(Exception e) {
         return e is IOException || e is UnauthorizedAccessException || e is ArgumentException || e is NotSupportedException || e is System.Security.SecurityException;
     }
     static bool Works(string folder) {

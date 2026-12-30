@@ -1,6 +1,7 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System;
+using System.Threading.Tasks;
 
 namespace Coroq {
 internal struct ShaderTime {
@@ -15,11 +16,14 @@ internal struct ShaderTime {
         if (!next.Known) return this;
         return Of(Low + next.Low,High + next.High,Measured && next.Measured);
     }
+    internal ShaderTime Part(double share) { return Of(Low * share,High * share,Measured); }
+    internal ShaderTime Under(ShaderTime shown) { return !Known || !shown.Known || Low > 2 * shown.High ? this : Of(Math.Min(Low,shown.Low),Math.Min(High,shown.High),Measured); }
 }
 
 internal static class ShaderPace {
-    internal const double EssentialThread = 1, CompleteThread = 11, Spread = 1.5, LearnShare = 0.1, ModelShare = 0.3, FollowSlack = 30;
-    internal const int TypicalEssential = 10000, TypicalPipelines = 104000, LeastMade = 50;
+    internal const double EssentialThread = 0.85, EssentialMade = 0.83, CompleteThread = 11, Spread = 1.5, LearnShare = 0.1, ModelShare = 0.3, FollowSlack = 30;
+    internal const double LongestRest = 600, SlowestPart = 0.2, FastestPart = 1.25;
+    internal const int TypicalEssential = 11100, TypicalPipelines = 104000, LeastMade = 50;
     internal const double ReadLow = 20, ReadHigh = 60, NeededShare = 0.38, NeededWork = 0.5;
     static readonly double[] Made = { 0, 0.0002, 0.0025, 0.006, 0.011, 0.0215, 0.032, 0.0445, 0.069, 0.175, 0.45, 0.77, 0.95, 1 };
     static readonly double[] Spent = { 0, 0.04, 0.085, 0.127, 0.167, 0.25, 0.334, 0.417, 0.5, 0.665, 0.79, 0.89, 0.985, 1 };
@@ -36,18 +40,28 @@ internal static class ShaderPace {
         return Math.Min(threads,programs * Shell.AmdThreadCap);
     }
     static bool Known(double measured) { return measured > 0 && !Double.IsInfinity(measured); }
-    internal static double Rate(bool complete,double measured,int processors) {
-        return Known(measured) ? measured : (complete ? CompleteThread : EssentialThread) * Math.Max(1,processors);
+    internal static double Rate(bool complete,double measured,int processors,double rest = 0) {
+        if (Known(measured)) return measured;
+        return complete && Known(rest) ? rest : (complete ? CompleteThread : EssentialThread) * Math.Max(1,processors);
     }
-    internal static ShaderTime Time(int pipelines,bool complete,double measured,int threads,int processors) {
+    internal static double RestAfter(double essential,int processors) {
+        if (!Known(essential)) return 0;
+        int all = Math.Max(1,processors);
+        return CompleteThread * all * Math.Max(SlowestPart,Math.Min(FastestPart,essential / (EssentialMade * all)));
+    }
+    internal static ShaderTime Time(int pipelines,bool complete,double measured,int threads,int processors,double rest = 0) {
         if (pipelines <= 0) return default(ShaderTime);
         int all = Math.Max(1,processors);
-        double seconds = pipelines / (Rate(complete,measured,all) * Math.Max(1,Math.Min(all,threads)) / all);
+        double seconds = pipelines / (Rate(complete,measured,all,rest) * Math.Max(1,Math.Min(all,threads)) / all);
         return ShaderTime.Of(seconds,Known(measured) ? seconds : seconds * Spread,Known(measured));
     }
-    internal static double Learn(double measured,bool complete,int made,double threadSeconds,int processors) {
+    internal static ShaderTime Renewed(long work,int longest,int threads) {
+        double seconds = Math.Max((double)longest,(double)work / Math.Max(1,threads)) / 1000;
+        return ShaderTime.Of(seconds,seconds * Spread,false);
+    }
+    internal static double Learn(double measured,bool complete,int made,double threadSeconds,int processors,double rest = 0) {
         if (made < LeastMade || threadSeconds <= 0) return measured;
-        double before = Rate(complete,measured,processors), seen = made / threadSeconds * Math.Max(1,processors);
+        double before = Rate(complete,measured,processors,rest), seen = made / threadSeconds * Math.Max(1,processors);
         double weight = made / (made + LearnShare * (complete ? TypicalPipelines : TypicalEssential));
         return before + (seen - before) * weight;
     }
@@ -63,6 +77,10 @@ internal static class ShaderPace {
         int i = 1;
         while (made > Made[i]) i++;
         return Spent[i - 1] + (Spent[i] - Spent[i - 1]) * (made - Made[i - 1]) / (Made[i] - Made[i - 1]);
+    }
+    internal static double Share(bool complete,int done,int total) {
+        double made = total <= 0 ? 0 : (double)done / total;
+        return complete ? made : SpentAt(made);
     }
     internal static ShaderTime LongestFirst(ShaderTime whole,double seconds,double from,double now) {
         if (!whole.Known) return whole;
@@ -115,9 +133,11 @@ internal sealed class PaceMeter {
 
 internal sealed partial class Shell {
     PaceMeter warmPace = new PaceMeter();
+    internal static Func<int> ProcessorsProbe;
+    static int Processors { get { return ProcessorsProbe != null ? ProcessorsProbe() : Environment.ProcessorCount; } }
 
     int ShaderThreads(int workers) {
-        int all = Math.Max(1,Environment.ProcessorCount), n = workers <= 0 ? all : Math.Min(all,workers);
+        int all = Math.Max(1,Processors), n = workers <= 0 ? all : Math.Min(all,workers);
         var pc = demo ? null : CurrentHardware();
         return pc == null || pc.Preferred == null ? n : ShaderPace.CardThreads(pc.Preferred.vendor,pc.ram ?? 0,n,all);
     }
@@ -126,7 +146,7 @@ internal sealed partial class Shell {
         return warmValue.ThreadsAllowed.HasValue && warmValue.ThreadsAllowed.Value > 0 ? Math.Min(n,warmValue.ThreadsAllowed.Value) : n;
     }
     ShaderTime TimeOf(int pipelines,bool complete,int threads) {
-        return ShaderPace.Time(pipelines,complete,complete ? prefs.prepRate : prefs.essentialRate,threads,Environment.ProcessorCount);
+        return ShaderPace.Time(pipelines,complete,complete ? prefs.prepRate : prefs.essentialRate,threads,Processors,prefs.restRate);
     }
     ShaderTime ReadTime(GameEntry g) {
         return g != null && !demo && g.shaders != "ready" && Kept("reads|" + g.path,() => ReadsFirst(g,false)) ? ShaderTime.Of(ShaderPace.ReadLow,ShaderPace.ReadHigh,true) : default(ShaderTime);
@@ -142,43 +162,69 @@ internal sealed partial class Shell {
         return LongestFirstTime(whole,whole - left,whole - left,0,threads);
     }
     ShaderTime ShaderTimeFor(GameEntry g,bool complete,int threads) {
-        var time = ReadTime(g).Plus(EssentialTimeFor(g,threads));
+        var time = ReadTime(g).Plus(EssentialTimeFor(g,threads)).Plus(RenewedTime(g,threads));
         return complete ? time.Plus(TimeOf(ShaderPace.CompleteLeft(g),true,threads)) : time;
     }
     internal ShaderTime ShaderTimeFor(GameEntry g,bool complete,string mode) {
-        return ShaderTimeFor(g,complete,ShaderThreads(Precompile.Workers(Precompile.Intensity(mode),Environment.ProcessorCount)));
+        return ShaderTimeFor(g,complete,ShaderThreads(Precompile.Workers(Precompile.Intensity(mode),Processors)));
+    }
+    ShaderTime RestTime(GameEntry g) { return TimeOf(ShaderPace.CompleteLeft(g),true,ShaderThreads(WorkersFor(false,true))); }
+    internal bool RestWaited(GameEntry g) {
+        return CompleteChosen && (prefs.prepLevel == "complete" || (g.shaders == "ready" && !RenewedShaders.Left(g)) || RestTime(g).High <= ShaderPace.LongestRest);
     }
     ShaderTime NeededTimeFor(GameEntry g) {
         return ReadTime(g).Plus(TimeOf(ShaderPace.NeededLeft(g),false,ShaderThreads(0)));
     }
+    ShaderTime warmShown;
+    WarmClock warmShownOn;
+    int warmShownThreads;
     ShaderTime RunTime() {
         int threads = ThreadsNow();
+        var time = RunTime(threads);
+        if (!time.Known || warmValue.Total <= 0) return time;
+        if (warmClock != warmShownOn || threads != warmShownThreads) warmShown = default(ShaderTime);
+        warmShownOn = warmClock; warmShownThreads = threads;
+        return warmShown = time.Under(warmShown);
+    }
+    ShaderTime RunTime(int threads) {
         if (ReadsForPlay(warmGame)) return NeededTimeFor(warmGame);
         if (warmReading || warmChecking || warmValue.Total <= 0) return warmFull ? TimeOf(ShaderPace.CompleteLeft(warmGame),true,threads) : ShaderTimeFor(warmGame,false,threads);
         int left = Math.Max(0,warmValue.Total - warmValue.Done);
         if (WarmFinishing || warmValue.Done >= ShaderState.MostWhileRunning * warmValue.Total || StillNow() >= ShaderState.StillAfter) return default(ShaderTime);
+        double share = (double)warmValue.Done / warmValue.Total;
+        if (warmRenews) return ShaderPace.Left(RenewedTime(warmGame,threads).Part(1 - share),warmClock.Rate,left,share);
         int whole = warmBefore + warmValue.Total, done = warmBefore + warmValue.Done;
         double seconds = (Now - warmStart).TotalSeconds;
         if (LongestAreFirst(whole,warmBefore,done,seconds,threads)) return LongestFirstTime(whole,warmBefore,done,seconds,threads);
-        return ShaderPace.Left(TimeOf(left,warmFull,threads),warmClock.Rate,left,(double)warmValue.Done / warmValue.Total);
+        return ShaderPace.Left(TimeOf(left,warmFull,threads),warmClock.Rate,left,share);
     }
     void TimeShaders(ShaderState s) {
         var g = s.Game;
         int calm = ShaderThreads(WorkersFor(s.EssentialReady,false));
         if (s.Running) s.Left = RunTime();
         else if (!s.EssentialReady) s.Left = ShaderTimeFor(g,false,calm);
+        else if (s.Phase == ShaderPhase.Renewed) s.Left = RenewedTime(g,calm).Plus(TimeOf(s.World,false,calm));
         else if (s.Phase == ShaderPhase.World) s.Left = TimeOf(s.World,false,calm);
         else if (!ShaderState.CompleteDone(g)) s.Left = TimeOf(ShaderPace.CompleteLeft(g),true,calm);
-        s.Wait = ShaderTimeFor(g,CompleteChosen,prefs.warmMode);
+        s.Wait = ShaderTimeFor(g,s.ThenPlay ? CompleteChosen && !warmSoon : RestWaited(g),prefs.warmMode);
         if (!s.ThenPlay) { if (!s.EssentialReady) s.UntilPlay = s.Left; }
-        else if (!s.Running) s.UntilPlay = warmSoon ? ShaderTimeFor(g,false,prefs.warmMode) : s.Wait;
-        else if (s.Left.Known) s.UntilPlay = s.Complete || !CompleteChosen || warmSoon || ShaderState.CompleteDone(g) ? s.Left : s.Left.Plus(TimeOf(ShaderPace.CompleteLeft(g),true,ShaderThreads(WorkersFor(false,true))));
+        else if (!s.Running) s.UntilPlay = s.Wait;
+        else if (s.Left.Known) s.UntilPlay = s.Complete || !CompleteChosen || warmSoon || ReadsForPlay(g) || ShaderState.CompleteDone(g) ? s.Left : s.Left.Plus(RestTime(g));
     }
-    void LearnPace(bool complete) {
+    void LearnPace(bool complete,bool ended) {
         double before = complete ? prefs.prepRate : prefs.essentialRate;
         int made = complete ? warmPace.Made : warmPace.Worth(warmBefore,warmValue.Total);
-        double rate = ShaderPace.Learn(before,complete,made,warmPace.ThreadSeconds,Environment.ProcessorCount);
+        double rate = ShaderPace.Learn(before,complete,made,warmPace.ThreadSeconds,Processors,prefs.restRate);
         if (complete) prefs.prepRate = rate; else prefs.essentialRate = rate;
+        if (!complete && ended && made >= ShaderPace.LeastMade) prefs.restRate = ShaderPace.RestAfter(rate,Processors);
+        if (made >= ShaderPace.LeastMade && warmPace.ThreadSeconds > 0) ShadersLog(ThreadPace.Ended(complete,made,warmPace.ThreadSeconds,warmTrial));
+    }
+    ThreadPace.Trial warmTrial;
+    async Task TryThread() {
+        warmTrial = default(ThreadPace.Trial);
+        if (demo || !Diagnostics.Enabled || ThreadPace.Probe == null && Precompile.RunProbe != null) return;
+        warmTrial = await Task.Run(ThreadPace.Probe ?? ThreadPace.Measure);
+        ShadersLog(ThreadPace.Began(warmTrial,Environment.ProcessorCount));
     }
 }
 }

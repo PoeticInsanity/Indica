@@ -2,15 +2,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use super::Levels;
+use super::loud::Speaker;
 use super::low_pass::LowPass;
 use super::ring::{Listener, Ring};
 use super::wave::{RATE, Wave};
 
 pub const CHANNELS: usize = 4;
+pub const SPEAKER: usize = 1;
 pub const LEFT: usize = 2;
 pub const RIGHT: usize = 3;
-
-const GAIN: f32 = 2.511_886_4;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Sound {
@@ -26,6 +26,7 @@ pub struct Voice<'a> {
     low_pass: LowPass,
     levels: Levels,
     left: usize,
+    speaker: Option<Speaker<'a>>,
 }
 
 impl<'a> Voice<'a> {
@@ -37,6 +38,17 @@ impl<'a> Voice<'a> {
             low_pass: LowPass::new(),
             levels: Levels::default(),
             left: 0,
+            speaker: None,
+        }
+    }
+
+    pub fn speaking(self, sound: &'a Ring) -> Voice<'a> {
+        Voice { speaker: Some(Speaker::new(sound)), ..self }
+    }
+
+    pub fn hush(&mut self) {
+        if let Some(speaker) = &mut self.speaker {
+            speaker.hush();
         }
     }
 
@@ -45,6 +57,9 @@ impl<'a> Voice<'a> {
     }
 
     pub fn begin(&mut self, levels: Levels, frames: usize) -> Sound {
+        if let Some(speaker) = &mut self.speaker {
+            speaker.begin(frames);
+        }
         self.levels = levels;
         let coming = if levels.title == 0 {
             self.title.skip();
@@ -79,6 +94,9 @@ impl<'a> Voice<'a> {
     pub fn fill(&mut self, out: &mut [f32]) {
         for frame in out.chunks_exact_mut(CHANNELS) {
             frame.fill(0.0);
+            if let Some(speaker) = &mut self.speaker {
+                frame[SPEAKER] = speaker.next();
+            }
             [frame[LEFT], frame[RIGHT]] = self.frame();
         }
     }
@@ -93,7 +111,7 @@ impl<'a> Voice<'a> {
 
     fn frame(&mut self) -> [f32; 2] {
         let tones = self.wave.frame(self.levels.motors());
-        let gain = GAIN * f32::from(self.levels.title) / 100.0;
+        let gain = self.title.gain() * f32::from(self.levels.title) / 100.0;
         for _ in 0..self.steps() {
             if self.left > 0 {
                 self.left -= 1;
@@ -179,6 +197,19 @@ mod tests {
     }
 
     #[test]
+    fn a_gain_told_by_the_title_takes_the_place_of_the_eight_decibels() {
+        let ring = Ring::new();
+        ring.amplify(10.0);
+        let mut voice = Voice::at(RATE, &ring);
+        push(&ring, 8, 0.05, -0.3);
+        pull(&mut voice, mix(100));
+        let (_, out) = pull(&mut voice, mix(100));
+        for frame in out.chunks_exact(CHANNELS) {
+            assert!((frame[LEFT] - 0.5).abs() < 1e-3 && (frame[RIGHT] + 1.0).abs() < 1e-3, "{frame:?}");
+        }
+    }
+
+    #[test]
     fn both_play_together_and_never_overflow() {
         let ring = Ring::new();
         let mut voice = Voice::at(RATE, &ring);
@@ -196,6 +227,36 @@ mod tests {
             assert!((frame[LEFT] - left - 0.251_19).abs() < 1e-4);
             assert!((frame[RIGHT] - (right + 1.0).min(1.0)).abs() < 1e-4);
         }
+    }
+
+    #[test]
+    fn the_speaker_plays_its_own_sound_whatever_the_actuators_play() {
+        let (title, sound) = (Ring::new(), Ring::new());
+        let mut voice = Voice::at(RATE, &title).speaking(&sound);
+        let mut wave = Wave::at(RATE);
+        let levels = Levels { title: 100, ..MOTORS };
+        for turn in 0..12 {
+            push(&title, 2, 0.0, 0.0);
+            push(&sound, 2, 0.2, 0.2);
+            let (_, out) = pull(&mut voice, levels);
+            for frame in out.chunks_exact(CHANNELS) {
+                let [left, right] = wave.frame(levels.motors());
+                assert_eq!([frame[0], frame[LEFT], frame[RIGHT]], [0.0, left, right]);
+                match turn {
+                    0..=1 => assert_eq!(frame[SPEAKER], 0.0, "the margin is not there yet"),
+                    2 => assert!((0.0..0.401).contains(&frame[SPEAKER])),
+                    _ => assert!((frame[SPEAKER] - 0.4).abs() < 1e-4),
+                }
+            }
+        }
+        for turn in 0..6 {
+            let (_, out) = pull(&mut voice, mix(0));
+            assert!(turn < 5 || out.chunks_exact(CHANNELS).all(|frame| frame[SPEAKER] == 0.0));
+        }
+        push(&sound, 6, 0.2, 0.2);
+        voice.hush();
+        let (_, out) = pull(&mut voice, mix(0));
+        assert!(out.chunks_exact(CHANNELS).all(|frame| frame[SPEAKER] == 0.0), "it is for another pad");
     }
 
     #[test]

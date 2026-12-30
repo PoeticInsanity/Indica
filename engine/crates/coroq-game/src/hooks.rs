@@ -6,22 +6,30 @@ mod late_sticks;
 mod map_stage;
 mod native_actions;
 mod pad_feel;
+mod pad_speaker;
 mod pools;
 mod reflections;
+mod road_speed;
 mod spin_fixes;
+mod title_cards;
+mod wanted;
 mod wide_ui;
 
 pub use camera::{CameraGuard, CameraVignette};
 pub use late_sticks::LateSticks;
 pub use map_stage::MapCursorStage;
 pub use native_actions::NativeActions;
-pub use pad_feel::{FieldRead, PadFeel, PadMix};
+pub use pad_feel::{FieldRead, LevelFeel, Lookup, PadFeel, PadMix, ShakeFeel};
+pub use pad_speaker::{PadSpeaker, SpeakerGroup, SpeakerLines, SpeakerRoute, SpeakerTaps};
 pub use pools::{
-    AssetPool, AssetRequests, CallSite, JobPool, ModelInfo, PoolFull, RecordFull, RecordPools, TitleHeaps, WorkerPool,
-    WorkerPools,
+    AssetPool, AssetRequests, CallSite, JobPool, ModelInfo, ObjectRecords, PoolFull, RecordFull, RecordPools, TitleHeaps,
+    WorkerPool, WorkerPools,
 };
 pub use reflections::{ReflectionSites, WorldLight};
+pub use road_speed::RoadSpeed;
 pub use spin_fixes::{JobStep, JobWaits, SpinFixes};
+pub use title_cards::TitleCards;
+pub use wanted::WantedLevel;
 pub use wide_ui::{DESIGN, NO_BORDER, SHOW_ALL, STRETCH, USE_SCISSOR, WideUiSites, WorldHints, widget_name};
 
 #[derive(Debug, Clone, Copy)]
@@ -462,6 +470,7 @@ pub struct HeapWriteEvents {
     pub hit_records: HitRecordPool,
     pub record_rebuild: GuestFunction,
     pub drawpacket_build: GuestFunction,
+    pub args_heap: usize,
     pub view_finish: GuestFunction,
     pub view_probe: usize,
     pub view_items: ViewInstanceLists,
@@ -522,6 +531,7 @@ pub struct FrameHeapLayout {
     pub sizes: usize,
     pub counts: usize,
     pub written_back: [usize; 3],
+    pub in_card: [usize; 2],
     pub cards: [usize; 1],
     pub gpupool: usize,
     pub gpupool_size: usize,
@@ -535,6 +545,7 @@ pub struct LastingPools {
     pub kinds: usize,
     pub records: usize,
     pub beside: usize,
+    pub used_at: usize,
     pub items_at: usize,
     pub links_at: usize,
     pub size_at: usize,
@@ -716,6 +727,7 @@ pub struct PadEffects {
     pub class_stride: usize,
     pub value_bytes: &'static [u8],
     pub throttle_notch: Option<ThrottleNotch>,
+    pub road_speed: Option<RoadSpeed>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -891,8 +903,11 @@ pub struct BuildHooks {
     pub map_stage: Option<MapCursorStage>,
     pub camera_guards: &'static [CameraGuard],
     pub wide_ui: Option<WideUiSites>,
+    pub title_cards: Option<TitleCards>,
     pub pad_effects: Option<PadEffects>,
     pub pad_feel: Option<PadFeel>,
+    pub pad_speaker: Option<PadSpeaker>,
+    pub wanted: Option<WantedLevel>,
     pub prompts: Option<PromptHooks>,
     pub seat: Option<SeatLayout>,
     pub camera_center: Option<CameraCenter>,
@@ -1441,6 +1456,7 @@ const BUILD_HOOKS: &[BuildHooks] = &[BuildHooks {
         },
         record_rebuild: GuestFunction { rva: 0x4F3_F640, entry: &[0x41, 0x56, 0x56, 0x57, 0x53], rip_relative: &[] },
         drawpacket_build: GuestFunction { rva: 0x35A_3B80, entry: &[0x41, 0x57, 0x41, 0x56, 0x41, 0x55], rip_relative: &[] },
+        args_heap: 0x35A_3CDE,
         view_finish: GuestFunction { rva: 0x3_1890, entry: &[0x41, 0x57, 0x41, 0x56, 0x41, 0x55], rip_relative: &[] },
         view_probe: 0x50E_B7FB,
         view_items: ViewInstanceLists {
@@ -1474,6 +1490,7 @@ const BUILD_HOOKS: &[BuildHooks] = &[BuildHooks {
             sizes: 0x77A_E260,
             counts: 0x77A_E280,
             written_back: [1, 2, 3],
+            in_card: [1, 2],
             cards: [4],
             gpupool: 0x77A_E390,
             gpupool_size: 0x77A_E398,
@@ -1485,6 +1502,7 @@ const BUILD_HOOKS: &[BuildHooks] = &[BuildHooks {
             kinds: 24,
             records: 0x8F2_3608,
             beside: 0x8F2_36D0,
+            used_at: 0,
             items_at: 8,
             links_at: 0x10,
             size_at: 0x20,
@@ -1681,6 +1699,7 @@ const BUILD_HOOKS: &[BuildHooks] = &[BuildHooks {
                 rip_relative: &[],
             },
         }),
+        road_speed: Some(road_speed::SITES),
     }),
     mouse: Some(MouseHooks {
         look: MouseLook {
@@ -1908,6 +1927,7 @@ const BUILD_HOOKS: &[BuildHooks] = &[BuildHooks {
             choices: 0xA504_BC2C,
         },
     }),
+    title_cards: Some(title_cards::SITES),
     camera_center: Some(CameraCenter {
         call_site: 0x7C_5EE1,
         update: 0xB6_9900,
@@ -1921,6 +1941,8 @@ const BUILD_HOOKS: &[BuildHooks] = &[BuildHooks {
     native_actions: Some(native_actions::SITES),
     late_sticks: Some(late_sticks::SITES),
     pad_feel: Some(pad_feel::SITES),
+    pad_speaker: Some(pad_speaker::SITES),
+    wanted: Some(wanted::SITES),
     record_pools: Some(pools::RECORD_POOLS),
     record_full: Some(pools::RECORD_FULL),
     pool_full: Some(pools::POOL_FULL),

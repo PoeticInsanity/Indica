@@ -28,6 +28,7 @@ enum Puts {
     OnTheCard,
     InThePc,
     WhileOthersMakeAsMuchInThePc(usize),
+    OnTheCardOnce,
     Nowhere,
 }
 
@@ -72,6 +73,7 @@ impl Driver for Of<'_> {
             Puts::OnTheCard => [1, 0],
             Puts::InThePc => [0, 1],
             Puts::WhileOthersMakeAsMuchInThePc(times) => [1, u64::from(nth < times)],
+            Puts::OnTheCardOnce => [u64::from(nth == 0), u64::from(nth > 0)],
             Puts::Nowhere => return Err("no heap".to_owned()),
         };
         self.stand.counted[0].fetch_add(card * desc.SizeInBytes, Relaxed);
@@ -156,6 +158,7 @@ pub(super) fn stand_told_to_the_child() -> (Option<&'static Stand>, String) {
     let puts = |word: &str| match word {
         "card" => Puts::OnTheCard,
         "pc" => Puts::InThePc,
+        "once" => Puts::OnTheCardOnce,
         _ => Puts::Nowhere,
     };
     let mb = |word: &str| word.parse::<u64>().expect("megabytes") * MB;
@@ -224,6 +227,7 @@ fn the_graphics_heap_is_written_where_the_driver_put_it_on_the_card() {
         [fed_heap_direct(), chosen(), kept().is_some()],
         [in_place, way == "ordinary" || way == "window", chosen()]
     );
+    assert!(crate::platform::checks().contains(&("graphics_heap_in_place", in_place)), "what the launcher is told");
     let heap = the_titles_heap();
     assert_eq!([heap.fed(), heap.fed_mapping().is_some(), kept().is_some()], [true, in_place, false]);
     let places = [0, 4096 + 16, (4 << 20) - 8, (8 << 20) - 4, LEN - 64];
@@ -282,6 +286,47 @@ fn a_heap_the_title_does_not_need_is_given_back() {
     assert!(chosen() && kept().is_some());
     fed_heap::refused(START as u64, LEN as u64, "a test");
     assert!(kept().is_none());
+}
+
+#[test]
+fn the_title_gets_a_heap_of_the_size_it_asks_for_or_the_first_one() {
+    const NAME: &str = "the_title_gets_a_heap_of_the_size_it_asks_for_or_the_first_one";
+    if !is_the_child() {
+        let (on, none) = ((SWITCH, "1"), (UPLOAD_SWITCH, "none"));
+        let cases: [(&str, &str, &[(&str, &str)]); 3] = [
+            ("rtx4060", "card none 0 0 ordinary", &[on, none]),
+            ("rtx4060", "once none 0 0 ordinary", &[on, none]),
+            ("rtx2060", "none card 420 400 window", &[on]),
+        ];
+        for (word, told, set) in cases {
+            of_cards(
+                &that_are(|card| card.word == word),
+                module_path!(),
+                NAME,
+                &[set, &[(TOLD, told), ALONE]].concat(),
+            );
+        }
+        return;
+    }
+    let (stand, _) = stand_told_to_the_child();
+    let stand = stand.expect("a driver");
+    crate::host::install_warp();
+    let device = &crate::host::host().expect("the software card").device;
+    let [plain, with_more_pages] = [182 * MB, 195 * MB + MB / 2].map(|bytes| bytes + crate::memory::shadow::BELOW);
+    let given = |bytes: u64| {
+        let heap = super::heap(device, bytes).expect("a heap");
+        assert!(kept().is_none());
+        let bytes = unsafe { heap.GetDesc() }.SizeInBytes;
+        *kept() = Some(Kept { heap, bytes });
+        (bytes, stand.made.load(Relaxed))
+    };
+    assert_eq!(given(with_more_pages), (HEAP, 1), "the first one, nothing more is made");
+    let (bytes, made) = match (way(), &stand.puts[0]) {
+        (Some(Way::Ordinary), Puts::OnTheCard) => (plain, 2),
+        (Some(Way::Ordinary), _) => (HEAP, 2),
+        _ => (HEAP, 1),
+    };
+    assert_eq!(given(plain), (bytes, made));
 }
 
 struct Lent {

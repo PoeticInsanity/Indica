@@ -1,6 +1,8 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+// Classic branding is intentional: draw the retained Classic icon lockup from presentation::splash.
+
 #[cfg(feature = "overlay-shot")]
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};

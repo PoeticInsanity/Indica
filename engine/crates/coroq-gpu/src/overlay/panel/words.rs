@@ -12,7 +12,10 @@ pub(crate) struct Words {
     pub rendered: String,
     pub displayed: String,
     pub limit: String,
+    pub limit_of_vrr: String,
     pub frame: String,
+    pub latency: String,
+    pub latency_estimated: String,
     pub lows: [String; 2],
     pub longest: String,
     pub hitches: String,
@@ -20,10 +23,12 @@ pub(crate) struct Words {
     pub busiest: String,
     pub vram: String,
     pub ram: String,
+    pub own_ram: String,
     pub memory_unit: String,
     pub units: Units,
     pub uses: Uses,
     pub path: Path,
+    pub extra: Extra,
     modes: [String; 5],
     short_modes: [String; 5],
     pub native_aa: String,
@@ -66,6 +71,32 @@ pub(crate) struct Path {
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
+pub(crate) struct Extra {
+    pub name: String,
+    pub game: String,
+    pub part: String,
+    pub paused: String,
+    pub soon: String,
+    pub unseen: String,
+    pub none_drawn: String,
+}
+
+impl Extra {
+    pub fn names(&self) -> [&str; 2] {
+        [&self.name, &self.part]
+    }
+}
+
+pub(super) fn flow_words([name, part]: [&str; 2], flow: u32) -> [String; 4] {
+    let (said, least) = (part.replace("{0}", &flow.to_string()), short(name));
+    [said.clone(), said.replace(name, least), format!("{flow} {least}"), least.to_owned()]
+}
+
+pub(super) fn short(name: &str) -> &str {
+    name.rsplit(' ').next().unwrap_or_default()
+}
+
+#[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct Notes {
     pub vram: String,
     pub vram_full: String,
@@ -73,12 +104,21 @@ pub(crate) struct Notes {
     pub vram_shared: String,
     pub memory: String,
     pub rays: String,
+    pub rays_failed: String,
     pub arc: String,
     pub making: String,
     pub making_one: String,
     pub low_base: String,
     pub no_room: String,
     pub paused: String,
+    pub flow_costs: String,
+    pub fewer: String,
+    pub traced: String,
+    pub after_loss: String,
+    pub paused_after_loss: String,
+    pub flow: String,
+    pub our_shaders: String,
+    pub between: String,
 }
 
 impl Words {
@@ -95,7 +135,10 @@ impl Words {
             rendered: t("panel.rendered"),
             displayed: t("panel.displayed"),
             limit: t("panel.capped"),
+            limit_of_vrr: t("panel.capped_vrr"),
             frame: t("panel.frame"),
+            latency: t("panel.latency"),
+            latency_estimated: t("panel.latency_estimated"),
             lows: [t("panel.adv.pacing.1"), t("panel.adv.pacing.2")],
             longest: t("panel.longest"),
             hitches: t("panel.hitches"),
@@ -103,6 +146,7 @@ impl Words {
             busiest: t("panel.busiest"),
             vram: t("panel.row.vram"),
             ram: t("panel.row.ram"),
+            own_ram: t("panel.own_ram"),
             memory_unit: t("panel.memory_unit"),
             units: Units {
                 ms: t("panel.unit.ms"),
@@ -127,6 +171,15 @@ impl Words {
                 generation: t("panel.path.generation"),
                 screen: t("panel.path.screen"),
             },
+            extra: Extra {
+                name: t("menu.sw.middle_image"),
+                game: t("panel.extra.game"),
+                part: t("panel.extra.part"),
+                paused: t("panel.extra.paused"),
+                soon: t("menu.sw.middle_image.state.soon"),
+                unseen: t("menu.sw.middle_image.state.unseen"),
+                none_drawn: t("menu.sw.middle_image.state.none_drawn"),
+            },
             modes: ["choice.quality", "choice.balanced", "choice.performance", "choice.ultra_performance", "choice.custom"].map(&t),
             short_modes: std::array::from_fn(|i| t(&format!("panel.dlss_modes.{}", i + 1))),
             native_aa: t("choice.native_aa"),
@@ -143,12 +196,21 @@ impl Words {
                 vram_shared: t("panel.note.vram_shared"),
                 memory: t("panel.note.memory"),
                 rays: t("panel.note.rays").replace("{0}", &t("panel.rt_levels.0")),
+                rays_failed: t("menu.rt.failed"),
                 arc: t("panel.note.arc"),
                 making: t("panel.note.making"),
                 making_one: t("panel.note.making_one"),
                 low_base: t("panel.note.low_base"),
                 no_room: t("panel.note.no_room"),
                 paused: t("panel.note.paused"),
+                flow_costs: t("panel.note.flow_costs").replace("{0}", &t("menu.sw.middle_image")),
+                fewer: t("panel.note.fewer"),
+                traced: t("panel.note.traced"),
+                after_loss: t("panel.note.after_loss"),
+                paused_after_loss: t("panel.note.paused_after_loss"),
+                flow: t("menu.sw.middle_image"),
+                our_shaders: t("panel.note.our_shaders"),
+                between: t("panel.note.between"),
             },
         }
     }

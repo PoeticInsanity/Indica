@@ -5,7 +5,7 @@ These local tools prepare the signed update feed and payload for Indica on the C
 superseded by 0.3.3; 0.3.1 was live briefly and is superseded; 0.3.0 remains the
 previous stable on the Coroq 1.5.0 base). They never publish anything and never embed a
 signing key. The private Ed25519 seed stays outside the repository
-(Lead/Reviewer-only); the public key embedded in the launcher is:
+(maintainers only); the public key embedded in the launcher is:
 
     df891c2727a8a82d8253a4b4d0a961e536be6f2068b2d571a164a3cce1078edd
 
@@ -65,19 +65,24 @@ feed, the update fails closed and says so.
    manual migration, licenses, D3D12, shader-replace, FSR, XeSS, Streamline
    including every pinned runtime file such as `native/streamline/nvngx_dlssnr.dll`,
    benchmark, MFG-unlocker), refuses private/user-data paths, and verifies that
-   `indica-files.json` lists exactly every file with matching SHA-256. For 0.3.3
-   (carrying the pinned 0.3.1 QoL payload set) it also requires `<tree>/qol/` to
-   match `tools/indica-qol/qol-manifest.json`
-   byte-for-byte (including all 258 pinned QoL payload files; build/stage it from
-   `tools/indica-qol/qol_payload.py` or via the portable package) and fails closed
-   on a missing or tampered QoL tree. A tree missing a pinned Streamline runtime
-   file, 1.5.1 docs, setup or QoL file fails closed and no payload is written.
-   `--parity-out` writes the complete per-file manifest/hash report for A1's parity
+   `indica-files.json` lists exactly every file with matching SHA-256. The
+   build tool also verifies `<tree>/qol/` against the current
+   `tools/indica-qol/qol-manifest.json` byte-for-byte (including all 262 pinned
+   QoL payload files in the 0.4.0 source manifest, with the Indica Purple Haze
+   theme assets; the unchanged 0.3.3 release tree used 258 payload files +
+   manifest, 259 tree files) and fails closed on a missing or tampered QoL tree
+   (build/stage it with `tools/indica-qol/qol_payload.py` or via the portable
+   package). A tree missing a pinned Streamline runtime file, 1.5.1 docs, setup
+   or QoL file fails closed and no payload is written.
+   `--parity-out` writes the complete per-file manifest/hash report for the parity
    audit/PGO evaluation, including `coroq_base: "1.5.1"`, `groups.qol` and the QoL
    manifest hash. `indica-payload.zip` is the full release tree (no filtering by
    updater allowlists); staging and FileRepair preserve the same manifest parity.
-   The 258 bundled QoL files are ViceHook 0.33.0 + signed Kelvaroq adapter, Fair
-   Races 0.4.1, Kerosene 0.14.1-alpha, Spotify Radio 0.3.3 and their licenses.
+   The 262 bundled QoL files are ViceHook 0.33.0 + signed Kelvaroq adapter, Fair
+   Races 0.4.1, Kerosene 0.14.1-alpha (with the Indica Purple Haze theme files in
+   the 0.4.0 source manifest, delivered copy-if-absent and never auto-selected),
+   Spotify Radio 0.3.3 and their licenses. The unchanged 0.3.3 release tree
+   remains at 258 payload files + manifest (259 tree files).
    Download-only catalog entries (Leonida Motels, Homestead) and parked Garage
    Homestead Add-on are never in `qol/`, the package or the payload.
 

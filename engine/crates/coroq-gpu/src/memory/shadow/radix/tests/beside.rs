@@ -285,3 +285,34 @@ fn readers_see_each_change_whole_and_no_buffer_given_back() {
         ended.store(true, Ordering::Release);
     });
 }
+
+#[test]
+fn a_copy_asked_for_while_it_goes_is_let_go_of_at_the_next_ask() {
+    const LEN: u64 = 32_768 * GRANULE_SIZE;
+    let h = Harness::new();
+    let (heap, still) = (0x4000_0000u64, 0x2000_0000u64);
+    h.insert(9, still, GRANULE_SIZE, Some(payload(9, still, GRANULE_SIZE)), false);
+    let kept_after = (0..100).filter(|&round| {
+        let copy = payload(round, heap, LEN);
+        h.insert(1, heap, LEN, Some(copy.clone()), true);
+        let (gone, start) = (AtomicBool::new(false), Barrier::new(2));
+        std::thread::scope(|scope| {
+            let reader = scope.spawn(|| {
+                let mut tls = TlsCache::new();
+                let last = heap + LEN - 128;
+                assert_eq!(id_of(&h.radix.find(&mut tls, last, last + 64)), Some(Some(round)));
+                start.wait();
+                while !gone.load(Ordering::Acquire) {
+                    let _ = h.radix.find(&mut tls, last, last + 64);
+                }
+                assert_eq!(id_of(&h.radix.find(&mut tls, still, still + 64)), Some(Some(9)));
+                Arc::strong_count(&copy) > 1
+            });
+            start.wait();
+            drop(h.remove(1, heap));
+            gone.store(true, Ordering::Release);
+            reader.join().unwrap()
+        })
+    });
+    assert_eq!(kept_after.count(), 0, "times out of 100 the copy was still kept");
+}

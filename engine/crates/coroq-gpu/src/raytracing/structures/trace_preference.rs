@@ -4,13 +4,15 @@
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use crate::diag::turns::Turns;
+
 use windows::Win32::Graphics::Direct3D12::{
     D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_ALLOW_COMPACTION,
     D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_ALLOW_UPDATE,
     D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_MINIMIZE_MEMORY,
     D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_PERFORM_UPDATE,
     D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_PREFER_FAST_BUILD,
-    D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_PREFER_FAST_TRACE,
+    D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_PREFER_FAST_TRACE, D3D12_RAYTRACING_ACCELERATION_STRUCTURE_PREBUILD_INFO,
 };
 
 pub(super) const ALLOW_UPDATE: u32 = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_ALLOW_UPDATE.0 as u32;
@@ -21,6 +23,9 @@ pub(super) const MINIMIZE_MEMORY: u32 = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_
 pub(super) const PERFORM_UPDATE: u32 = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_PERFORM_UPDATE.0 as u32;
 
 pub(super) const TITLE_FLAGS: u32 = 0x3F;
+
+const SWITCH: &str = "COROQ_RT_FAST_TRACE";
+static TURNS: Turns = Turns::of(SWITCH);
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum Preference {
@@ -47,7 +52,7 @@ impl Preference {
     pub(super) fn get() -> Self {
         static ONCE: OnceLock<Preference> = OnceLock::new();
         *ONCE.get_or_init(|| {
-            let value = std::env::var("COROQ_RT_FAST_TRACE").ok();
+            let value = std::env::var(SWITCH).ok();
             let lot = std::env::var("COROQ_RT_CARD_LOT").ok();
             let preference = Preference::from_setting(value.as_deref(), lot.as_deref());
             tracing::info!(
@@ -67,6 +72,29 @@ impl Preference {
             );
             preference
         })
+    }
+
+    pub(super) fn now(top: bool, title: u32) -> Self {
+        if remade(top, title) && !TURNS.on() { Preference::FastBuildTops } else { Preference::get() }
+    }
+}
+
+fn remade(top: bool, title: u32) -> bool {
+    top && title & (ALLOW_UPDATE | PERFORM_UPDATE) == 0
+}
+
+pub(super) fn in_turns(top: bool, title: u32) -> Option<[u32; 2]> {
+    let both = || [Preference::get(), Preference::FastBuildTops].map(|preference| host_flags(top, title, preference));
+    (remade(top, title) && TURNS.takes_turns()).then(both)
+}
+
+type Sizes = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_PREBUILD_INFO;
+
+pub(super) fn room_for_both([one, other]: [Sizes; 2]) -> Sizes {
+    Sizes {
+        ResultDataMaxSizeInBytes: one.ResultDataMaxSizeInBytes.max(other.ResultDataMaxSizeInBytes),
+        ScratchDataSizeInBytes: one.ScratchDataSizeInBytes.max(other.ScratchDataSizeInBytes),
+        UpdateScratchDataSizeInBytes: one.UpdateScratchDataSizeInBytes.max(other.UpdateScratchDataSizeInBytes),
     }
 }
 
@@ -116,6 +144,20 @@ mod tests {
         assert_eq!(host_flags(false, PREFER_FAST_BUILD, p), PREFER_FAST_BUILD);
         assert_eq!(Preference::from_setting(Some("static"), None), Preference::Static);
         assert_eq!(Preference::from_setting(Some("off"), None), Preference::Title);
+    }
+
+    #[test]
+    fn only_a_top_level_made_anew_each_time_takes_turns_and_with_room_for_either() {
+        assert!(remade(true, PREFER_FAST_TRACE) && remade(true, 0));
+        assert!(![(false, 0), (true, ALLOW_UPDATE), (true, PERFORM_UPDATE)].into_iter().any(|(top, title)| remade(top, title)));
+        let of = |[result, scratch, update]: [u64; 3]| Sizes {
+            ResultDataMaxSizeInBytes: result,
+            ScratchDataSizeInBytes: scratch,
+            UpdateScratchDataSizeInBytes: update,
+        };
+        let both = room_for_both([of([1024, 512, 0]), of([768, 640, 64])]);
+        let both = [both.ResultDataMaxSizeInBytes, both.ScratchDataSizeInBytes, both.UpdateScratchDataSizeInBytes];
+        assert_eq!(both, [1024, 640, 64]);
     }
 }
 

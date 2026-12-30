@@ -29,7 +29,7 @@ impl Places {
         }
     }
 
-    pub(super) fn block_of(&self, i: u32) -> usize {
+    pub(in crate::emit::bitcode::opt) fn block_of(&self, i: u32) -> usize {
         self.def_block[i as usize]
     }
 
@@ -74,6 +74,10 @@ impl Module {
     }
 
     pub(in crate::emit::bitcode::opt) fn wave_uniform_set(&self) -> Vec<bool> {
+        self.wave_uniform_set_with(false)
+    }
+
+    pub(in crate::emit::bitcode::opt) fn wave_uniform_set_with(&self, packed: bool) -> Vec<bool> {
         let mut uni = vec![false; self.insts.len()];
         if self.blocks.is_empty() {
             return uni;
@@ -204,6 +208,7 @@ impl Module {
                         || short.starts_with("tertiary.")
                         || short.starts_with("isSpecialFloat.")
                         || short.starts_with("dot")
+                        || (packed && matches!(short, "legacyF16ToF32" | "legacyF32ToF16"))
                     {
                         args.iter().skip(1).all(|&a| is_u(a))
                     } else {
@@ -238,7 +243,7 @@ impl Module {
         uni
     }
 
-    pub(super) fn uniform_at(&self, uni: &[bool], places: &Places, v: V, at: usize) -> bool {
+    pub(in crate::emit::bitcode::opt) fn uniform_at(&self, uni: &[bool], places: &Places, v: V, at: usize) -> bool {
         match self.before_limits(v) {
             V::Const(_) | V::Global(_) | V::Func(_) => true,
             v @ V::Inst(i) => uni[i as usize] && places.stays(v, at),
@@ -335,7 +340,7 @@ impl Module {
         rewrote
     }
 
-    pub(super) fn wave_rlf_arg(&self, v: V) -> Option<V> {
+    pub(in crate::emit::bitcode::opt) fn wave_rlf_arg(&self, v: V) -> Option<V> {
         let V::Inst(id) = v else { return None };
         let Op::Call(f, args) = &self.insts[id as usize].op else {
             return None;

@@ -1,3 +1,6 @@
+// Copyright (C) 2026 the Coroq contributors.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 use std::sync::{Arc, LazyLock};
 use std::time::{Duration, Instant};
 

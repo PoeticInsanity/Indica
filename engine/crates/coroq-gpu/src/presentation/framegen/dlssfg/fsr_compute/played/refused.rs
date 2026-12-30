@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use super::*;
+use crate::presentation::framegen::unlocker;
 use crate::presentation::upscale::ngx_for_test as ngx;
 
 const AGAIN: &str = "COROQ_REFUSED_AGAIN_MS";
@@ -90,5 +91,50 @@ fn a_list_of_ours_that_does_not_run_once_does_not_end_the_generation() {
     }
     let test = "a_list_of_ours_that_does_not_run_once_does_not_end_the_generation";
     let ended_well = ["200", "0"].map(|first| in_a_process_of_its_own(module_path!(), test, "0", &[(SOFTWARE, "1"), (AGAIN, first)]).1);
+    assert_eq!(ended_well, [true; 2]);
+}
+
+const BACK: &str = "COROQ_MFG_UNLOCKER_BACK_TO_2X";
+
+fn plays_above_its_own_count() {
+    let back = std::env::var(BACK).as_deref() != Ok("0");
+    unlocker::set_outcome(unlocker::Outcome { loaded: true, reason_id: "loaded", reason: String::new(), tier: "rtx40" });
+    ngx::generates_at_most(1);
+    let mut title = asking_a_stand_in();
+    assert_eq!(offered_by(Generator::Dlss), Ok(unlocker::MOST_GENERATED));
+    ask(3);
+    assert_eq!(given_each(), 3);
+    let mut n = 0;
+    until("the end of the refusals", || {
+        n += 1;
+        title.frame(n, false);
+        let given_up = GAVE_UP[Generator::Dlss.index()].get().is_some();
+        (given_up || ngx::evaluated()[0] != 0).then_some(())
+    });
+    println!("the refusals are over at frame {n}: {:?}", offered_by(Generator::Dlss));
+    if back {
+        assert_eq!((offered_by(Generator::Dlss), generated_each(), given_each(), asked()), (Ok(1), 1, 1, 3));
+        for _ in 0..FAILURES_TO_GIVE_UP {
+            n += 1;
+            assert!(title.frame(n, false), "frame {n}");
+        }
+        title.settled();
+    } else {
+        assert!(offered_by(Generator::Dlss).is_err() && ngx::evaluated()[0] == 0);
+        assert_eq!((given_each(), asked()), (0, 3));
+    }
+    title.ends();
+}
+
+#[test]
+fn a_limit_that_was_not_lifted_leaves_the_cards_own_count() {
+    if std::env::var_os(CHILD).is_some() {
+        return plays_above_its_own_count();
+    }
+    let test = "a_limit_that_was_not_lifted_leaves_the_cards_own_count";
+    let ended_well = ["1", "0"].map(|back| {
+        let more = [(SOFTWARE, "1"), ("COROQ_D3D12_DEBUG", "1"), (BACK, back)];
+        in_a_process_of_its_own(module_path!(), test, "0", &more).1
+    });
     assert_eq!(ended_well, [true; 2]);
 }

@@ -22,6 +22,7 @@ pub mod drawable;
 pub mod probe;
 #[cfg(feature = "test-kernels")]
 pub mod samples;
+pub mod shared;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Form {
@@ -127,7 +128,7 @@ pub(super) fn feed(f: &mut Feed, c: &Container) -> bool {
     f.u64(TAG);
     f.u64(VERSION);
     f.u64(form as u64);
-    f.list(sources(), |f, &b| f.u8(b));
+    f.list(&super::was::digest(sources()), |f, &b| f.u8(b));
     true
 }
 
@@ -182,6 +183,9 @@ pub fn groups(container: &[u8]) -> Result<Groups, ShaderError> {
 }
 
 pub(super) fn rewrite(s: &mut Shader) {
+    if shared::rewrite(s) {
+        return;
+    }
     #[cfg(feature = "test-kernels")]
     drawable::settle_ahead(s);
     as_asked(s);
@@ -225,7 +229,7 @@ fn optimised(s: &mut Shader) {
         s.m.set_strict_outputs((0..s.outputs.len()).filter(strict).map(|id| id as u32).collect());
     }
     s.m.keep_heap_marks(super::amd::kept_heap_marks(), super::amd::kept_first_lane(true));
-    s.m.optimise_in(super::shader_opt() & opt::MODULE, false);
+    s.m.optimise_in(super::shader_opt() & opt::MODULE & !opt::ASKS, false);
     s.m.drop_unneeded();
     s.m.forget_the_dropped();
 }
@@ -671,22 +675,6 @@ fn run_as(
     Ok(())
 }
 
-fn vertex_out(s: &mut Shader, b: usize, first: usize, args: &[V]) -> Result<(), Why> {
-    let id = s.m.int_value(args[1]).ok_or("an output without its number")? as usize;
-    let name = if s.m.type_of(args[4]) == s.t.i32 { "storeOutput.i32" } else { "storeOutput.f32" };
-    let (id, void) = (s.m.i32((first + id) as u32), s.t.void);
-    s.op(b, name, Attr::NoUnwind, void, 5, &[id, args[2], args[3], args[4]]);
-    Ok(())
-}
-
-fn own_vertex(s: &mut Shader, b: usize, c: i64, args: &[V]) -> Result<(), Why> {
-    match c {
-        code::MESH_VERTEX if own_index(s, args[5]) => vertex_out(s, b, 0, args),
-        code::MESH_VERTEX => Err("a vertex written by another thread"),
-        _ => Ok(()),
-    }
-}
-
 fn flat_primitives(s: &mut Shader) -> Result<usize, Why> {
     let own = s.outputs.len();
     let mask = |e: &SigElement| ((1u32 << e.cols) - 1) << e.col;
@@ -726,30 +714,15 @@ fn corner(s: &mut Shader) -> Result<(), Why> {
         }
         None => copies[0].1,
     };
-    let mut primitives = Primitives { sets: Vec::new() };
+    let mut primitives = Stores::of_a_primitive(s);
     run_as(s, lists, &Lane { thread: primitive, group, threads }, &mut with, |s, b, c, args| match c {
-        code::MESH_PRIMITIVE if own_index(s, args[5]) => vertex_out(s, b, first, args),
+        code::MESH_PRIMITIVE if own_index(s, args[5]) => primitives.output(s, b, first, args),
         code::MESH_PRIMITIVE => Err("an attribute of another thread's primitive"),
         code::MESH_VERTEX => Ok(()),
-        _ => primitives.note(s, b, c, args),
+        _ => primitives.list(s, b, c, args),
     })?;
-    let zero = s.m.i32(0);
-    let ends = s.m.settled_at_the_ends(&[zero; 4], &primitives.sets);
-    let (join, left) = (s.m.new_block(), s.m.new_block());
-    let i32t = s.t.i32;
-    let list: Vec<V> = (0..4)
-        .map(|k| match &ends[..] {
-            [(_, v)] => v[k],
-            ends => {
-                let met = s.m.phi(join, i32t);
-                s.m.set_phi(met, ends.iter().map(|(b, v)| (v[k], *b)).collect());
-                met
-            }
-        })
-        .collect();
-    for (b, _) in &ends {
-        s.m.terminate(*b, Term::Br(join));
-    }
+    let (join, left, end) = (s.m.new_block(), s.m.new_block(), s.m.new_block());
+    let list = primitives.met(s, join);
     let mut on = s.m.cmp(join, pred::IULT, primitive, list[LIMIT]);
     for (a, b) in [(0, 1), (1, 2), (0, 2)] {
         let apart = s.m.cmp(join, pred::NE, list[a], list[b]);
@@ -761,12 +734,19 @@ fn corner(s: &mut Shader) -> Result<(), Why> {
     let thread = s.m.select(join, is_second, list[1], list[0]);
     let thread = s.m.select(join, is_third, list[2], thread);
     s.m.terminate(join, Term::CondBr(on, start, left));
-    for (col, v) in [0.0f32, 0.0, 0.0, -1.0].into_iter().enumerate() {
-        let v = s.m.f32(v.to_bits());
-        store_output(s, left, position, col as u8, v);
-    }
     s.m.terminate(left, Term::Ret);
-    run_as(s, draws, &Lane { thread, group, threads }, &mut with, own_vertex)?;
+    let mut vertices = Stores::of_a_vertex(s, position);
+    run_as(s, draws, &Lane { thread, group, threads }, &mut with, |s, b, c, args| match c {
+        code::MESH_VERTEX if own_index(s, args[5]) => vertices.output(s, b, 0, args),
+        code::MESH_VERTEX => Err("a vertex written by another thread"),
+        _ => Ok(()),
+    })?;
+    let own = vertices.met(s, end);
+    let shared = primitives.outputs.into_iter().zip(list[LISTED..].iter().copied());
+    for ((id, col), v) in vertices.outputs.into_iter().zip(own).chain(shared) {
+        store_output(s, end, id, col, v);
+    }
+    s.m.terminate(end, Term::Ret);
     s.threads = None;
     settle(s, &with);
     Ok(())
@@ -778,14 +758,62 @@ fn settle(s: &mut Shader, with: &HashMap<u32, V>) {
     s.m.mark_unlike_indices();
 }
 
-struct Primitives {
+const LIMIT: usize = 3;
+const LISTED: usize = 4;
+
+struct Stores {
+    before: Vec<V>,
     sets: Vec<(usize, usize, V)>,
+    outputs: Vec<(usize, u8)>,
 }
 
-const LIMIT: usize = 3;
+impl Stores {
+    fn of_a_primitive(s: &mut Shader) -> Self {
+        Stores { before: vec![s.m.i32(0); LISTED], sets: Vec::new(), outputs: Vec::new() }
+    }
 
-impl Primitives {
-    fn note(&mut self, s: &mut Shader, b: usize, code: i64, args: &[V]) -> Result<(), Why> {
+    fn of_a_vertex(s: &mut Shader, position: usize) -> Self {
+        let nowhere = [0.0f32, 0.0, 0.0, -1.0].map(|v| s.m.f32(v.to_bits()));
+        Stores { before: nowhere.to_vec(), sets: Vec::new(), outputs: (0..4).map(|col| (position, col)).collect() }
+    }
+
+    fn output(&mut self, s: &mut Shader, b: usize, first: usize, args: &[V]) -> Result<(), Why> {
+        let id = s.m.int_value(args[1]).ok_or("an output without its number")? as usize;
+        let col = s.m.int_value(args[3]).ok_or("an output without its column")? as u8;
+        if s.m.int_value(args[2]) != Some(0) {
+            return Err("an output of several rows");
+        }
+        let (place, ty) = ((first + id, col), s.m.type_of(args[4]));
+        let at = self.outputs.iter().position(|&x| x == place).unwrap_or_else(|| {
+            self.before.push(if ty == s.t.i32 { s.m.i32(0) } else { s.m.f32(0) });
+            self.outputs.push(place);
+            self.outputs.len() - 1
+        });
+        let var = self.before.len() - self.outputs.len() + at;
+        let kept = s.m.type_of(self.before[var]);
+        let v = if kept == ty { args[4] } else { s.m.cast(b, Cast::Bitcast, args[4], kept) };
+        self.set(b, var, v);
+        Ok(())
+    }
+
+    fn met(&self, s: &mut Shader, join: usize) -> Vec<V> {
+        let ends = s.m.settled_at_the_ends(&self.before, &self.sets);
+        for (b, _) in &ends {
+            s.m.terminate(*b, Term::Br(join));
+        }
+        if let [(_, only)] = &ends[..] {
+            return only.clone();
+        }
+        let of = |s: &mut Shader, k: usize| {
+            let ty = s.m.type_of(self.before[k]);
+            let met = s.m.phi(join, ty);
+            s.m.set_phi(met, ends.iter().map(|(b, v)| (v[k], *b)).collect());
+            met
+        };
+        (0..self.before.len()).map(|k| of(s, k)).collect()
+    }
+
+    fn list(&mut self, s: &mut Shader, b: usize, code: i64, args: &[V]) -> Result<(), Why> {
         match code {
             code::MESH_COUNTS => self.set(b, LIMIT, args[2]),
             code::MESH_INDICES if own_index(s, args[1]) => {
@@ -826,7 +854,8 @@ fn store_output(s: &mut Shader, block: usize, id: usize, col: u8, v: V) {
     let (name, v) = match (s.outputs[id].comp, s.m.type_of(v) == s.t.i32) {
         (9, true) => ("storeOutput.f32", s.m.cast(block, Cast::Bitcast, v, s.t.f32)),
         (9, false) => ("storeOutput.f32", v),
-        _ => ("storeOutput.i32", v),
+        (_, true) => ("storeOutput.i32", v),
+        (_, false) => ("storeOutput.i32", s.m.cast(block, Cast::Bitcast, v, s.t.i32)),
     };
     let args = [s.m.i32(id as u32), s.m.i32(0), s.m.i8(col), v];
     s.op(block, name, Attr::NoUnwind, void, 5, &args);

@@ -19,6 +19,38 @@ internal sealed partial class Shell {
         }
         return stops;
     }
+    bool KeyboardHere { get { return IsActive && Keyboard.FocusedElement != null && Keyboard.FocusedElement != this; } }
+    UIElement PlaceLeft { get { return focusOwed ?? FocusManager.GetFocusedElement(this) as UIElement; } }
+    static bool Holds(FrameworkElement stop,UIElement at) { return at != null && (stop == at || stop.IsAncestorOf(at)); }
+    List<object> StopsFromHeld() {
+        var stops = SettingStops();
+        var left = KeyboardHere ? null : PlaceLeft;
+        int held = stops.FindIndex(s => KeyboardHere ? s.IsKeyboardFocusWithin : Holds(s,left));
+        if (held < 0) return null;
+        var rows = pane.Rows.Values.Where(r => r.View != null).ToDictionary(r => (FrameworkElement)r.View.Host,r => r.Id);
+        return stops.Skip(held).Concat(stops.Take(held).Reverse()).Select(s => rows.ContainsKey(s) ? (object)rows[s] : s).ToList();
+    }
+    void KeepPlace(List<object> order) {
+        if (order == null) return;
+        bool here = KeyboardHere;
+        var left = here ? null : PlaceLeft;
+        foreach (object stop in order) {
+            var id = stop as string;
+            ShownRow row = null;
+            if (id != null && !pane.Rows.TryGetValue(id,out row)) continue;
+            var host = row == null ? (FrameworkElement)stop : row.View.Host;
+            if (!host.IsVisible) continue;
+            if (here) {
+                if (host.IsKeyboardFocusWithin || FocusStop(host)) return;
+                continue;
+            }
+            var field = Holds(host,left) ? left : FieldOf(host) ?? (host.Focusable ? host : null);
+            if (field == null) continue;
+            focusOwed = field; focusName = NameOf(field);
+            SettleFocus();
+            return;
+        }
+    }
     static Control FieldOf(FrameworkElement stop) {
         var one = stop as Control;
         if (one != null) return one;

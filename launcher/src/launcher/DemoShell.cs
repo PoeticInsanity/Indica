@@ -23,9 +23,9 @@ internal static partial class Demo {
 
 internal sealed partial class Shell {
     static readonly string[] GameStates = { "game","game-menu","game-play-menu","game-play-menu-nomods","game-mods-on","game-running","game-running-menu","game-starting","game-prepare","game-prepare-menu",
-        "game-play-gate","game-rebuild","game-counting","game-reading","game-preparing","game-preparing-menu","game-preparing-then-play","game-finalizing","game-paused","game-stalled","game-recovery",
+        "game-play-gate","game-rebuild","game-counting","game-reading","game-preparing","game-preparing-menu","game-preparing-then-play","game-preparing-held","game-preparing-last","game-finalizing","game-paused","game-stalled","game-recovery",
         "game-handover","game-shaders-rest","game-shaders-partial","game-shaders-world","game-queued","game-repair","game-update","game-update-shaders","game-benchmark","game-stop","game-other","game-missing","game-copy","toast" };
-    static readonly string[] LibraryStates = { "library","library-one","library-play-menu","library-queue","library-preparing","library-search" };
+    static readonly string[] LibraryStates = { "library","library-one","library-play-menu","library-queue","library-queue-held","library-preparing","library-search" };
     const int DemoEssential = 6977, DemoEverything = 104329;
     static readonly Dictionary<string,string> DesignNames = new Dictionary<string,string> {
         { "setup-game-found","setup-game-added" }, { "setup-goal","setup-look" }, { "setup-shaders-discreet","setup-shaders" }, { "setup-shaders-running","setup-running" },
@@ -41,15 +41,7 @@ internal sealed partial class Shell {
         { "settings","settings-general" }, { "updates","news" }, { "updates-available","news-waiting" }, { "updates-downloading","news-downloading" }, { "help-report","report-problem" } };
     static string ShotNamed(string asked) { string own; return DesignNames.TryGetValue(asked,out own) ? own : asked; }
 
-    void NoteFaults(string shot,string folder) {
-        string asked = Environment.GetEnvironmentVariable("COROQ_CAPTURE_FAULTS");
-        if (asked == "2") File.WriteAllLines(Path.Combine(folder,shot + ".words"),PageWords(this));
-        else if (asked != "1") return;
-        var found = PageFaults(this,shot);
-        if (lastPageFailure != null) found.Insert(0,shot + ": " + lastPageFailure);
-        lastPageFailure = null;
-        if (found.Count > 0) File.WriteAllLines(Path.Combine(folder,shot + ".txt"),found);
-    }
+    partial void NoteFaults(string shot,string folder);
     partial void FrameShots(List<string> names) { names.AddRange(GameStates); names.AddRange(LibraryStates); }
     partial void FrameShot(string shot,bool drawn) {
         if (drawn) { FrameDrawn(shot); return; }
@@ -75,7 +67,7 @@ internal sealed partial class Shell {
         warmClock.Add(advance / 2,done / 2); warmClock.Add(advance,done);
     }
     void GameState(string shot,GameEntry g) {
-        bool needs = new[]{ "game-prepare","game-prepare-menu","game-play-gate","game-rebuild","game-counting","game-reading","game-preparing-then-play","game-paused","game-stalled","game-recovery","game-queued" }.Contains(shot);
+        bool needs = new[]{ "game-prepare","game-prepare-menu","game-play-gate","game-rebuild","game-counting","game-reading","game-preparing-then-play","game-preparing-held","game-preparing-last","game-paused","game-stalled","game-recovery","game-queued" }.Contains(shot);
         if (needs) DemoShaders(g,false,0);
         switch (shot) {
             case "game-play-menu-nomods": prefs.mods.Clear(); prefs.scriptHooks.Clear(); break;
@@ -93,6 +85,8 @@ internal sealed partial class Shell {
             case "game-handover": GameState("game-preparing",g); warmSkip = true; launchAfterWarm = g; break;
             case "game-preparing": case "game-preparing-menu": g.fullLeft = DemoEverything - 1957; DemoRun(g,true,41861,DemoEverything - 1957,266,262); warmBefore = 1957; break;
             case "game-preparing-then-play": DemoRun(g,false,2236,DemoEssential,58,56); warmThenPlay = g; warmBoth = false; break;
+            case "game-preparing-last": GameState("game-preparing-then-play",g); warmThenPlay = null; break;
+            case "game-preparing-held": DemoRun(g,false,1100,DemoEssential,58,56); warmThenPlay = null; warmValue.MemoryHeld = true; break;
             case "game-finalizing": DemoRun(g,true,DemoEverything,DemoEverything,640,638); warmValue.Finishing = true; break;
             case "game-paused": g.prepared = 2236; g.prepPaused = true; break;
             case "game-stalled": DemoRun(g,false,2236,DemoEssential,400,100); break;
@@ -115,10 +109,11 @@ internal sealed partial class Shell {
         page = "library"; current = null;
         foreach (var g in prefs.library) DemoShaders(g,g.shaders == "ready",0);
         if (shot == "library-one") prefs.library.RemoveRange(1,prefs.library.Count - 1);
-        if (shot == "library-queue" || shot == "library-preparing") {
+        if (shot.StartsWith("library-queue",StringComparison.Ordinal) || shot == "library-preparing") {
             foreach (var g in prefs.library) { g.shaders = "needed"; g.prepared = 0; }
             DemoRun(prefs.library[0],false,2236,DemoEssential,58,56);
-            if (shot == "library-queue") warmQueue.AddRange(new[]{ prefs.library[1],prefs.library[3] });
+            if (shot != "library-preparing") warmQueue.AddRange(new[]{ prefs.library[1],prefs.library[3] });
+            warmValue.MemoryHeld = shot == "library-queue-held";
         }
         if (shot == "library-search") { DemoOthers(4); query = "er"; }
     }

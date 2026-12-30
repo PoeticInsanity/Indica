@@ -6,10 +6,11 @@ use std::sync::{Mutex, MutexGuard};
 use windows::Win32::Graphics::Direct3D12::*;
 use windows::Win32::Graphics::Dxgi::Common::*;
 
+use crate::presentation::picture_looks::{self, Form, Kept, Taken};
+
 const CHECK_PERIOD: u64 = 6;
 const GRID_SIDE: u32 = 4;
-const SAMPLE_STRIDE: u64 = 512;
-const POINTS: u64 = SAMPLE_STRIDE * (GRID_SIDE * GRID_SIDE) as u64;
+const POINTS: u32 = GRID_SIDE * GRID_SIDE;
 const ROWS: u32 = 64;
 const TEXEL_STEP: usize = 2;
 const BRIGHT: u8 = 40;
@@ -61,7 +62,7 @@ impl Looks {
     }
 }
 
-static READBACK_BUFFER: Mutex<Option<(u64, ID3D12Resource)>> = Mutex::new(None);
+static READBACK_BUFFER: Mutex<Option<Kept>> = Mutex::new(None);
 static LOOKS: Mutex<Looks> = Mutex::new(Looks::new());
 
 fn looks() -> MutexGuard<'static, Looks> {
@@ -73,7 +74,11 @@ pub(crate) fn picture() -> Picture {
 }
 
 pub(crate) fn wanted(frame: u64) -> bool {
-    frame.is_multiple_of(CHECK_PERIOD) && super::is_holding() && !crate::pipeline::holding_input() && picture() != Picture::Lit
+    frame.is_multiple_of(CHECK_PERIOD)
+        && super::is_holding()
+        && !crate::pipeline::holding_input()
+        && picture() != Picture::Lit
+        && picture_looks::form() != Form::None
 }
 
 pub(super) fn let_go() {
@@ -81,11 +86,10 @@ pub(super) fn let_go() {
 }
 
 pub(crate) struct PictureCheck {
-    buffer: ID3D12Resource,
+    taken: Taken,
     format: DXGI_FORMAT,
     texel: usize,
     row: usize,
-    pitch: usize,
     pq_white: Option<f32>,
 }
 
@@ -95,115 +99,52 @@ pub(crate) fn record(
     back: &ID3D12Resource,
     area: [u32; 4],
 ) -> Option<PictureCheck> {
-    let d = unsafe { back.GetDesc() };
-    let texel: u64 = match d.Format {
-        DXGI_FORMAT_R8G8B8A8_UNORM | DXGI_FORMAT_B8G8R8A8_UNORM | DXGI_FORMAT_R10G10B10A2_UNORM => 4,
-        DXGI_FORMAT_R16G16B16A16_FLOAT => 8,
-        _ => return None,
-    };
-    let [left, top] = [area[0].min(d.Width as u32 - 1), area[1].min(d.Height - 1)];
-    let [width, height] = [area[2].clamp(1, d.Width as u32 - left), area[3].clamp(1, d.Height - top)];
-    let row = u64::from(width) * texel;
-    let pitch = row.next_multiple_of(SAMPLE_STRIDE);
-    let size = POINTS + pitch * u64::from(ROWS);
-    let buffer = {
-        let mut kept = READBACK_BUFFER.lock().unwrap_or_else(|e| e.into_inner());
-        if kept.as_ref().is_none_or(|(len, _)| *len < size) {
-            *kept = create_readback(device, size).map(|buffer| (size, buffer));
-        }
-        kept.as_ref()?.1.clone()
-    };
-    let copy = |offset: u64, pitch: u64, [x, y]: [u32; 2], width: u32| {
-        let to = D3D12_TEXTURE_COPY_LOCATION {
-            pResource: unsafe { std::mem::transmute_copy(&buffer) },
-            Type: D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT,
-            Anonymous: D3D12_TEXTURE_COPY_LOCATION_0 {
-                PlacedFootprint: D3D12_PLACED_SUBRESOURCE_FOOTPRINT {
-                    Offset: offset,
-                    Footprint: D3D12_SUBRESOURCE_FOOTPRINT { Format: d.Format, Width: width, Height: 1, Depth: 1, RowPitch: pitch as u32 },
-                },
-            },
-        };
-        let from = D3D12_TEXTURE_COPY_LOCATION {
-            pResource: unsafe { std::mem::transmute_copy(back) },
-            Type: D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX,
-            Anonymous: D3D12_TEXTURE_COPY_LOCATION_0 { SubresourceIndex: 0 },
-        };
-        let texels = D3D12_BOX { left: x, top: y, front: 0, right: x + width, bottom: y + 1, back: 1 };
-        unsafe { list.CopyTextureRegion(&to, 0, 0, 0, &from, Some(&texels)) };
-    };
-    for i in 0..GRID_SIDE * GRID_SIDE {
-        let at = [
-            left + ((2 * (i % GRID_SIDE) + 1) as u64 * u64::from(width) / u64::from(2 * GRID_SIDE)) as u32,
-            top + (2 * (i / GRID_SIDE) + 1) * height / (2 * GRID_SIDE),
-        ];
-        copy(SAMPLE_STRIDE * u64::from(i), SAMPLE_STRIDE, at, 1);
-    }
-    for r in 0..ROWS {
-        let y = top + ((2 * r + 1) as u64 * u64::from(height) / u64::from(2 * ROWS)) as u32;
-        copy(POINTS + pitch * u64::from(r), pitch, [left, y], width);
-    }
-    Some(PictureCheck {
-        buffer,
-        format: d.Format,
-        texel: texel as usize,
-        row: row as usize,
-        pitch: pitch as usize,
-        pq_white: crate::diag::capture::pq_white(d.Format),
-    })
+    record_in(picture_looks::form(), device, list, back, area)
 }
 
-fn create_readback(device: &ID3D12Device, size: u64) -> Option<ID3D12Resource> {
-    let desc = D3D12_RESOURCE_DESC {
-        Dimension: D3D12_RESOURCE_DIMENSION_BUFFER,
-        Width: size,
-        Height: 1,
-        DepthOrArraySize: 1,
-        MipLevels: 1,
-        SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
-        Layout: D3D12_TEXTURE_LAYOUT_ROW_MAJOR,
-        ..Default::default()
-    };
-    let heap = D3D12_HEAP_PROPERTIES { Type: D3D12_HEAP_TYPE_READBACK, ..Default::default() };
-    let mut buffer: Option<ID3D12Resource> = None;
-    unsafe {
-        device
-            .CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &desc, D3D12_RESOURCE_STATE_COPY_DEST, None, &mut buffer)
-            .map_err(|e| tracing::warn!(error = %e, "launch window: no read-back buffer to look at the title's picture"))
-            .ok()?;
-    }
-    let buffer = buffer?;
-    crate::memory::host_pools::committed(crate::memory::host_pools::Pool::ReadBack, &heap, &buffer);
-    Some(buffer)
+fn record_in(
+    form: Form,
+    device: &ID3D12Device,
+    list: &ID3D12GraphicsCommandList,
+    back: &ID3D12Resource,
+    area: [u32; 4],
+) -> Option<PictureCheck> {
+    let d = unsafe { back.GetDesc() };
+    let texel = picture_looks::bytes_per_texel(d.Format)? as usize;
+    let [left, top] = [area[0].min(d.Width as u32 - 1), area[1].min(d.Height - 1)];
+    let [width, height] = [area[2].clamp(1, d.Width as u32 - left), area[3].clamp(1, d.Height - top)];
+    let points = (0..POINTS).map(|i| {
+        let x = left + ((2 * (i % GRID_SIDE) + 1) as u64 * u64::from(width) / u64::from(2 * GRID_SIDE)) as u32;
+        [x, top + (2 * (i / GRID_SIDE) + 1) * height / (2 * GRID_SIDE), 1]
+    });
+    let rows = (0..ROWS).map(|r| [left, top + ((2 * r + 1) as u64 * u64::from(height) / u64::from(2 * ROWS)) as u32, width]);
+    let spans = Vec::from_iter(points.chain(rows));
+    let taken = picture_looks::take(form, device, list, back, &spans, &READBACK_BUFFER)?;
+    Some(PictureCheck { taken, format: d.Format, texel, row: width as usize * texel, pq_white: crate::diag::capture::pq_white(d.Format) })
 }
 
 impl PictureCheck {
     fn seen(&self) -> Option<Seen> {
-        let mut data = std::ptr::null_mut();
-        unsafe {
-            self.buffer.Map(0, None, Some(&mut data)).ok()?;
-            let bytes = std::slice::from_raw_parts(data.cast::<u8>(), POINTS as usize + self.pitch * ROWS as usize);
-            let (points, rows) = bytes.split_at(POINTS as usize);
+        self.taken.read(|bytes| {
+            let (points, rows) = self.taken.starts.split_at(POINTS as usize);
             let bright = |texel: &&[u8]| measure_brightness(texel, self.format, self.pq_white) >= BRIGHT;
-            let seen = Seen {
-                points: points.chunks(SAMPLE_STRIDE as usize).filter(bright).count() as u32,
+            Seen {
+                points: points.iter().map(|&at| &bytes[at..at + self.texel]).filter(bright).count() as u32,
                 texels: rows
-                    .chunks(self.pitch)
-                    .flat_map(|row| row[..self.row].chunks_exact(self.texel).step_by(TEXEL_STEP))
+                    .iter()
+                    .flat_map(|&at| bytes[at..at + self.row].chunks_exact(self.texel).step_by(TEXEL_STEP))
                     .filter(|texel| has_colour(texel, self.format) && bright(texel))
                     .take(SHOWS as usize)
                     .count() as u32,
-            };
-            self.buffer.Unmap(0, None);
-            Some(seen)
-        }
+            }
+        })
     }
 }
 
 pub(crate) fn read(look: &PictureCheck) {
     let Some(seen) = look.seen() else { return };
     if looks().note(seen) {
-        tracing::info!(lit = seen.points, of = GRID_SIDE * GRID_SIDE, "launch window: the title's picture is not black");
+        tracing::info!(lit = seen.points, of = POINTS, "launch window: the title's picture is not black");
     }
 }
 
@@ -249,8 +190,6 @@ fn decode_half(h: u16) -> f32 {
 #[cfg(test)]
 mod tests {
     use windows::Win32::Foundation::{HANDLE, RECT};
-    use windows::Win32::Graphics::Direct3D::D3D_FEATURE_LEVEL_11_0;
-    use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory2, DXGI_CREATE_FACTORY_FLAGS, IDXGIAdapter, IDXGIFactory4};
     use windows::core::Interface;
 
     use super::*;
@@ -283,14 +222,7 @@ mod tests {
 
     #[test]
     fn a_black_picture_a_line_of_text_and_a_lit_picture_are_told_apart() {
-        let _alone = crate::host::software_device_alone();
-        let device: ID3D12Device = unsafe {
-            let factory: IDXGIFactory4 = CreateDXGIFactory2(DXGI_CREATE_FACTORY_FLAGS(0)).expect("factory");
-            let adapter: IDXGIAdapter = factory.EnumWarpAdapter().expect("WARP");
-            let mut device = None;
-            D3D12CreateDevice(&adapter, D3D_FEATURE_LEVEL_11_0, &mut device).expect("WARP device");
-            device.expect("WARP device")
-        };
+        let device = crate::host::software_device();
         let whole = [0, 0, 1280, 720];
         let bars = [160, 0, 960, 720];
         let line = RECT { left: 500, top: 600, right: 780, bottom: 616 };
@@ -305,7 +237,8 @@ mod tests {
                 (0.01, None, whole, BLACK),
                 (0.6, None, whole, MENU),
             ] {
-                let looked = look_at(&device, format, ground, spot, area);
+                let looked = look_at(Form::Pieces, &device, format, ground, spot, area);
+                assert_eq!(look_at(Form::Whole, &device, format, ground, spot, area), looked, "{format:?} {ground} {spot:?}");
                 assert_eq!(looked.points, seen.points, "{format:?} {ground} {spot:?}");
                 let [found, wanted] = [looked.texels, seen.texels].map(|texels| texels >= SHOWS);
                 assert_eq!(found, wanted, "{format:?} {ground} {spot:?}: {} texels", looked.texels);
@@ -315,7 +248,7 @@ mod tests {
         assert!(READBACK_BUFFER.lock().unwrap_or_else(|e| e.into_inner()).is_none());
     }
 
-    fn look_at(device: &ID3D12Device, format: DXGI_FORMAT, ground: f32, spot: Option<RECT>, area: [u32; 4]) -> Seen {
+    fn look_at(form: Form, device: &ID3D12Device, format: DXGI_FORMAT, ground: f32, spot: Option<RECT>, area: [u32; 4]) -> Seen {
         let desc = D3D12_RESOURCE_DESC {
             Dimension: D3D12_RESOURCE_DIMENSION_TEXTURE2D,
             Width: 1280,
@@ -347,7 +280,11 @@ mod tests {
                 list.ClearRenderTargetView(view, &[1.0; 4], Some(&[spot]));
             }
             list.ResourceBarrier(&[crate::host::transition(&picture, D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_COPY_SOURCE)]);
-            let look = record(device, &list, &picture, area).expect("a look");
+            let look = record_in(form, device, &list, &picture, area).unwrap_or_else(|| {
+                assert_eq!(form, Form::Whole, "the small copies are taken at once");
+                std::thread::sleep(std::time::Duration::from_millis(60));
+                record_in(form, device, &list, &picture, area).expect("a look once its buffer has stood for a while")
+            });
             list.Close().expect("closed");
             let queue: ID3D12CommandQueue = device.CreateCommandQueue(&D3D12_COMMAND_QUEUE_DESC::default()).expect("a queue");
             let fence: ID3D12Fence = device.CreateFence(0, D3D12_FENCE_FLAG_NONE).expect("a fence");

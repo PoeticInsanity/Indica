@@ -12,7 +12,7 @@ The language, the console, the DLC, the processor, and the way to restart the ga
 | --- | --- | --- | --- | --- |
 | **Language** | The language of Indica's menus and panels, in the launcher too. | Windows language, English, Français, Español, Deutsch, Italiano, Português (Brasil), Русский, Polski, Chinese (Simplified) | Windows language | at once |
 | **Console** | The console the game runs as. Series S: its settings, at 1080p on a 16:9 screen unless a resolution is chosen. It is also on the game's page in the launcher. | Series X, Series S | the one picked in the launcher | next launch |
-| **Skip intro movies** | The game starts at its loading screen, without the opening logos and movies. | Off, On | On | next launch |
+| **Skip intro movies** | Off: a 15-second movie plays after the game's opening screen. | Off, On | On | next launch |
 | **All DLC** | The content that comes with the game on the console. | Off, On | On | next launch |
 | **Restart the game** | Restarts the game now and applies all pending changes. Unsaved progress is lost. | | | now |
 

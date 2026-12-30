@@ -13,12 +13,14 @@ mod bare;
 mod exchanges;
 mod lanes;
 mod votes;
+mod walk;
 mod weights;
 
 #[cfg(feature = "test-kernels")]
 pub(crate) use bare::Plan;
 pub(crate) use exchanges::{Exchanges, Rule};
 pub(crate) use lanes::{LaneRead, Lanes, Who};
+pub(crate) use walk::{Held, Place, Read, Told, Walk};
 pub(crate) use weights::Ordinary;
 
 const WAVE: std::ops::RangeInclusive<i64> = 110..=123;

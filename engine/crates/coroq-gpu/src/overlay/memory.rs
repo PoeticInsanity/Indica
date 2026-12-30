@@ -174,7 +174,7 @@ mod tests {
             }
             drawn
         };
-        until("the letters of the menu are drawn", &picture);
+        until("the menu opens on its glass", || picture() && glass::held()[0] != 0);
         let pictures = if ring { 700 } else { BEFORE };
         let mut most = [0; 2];
         for _ in 0..pictures {

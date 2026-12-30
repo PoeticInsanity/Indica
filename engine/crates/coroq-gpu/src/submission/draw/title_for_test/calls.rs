@@ -26,6 +26,7 @@ pub(in crate::submission::draw) enum Call {
 static MADE: Mutex<Option<HashMap<usize, Vec<Call>>>> = Mutex::new(None);
 static REAL: OnceLock<Vec<(usize, ID3D12GraphicsCommandList_Vtbl)>> = OnceLock::new();
 static QUIET: AtomicBool = AtomicBool::new(false);
+static TURNED: Mutex<Vec<(usize, [u64; 3])>> = Mutex::new(Vec::new());
 
 pub(in crate::submission::draw) fn note_nothing() {
     QUIET.store(true, Relaxed);
@@ -120,6 +121,25 @@ unsafe extern "system" fn copy(this: *mut c_void, to: *mut c_void, at: u64, from
     note(this, Call::Ran("copy", [to as u64, at, from as u64, first, bytes, 0]));
 }
 
+unsafe extern "system" fn copy_texture(
+    this: *mut c_void,
+    to: *const D3D12_TEXTURE_COPY_LOCATION,
+    x: u32,
+    y: u32,
+    _: u32,
+    from: *const D3D12_TEXTURE_COPY_LOCATION,
+    _: *const D3D12_BOX,
+) {
+    let of = |place: *const D3D12_TEXTURE_COPY_LOCATION| {
+        let place = unsafe { &*place };
+        let whole = place.Type == D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+        let part = if whole { unsafe { place.Anonymous.SubresourceIndex } } else { u32::MAX };
+        [place.pResource.as_ref().map_or(0, |texture| texture.as_raw() as u64), part.into()]
+    };
+    let ([to, part], [from, of_part]) = (of(to), of(from));
+    note(this, Call::Ran("copy of a texture", [to, part, from, of_part, x.into(), y.into()]));
+}
+
 unsafe extern "system" fn indirect(
     this: *mut c_void,
     signature: *mut c_void,
@@ -142,6 +162,19 @@ unsafe extern "system" fn order(this: *mut c_void, count: u32, groups: *const D3
     });
     let orders = globals.map(|b| [b.SyncBefore.0, b.SyncAfter.0, b.AccessBefore.0, b.AccessAfter.0].map(|bits| bits as u32));
     note(this, Call::Order(orders.collect()));
+    let textures = groups.iter().filter(|group| group.Type == D3D12_BARRIER_TYPE_TEXTURE).flat_map(|group| unsafe {
+        std::slice::from_raw_parts(group.Anonymous.pTextureBarriers, group.NumBarriers as usize)
+    });
+    let named = |b: &D3D12_TEXTURE_BARRIER| b.pResource.as_ref().map_or(0, |texture| texture.as_raw() as u64);
+    let turned = textures.map(|b| (this as usize, [named(b), b.LayoutBefore.0 as u64, b.LayoutAfter.0 as u64]));
+    TURNED.lock().unwrap().extend(turned);
+}
+
+pub(in crate::submission::draw) fn turned_in(list: usize) -> Vec<[u64; 3]> {
+    let mut turned = TURNED.lock().unwrap();
+    let (its, others) = turned.drain(..).partition::<Vec<_>, _>(|(of, _)| *of == list);
+    *turned = others;
+    its.into_iter().map(|(_, turned)| turned).collect()
 }
 
 unsafe extern "system" fn close(this: *mut c_void) -> HRESULT {
@@ -177,6 +210,7 @@ unsafe fn keep_those(calls: *mut ID3D12GraphicsCommandList7_Vtbl) {
         (*first).DrawInstanced = draw;
         (*first).Dispatch = dispatch;
         (*first).CopyBufferRegion = copy;
+        (*first).CopyTextureRegion = copy_texture;
         (*first).ExecuteIndirect = indirect;
         (*first).SetPipelineState = pipeline;
         (*first).SetDescriptorHeaps = heaps;

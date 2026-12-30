@@ -8,6 +8,10 @@ use windows::Win32::Graphics::Direct3D12::{ID3D12GraphicsCommandList, ID3D12Reso
 use windows::Win32::Graphics::Dxgi::Common::{DXGI_FORMAT, DXGI_FORMAT_R16G16B16A16_FLOAT};
 use windows::core::Interface;
 
+use super::dlssfg::depth_before::Of;
+use super::dlssfg::edge_light::{Edges, Given};
+use super::dlssfg::still_light::StillLight;
+use super::dlssfg::uncovered::{self, Uncovered};
 use crate::memory::card_budget::features::{Feature, Held};
 use crate::presentation::hdr;
 use crate::presentation::upscale::ffx::{self, Header, OK, Resource};
@@ -229,12 +233,16 @@ pub(crate) struct Context {
     handle: ffx::Context,
     size: [u32; 2],
     max_render: [u32; 2],
+    flags: u32,
     next: AtomicU64,
     format: DXGI_FORMAT,
     pub(crate) provider: ffx::Offered,
     pub(crate) memory: u64,
     _held: Held,
     in_present: Box<InPresent>,
+    edges: Edges,
+    uncovered: Uncovered,
+    still_light: StillLight,
 }
 
 struct InPresent {
@@ -275,6 +283,40 @@ pub(crate) struct Frame<'a> {
     pub right: [f32; 3],
     pub forward: [f32; 3],
     pub hudless: Option<&'a ID3D12Resource>,
+    pub interface_apart: bool,
+    pub still: Option<(&'a ID3D12Resource, Of)>,
+}
+
+impl Frame<'_> {
+    pub(super) fn given(&self, number: u64) -> Given<'_> {
+        Given {
+            scene: self.hudless.unwrap_or(self.picture),
+            shown: self.hudless.map(|_| self.picture),
+            depth: self.still.map_or(self.depth, |(depth, _)| depth),
+            vectors: self.vectors,
+            output: self.output,
+            size: self.size,
+            render: self.render,
+            scale: self.vectors_scale,
+            number,
+            reset: self.reset,
+        }
+    }
+
+    pub(super) fn uncovers(&self, number: u64) -> Option<uncovered::Given<'_>> {
+        let (depth, of) = self.still?;
+        Some(uncovered::Given {
+            scene: self.hudless.unwrap_or(self.picture),
+            shown: self.hudless.map(|_| self.picture),
+            depth,
+            vectors: self.vectors,
+            output: self.output,
+            size: self.size,
+            of,
+            number,
+            reset: self.reset,
+        })
+    }
 }
 
 pub(crate) struct Prepared {
@@ -327,7 +369,25 @@ impl Context {
         }
         let in_present = Box::new(InPresent { handle, colour });
         let held = Held::new(Feature::FrameGeneration, memory);
-        Ok(Context { handle, size, max_render: render, next: AtomicU64::new(0), format, provider, memory, _held: held, in_present })
+        Ok(Context {
+            handle,
+            size,
+            max_render: render,
+            flags,
+            next: AtomicU64::new(0),
+            format,
+            provider,
+            memory,
+            _held: held,
+            in_present,
+            edges: Edges::default(),
+            uncovered: Uncovered::default(),
+            still_light: StillLight::default(),
+        })
+    }
+
+    pub(crate) fn is_fsr3(&self) -> bool {
+        self.provider.number().is_some_and(|[major, ..]| major == 3)
     }
 
     pub(crate) fn generate(&self, list: &ID3D12GraphicsCommandList, f: &Frame) -> Result<(), String> {
@@ -426,6 +486,12 @@ impl Context {
         let result = unsafe { (api.dispatch)(&mut handle, &generate.header) };
         if result != OK {
             return Err(format!("the generation returned FidelityFX {result}"));
+        }
+        let plain_vectors = self.flags & (MOTION_VECTORS_JITTERED | MOTION_VECTORS_AT_OUTPUT) == 0;
+        if self.is_fsr3() && plain_vectors && (f.hudless.is_some() || f.interface_apart) {
+            self.edges.record(list, &f.given(frame));
+            self.uncovered.record(list, f.uncovers(frame));
+            self.still_light.record(list, &f.given(frame));
         }
         Ok(())
     }

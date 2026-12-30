@@ -117,7 +117,7 @@ fn language() -> &'static str {
     {
         return code;
     }
-    let code = resolve(&|name| std::env::var_os(name));
+    let code = resolve(&|name| if name == "APPDATA" { super::portable::appdata() } else { std::env::var_os(name) });
     *current = Some((Instant::now(), code));
     code
 }
@@ -241,6 +241,56 @@ mod tests {
             }
         }
         assert!(seen > 25, "{seen} texts found in the sources");
+    }
+
+    #[test]
+    fn localized_precompile_texts_are_real_translations_not_placeholder_garbage() {
+        // Regression for the r1fix locale corruption: 8/9 locales had ASCII '?' in place of
+        // accented or native characters in warmFinalizing / warmHintFinalizing / warmHintFailed.
+        let expected: [(&str, [&str; 3]); 9] = [
+            ("en", ["Finalizing", "Finishing the shader work. The game starts automatically when ready.", "Some shaders could not be prepared. The game can still start and will compile them as you play."]),
+            ("de", ["Wird abgeschlossen", "Die Shader-Arbeit wird abgeschlossen. Das Spiel startet automatisch, sobald alles bereit ist.", "Einige Shader konnten nicht vorbereitet werden. Das Spiel kann trotzdem starten und kompiliert sie während des Spiels."]),
+            ("es", ["Finalizando", "Terminando el trabajo de shaders. El juego se inicia automáticamente cuando está listo.", "Algunos shaders no se pudieron preparar. El juego puede iniciarse igualmente y los compilará mientras juegas."]),
+            ("fr", ["Finalisation", "Fin du travail sur les shaders. Le jeu démarre automatiquement dès que tout est prêt.", "Certains shaders n’ont pas pu être préparés. Le jeu peut quand même démarrer et les compilera pendant la partie."]),
+            ("it", ["Finalizzazione", "Completamento del lavoro sugli shader. Il gioco si avvia automaticamente quando è pronto.", "Alcuni shader non sono stati preparati. Il gioco può comunque avviarsi e li compilerà durante la partita."]),
+            ("pl", ["Finalizowanie", "Kończenie pracy nad shaderami. Gra uruchomi się automatycznie, gdy będzie gotowa.", "Nie udało się przygotować niektórych shaderów. Gra może mimo to wystartować i skompiluje je w trakcie gry."]),
+            ("pt-BR", ["Finalizando", "Concluindo o trabalho nos shaders. O jogo inicia automaticamente quando estiver pronto.", "Alguns shaders não puderam ser preparados. O jogo ainda pode iniciar e os compilará durante o jogo."]),
+            ("ru", ["Завершение", "Завершаем работу с шейдерами. Игра запустится автоматически, когда всё будет готово.", "Некоторые шейдеры не удалось подготовить. Игра всё равно может запуститься и скомпилирует их во время игры."]),
+            ("zh-CN", ["正在收尾", "正在完成着色器工作。准备就绪后，游戏会自动开始。", "部分着色器未能准备。游戏仍可启动，并会在游玩过程中编译它们。"]),
+        ];
+        let keys = ["warmFinalizing", "warmHintFinalizing", "warmHintFailed"];
+        for (code, texts) in expected {
+            for (key, want) in keys.iter().zip(texts) {
+                assert_eq!(text(code, key), Some(want), "{code}.json {key}");
+                assert!(!want.contains('?') && !want.contains('\u{FFFD}'), "{code}.json {key}: {want:?}");
+                if code != "en" {
+                    assert_ne!(want, text("en", key).unwrap(), "{code}.json {key} is not localized");
+                }
+                if matches!(code, "ru" | "zh-CN") {
+                    assert!(want.chars().any(|c| !c.is_ascii()), "{code}.json {key} has only ASCII: {want:?}");
+                }
+            }
+        }
+        for (file, source) in WINDOWS {
+            for key in asked(source) {
+                for code in CODES {
+                    let value = TABLES[code].get(key).copied().unwrap_or_else(|| panic!("{file} asks for {key}, not in {code}.json"));
+                    assert!(!value.contains('\u{FFFD}'), "{code}.json {key} has U+FFFD: {value:?}");
+                    assert!(!value.contains("??"), "{code}.json {key} has '??': {value:?}");
+                    if code != "en" {
+                        let chars: Vec<char> = value.chars().collect();
+                        for at in 1..chars.len().saturating_sub(1) {
+                            if chars[at] == '?' {
+                                assert!(
+                                    !(chars[at - 1].is_alphanumeric() && chars[at + 1].is_alphanumeric()),
+                                    "{code}.json {key} has '?' inside a word: {value:?}"
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     #[test]

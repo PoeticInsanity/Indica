@@ -11,10 +11,29 @@ pub(crate) const CSV_HEADER: &str =
     "qpc_ticks,qpc_hz,swap_chain,generated,gpu_busy_ms,cpu_busy_ms,card_wait_unsent_ms,card_wait_sent_ms\n";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Picture {
+    Title = 0,
+    Generated = 1,
+    Middle = 2,
+}
+
+impl Picture {
+    const MARK_BITS: u32 = 2;
+
+    fn of(word: u64) -> Picture {
+        match word & ((1 << Picture::MARK_BITS) - 1) {
+            1 => Picture::Generated,
+            2 => Picture::Middle,
+            _ => Picture::Title,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct PresentRecord {
     pub(crate) ticks: i64,
     pub(crate) swap_chain: usize,
-    pub(crate) generated: bool,
+    pub(crate) picture: Picture,
     pub(crate) line: u64,
 }
 
@@ -36,11 +55,12 @@ pub(crate) trait RingRecord: Copy {
 
 impl RingRecord for PresentRecord {
     fn to_words(self) -> [u64; WORDS] {
-        [self.ticks as u64, self.swap_chain as u64, self.line << 1 | u64::from(self.generated), 0]
+        [self.ticks as u64, self.swap_chain as u64, self.line << Picture::MARK_BITS | self.picture as u64, 0]
     }
 
     fn from_words(words: [u64; WORDS]) -> Self {
-        PresentRecord { ticks: words[0] as i64, swap_chain: words[1] as usize, generated: words[2] & 1 == 1, line: words[2] >> 1 }
+        let picture = Picture::of(words[2]);
+        PresentRecord { ticks: words[0] as i64, swap_chain: words[1] as usize, picture, line: words[2] >> Picture::MARK_BITS }
     }
 }
 
@@ -85,7 +105,7 @@ pub(crate) fn write_line(out: &mut impl Write, record: &PresentRecord, frequency
         record.ticks,
         frequency,
         record.swap_chain,
-        u8::from(record.generated),
+        record.picture as u8,
         Ms(gpu),
         Ms(cpu),
         Ms(unsent),
@@ -94,7 +114,7 @@ pub(crate) fn write_line(out: &mut impl Write, record: &PresentRecord, frequency
 }
 
 pub(crate) fn take_figures(figures: &mut VecDeque<BusyRecord>, record: &PresentRecord) -> Option<BusyRecord> {
-    if record.generated {
+    if record.picture != Picture::Title {
         return None;
     }
     while figures.front().is_some_and(|f| f.line < record.line) {
@@ -105,7 +125,7 @@ pub(crate) fn take_figures(figures: &mut VecDeque<BusyRecord>, record: &PresentR
 
 pub(crate) fn release(record: &PresentRecord, figures: &mut VecDeque<BusyRecord>, may_hold: bool) -> Option<Option<BusyRecord>> {
     let busy = take_figures(figures, record);
-    if busy.is_none() && !record.generated && figures.is_empty() && may_hold {
+    if busy.is_none() && record.picture == Picture::Title && figures.is_empty() && may_hold {
         return None;
     }
     Some(busy)

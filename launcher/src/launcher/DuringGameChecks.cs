@@ -24,7 +24,7 @@ internal sealed partial class Shell {
                 string home = Directory.CreateDirectory(Path.Combine(root,code)).FullName, data = Directory.CreateDirectory(Path.Combine(root,"data-" + code)).FullName;
                 File.WriteAllText(Path.Combine(data,"slot"),"a save");
                 var shell = new Shell(home,new Preferences { onboarded = true, language = code, data = data, cache = Path.Combine(root,"cache-" + code), lastVersion = Product.Version, whatsNewSeen = Product.Version },false);
-                var g = new GameEntry { path = @"D:\Games\Stand-in\title.exe", title = "Stand-in" };
+                var g = new GameEntry { path = @"C:\Games\Stand-in\title.exe", title = "Stand-in" };
                 shell.prefs.library = new List<GameEntry> { g }; shell.current = g;
                 Func<Snapshot> copy = () => Archives.History(shell.history).Single();
                 Archives.Write(data,shell.history,"build","manual",null);

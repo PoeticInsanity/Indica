@@ -117,6 +117,49 @@ impl HostPipeline {
         super::make::by_hand::runs(self)
     }
 
+    pub(crate) fn by_hand_in_use() -> Vec<&'static str> {
+        super::make::by_hand::in_use()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn by_hand_here() -> Vec<&'static str> {
+        super::make::by_hand::taken_here().map(|(program, _)| program).collect()
+    }
+
+    pub(crate) fn of_the_light_at_rest() -> Option<&'static HostPipeline> {
+        super::make::by_hand::light_at_rest()
+    }
+
+    pub(crate) fn of_the_mirrors_at_rest() -> Option<&'static HostPipeline> {
+        super::make::by_hand::MIRRORS_AT_REST.made()
+    }
+
+    pub(crate) fn of_a_run(&self) -> Option<&'static HostPipeline> {
+        super::make::by_hand::of_a_run(self)
+    }
+
+    pub(crate) fn launches_run_together() -> bool {
+        super::make::by_hand::launches_run_together()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn of_a_run_of_ours_for_test(at: usize) -> (crate::device::object::This, [&'static str; 4]) {
+        let (ours, lists) = super::make::by_hand::a_run_of_ours(at);
+        (Shader::pipeline_for_test(vec![ours], None).expect("a pipeline"), lists)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn of_a_run_for_test(codes: [Vec<u8>; 2], stores: &'static str) -> crate::device::object::This {
+        let ours = super::make::by_hand::a_run_of(codes, stores);
+        Shader::pipeline_for_test(vec![ours], None).expect("a pipeline")
+    }
+
+    #[cfg(test)]
+    pub(crate) fn at_rest_for_test() -> [&'static HostPipeline; 2] {
+        use super::make::by_hand::{LIGHT_AT_REST, MIRRORS_AT_REST, made_at_rest};
+        [&LIGHT_AT_REST, &MIRRORS_AT_REST].map(made_at_rest)
+    }
+
     pub(in crate::pipeline) fn with_replacements(
         shaders: &[Arc<Shader>],
         graphics: Option<&GraphicsState>,

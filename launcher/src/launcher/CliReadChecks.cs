@@ -25,12 +25,17 @@ internal sealed partial class Shell {
         need(Precompile.NeedsReading(false,false,readOnce,"series-s",unread),"none read at the last check: read again");
         need(!Precompile.NeedsReading(true,false,blank,"series-s",fresh) && !Precompile.NeedsReading(false,true,blank,"series-s",fresh),"never for Complete nor in the demo");
         need(!Precompile.NeedsReading(false,false,blank,"series-x",fresh),"no manifest for the console: no reading");
+        var cut = new GameEntry { console = "series-s", readCutAt = 20 };
+        need(Precompile.NeedsReading(false,false,readOnce,"series-s",cut),"a reading cut before its end: read again");
+        need(!Precompile.NeedsReading(true,false,readOnce,"series-s",cut) && !Precompile.NeedsReading(false,false,readOnce,"series-x",cut),"a reading cut: read again for Complete, or on the other console");
+        cut.worldAt = 30;
+        need(!Precompile.NeedsReading(false,false,readOnce,"series-s",cut),"a reading cut, the game played since: read again");
 
         string title = Path.Combine(root,"title-read"); Directory.CreateDirectory(title);
         File.WriteAllText(Path.Combine(title,"MicrosoftGame.config"),"<Game><ExecutableList><Executable Name='title.exe' TargetDeviceFamily='Scarlett'/></ExecutableList></Game>");
         File.WriteAllText(Path.Combine(title,"title.exe"),"a stand-in, not a title");
         var steps = new List<string>();
-        int readExit = 0; bool pauseReading = false;
+        int readExit = 0; bool pauseReading = false, cutOnDisk = false;
         Shell shell = null;
         Precompile.ReadProbe = (console,report) => {
             lock (steps) steps.Add("read " + console);
@@ -38,7 +43,12 @@ internal sealed partial class Shell {
             if (pauseReading) shell.warmSkip = true;
             return readExit;
         };
-        Precompile.CheckProbe = (console,scope) => { lock (steps) steps.Add("check " + console); return 5; };
+        Precompile.CheckProbe = (console,scope) => {
+            lock (steps) steps.Add("check " + console);
+            shell.SettingsSaved.GetAwaiter().GetResult();
+            cutOnDisk |= Preferences.Load(home).library[0].ReadCut;
+            return 5;
+        };
         Precompile.RunProbe = (console,total) => { lock (steps) steps.Add("run " + console); throw new Problem("warmupUnsupported","a stand-in that makes nothing"); };
         EnginePidsProbe = () => new int[0];
         bool json = Cli.AsJson, still = Motion.Still;
@@ -86,6 +96,7 @@ internal sealed partial class Shell {
             need(shell.ReadsFirst(g,false) && !shell.ReadsFirst(g,true),"a blank cache: the run reads first, Complete never");
             var seen = window();
             need(seen.SequenceEqual(both),"the window's run on a blank cache: " + String.Join(", ",seen));
+            need(!cutOnDisk,"a whole reading, still cut on the disk while the shaders are made");
             int code = command();
             seen = taken();
             var begun = saidOf("reading"); var ended = saidOf("read"); var result = saidOf("result");
@@ -118,6 +129,9 @@ internal sealed partial class Shell {
             pauseReading = false; readExit = 0;
 
             listed(p.ActiveCache,"series-s"); g.shaders = "never";
+            need(shell.ReadsFirst(g,false),"a reading paused before its end: what it left passes for the whole");
+            seen = window();
+            need(seen.SequenceEqual(both),"the window's run after a paused reading: " + String.Join(", ",seen));
             need(!shell.ReadsFirst(g,false),"a cache already read: no reading");
             var compiled = new[]{ "check series-s", "run series-s" };
             seen = window();

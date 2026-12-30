@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use windows::Win32::Graphics::Direct3D12::ID3D12Resource;
 use windows::core::Interface;
 
+use super::unsent_bottoms::{Check, Kept, Unsent};
 use super::{
     BLAS_GENERATION, HostList, LATEST_SNAPSHOT, NO_POSITION_COPY, Range, SNAPSHOTS_BUILT, SlabRange, Span,
     StructureRecord, Underlying, host, lock_records,
@@ -52,6 +53,7 @@ fn wanted(value: Option<&str>) -> bool {
     !value.is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "0" | "off" | "false" | "no"))
 }
 
+#[derive(Default)]
 pub(super) struct BlasKeepAlive {
     #[allow(dead_code)]
     buffers: Vec<ID3D12Resource>,
@@ -61,8 +63,11 @@ pub(super) struct BlasKeepAlive {
     spans: Vec<Arc<Span>>,
     #[allow(dead_code)]
     ranges: Vec<Arc<Range>>,
-    #[allow(dead_code)]
     pieces: Vec<Arc<Piece>>,
+    #[allow(dead_code)]
+    earlier: Vec<Arc<Kept>>,
+    #[allow(dead_code)]
+    whole: Option<Arc<BlasKeepAlive>>,
 }
 unsafe impl Send for BlasKeepAlive {}
 unsafe impl Sync for BlasKeepAlive {}
@@ -75,6 +80,7 @@ pub(super) struct BlasSnapshot {
     pub(super) holds: Arc<BlasKeepAlive>,
     pub(super) ranges: Arc<Vec<Arc<Range>>>,
     pub(super) under: Underlying,
+    unsent: Vec<(u32, Arc<Unsent>)>,
 }
 unsafe impl Send for BlasSnapshot {}
 unsafe impl Sync for BlasSnapshot {}
@@ -100,7 +106,7 @@ pub(super) fn snapshot(pool: u64) -> Arc<BlasSnapshot> {
     snapshot_whole(pool, s.cache)
 }
 
-fn copy_spans(pool: u64, s: &StructureRecord, spans: &mut Vec<(u64, u64)>) {
+pub(super) fn copy_spans(pool: u64, s: &StructureRecord, spans: &mut Vec<(u64, u64)>) {
     spans.push((s.gpu, s.size));
     if let Some(r) = &s.range {
         spans.push((pool + r.at, r.len));
@@ -127,9 +133,10 @@ fn publish(
 fn snapshot_whole(pool: u64, cache: bool) -> Arc<BlasSnapshot> {
     let kept = LATEST_SNAPSHOT.lock().unwrap_or_else(|e| e.into_inner());
     #[allow(clippy::type_complexity)]
-    let (at, live): (
+    let (at, live, unsent): (
         u64,
         Vec<(u64, u64, ID3D12Resource, Option<Arc<Range>>, Option<Arc<SlabRange>>, Option<Arc<Span>>, u64)>,
+        Option<Arc<Unsent>>,
     ) = {
         let m = lock_records();
         let at = BLAS_GENERATION.load(Ordering::Relaxed);
@@ -137,6 +144,10 @@ fn snapshot_whole(pool: u64, cache: bool) -> Arc<BlasSnapshot> {
             && *made_at == at
         {
             return live.clone();
+        }
+        let mut unsent = Unsent::default();
+        for (n, (_, s)) in m.iter().flat_map(|m| m.iter()).filter(|(_, s)| !s.top).enumerate() {
+            unsent.note(n, &s.first);
         }
         let live = m
             .as_ref()
@@ -147,7 +158,7 @@ fn snapshot_whole(pool: u64, cache: bool) -> Arc<BlasSnapshot> {
                     .collect()
             })
             .unwrap_or_default();
-        (at, live)
+        (at, live, unsent.kept())
     };
     let mut buffers: Vec<ID3D12Resource> = live.iter().map(|e| e.2.clone()).collect();
     buffers.sort_unstable_by_key(|r| r.as_raw() as usize);
@@ -163,8 +174,8 @@ fn snapshot_whole(pool: u64, cache: bool) -> Arc<BlasSnapshot> {
     let table: Vec<u64> = live.iter().flat_map(|e| [e.0, e.1]).collect();
     let offsets: Vec<u32> = live.iter().map(|e| e.3.as_ref().map_or(NO_POSITION_COPY, |r| r.at as u32)).collect();
     let ranges = Arc::new(live.iter().filter_map(|e| e.3.clone()).collect());
-    let holds = BlasKeepAlive { buffers, leases, spans, ranges: Vec::new(), pieces: Vec::new() };
-    let snapshot = finish(table, offsets, holds, ranges, under, cache);
+    let holds = BlasKeepAlive { buffers, leases, spans, ..Default::default() };
+    let snapshot = finish(table, offsets, holds, ranges, under, unsent, cache);
     publish(kept, at, snapshot)
 }
 
@@ -187,8 +198,10 @@ fn snapshot_lean(pool: u64, cache: bool) -> Arc<BlasSnapshot> {
     let mut covered = Vec::with_capacity(if ordered { 2 * n } else { 0 });
     let mut buffers: Vec<ID3D12Resource> = Vec::new();
     let mut seen = HashSet::new();
+    let mut unsent = Unsent::default();
     let mut last = 0usize;
     for (&name, s) in m.iter().flat_map(|m| m.iter()).filter(|(_, s)| !s.top) {
+        unsent.note(offsets.len(), &s.first);
         table.push(name);
         table.push(s.gpu);
         offsets.push(s.range.as_ref().map_or(NO_POSITION_COPY, |r| r.at as u32));
@@ -213,8 +226,8 @@ fn snapshot_lean(pool: u64, cache: bool) -> Arc<BlasSnapshot> {
     drop(m);
     buffers.sort_unstable_by_key(|r| r.as_raw() as usize);
     COUNTS[LEAN].fetch_add(1, Ordering::Relaxed);
-    let holds = BlasKeepAlive { buffers, leases, spans, ranges: Vec::new(), pieces: Vec::new() };
-    let snapshot = finish(table, offsets, holds, Arc::new(ranges), under_of(covered), cache);
+    let holds = BlasKeepAlive { buffers, leases, spans, ..Default::default() };
+    let snapshot = finish(table, offsets, holds, Arc::new(ranges), under_of(covered), unsent.kept(), cache);
     publish(kept, at, snapshot)
 }
 
@@ -224,16 +237,18 @@ fn finish(
     holds: BlasKeepAlive,
     ranges: Arc<Vec<Arc<Range>>>,
     under: Underlying,
+    unsent: Option<Arc<Unsent>>,
     cache: bool,
 ) -> BlasSnapshot {
     let entries = offsets.len() as u32;
     let upload = cache.then(|| upload(entries as usize, |t, o| write_parts(t, o, &[(&table, &offsets)]))).flatten();
-    let (table, offsets) = if upload.is_some() && !cfg!(feature = "diagnostics") {
+    let (table, offsets) = if upload.is_some() && unsent.is_none() && !cfg!(feature = "diagnostics") {
         (Vec::new(), Vec::new())
     } else {
         (table, offsets)
     };
-    BlasSnapshot { table, offsets, entries, upload, holds: Arc::new(holds), ranges, under }
+    let unsent = unsent.into_iter().map(|unsent| (0, unsent)).collect();
+    BlasSnapshot { table, offsets, entries, upload, holds: Arc::new(holds), ranges, under, unsent }
 }
 
 const PIECE_SHIFT: u32 = 22;
@@ -242,6 +257,7 @@ pub(super) struct Piece {
     table: Vec<u64>,
     offsets: Vec<u32>,
     covered: Vec<(u64, u64)>,
+    unsent: Option<Arc<Unsent>>,
     #[allow(dead_code)]
     holds: Arc<BlasKeepAlive>,
 }
@@ -277,7 +293,9 @@ fn make_piece<'a>(pool: u64, ordered: bool, records: impl Iterator<Item = (&'a u
     let mut buffers: Vec<ID3D12Resource> = Vec::new();
     let mut seen: Vec<usize> = Vec::new();
     let (mut leases, mut spans, mut ranges) = (Vec::new(), Vec::new(), Vec::new());
+    let mut unsent = Unsent::default();
     for (&name, s) in records.filter(|(_, s)| !s.top) {
+        unsent.note(offsets.len(), &s.first);
         table.push(name);
         table.push(s.gpu);
         offsets.push(s.range.as_ref().map_or(NO_POSITION_COPY, |r| r.at as u32));
@@ -311,7 +329,8 @@ fn make_piece<'a>(pool: u64, ordered: bool, records: impl Iterator<Item = (&'a u
         table,
         offsets,
         covered,
-        holds: Arc::new(BlasKeepAlive { buffers, leases, spans, ranges, pieces: Vec::new() }),
+        unsent: unsent.kept(),
+        holds: Arc::new(BlasKeepAlive { buffers, leases, spans, ranges, ..Default::default() }),
     }))
 }
 
@@ -402,13 +421,13 @@ fn snapshot_pieces(pool: u64, cache: bool) -> Arc<BlasSnapshot> {
         Arc::from([])
     };
     drop(parts);
-    let holds = BlasKeepAlive {
-        buffers: Vec::new(),
-        leases: Vec::new(),
-        spans: Vec::new(),
-        ranges: Vec::new(),
-        pieces: made,
-    };
+    let mut base = 0;
+    let mut unsent = Vec::new();
+    for piece in &made {
+        unsent.extend(piece.unsent.clone().map(|unsent| (base, unsent)));
+        base += piece.offsets.len() as u32;
+    }
+    let holds = BlasKeepAlive { pieces: made, ..Default::default() };
     let snapshot = BlasSnapshot {
         table,
         offsets,
@@ -417,6 +436,7 @@ fn snapshot_pieces(pool: u64, cache: bool) -> Arc<BlasSnapshot> {
         holds: Arc::new(holds),
         ranges: Arc::new(Vec::new()),
         under,
+        unsent,
     };
     publish(kept, at, snapshot)
 }
@@ -524,7 +544,70 @@ fn upload(entries: usize, write: impl FnOnce(*mut u64, *mut u32)) -> Option<(Arc
     Some((Arc::new(LiveBuffer { resource: Some(resource), gpu, data, cap }), offsets_at))
 }
 
-pub(super) fn addresses(
+impl BlasSnapshot {
+    fn parts(&self) -> Vec<(&[u64], &[u32])> {
+        if self.holds.pieces.is_empty() {
+            vec![(&self.table, &self.offsets)]
+        } else {
+            self.holds.pieces.iter().map(|c| (c.table.as_slice(), c.offsets.as_slice())).collect()
+        }
+    }
+}
+
+struct OwnTable {
+    of: Arc<BlasSnapshot>,
+    check: Arc<Check>,
+    bound: Named,
+}
+
+pub(super) type Named = ([u64; 2], Arc<BlasKeepAlive>, Underlying);
+
+#[derive(Default)]
+pub(super) struct Bound {
+    copied: Option<(Arc<BlasSnapshot>, [u64; 2])>,
+    own: Option<OwnTable>,
+}
+
+fn own_table(l: &HostList, pool: u64, live: &Arc<BlasSnapshot>, mut check: Check) -> Option<OwnTable> {
+    let begun = std::time::Instant::now();
+    let entries = live.entries as u64;
+    let (table_gpu, table) = l.scratch((entries * 16).max(16))?;
+    let (offsets_gpu, offsets) = l.scratch((entries * 4).max(16))?;
+    write_parts(table.cast(), offsets.cast(), &live.parts());
+    let earlier = check.keeps();
+    let under = if crate::host::structure_access::ordered() && !earlier.is_empty() {
+        let mut spans: Vec<(u64, u64)> = live.under.iter().copied().map(unspan).collect();
+        earlier.iter().for_each(|kept| kept.spans(pool, &mut spans));
+        under_of(spans)
+    } else {
+        live.under.clone()
+    };
+    let holds = BlasKeepAlive { earlier, whole: Some(live.holds.clone()), ..Default::default() };
+    check.reads([table, offsets], begun.elapsed());
+    Some(OwnTable { of: live.clone(), check: Arc::new(check), bound: ([table_gpu, offsets_gpu], Arc::new(holds), under) })
+}
+
+pub(super) fn bound(l: &HostList, pool: u64, live: &Arc<BlasSnapshot>, last: &mut Bound) -> Option<Named> {
+    if let Some(own) = last.own.as_ref().filter(|own| Arc::ptr_eq(&own.of, live)) {
+        own.check.runs_with(l);
+        return Some(own.bound.clone());
+    }
+    match Check::of(l, &live.unsent) {
+        Some(check) if check.wants_its_own() => {
+            let own = last.own.insert(own_table(l, pool, live, check)?);
+            own.check.runs_with(l);
+            Some(own.bound.clone())
+        }
+        check => {
+            if let Some(check) = check {
+                Arc::new(check).runs_with(l);
+            }
+            addresses(l, live, &mut last.copied).map(|at| (at, live.holds.clone(), live.under.clone()))
+        }
+    }
+}
+
+fn addresses(
     l: &HostList,
     live: &Arc<BlasSnapshot>,
     last: &mut Option<(Arc<BlasSnapshot>, [u64; 2])>,

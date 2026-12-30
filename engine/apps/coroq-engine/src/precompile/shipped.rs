@@ -3,10 +3,10 @@
 
 use std::fmt;
 
-use coroq_hle::modules::graphics::d3d12x::offline::{Counts, Scope};
+use coroq_hle::modules::graphics::d3d12x::offline::{Again, Counts, Scope};
 
 pub(crate) fn scope_line(scope: Scope, left: usize, total: usize) -> String {
-    format!("precompile scope {} {left} {total}", scope.word())
+    format!("precompile scope {} {} {total}", scope.word(), left.min(total))
 }
 
 pub(crate) fn count_lines(
@@ -14,11 +14,13 @@ pub(crate) fn count_lines(
     level: Option<(Scope, usize)>,
     waiting: Option<usize>,
     manifest: Option<Counts>,
+    renewed: Option<Again>,
 ) -> String {
     let mut lines = vec![format!("precompile-check {left}")];
     lines.extend(level.map(|(scope, total)| scope_line(scope, left, total)));
     lines.extend(waiting.map(|waiting| format!("precompile-waiting {waiting}")));
     lines.extend(manifest.map(|m| format!("precompile-manifest {} {} {}", m.total, m.buildable, m.waiting)));
+    lines.extend(renewed.map(|r| format!("precompile-renewed {} {} {}", r.left, r.work_ms, r.longest_ms)));
     lines.join("\n")
 }
 
@@ -74,8 +76,11 @@ mod tests {
     #[test]
     fn a_count_says_what_can_be_made_now_and_what_waits_for_the_game() {
         let manifest = Counts { total: 104_400, buildable: 104_345, waiting: 55 };
-        assert_eq!(COUNT.replace('\r', "").trim_end(), count_lines(10, Some((Scope::Essential, 9_509)), Some(54), Some(manifest)));
-        assert_eq!(count_lines(0, None, None, None), "precompile-check 0");
+        assert_eq!(COUNT.replace('\r', "").trim_end(), count_lines(10, Some((Scope::Essential, 9_509)), Some(54), Some(manifest), None));
+        assert_eq!(count_lines(0, None, None, None, None), "precompile-check 0");
+        let again = Again { left: 60, work_ms: 412_000, longest_ms: 21_500 };
+        assert_eq!(count_lines(64, None, None, None, Some(again)), "precompile-check 64\nprecompile-renewed 60 412000 21500");
         assert_eq!(scope_line(Scope::Needed, 3, 9), "precompile scope needed 3 9");
+        assert_eq!(scope_line(Scope::Essential, 12, 9), "precompile scope essential 9 9");
     }
 }

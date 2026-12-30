@@ -101,9 +101,13 @@ impl Section {
         view.Value as usize
     }
 
-    fn seen(&self, offset: usize, len: usize) -> Option<View> {
+    pub(super) fn seen(&self, offset: usize, len: usize) -> Option<View> {
         let at = self.view(0, offset, len);
         (at != 0).then_some(View(at))
+    }
+
+    pub(super) fn number(&self) -> usize {
+        self.0 as usize
     }
 
     pub(super) fn kept(self) -> HANDLE {
@@ -119,14 +123,30 @@ impl Drop for Section {
 
 struct Slab {
     heap: ID3D12Heap,
+    _whole: View,
     section: Section,
 }
 
 pub(super) struct View(usize);
 
 impl View {
+    #[cfg(test)]
+    pub(super) fn of(section: usize, len: usize) -> Option<View> {
+        std::mem::ManuallyDrop::new(Section(section as HANDLE)).seen(0, len)
+    }
+
     pub(super) fn at(&self) -> usize {
         self.0
+    }
+
+    pub(super) fn opened(&self, len: u64) -> windows::core::Result<ID3D12Heap> {
+        let host = crate::host::host().ok_or_else(windows::core::Error::empty)?;
+        let device: ID3D12Device3 = host.device.cast()?;
+        let heap: ID3D12Heap = unsafe { device.OpenExistingHeapFromAddress(self.0 as *const c_void)? };
+        if unsafe { heap.GetDesc() }.SizeInBytes < len {
+            return Err(windows::Win32::Foundation::E_INVALIDARG.into());
+        }
+        Ok(heap)
     }
 }
 
@@ -138,14 +158,13 @@ impl Drop for View {
 
 impl Slab {
     fn new() -> Option<Slab> {
-        let device = crate::host::host()?.device.cast::<ID3D12Device3>().ok()?;
         let section = Section::new(SLAB)?;
         let whole = section.seen(0, SLAB)?;
         for page in (0..SLAB).step_by(SMALL_PAGE) {
             unsafe { ((whole.at() + page) as *mut u8).write_volatile(0) };
         }
-        match unsafe { device.OpenExistingHeapFromFileMapping(windows::Win32::Foundation::HANDLE(section.0)) } {
-            Ok(heap) => Some(Slab { heap, section }),
+        match whole.opened(SLAB as u64) {
+            Ok(heap) => Some(Slab { heap, _whole: whole, section }),
             Err(error) => {
                 tracing::warn!(%error, len = SLAB, "unified memory: the host would not open memory of the PC for the card");
                 None
@@ -339,6 +358,20 @@ pub(super) fn figures() -> Figures {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    use crate::memory::unified::tests::nothing_stays_engaged;
+    use crate::submission::draw::title_for_test::{in_a_process_of_its_own, is_the_child};
+
+    #[test]
+    fn a_slab_given_back_leaves_nothing_engaged() {
+        const NAME: &str = "a_slab_given_back_leaves_nothing_engaged";
+        if !is_the_child() {
+            in_a_process_of_its_own(module_path!(), NAME, true);
+            return;
+        }
+        crate::host::install_warp();
+        nothing_stays_engaged(16, SLAB, || drop(Slab::new().expect("a slab")));
+    }
 
     #[test]
     fn the_smallest_hole_that_fits_is_taken() {

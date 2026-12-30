@@ -34,7 +34,7 @@ internal static class Route43Checks {
         if (caps != null && !f.Available["fsr"] && !f.EngineReason.ContainsKey("fsr")) { f.Available["fsr"] = true; f.Accepts["fsr"].Add("2x"); }
         f.MfgNext(true,true);
         f.RouteNext(on,true,thirdParty,early,bound);
-        f.XessNext(true); f.XefgNext(null);
+        f.XessNext(true); f.XefgNext(false,null);
         return f;
     }
 
@@ -82,7 +82,7 @@ internal static class Route43Checks {
             need(f.Locked("dynamic","dlss") == "fgRouteNoDynamic",at + "dynamic: the route's reason");
             need(FrameGen.Choices.All(m => f.Locked(m,"dlss") != "fgNotOffered" && f.Locked(m,"dlss") != "fgNeedsRtx50"),at + "never \"not offered by this card\" nor an RTX 50's reason");
             need(!f.Fsr && f.Locked("2x","fsr") == "fgFsrRoute" && !f.NoDlssOnRtx && !f.RouteOff,at + "FSR refused while the route holds");
-            need(f.Locked("3x","xess") == "xefgNoMfgModel" && f.Accepts["xess"].SetEquals(new[]{"2x"}),at + "XeSS as before");
+            need(f.Locked("3x","xess") == "fgXefgTurnOn" && f.Accepts["xess"].SetEquals(new[]{"2x"}),at + "XeSS as before");
         }
 
         foreach (var c in cases) {

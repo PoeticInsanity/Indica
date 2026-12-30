@@ -80,6 +80,7 @@ pub fn run(
         if !coroq_hle::mfg_unlocker::loaded() {
             coroq_hle::modules::input::gameinput::open_pads_ahead();
         }
+        coroq_hle::settings::try_other_screen();
         crate::preflight::check(crate::preflight::For::Run);
         coroq_hle::tape::start();
     }
@@ -229,7 +230,7 @@ pub fn run(
     coroq_hle::tape::attach("graphics.json", coroq_hle::settings::graphics_file());
     coroq_hle::settings::load(settings);
     coroq_loader::log_crashes_to(temp.with_file_name("crashes.log"));
-    coroq_hle::nr::begin_run(temp.with_file_name("nr-session.lock"), "0.3.3");
+    coroq_hle::nr::begin_run(temp.with_file_name("nr-session.lock"), env!("CARGO_PKG_VERSION"));
     coroq_loader::report_crashes();
     coroq_loader::stale_job_guard(&hash, image.base());
     coroq_loader::report::at_crash(|| {
@@ -242,11 +243,13 @@ pub fn run(
     coroq_hle::runtime::use_console_timers();
     coroq_hle::runtime::report_power_mode();
     coroq_hle::modules::graphics::d3d12x::stacks_at_stall(coroq_loader::stacks_report);
+    coroq_hle::modules::graphics::d3d12x::stack_of_one(coroq_loader::stack_of, coroq_loader::stacks_of);
     coroq_loader::start_cpu_sampler();
     #[cfg(feature = "diagnostics")]
     diagnostics();
     dlss_ahead(&hash, &cfg.cache_dir);
     crate::hooks::scene_queue::install(&hash, image.base());
+    crate::hooks::packet_list::install(&hash, image.base());
     crate::hooks::subrender::recording_threads(&hash, image.base());
     crate::hooks::subrender::room_in_phase_queue(&hash, image.base());
     bvh_builder(&image, &hash)?;
@@ -264,13 +267,18 @@ pub fn run(
     crate::hooks::render_phases(&hash, image.base());
     crate::hooks::render_phases_create(&hash, image.base());
     crate::hooks::reflex(&hash, image.base());
-    crate::hooks::job_waits::install(&hash, image.base(), image.info());
+    crate::hooks::job_waits::install(&hash, image.base());
+    crate::hooks::spare_threads::install(&hash, image.base());
     unsafe { crate::hooks::water_order::install(&hash, image.base(), image.info().size_of_image as usize) };
     crate::hooks::spin_fixes::install(&hash, image.base());
     crate::hooks::job_queue::install(&hash, image.base());
+    crate::hooks::followers::install(&hash, image.base());
     crate::hooks::asset_pass::install(&hash, image.base());
     crate::hooks::content_reload::install(&hash, image.base());
     crate::hooks::missing_parts::install(&hash, image.base());
+    crate::hooks::marked_last::install(&hash, image.base());
+    crate::hooks::bone_numbers::install(&hash, image.base());
+    crate::hooks::last_collection::install(&hash, image.base());
     crate::hooks::loading_draw::install(&hash, image.base());
     crate::hooks::far_lights::install(&hash, image.base());
     crate::hooks::small_constants::install(&hash, image.base());
@@ -289,16 +297,26 @@ pub fn run(
     crate::hooks::view_pool_free(&hash, image.base());
     crate::hooks::stream_band_choice(&hash, image.base());
     crate::hooks::settings(&hash, image.base());
+    crate::hooks::title_levels::install(&hash, image.base());
     crate::hooks::reflections::install(&hash, image.base());
     crate::hooks::world_light::install(&hash, image.base());
     crate::hooks::sun_shadows::install(&hash, image.base());
+    crate::hooks::bench_clock::install(&hash, image.base());
+    crate::hooks::shadow_programs::install(&hash, image.base());
     crate::hooks::console_pace::install(&hash, image.base());
+    crate::hooks::light_count::install(&hash, image.base());
     crate::hooks::shadow_census::install(&hash, image.base());
+    crate::hooks::still_lamps::install(&hash, image.base());
     crate::hooks::object_distances::install(&hash, image.base());
     crate::hooks::ray_scene::install(&hash, image.base());
+    crate::hooks::many_doors::install(&hash, image.base());
     crate::hooks::view_margin::install(&hash, image.base());
+    crate::hooks::moving_lamps::install(&hash, image.base());
+    crate::hooks::next_body::install(&hash, image.base());
+    crate::hooks::next_cloth::install(&hash, image.base());
     crate::hooks::small_objects::install(&hash, image.base());
     crate::hooks::stream_pace::install(&hash, image.base());
+    crate::hooks::save_wait::install(&hash, image.base());
     crate::hooks::world_loader::install(&hash, image.base());
     if crate::hooks::first_person::install(&hash, image.base()) {
         coroq_hle::first_person::set_hooked();
@@ -314,6 +332,9 @@ pub fn run(
     crate::hooks::population_watch::install(&hash, image.base());
     crate::hooks::model_check::install(&hash, image.base());
     crate::hooks::mixer_lock::install(&hash, image.base());
+    crate::hooks::step_lock::install(&hash, image.base());
+    crate::hooks::sound_orders::install(&hash, image.base());
+    crate::hooks::sound_effects::install(&hash, image.base());
     crate::hooks::audio_start::install(&hash, image.base());
     crate::hooks::water_glass::install(&hash, image.base());
     crate::hooks::near_detail::install(&hash, image.base());
@@ -330,6 +351,7 @@ pub fn run(
     );
     crate::hooks::weather::sky_clock(&hash, image.base());
     crate::hooks::indoors::install(&hash, image.base());
+    crate::hooks::looks_watch::install(&hash, image.base());
     crate::hooks::copy_back::install(&hash, image.base()).map_err(anyhow::Error::msg)?;
     #[cfg(feature = "diagnostics")]
     crate::hooks::mip_counts(&hash, image.base());
@@ -343,13 +365,14 @@ pub fn run(
     crate::hooks::title_release::install(&hash, image.base());
     coroq_hle::modules::input::gameinput::mouse::install(&hash, image.base());
     crate::hooks::map_stage::install(&hash, image.base());
-    crate::hooks::wide_ui::install(
-        &hash,
-        image.base(),
-        wide && !coroq_hle::display::interface_centred(),
-    );
+    let wide = wide && !coroq_hle::display::interface_centred();
+    crate::hooks::wide_ui::install(&hash, image.base(), wide);
+    crate::hooks::title_cards::install(&hash, image.base(), wide);
+    crate::hooks::opening_movies::install(&hash, image.base());
     coroq_hle::modules::input::gameinput::pad_effects::install(&hash, image.base());
     coroq_hle::modules::input::gameinput::pad_feel::install(&hash, image.base());
+    coroq_hle::modules::input::gameinput::stars::install(&hash, image.base());
+    coroq_hle::modules::input::gameinput::speaker::install(&hash, image.base());
     if truekeys::in_charge() {
         const MESSAGES: &str = "ext-ms-win-rtcore-ntuser-message-ansi";
         let dispatch = coroq_hle::modules::system::lifecycle::DispatchMessageA as *const () as usize;
@@ -358,7 +381,8 @@ pub fn run(
         }
     } else {
         use coroq_hle::modules::input::gameinput::prompts;
-        crate::hooks::prompts::install(&hash, image.base(), prompts::pictures, prompts::keycaps, prompts::glyphs);
+        let by_place = (prompts::placed_keys as fn() -> _, prompts::place as fn() -> _);
+        crate::hooks::prompts::install(&hash, image.base(), prompts::pictures, prompts::keycaps, by_place, prompts::glyphs);
     }
     coroq_hle::modules::input::gameinput::driving::install(&hash, image.base());
     crate::hooks::job_pool::install(&hash, image.base());
@@ -390,8 +414,9 @@ pub fn run(
     coroq_hle::runtime::set_title_dll_loader(Box::new(move |file| {
         late.load(file, show).map_err(|e| format!("{e:#}"))
     }));
-    crate::mods::load();
-    crate::host_dlls::load(&image, exe);
+    let scripts = crate::mods::load();
+    let hooks = crate::host_dlls::load(&image, exe);
+    crate::mods::load_scripts(&scripts, &hooks);
     crate::hooks::bench_menu::install(&hash, image.base());
     coroq_hle::modules::system::lifecycle::loading();
     crate::crash_test::arm();
@@ -446,6 +471,7 @@ fn bvh_builder(image: &coroq_loader::LoadedImage, hash: &str) -> Result<()> {
         tracing::debug!("hook: {symbol} (host ray tracing)");
     }
     bvh::now_hooked(console_prebuild);
+    coroq_hle::structures::before_the_title();
     Ok(())
 }
 
@@ -460,7 +486,7 @@ fn dlss_ahead(hash: &str, cache_dir: &Path) {
         return;
     }
     let needed_at_once = coroq_hle::dlssfg::requested() && dlss::own_asked();
-    let unlocker = coroq_hle::mfg_unlocker::loaded().then_some(coroq_hle::mfg_unlocker::VERSION);
+    let unlocker = coroq_hle::mfg_unlocker::loaded().then(coroq_hle::mfg_unlocker::version);
     start::begin(cache_dir.join("ngx-starts.txt"), needed_at_once, unlocker);
 }
 

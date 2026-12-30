@@ -5,6 +5,8 @@ use std::sync::Mutex;
 use std::sync::atomic::Ordering::Relaxed;
 use std::sync::atomic::{AtomicU32, AtomicU64};
 
+pub(crate) mod on_demand;
+
 static RINGS: AtomicU64 = AtomicU64::new(0);
 
 pub(crate) trait Parked<R> {
@@ -353,6 +355,14 @@ impl SlotRing {
     #[cfg(any(test, feature = "diagnostics"))]
     pub(crate) fn free(&self) -> u32 {
         self.free.load(Relaxed)
+    }
+
+    fn used(&self) -> u32 {
+        self.count - self.free.load(Relaxed)
+    }
+
+    fn is_low(&self) -> bool {
+        self.free.load(Relaxed) < self.count / 4
     }
 
     pub(crate) fn take(&self, n: u32) -> Option<u32> {

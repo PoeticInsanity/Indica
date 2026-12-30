@@ -1,12 +1,19 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#ifndef CLOUDS
+#define CLOUDS 1
+#endif
+#ifndef NAMED_VIEWS
+#define NAMED_VIEWS 0
+#endif
+
 cbuffer UserData : register(b0, space0) { uint4 ud[3]; };
 cbuffer FogCb : register(b128, space1) { float4 fogCb[4096]; };
 cbuffer ShadowCb : register(b129, space1) { float4 shadowCb[4096]; };
 cbuffer AirCb : register(b130, space1) { float4 airCb[4096]; };
 cbuffer ViewCb : register(b131, space1) { float4 viewCb[4096]; };
-#if !LOCAL_FOG
+#if !LOCAL_FOG || NAMED_VIEWS
 cbuffer GridCb : register(b132, space1) { float4 gridCb[4096]; };
 #endif
 
@@ -21,7 +28,14 @@ ByteAddressBuffer passBuf : register(t133, space1);
 ByteAddressBuffer passBuf : register(t132, space1);
 ByteAddressBuffer sunBuf : register(t133, space1);
 #endif
+#if NAMED_VIEWS
+Texture2D<uint4> maskTex : register(t28, space4);
+Texture3D<uint4> cellTex : register(t34, space4);
+RWTexture2D<float4> lightOut : register(u8, space4);
+RWTexture2D<float4> clearOut : register(u9, space4);
+#else
 ByteAddressBuffer tables : register(t252, space1);
+#endif
 
 #if LOCAL_FOG
 Buffer<float4> volumeBuf : register(t0, space4);
@@ -100,12 +114,20 @@ RWTexture2D<float4> motionOut : register(u7, space4);
 
 SamplerState clampSamp : register(s0, space0);
 SamplerState volumeSamp : register(s1, space0);
+#if CLOUDS
 SamplerState layerSamp : register(s2, space0);
 SamplerState warpSamp : register(s3, space0);
 SamplerState noiseSamp : register(s4, space0);
 SamplerState groundSamp : register(s5, space0);
 SamplerState pointSamp : register(s6, space0);
 SamplerComparisonState shadowSamp : register(s7, space0);
+#else
+SamplerState warpSamp : register(s2, space0);
+SamplerState groundSamp : register(s3, space0);
+SamplerState noiseSamp : register(s4, space0);
+SamplerState pointSamp : register(s5, space0);
+SamplerComparisonState shadowSamp : register(s6, space0);
+#endif
 
 #define FOG(o) (fogCb[(o) >> 4][((o) >> 2) & 3])
 #define SHD(o) (shadowCb[(o) >> 4][((o) >> 2) & 3])
@@ -126,12 +148,14 @@ uint Nudge(uint i) { return ((ud[2].x >> (i << 1)) & 3) << 2; }
 #define SUN(o) asfloat(sunBuf.Load(Nudge(5) + (o)))
 #endif
 
+#if !NAMED_VIEWS
 uint TableIndex(uint base, uint entry)
 {
     return tables.Load(((base + entry) >> 5) << 2);
 }
+#endif
 
-#if LOCAL_FOG
+#if LOCAL_FOG && CLOUDS
 #define STEPS(x) WaveReadLaneFirst(x)
 #else
 #define STEPS(x) (x)
@@ -267,10 +291,14 @@ float Middle(float x, float a, float b) { return min(max(x, min(a, b)), max(a, b
 float InvPow15(float x) { return rcp(exp2(Mul(1.5f, log2(x)))); }
 
 #if LOCAL_FOG
+#if NAMED_VIEWS
+float4 Grid(uint o) { return gridCb[min(o >> 4, 4095)]; }
+#else
 static ByteAddressBuffer gridBuf;
 static uint gridAt;
 static Texture3D<uint4> cellTex;
 float4 Grid(uint o) { return asfloat(gridBuf.Load4(gridAt + o)); }
+#endif
 
 struct Volume
 {
@@ -335,9 +363,13 @@ bool Next(inout Walk w, inout uint n)
 #endif
 void main(uint3 group : SV_GroupID, uint3 tid : SV_GroupThreadID)
 {
+#if !NAMED_VIEWS
     uint table0 = ud[1].x;
     uint table1 = ud[1].y;
-#if LOCAL_FOG
+#endif
+#if !CLOUDS
+    uint first = asuint(FOG(0x970)) * asuint(FOG(0x974));
+#elif LOCAL_FOG
     uint first = asuint(FOG(0x970)) * asuint(FOG(0x974)) * 3;
 #else
     uint first = asuint(FOG(0x970)) * asuint(FOG(0x974)) * 2;
@@ -374,7 +406,9 @@ void main(uint3 group : SV_GroupID, uint3 tid : SV_GroupThreadID)
     {
         uint ix = uint(PASS(0x44) * u);
         uint iy = uint(PASS(0x48) * v);
+#if !NAMED_VIEWS
         Texture2D<uint4> maskTex = ResourceDescriptorHeap[TableIndex(table0, 0x8e0) & 0x0fffffff];
+#endif
         uint m = maskTex.Load(int3(min(asuint(SCENE(0x384)) - 1, ix), min(asuint(SCENE(0x388)) - 1, iy >> 4), 0)).x;
         if ((m & (1u << (iy & 15))) != 0)
         {
@@ -430,12 +464,14 @@ void main(uint3 group : SV_GroupID, uint3 tid : SV_GroupThreadID)
 
     float jitter = frac(MulZero(0.25f, float(OFFS_BLUE[uint(int(FOG(0x4b0))) & 3])) + blueTex.Load(int4(fullX & 63, fullY & 63, 0, 0)).x);
 #if LOCAL_FOG
+#if !NAMED_VIEWS
     {
         uint w = TableIndex(table0, 0xc80);
         bool inner = (w >> 31) != 0;
         gridBuf = ResourceDescriptorHeap[inner ? 1u : (w & 0x0fffffffu)];
         gridAt = inner ? (w << 4) : 0u;
     }
+#endif
     float4 gridHead = Grid(0);
     uint2 low = uint2(uint(MulZero(gridHead.z, u)), uint(MulZero(gridHead.w, v)));
 #else
@@ -497,7 +533,9 @@ void main(uint3 group : SV_GroupID, uint3 tid : SV_GroupThreadID)
         float2 gridSpan = Grid(16).xy;
         float gridStart = gridSpan.x;
         float gridInv = rcp(Middle(sliceTex.Load(int3(low, 0)).y, PASS(0x34), gridSpan.y) - gridStart);
+#if !NAMED_VIEWS
         cellTex = ResourceDescriptorHeap[TableIndex(table0, 0x740) & 0x0fffffffu];
+#endif
         float3 sunTint = float3(SUN(0x148), SUN(0x14c), SUN(0x150)) + -1.0f;
 #endif
         float2 globe = float2(FRAME(0x258), FRAME(0x25c));
@@ -564,7 +602,9 @@ void main(uint3 group : SV_GroupID, uint3 tid : SV_GroupThreadID)
             float3 airGlow = glowTex.SampleLevel(volumeSamp, float3(uv, w), 0).xyz;
             float2 warpM = noiseTex.SampleLevel(warpSamp, float3(mad(FOG(0xa58), pos.x, FOG(0x7f0)), mad(FOG(0xa58), pos.y, FOG(0x7f4)), mad(FOG(0xa58), pos.z, FOG(0x7f8))), 0).xy;
             float2 warpC = noiseTex.SampleLevel(warpSamp, float3(mad(FOG(0xa48), pos.x, FOG(0x7e0)), mad(FOG(0xa48), pos.y, FOG(0x7e4)), mad(FOG(0xa48), pos.z, FOG(0x7e8))), 0).xy;
+#if CLOUDS
             float4 cloudMap = cloudTex.SampleLevel(layerSamp, spot, 0);
+#endif
             float3 cloudDepth = cloudShadowTex.SampleLevel(clampSamp, float2(cloudU, cloudV), 1.0f).xyz;
             float3 skyAbove = ambientHighTex.SampleLevel(clampSamp, float3(m, 0), 0).xyz;
             float3 skyBelow = ambientLowTex.SampleLevel(clampSamp, float3(m, 0), 0).xyz;
@@ -789,6 +829,7 @@ void main(uint3 group : SV_GroupID, uint3 tid : SV_GroupThreadID)
             float3 drift = 0;
             float speed = 0.0f;
             float3 inner = 0;
+#if CLOUDS
             if (0.0f < h && FOG(0xb20) > h)
             {
                 float densest = 0.0f;
@@ -820,6 +861,7 @@ void main(uint3 group : SV_GroupID, uint3 tid : SV_GroupThreadID)
                 }
                 cover = saturate(densest);
             }
+#endif
             bool clouded = 0.0f < cover;
             if (clouded)
             {
@@ -934,9 +976,13 @@ void main(uint3 group : SV_GroupID, uint3 tid : SV_GroupThreadID)
                                 gBandY = Mul(gBandY - band.y, amount);
                                 gSwirl = Mul(gSwirl - swirl, amount);
                                 gTotal = Mul(gTotal - total, amount);
+#if CLOUDS
                                 cloud = Mul(rest, cloud);
+#endif
                                 scatA = Mul(rest, scatA);
+#if CLOUDS
                                 phase.z = Mul(rest, phase.z);
+#endif
                             }
                             mist = mist + g3;
                             ext = ext + f3;
@@ -988,6 +1034,7 @@ void main(uint3 group : SV_GroupID, uint3 tid : SV_GroupThreadID)
             }
 
             float3 through = 1.0f;
+#if CLOUDS
             if (clouded)
             {
                 float n = Mul(Mul(8.0f, saturate(Mul(0.0002f, -stepAt) + 1.0f)), sqrt(Max3(fade)));
@@ -1043,6 +1090,7 @@ void main(uint3 group : SV_GroupID, uint3 tid : SV_GroupThreadID)
                     if (dark) break;
                 }
             }
+#endif
 
             float base = Mul(saturate(mad(t, FOG(0xb98), FOG(0xb9c))), share);
             if (cast && !read) tint = share;
@@ -1059,7 +1107,9 @@ void main(uint3 group : SV_GroupID, uint3 tid : SV_GroupThreadID)
             {
                 float3 lobe = phaseTex.SampleLevel(clampSamp, float2(Mul(0.3125f, Mul(scale, phase.y)), phaseV), 0).xyz;
                 phase.x = Mul(scale, phase.x);
+#if CLOUDS
                 phase.z = Mul(scale, phase.z);
+#endif
                 float3 round0 = Mul(skyNear, share);
                 float bright = sqrt(mad(round0.z, round0.z, mad(round0.x, round0.x, Mul(round0.y, round0.y))));
 #if LOCAL_FOG
@@ -1124,12 +1174,20 @@ void main(uint3 group : SV_GroupID, uint3 tid : SV_GroupThreadID)
                 float3 glowLit = Mul(Mul(glow, shade), x);
                 glowLit = Mul(float3(min(max(glowLit.x, glowRange.x), glowRange.y), min(max(glowLit.y, glowRange.x), glowRange.y), min(max(glowLit.z, glowRange.x), glowRange.y)), seen);
                 direct = float3(mad(bounce.x, vis, direct.x), mad(bounce.y, vis, direct.y), mad(bounce.z, vis, direct.z));
+#if CLOUDS
                 source = Mul(gain, cloud);
                 source = float3(mad(direct.x, scatA.x, source.x), mad(direct.y, scatA.y, source.y), mad(direct.z, scatA.z, source.z));
+#else
+                source = Mul(direct, scatA);
+#endif
                 source = float3(mad(scatter.x, mist.x, source.x), mad(scatter.y, mist.y, source.y), mad(scatter.z, mist.z, source.z));
                 source = float3(mad(glowLit.x, vis, source.x), mad(glowLit.y, vis, source.y), mad(glowLit.z, vis, source.z));
             }
+#if CLOUDS
             float thick = Max3((cloud + scatA) + mist);
+#else
+            float thick = Max3(scatA + mist);
+#endif
             float3 sure = float3(rcp(max(1.0e-6f, ext.x)), rcp(max(1.0e-6f, ext.y)), rcp(max(1.0e-6f, ext.z)));
             if (t < capture && capture < next)
             {
@@ -1150,15 +1208,21 @@ void main(uint3 group : SV_GroupID, uint3 tid : SV_GroupThreadID)
                 light = float3(mad(s.x, fade.x, light.x), mad(s.y, fade.y, light.y), mad(s.z, fade.z, light.z));
                 fade = Mul(e, fade);
                 float mass = max(1.0e-12f, Max3(s));
+#if CLOUDS
                 float3 way = 0;
                 float inv = rcp(speed);
                 if (0.0f < speed) way = Mul(drift, inv);
+#endif
                 weightDist = mad(mass, t, weightDist);
                 weight = mass + weight;
+#if CLOUDS
                 motion = float3(mad(way.x, mass, motion.x), mad(way.y, mass, motion.y), mad(way.z, mass, motion.z));
+#endif
                 float f2 = Mul(fade.x, fade.x);
                 centre = mad(Mul(f2, f2), t - centre, centre);
+#if CLOUDS
                 weight2 = mass + weight2;
+#endif
             }
             if (1.0f > along2) step = min(nextGate, Mul(mad(0.1f, 1.0f - Max3(fade), 1.0f), nextRoom));
             step = max(0.1f, step);
@@ -1228,8 +1292,12 @@ void main(uint3 group : SV_GroupID, uint3 tid : SV_GroupThreadID)
     }
     float meanDist = 0.0f < weight ? MulZero(weightDist, rcp(weight)) : weightDist;
     depth = weight != 0.0f ? meanDist : depth;
+#if CLOUDS
     float3 mv = 0.0f < weight2 ? MulZero(motion, rcp(weight2)) : 0.0f;
     float3 at = float3(mad(depth, ray.x, eye.x), mad(depth, ray.y, eye.y), mad(depth, ray.z, eye.z)) + mv;
+#else
+    float3 at = float3(mad(depth, ray.x, eye.x), mad(depth, ray.y, eye.y), mad(depth, ray.z, eye.z));
+#endif
     at = float3(VIEW(0xc0) + at.x, VIEW(0xc4) + at.y, VIEW(0xc8) + at.z);
     float cw = VIEW(0x1dc) + mad(VIEW(0x1cc), at.z, mad(VIEW(0x1bc), at.y, MulZero(VIEW(0x1ac), at.x)));
     float cx = VIEW(0x1d0) + mad(VIEW(0x1c0), at.z, mad(VIEW(0x1b0), at.y, MulZero(VIEW(0x1a0), at.x)));
@@ -1238,8 +1306,10 @@ void main(uint3 group : SV_GroupID, uint3 tid : SV_GroupThreadID)
     float expo = EXPO(0x04);
     float3 final = MulZero(expo, light);
     float capF = max(0.05f, saturate(mad(capture, FOG(0xa10), FOG(0xa14))));
+#if !NAMED_VIEWS
     RWTexture2D<float4> lightOut = ResourceDescriptorHeap[TableIndex(table1, 0x200) & 0x0fffffff];
     RWTexture2D<float4> clearOut = ResourceDescriptorHeap[TableIndex(table1, 0x220) & 0x0fffffff];
+#endif
     lightOut[pixel] = float4(final, 0.0f);
     captureLightOut[pixel] = float4(MulZero(expo, outLight), 0.0f);
     fadeOut[pixel] = float4(left, 0.0f);

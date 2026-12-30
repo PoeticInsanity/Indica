@@ -12,16 +12,16 @@ using System.Windows.Media;
 namespace Coroq {
 internal sealed partial class Shell {
     string EnginePath { get { return demo ? @"C:\Program Files\Coroq\native\coroq-engine.exe" : Product.EngineIn(Engine.Folder); } }
-    string CheckedCache { get { return demo ? @"D:\Coroq\cache" : prefs.ActiveCache; } }
+    string CheckedCache { get { return demo ? @"C:\Coroq\cache" : prefs.ActiveCache; } }
     string CapabilitiesPath { get { return System.IO.Path.Combine(System.IO.Path.GetDirectoryName(GraphicsSettings.PathIn(LatestHome)),"capabilities.json"); } }
     static string SystemDrive { get { return (Environment.GetEnvironmentVariable("SystemDrive") ?? "C:").TrimEnd('\\'); } }
-    bool demoAslrOff;
+    bool demoAslrOff, demoGameModeOff;
     PcFacts pcFacts;
     Task<PcFacts> pcReading;
     GameEntry CheckedGame { get { return current ?? (prefs.library.Count > 0 ? prefs.library[0] : null); } }
     string CheckedGameFolder {
         get {
-            if (demo) return @"D:\XboxGames\Game\Content";
+            if (demo) return @"C:\XboxGames\Game\Content";
             var g = CheckedGame;
             try { return g == null || String.IsNullOrEmpty(g.path) ? null : System.IO.Path.GetDirectoryName(g.path); }
             catch (ArgumentException) { return null; }
@@ -38,12 +38,35 @@ internal sealed partial class Shell {
         SayChecks();
         if (!Locked && page == "setup") RenderPage(false);
     }
+    bool choicesReading;
+    async void LookForChoices() {
+        if (demo || pcFacts == null || pcReading != null || choicesReading) return;
+        choicesReading = true;
+        PcFacts now;
+        try { now = await Task.Run(() => PcReadiness.Choices()); }
+        finally { choicesReading = false; }
+        if (pcReading != null || pcFacts.ChosenAs(now)) return;
+        pcFacts = pcFacts.Choosing(now);
+        SayChecks();
+    }
+    internal static Func<HardwareCheck> CommitRowProbe;
     HardwareCheck CommitRow(long least = CommitAdvice.ManagedLeast) {
         if (SessionUsesCommit) return null;
         if (CommitRowProbe != null) return CommitRowProbe();
         return demo ? CommitAdvice.Check(32L << 30,64L << 30,52L << 30,new[]{@"?:\pagefile.sys"},locale) : CommitAdvice.Now(locale,least);
     }
     bool commitAccepted;
+    string filesAccepted;
+    bool FilesGate(GameEntry g,bool playNow,BenchRun run) {
+        if (demo || commitAccepted || filesAccepted == g.path || !GameFolder.Enabled) return false;
+        var row = GameFolder.Rows(GameFolder.Inspect(GameFolder.RootOf(g.path)),locale).FirstOrDefault(c => c.State == CheckState.Fail);
+        if (row == null) return false;
+        PlayLog(g,"game files missing, asked before the start");
+        AskFiles(row,g,delegate {
+            filesAccepted = g.path; PlayLog(g,"game files missing, played anyway"); Launch(g,playNow,run);
+        });
+        return true;
+    }
     bool CommitGate(GameEntry g,bool playNow,BenchRun run) {
         if (demo || commitAccepted) return false;
         var row = CommitRow();

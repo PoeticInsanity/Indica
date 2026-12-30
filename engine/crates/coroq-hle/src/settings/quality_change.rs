@@ -5,12 +5,11 @@ use std::sync::{Mutex, OnceLock};
 
 use super::{Opt, Pick, PlayerOption, Target, ffx_gi};
 
-const KEYS: [&str; 5] = [
+const KEYS: [&str; 4] = [
     ffx_gi::KEY,
     "lighting_quality",
     "mirror_quality",
     "particle_quality",
-    "reflection_quality",
 ];
 const LIMIT: u32 = 256;
 

@@ -4,13 +4,17 @@
 use super::AmdArch;
 use super::translator::Translator;
 use crate::host::vendor_profile::{self, Lever};
-use coroq_shader::emit::{AmdProfile, Generation};
+use coroq_shader::emit::{AmdProfile, Generation, was};
 use std::sync::OnceLock;
 
 #[cfg(test)]
 mod masked_drops;
 #[cfg(test)]
 pub(super) mod pictures;
+#[cfg(test)]
+mod replacements;
+
+pub(crate) const REPLACE_EXCLUDED: [&str; 3] = ["191ecaed66eea3b1", "2561af9577c47289", "a1bf269d5b19f025"];
 
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
 struct Options {
@@ -46,6 +50,7 @@ pub(crate) fn configure(vendor: u32, device: u32) {
         );
     }
     coroq_shader::emit::set_amd_profile(profile);
+    coroq_shader::emit::set_host_conservative(vendor_profile::mesh_conservative((vendor, device)));
     let _ = OPTIONS.set(options);
 }
 
@@ -159,7 +164,7 @@ pub(crate) fn skip_walk() -> bool {
 }
 
 fn dialect(t: Translator, p: AmdProfile) -> u8 {
-    if t == Translator::Current { p.key() } else { 0 }
+    if t == Translator::Current { was::amd(p.key()) } else { 0 }
 }
 
 pub(super) fn rules(t: Translator, p: AmdProfile, base: [u8; 32]) -> [u8; 32] {
@@ -169,7 +174,7 @@ pub(super) fn rules(t: Translator, p: AmdProfile, base: [u8; 32]) -> [u8; 32] {
     }
     let mut h = blake3::Hasher::new();
     h.update(b"AMD DXIL");
-    h.update(coroq_shader::emit::amd_sources());
+    h.update(&was::digest(coroq_shader::emit::amd_sources()));
     h.update(&[key]);
     h.update(&base);
     *h.finalize().as_bytes()
@@ -181,11 +186,11 @@ pub(super) fn feed_context(h: &mut blake3::Hasher, t: Translator) {
         h.update(b"AMD PSO");
         h.update(&[key, u8::from(roots())]);
         if key != 0 {
-            h.update(coroq_shader::emit::amd_sources());
+            h.update(&was::digest(coroq_shader::emit::amd_sources()));
         }
         if roots() {
             const HOST: [u8; 32] = include!(concat!(env!("OUT_DIR"), "/amd_host.rs"));
-            h.update(&HOST);
+            h.update(&was::digest(&HOST));
         }
     }
 }

@@ -7,7 +7,12 @@ using System.Linq;
 namespace Coroq {
 internal static partial class GameMenu {
     internal static MenuSetting Find(string key) { return Settings.FirstOrDefault(s => s.Key == key); }
+    internal static MenuSetting Swept(string key) {
+        var pick = SwitchKeys.Find(key);
+        return Find(key) ?? (pick == null ? null : new MenuSetting { Key = key, Env = pick.Env, Choices = pick.Words, Switch = true });
+    }
     internal static string Chosen(GraphicsSettings g,MenuSetting s) {
+        if (s.Switch) return g.SwitchWord(s.Key);
         switch (s.Key) {
             case "frame_rate": {
                 string rate = g.MenuFrameRate;
@@ -43,6 +48,7 @@ internal static partial class GameMenu {
     }
     internal static void Choose(GraphicsSettings g,MenuSetting s,string choice) {
         if (choice != null && !s.Choices.Contains(choice)) throw new ArgumentException(s.Key + ": " + choice);
+        if (s.Switch) { g.SetSwitch(s.Key,choice); return; }
         switch (s.Key) {
             case "frame_rate": g.MenuFrameRate = choice == "unlocked" ? "0" : choice; break;
             case "upscaler": g.Upscaler = choice ?? "off"; break;

@@ -9,23 +9,30 @@ use super::{
 };
 use crate::emit::shader::{ROOT_CBV_SPACE, SLOT_SHIFTS, SLOT_STRIDES, SLOT_TABLES};
 use branches::Branches;
+pub(crate) use early::{sizes_once, tables_early, without_early_asks};
 pub(crate) use gates::{Gated, lighting_gates};
 pub(crate) use guard_joins::loop_guard_join;
 #[cfg(test)]
 pub(crate) use lds_strip::TEST_WRITE_ONLY_LDS_STRIP;
 pub(crate) use lds_strip::write_only_lds_strip;
-pub(crate) use ranges::Group;
+pub(crate) use ranges::{Group, without_ranges_by_bits};
+#[cfg(test)]
+pub(crate) use ranges::by_bits;
 pub(crate) use stores::fixed_lds_stores;
+pub(crate) use waits::{Trade, Waits, fewer_waits_on, with_every_wait, with_needed_waits};
+pub(crate) use zero_tests::with_every_zero_test;
 
 mod branches;
-mod flow;
+mod early;
 #[cfg(test)]
-mod flow_tests;
+mod early_tests;
+mod flow;
 mod gates;
 mod guard_joins;
 #[cfg(test)]
 mod guard_joins_tests;
 mod guarded;
+pub(crate) mod lane_reads;
 mod lds_strip;
 #[cfg(test)]
 mod lds_strip_tests;
@@ -34,21 +41,26 @@ mod licm;
 mod licm_tests;
 mod more;
 mod nests;
+pub(crate) mod own_lights;
 mod place;
 mod ranges;
+#[cfg(test)]
+mod ranges_bits_tests;
 #[cfg(test)]
 mod ranges_tests;
 mod stores;
 #[cfg(test)]
 mod stores_tests;
-#[cfg(test)]
-mod reduction_tests;
 mod road;
 mod rr_strip;
 mod table;
-mod wide;
+mod waits;
 #[cfg(test)]
-mod wide_tests;
+mod waits_tests;
+mod wide;
+mod zero_tests;
+#[cfg(test)]
+mod zero_tests_tests;
 
 pub const DEAD: u32 = 1;
 pub const FOLD: u32 = 2;
@@ -81,6 +93,9 @@ pub const BARRIERS: u32 = 1 << 26;
 pub const RANGES: u32 = 1 << 27;
 pub const GUARDS: u32 = 1 << 28;
 pub const LICM: u32 = 1 << 29;
+pub const EARLY: u32 = 1 << 30;
+pub const SIZES: u32 = 1 << 31;
+pub const ASKS: u32 = EARLY | SIZES;
 pub const MORE: u32 = WATERFALL
     | WIDE
     | SCAN
@@ -94,14 +109,25 @@ pub const MORE: u32 = WATERFALL
     | BARRIERS;
 const MORE_IN_ROUNDS: u32 = SELECT_TREES | WIDE | HEAP_HOIST | WAVE_UNIFORM | WATERFALL | SCAN;
 
+thread_local! {
+    static REDUCTIONS_OFF: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+pub(crate) fn without_reductions<T>(f: impl FnOnce() -> T) -> T {
+    crate::emit::held_while(&REDUCTIONS_OFF, f)
+}
+
 pub(crate) fn reductions() -> u32 {
     static PASSES: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    if REDUCTIONS_OFF.get() {
+        return 0;
+    }
     *PASSES.get_or_init(|| reduction_mask(|name| std::env::var(name).ok()))
 }
 
 fn reduction_mask(value: impl Fn(&str) -> Option<String>) -> u32 {
     [
-        ("COROQ_SHADER_GUARDED_VALUES", GUARDED_VALUES, false),
+        ("COROQ_SHADER_GUARDED_VALUES", GUARDED_VALUES, true),
         ("COROQ_SHADER_HEAP_SIGN", HEAP_SIGN, false),
         ("COROQ_SHADER_TABLE_BASE", TABLE_BASE, false),
         ("COROQ_SHADER_WIDE_READS", WIDE_READS, false),
@@ -119,7 +145,8 @@ fn reduction_mask(value: impl Fn(&str) -> Option<String>) -> u32 {
     .fold(0, |set, (_, bit, _)| set | bit)
 }
 
-pub const MODULE: u32 = DEAD | FOLD | REUSE | FACTS | LOADS | FIXED | HOIST | BOUNDS | RANGES | GUARDS | LICM | MORE;
+pub const MODULE: u32 =
+    DEAD | FOLD | REUSE | FACTS | LOADS | FIXED | HOIST | BOUNDS | RANGES | GUARDS | LICM | ASKS | MORE;
 pub const ALL: u32 = MODULE | FIRST | NARROW;
 pub const DEFAULT: u32 = ALL & !MORE;
 
@@ -261,19 +288,10 @@ fn broken(which: u8) -> bool {
 }
 
 pub(crate) fn handle_index_kind() -> bool {
-    #[cfg(test)]
-    if let Some(on) = TEST_HANDLE_INDEX_KIND.get() {
-        return on;
-    }
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| {
         std::env::var_os("COROQ_HANDLE_INDEX_KIND").is_none_or(|v| v.to_str().map(str::trim) != Some("0"))
     })
-}
-
-#[cfg(test)]
-thread_local! {
-    pub(crate) static TEST_HANDLE_INDEX_KIND: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
 }
 
 fn derivatives_per_lane() -> bool {
@@ -294,6 +312,9 @@ thread_local! {
 
 const UNIFORM_INDEX: u8 = 1;
 const NONUNIFORM_INDEX: u8 = 2;
+
+const BY_LANE: [i64; 23] =
+    [60, 61, 64, 81, 83, 84, 85, 86, 110, 111, 112, 116, 117, 121, 122, 123, 135, 136, 165, 166, 167, 222, 255];
 
 fn fuse(kinds: &mut Option<Vec<u8>>, i: u32, v: V) -> bool {
     let (Some(kinds), V::Inst(j)) = (kinds.as_mut(), v) else {
@@ -386,9 +407,22 @@ impl Module {
         let passes = if crate::emit::exact::on(crate::emit::exact::Piece::Bounds) { passes } else { passes & !BOUNDS };
         let passes = if ranges::ranges_on() { passes } else { passes & !RANGES };
         let passes = if licm::licm_on() { passes } else { passes & !LICM };
+        let passes = if tables_early() { passes } else { passes & !EARLY };
+        let passes = if sizes_once() { passes } else { passes & !SIZES };
         self.rounds(passes, branches, wave32);
         if passes & HOIST != 0 && self.hoist(passes & LICM != 0) && passes & (REUSE | FIXED) != 0 {
             self.merge(passes);
+        }
+        if passes & GUARDED_VALUES != 0 && passes & DEAD != 0 && self.guarded_values() {
+            self.rounds(passes, branches, wave32);
+        }
+        if passes & EARLY != 0 && self.ask_tables_early() {
+            crate::emit::fired("TABLES-EARLY");
+            self.rounds(passes, branches, wave32);
+        }
+        if passes & SIZES != 0 && self.ask_sizes_once() {
+            crate::emit::fired("SIZES-ONCE");
+            self.rounds(passes, branches, wave32);
         }
         if passes & FLOW != 0 && self.flow(passes) {
             self.rounds(passes, branches, wave32);
@@ -402,16 +436,21 @@ impl Module {
         if passes & (FOLD | DEAD) == (FOLD | DEAD) && loop_guard_join() && self.join_loop_guards() {
             self.rounds(passes, branches, wave32);
         }
+        if passes & (FOLD | DEAD) == (FOLD | DEAD) && self.drop_proved_zero_tests() {
+            crate::emit::fired("ZERO-TESTS");
+            self.drop_dead();
+        }
         if passes & (DIAMONDS | LINEAR) != 0 {
+            self.more_blocks(passes);
+        }
+        if wave32 && passes & (FOLD | DEAD) == (FOLD | DEAD) && own_lights::own_lights_on() && self.own_lights() {
+            self.rounds(passes, branches, wave32);
             self.more_blocks(passes);
         }
         if branches == Branches::Plain && passes & FOLD != 0 {
             self.branch_on_plain_conditions();
         }
         if passes & DEAD != 0 {
-            if passes & GUARDED_VALUES != 0 {
-                self.guarded_values();
-            }
             if passes & (HEAP_SIGN | TABLE_BASE) != 0 {
                 self.table_words(passes);
             }
@@ -563,6 +602,16 @@ impl Module {
             idom,
             depth,
         }
+    }
+
+    fn made_in(&self, tree: &Tree) -> Vec<usize> {
+        let mut made = vec![usize::MAX; self.insts.len()];
+        for &b in &tree.order {
+            for &i in self.blocks[b].phis.iter().chain(&self.blocks[b].body) {
+                made[i as usize] = b;
+            }
+        }
+        made
     }
 
     fn dominates(idom: &[usize], a: usize, mut b: usize) -> bool {
@@ -1065,14 +1114,7 @@ impl Module {
     }
 
     fn fixed_read(&self, i: u32, every: bool) -> bool {
-        let call = |v: V, name: &str| -> Option<&[V]> {
-            let V::Inst(a) = v else { return None };
-            let Op::Call(f, args) = &self.insts[a as usize].op else {
-                return None;
-            };
-            (self.funcs[*f as usize].name == name).then_some(&args[..])
-        };
-        let Op::Call(f, args) = &self.insts[i as usize].op else {
+        let Op::Call(f, _) = &self.insts[i as usize].op else {
             return false;
         };
         let name = self.funcs[*f as usize].name.as_str();
@@ -1080,26 +1122,35 @@ impl Module {
         if !(name.starts_with("rawBufferLoad") || name.starts_with("bufferLoad")) {
             return false;
         }
-        if every {
-            return true;
-        }
-        let binding = || -> Option<bool> {
-            let annotated = call(*args.get(1)?, "dx.op.annotateHandle")?;
-            let made = call(*annotated.get(1)?, "dx.op.createHandleFromBinding")?;
-            let V::Const(bind) = *made.get(1)? else {
+        every || self.fixed_table(i).is_some()
+    }
+
+    fn fixed_table(&self, i: u32) -> Option<u8> {
+        let call = |v: V, name: &str| -> Option<&[V]> {
+            let V::Inst(a) = v else { return None };
+            let Op::Call(f, args) = &self.insts[a as usize].op else {
                 return None;
             };
-            let Const::Aggregate(fields) = &self.consts[bind as usize].1 else {
-                return None;
-            };
-            let field = |n: usize| match self.consts[*fields.get(n)? as usize].1 {
-                Const::Int(x) => Some(x as u64 & 0xffff_ffff),
-                _ => None,
-            };
-            let tables = [SLOT_TABLES, SLOT_SHIFTS, SLOT_STRIDES].map(u64::from);
-            Some(tables.contains(&field(0)?) && field(2)? == u64::from(ROOT_CBV_SPACE) && field(3)? == 0)
+            (self.funcs[*f as usize].name == name).then_some(&args[..])
         };
-        binding().unwrap_or(false)
+        let Op::Call(_, args) = &self.insts[i as usize].op else {
+            return None;
+        };
+        let annotated = call(*args.get(1)?, "dx.op.annotateHandle")?;
+        let made = call(*annotated.get(1)?, "dx.op.createHandleFromBinding")?;
+        let V::Const(bind) = *made.get(1)? else {
+            return None;
+        };
+        let Const::Aggregate(fields) = &self.consts[bind as usize].1 else {
+            return None;
+        };
+        let field = |n: usize| match self.consts[*fields.get(n)? as usize].1 {
+            Const::Int(x) => Some(x as u64 & 0xffff_ffff),
+            _ => None,
+        };
+        let register = field(0)?;
+        let table = [SLOT_TABLES, SLOT_SHIFTS, SLOT_STRIDES].into_iter().find(|&t| u64::from(t) == register)?;
+        (field(2)? == u64::from(ROOT_CBV_SPACE) && field(3)? == 0).then_some(table)
     }
 
     fn key(&self, i: u32) -> Option<Key> {
@@ -1519,6 +1570,12 @@ impl Module {
     }
 
     fn drop_dead(&mut self) {
+        self.sweep();
+        self.drop_unused_functions();
+        self.drop_unused_tables();
+    }
+
+    fn sweep(&mut self) {
         let effects = self.effects();
         let reached = self.reached();
         let live = self.alive(&effects, &reached);
@@ -1531,8 +1588,6 @@ impl Module {
                 blk.phis.clear();
             }
         }
-        self.drop_unused_functions();
-        self.drop_unused_tables();
     }
 
     fn alive(&self, effects: &[Effect], reached: &[bool]) -> Vec<bool> {
@@ -1567,33 +1622,73 @@ impl Module {
         live
     }
 
+    fn live_calls(&self) -> Vec<(u32, i64)> {
+        let reached = self.reached();
+        let alive = self.alive(&self.effects(), &reached);
+        let all = (0..self.blocks.len()).filter(|&b| reached[b]).flat_map(|b| &self.blocks[b].body);
+        all.filter(|&&i| alive[i as usize]).filter_map(|&i| self.op_code(i).map(|c| (i, c))).collect()
+    }
+
+    pub(crate) fn names_a_lane(&self) -> bool {
+        self.live_calls().iter().any(|(_, c)| BY_LANE.contains(c))
+    }
+
+    pub(crate) fn reads_what_others_write(&self) -> bool {
+        const TEXTURE_LOAD: i64 = 66;
+        const TEXTURE_STORE: i64 = 67;
+        const BUFFER_LOAD: i64 = 68;
+        const RAW_LOAD: i64 = 139;
+        const COUNTER: i64 = 70;
+        const ATOMIC: i64 = 78;
+        const EXCHANGE: i64 = 79;
+        let calls = self.live_calls();
+        let kind = |i: u32| self.op_args(i).get(1).and_then(|&h| self.view_kind(h)).map(|(kind, _)| kind);
+        let written = |i: u32| kind(i).is_none_or(|k| k & 0x1000 != 0);
+        let its_own = |i: u32| {
+            let Some(shape) = kind(i).map(|k| k & 0xFF) else { return false };
+            let args = self.op_args(i);
+            args[6..].iter().all(|&v| self.undef_value(v) || self.int_value(v) == Some(0))
+                && calls
+                    .iter()
+                    .filter(|&&(s, c)| c == TEXTURE_STORE && kind(s).is_none_or(|k| k & 0xFF == shape))
+                    .all(|&(s, _)| self.op_args(s)[2..5] == args[3..6])
+        };
+        calls.iter().any(|&(i, c)| match c {
+            TEXTURE_LOAD => written(i) && !its_own(i),
+            BUFFER_LOAD | RAW_LOAD => written(i),
+            COUNTER | ATOMIC | EXCHANGE => true,
+            _ => false,
+        })
+    }
+
+    pub(super) fn view_kind(&self, handle: V) -> Option<(i64, i64)> {
+        let V::Inst(a) = handle else { return None };
+        let Op::Call(f, args) = &self.insts[a as usize].op else {
+            return None;
+        };
+        if self.funcs[*f as usize].name != "dx.op.annotateHandle" {
+            return None;
+        }
+        let V::Const(props) = *args.get(2)? else {
+            return None;
+        };
+        let Const::Aggregate(fields) = &self.consts[props as usize].1 else {
+            return None;
+        };
+        match (
+            &self.consts[fields[0] as usize].1,
+            &self.consts[fields[1] as usize].1,
+        ) {
+            (Const::Int(kind), Const::Int(components)) => Some((*kind, *components)),
+            _ => None,
+        }
+    }
+
     pub(crate) fn usage(&self) -> Usage {
         let mut u = Usage::default();
         let reached = self.reached();
         let wide = |ty: Ty| self.types[ty.0 as usize] == TypeDef::Int(64);
         let narrow = |ty: Ty| matches!(self.types[ty.0 as usize], TypeDef::Half | TypeDef::Int(16));
-        let annotation = |h: V| -> Option<(i64, i64)> {
-            let V::Inst(a) = h else { return None };
-            let Op::Call(f, args) = &self.insts[a as usize].op else {
-                return None;
-            };
-            if self.funcs[*f as usize].name != "dx.op.annotateHandle" {
-                return None;
-            }
-            let V::Const(props) = *args.get(2)? else {
-                return None;
-            };
-            let Const::Aggregate(fields) = &self.consts[props as usize].1 else {
-                return None;
-            };
-            match (
-                &self.consts[fields[0] as usize].1,
-                &self.consts[fields[1] as usize].1,
-            ) {
-                (Const::Int(kind), Const::Int(components)) => Some((*kind, *components)),
-                _ => None,
-            }
-        };
         for (_, blk) in self.blocks.iter().enumerate().filter(|(b, _)| reached[*b]) {
             for &i in blk.phis.iter().chain(&blk.body) {
                 let inst = &self.insts[i as usize];
@@ -1616,7 +1711,7 @@ impl Module {
                 } else if name.starts_with("atomic") && name.ends_with(".i64") {
                     u.atomic64 = true;
                 } else if name.starts_with("textureLoad") || name.starts_with("bufferLoad") {
-                    u.typed_uav_loads |= args.get(1).and_then(|&h| annotation(h)).is_none_or(
+                    u.typed_uav_loads |= args.get(1).and_then(|&h| self.view_kind(h)).is_none_or(
                         |(kind, components)| kind & 0x1000 != 0 && components >> 8 & 0xff > 1,
                     );
                 }
@@ -1657,7 +1752,7 @@ impl Module {
             used[old - 1]
         });
         let renumber = |v: V| match v {
-            V::Global(g) if used[g as usize] => V::Global(new[g as usize]),
+            V::Global(g) if used.get(g as usize) == Some(&true) => V::Global(new[g as usize]),
             v => v,
         };
         for inst in &mut self.insts {
@@ -1704,7 +1799,7 @@ impl Module {
             .collect();
         for inst in &mut self.insts {
             if let Op::Call(f, _) = &mut inst.op
-                && used[*f as usize]
+                && used.get(*f as usize) == Some(&true)
             {
                 *f = new[*f as usize];
             }
@@ -1719,7 +1814,7 @@ impl Module {
 
 #[cfg(test)]
 mod tests {
-    use super::{HOIST, MODULE, Op};
+    use super::{EARLY, HOIST, MODULE, MORE, Op};
     use crate::emit::bitcode::{Attr, Bin, Cast, Module, Term, V, pred};
     use crate::emit::shader::{SLOT_TABLES, Shader};
 
@@ -1860,7 +1955,7 @@ mod tests {
             keep(s, header, x);
             header
         });
-        made.s.m.optimise(MODULE);
+        made.s.m.optimise(MODULE & !(MORE | EARLY));
         check_ssa(&made.s.m);
         assert_eq!(calls_in(&made.s.m, made.pre, "dx.op.rawBufferLoad.f32"), 1);
     }
@@ -2027,6 +2122,30 @@ mod pass_tests {
         m.terminate(b, Term::Ret);
         m.optimise(DEAD);
         assert_eq!(body(&m, b), 3, "the load, the add and the store");
+        m.write();
+    }
+
+    #[test]
+    fn a_second_clean_up_passes_over_what_the_first_dropped() {
+        let Kit { mut m, b, reads, writes, .. } = kit();
+        let i32t = m.int(32);
+        let fty = m.func_ty(i32t, vec![i32t, i32t]);
+        let last = m.function("dx.op.unary.i32", fty, Some(Attr::ReadNone), false);
+        let one = m.i32(1);
+        let [near, far] = ["near", "far"].map(|name| m.constant_global(name, one));
+        m.call(b, last, vec![one, one]);
+        m.load(b, far);
+        let read = m.call(b, reads, vec![one, one]);
+        let row = m.load(b, near);
+        let gone = m.call(b, writes, vec![read, row]);
+        m.call(b, writes, vec![one, one]);
+        m.terminate(b, Term::Ret);
+        m.optimise(DEAD);
+        assert_eq!((m.funcs.len(), m.globals.len()), (3, 1), "the read, the write, the program; the table that is read");
+        m.blocks[b].body.retain(|&i| V::Inst(i) != gone);
+        m.optimise(DEAD);
+        assert_eq!((m.funcs.len(), m.globals.len()), (2, 0));
+        assert_eq!(stores(&m, b), [[one, one]]);
         m.write();
     }
 
@@ -2342,7 +2461,7 @@ mod pass_tests {
         let q = m.phi(join, i32t);
         m.set_phi(q, vec![(p, meet), (y, other)]);
         m.call(join, writes, vec![q, q]);
-        m.optimise(ALL);
+        m.optimise(DEFAULT);
         assert!(matches!(m.blocks[then].term, Some(Term::Br(t)) if t == deep));
         assert_eq!(stores(&m, meet), [[x, x]]);
         assert!(m.blocks[meet].phis.is_empty());

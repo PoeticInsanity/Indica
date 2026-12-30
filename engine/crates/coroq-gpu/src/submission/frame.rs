@@ -19,7 +19,10 @@ pub use displayed::{
     choice_offered as cap_frames_offered, forced as cap_frames_forced, pictures_now,
     set_setting as set_cap_frames, setting as cap_frames_setting,
 };
-pub(crate) use displayed::{displayed_cap, title_rate_allowed};
+pub(crate) use displayed::{
+    cap_beside_the_middle, displayed_cap, least_refresh, limit_holds, on_a_slow_screen, refresh_holds,
+    screen_holds, title_rate_allowed,
+};
 pub(crate) use flip_pace::note_vsync;
 
 const WAIT_EXPIRED: HRESULT = S_FALSE;
@@ -39,6 +42,7 @@ struct Pacer {
     guest_interval: Duration,
     cap: Option<Duration>,
     displayed: Option<displayed::Limit>,
+    drawn: Duration,
     asked: Option<displayed::Asked>,
     live: Option<live::Live>,
     vrr: Option<u32>,
@@ -49,8 +53,12 @@ struct Pacer {
 }
 
 impl Pacer {
+    fn unsynced(&self) -> Duration {
+        test_interval().or(self.cap).unwrap_or(self.guest_interval)
+    }
+
     fn paced(&self) -> Duration {
-        let paced = test_interval().or(self.cap).unwrap_or(self.guest_interval);
+        let paced = self.unsynced();
         self.synced.map_or(paced, |least| paced.max(least))
     }
 
@@ -202,6 +210,16 @@ pub(crate) fn limit_us() -> u32 {
     flip_pace::limit_us(Duration::from_micros(u64::from(interval_us())))
 }
 
+pub(crate) fn slowed_unseen() -> bool {
+    let of_an_image = paced_interval() / pictures_now();
+    in_background(of_an_image) > of_an_image + Duration::from_micros(1)
+}
+
+#[cfg(test)]
+pub(crate) fn slowed_unseen_for_test(slowed: bool) {
+    UNSEEN_NS.store(if slowed { 1_000_000_000 } else { 0 }, Ordering::Release);
+}
+
 fn test_interval() -> Option<Duration> {
     static TEST: LazyLock<Option<Duration>> = LazyLock::new(|| {
         let hz = std::env::var("COROQ_FRAME_HZ").ok()?.trim().parse::<u32>().ok().filter(|hz| (5..=120).contains(hz))?;
@@ -217,6 +235,7 @@ static PACER: LazyLock<Mutex<Pacer>> = LazyLock::new(|| {
         guest_interval: BASE_INTERVAL,
         cap: None,
         displayed: None,
+        drawn: Duration::ZERO,
         asked: None,
         live: None,
         vrr: None,
@@ -424,6 +443,11 @@ pub(crate) fn paced_interval() -> Duration {
     lock_pacer().paced()
 }
 
+#[cfg(test)]
+pub(crate) fn counts_what_is_shown_for_test() {
+    lock_pacer().refresh_generation();
+}
+
 fn lock_pacer() -> std::sync::MutexGuard<'static, Pacer> {
     PACER.lock().unwrap_or_else(|e| e.into_inner())
 }
@@ -469,7 +493,7 @@ fn reselect() {
     lock_pacer().reselect(enabled);
 }
 
-const HELD_BY_US: [u32; 5] = [20, 75, 90, 120, 144];
+const HELD_BY_US: [u32; 6] = [20, 75, 80, 90, 120, 144];
 
 pub fn held_by_us(rate: f64) -> Option<Duration> {
     HELD_BY_US.iter().find(|&&fps| rate == f64::from(fps)).map(|&fps| Duration::from_nanos(1_000_000_000 / u64::from(fps)))
@@ -486,6 +510,7 @@ fn clock_cap(rate: Option<f64>, forced: bool, hold: bool) -> Option<Duration> {
 pub fn set_cap(cap: Option<Duration>) {
     let mut c = lock_pacer();
     c.displayed = None;
+    c.drawn = Duration::ZERO;
     c.asked = None;
     c.change_cap(cap);
 }
@@ -620,6 +645,7 @@ fn begun() -> u64 {
     crate::host::tick();
     crate::textures::resource::reap_evicted_held();
     crate::diag::stall::start();
+    crate::raytracing::absent::told::image();
     crate::presentation::reflex::submit_begin();
     frame
 }
@@ -650,7 +676,7 @@ pub(crate) extern "system" fn wait(
         let base = c.base();
         INTERVAL_US.store(base.as_micros().min(u128::from(u32::MAX)) as u32, Ordering::Relaxed);
         let previous = LAST_TICK[index].load(Ordering::Relaxed);
-        let generating = flip && displayed::generating();
+        let generating = flip && displayed::adding();
         let interval = if flip {
             let hold_ns = if generating || adaptive_holding() { 0 } else { VBLANK_HOLD_NS.load(Ordering::Acquire) };
             c.flip_period(previous, hold_ns)
@@ -719,6 +745,9 @@ pub(crate) extern "system" fn wait(
         if !plan.extra.is_zero() {
             lock_pacer().clocks[index].finish_hold(&plan, now);
         }
+    }
+    if flip && !poll {
+        crate::host::turn_waited(blocked);
     }
     let wait_us = blocked.as_micros() as u64;
     crate::diag::frame_waits::slept(wait_us);
@@ -800,6 +829,7 @@ mod tests {
             guest_interval: interval,
             cap: None,
             displayed: None,
+            drawn: Duration::ZERO,
             asked: None,
             live: None,
             vrr: None,
@@ -935,7 +965,7 @@ mod tests {
 
     #[test]
     fn each_limit_of_the_menu_is_kept_whatever_the_title_asks_for() {
-        for fps in [20_u32, 30, 40, 60, 75, 90, 120, 144] {
+        for fps in [20_u32, 30, 40, 60, 75, 80, 90, 120, 144] {
             let asked = Duration::from_micros(1_000_000 / u64::from(fps.clamp(30, 60)));
             for displayed in [true, false] {
                 let mut c = pacer_at(Instant::now(), asked);
@@ -944,6 +974,54 @@ mod tests {
                 assert!((kept - f64::from(fps)).abs() < 0.01, "{fps} counted as displayed {displayed}: {kept}");
             }
         }
+    }
+
+    fn tenths(c: &Pacer) -> (f64, bool) {
+        ((1e10 / c.paced().as_nanos() as f64).round() / 10.0, c.held_under_the_refresh())
+    }
+
+    #[test]
+    fn the_lower_of_the_player_s_limit_and_the_variable_refresh_one_is_kept() {
+        let kept = |fps: f64, displayed: bool| {
+            let mut c = Pacer { vrr: displayed::vrr_limit(144, 1), ..pacer_at(Instant::now(), Duration::from_micros(33_333)) };
+            c.select_rate(Some(fps), false, true, displayed);
+            [0, 1, 3].map(|generated| {
+                c.series(generated);
+                assert!((tenths(&c).0 - c.allows(generated).unwrap()).abs() < 0.1, "{fps}, {generated} generated");
+                tenths(&c)
+            })
+        };
+        let (own, refresh) = (|fps: f64| (fps, false), |fps: f64| (fps, true));
+        let alone = [138.2, 69.1, 34.6].map(refresh);
+        for (fps, rendered, displayed) in [
+            (30.0, [30.0; 3].map(own), [30.0, 15.0, 7.5].map(own)),
+            (60.0, [own(60.0), own(60.0), refresh(34.6)], [60.0, 30.0, 15.0].map(own)),
+            (120.0, [own(120.0), refresh(69.1), refresh(34.6)], [120.0, 60.0, 30.0].map(own)),
+            (144.0, alone, alone),
+            (1000.0, alone, alone),
+        ] {
+            assert_eq!(kept(fps, false), rendered, "{fps} rendered");
+            assert_eq!(kept(fps, true), displayed, "{fps} displayed");
+        }
+    }
+
+    #[test]
+    fn a_limit_changed_in_play_leaves_the_lower_one_in_force() {
+        let mut c = pacer_at(Instant::now(), Duration::from_micros(33_333));
+        let mut now = |vrr: bool, fps: f64, displayed: bool, generated: u32| {
+            c.vrr = displayed::vrr_limit(144, 1).filter(|_| vrr);
+            c.select_rate(Some(fps), false, true, displayed);
+            c.reselect(displayed);
+            c.series(generated);
+            tenths(&c)
+        };
+        assert_eq!(now(false, 30.0, false, 1), (30.0, false));
+        assert_eq!(now(true, 30.0, false, 1), (30.0, false), "the variable refresh limit turned on");
+        assert_eq!(now(true, 60.0, false, 3), (34.6, true), "a higher limit");
+        assert_eq!(now(true, 60.0, true, 3), (15.0, false), "the images shown counted instead");
+        assert_eq!(now(true, 1000.0, true, 1), (69.1, true), "no limit of the player's");
+        assert_eq!(now(true, 30.0, true, 1), (15.0, false));
+        assert_eq!(now(false, 30.0, true, 1), (15.0, false), "the variable refresh limit turned off");
     }
 
     #[test]
@@ -972,6 +1050,37 @@ mod tests {
         c.screen = None;
         c.keep_under_the_screen(3);
         assert_eq!(paced(&c), 60.0);
+    }
+
+    #[test]
+    fn beside_the_image_in_the_middle_dynamic_comes_down_to_what_a_synced_screen_holds() {
+        let mut c = pacer_at(Instant::now(), Duration::ZERO);
+        let most = |c: &Pacer| c.cap_beside_the_middle().map(|cap| cap.most_generated(5));
+        assert_eq!(most(&c), None, "no limit and no screen waited for");
+        for (refresh, each, paced) in [(240, 3, 29.9), (144, 1, 35.9), (360, 5, 29.9)] {
+            c.screen = displayed::screen_limit(refresh, 1, false);
+            c.keep_under_the_screen(if refresh == 360 { 0 } else { 11 });
+            assert_eq!((c.synced, most(&c)), (None, Some(each)), "{refresh} Hz, not held under the screen yet");
+            c.keep_under_the_screen(2 * each + 1);
+            assert_eq!((1e10 / c.paced().as_nanos().max(1) as f64).round() / 10.0, paced, "{refresh} Hz");
+            assert_eq!(most(&c), Some(each), "{refresh} Hz, held");
+        }
+        c.select_rate(Some(120.0), false, true, true);
+        assert_eq!(most(&c), Some(1), "a limit of the pictures shown under the screen's");
+    }
+
+    #[test]
+    fn a_slow_screen_holds_the_title_at_half_its_refresh_only_with_the_image_in_the_middle() {
+        use displayed::{LEAST_CALCULATED, LEAST_ON_A_SLOW_SCREEN};
+        let mut c = pacer_at(Instant::now(), Duration::ZERO);
+        c.screen = displayed::screen_limit(50, 1, false);
+        let mut held = |generated: u32, least: u32| {
+            c.keep_under_it(generated, least);
+            c.synced.map(|step| (1e10 / step.as_nanos() as f64).round() / 10.0)
+        };
+        assert_eq!(held(1, LEAST_CALCULATED), None, "a generator alone");
+        assert_eq!(held(1, LEAST_ON_A_SLOW_SCREEN), Some(24.9), "no picture queues in front of the screen");
+        assert_eq!([0, 3].map(|generated| held(generated, LEAST_ON_A_SLOW_SCREEN)), [None; 2]);
     }
 
     #[test]
@@ -1153,6 +1262,93 @@ mod tests {
             step(&mut c, 20, false);
         }
         assert_eq!(step(&mut c, 20, false).extra, Duration::from_micros(600));
+    }
+
+    #[test]
+    fn the_image_in_the_middle_counts_in_a_limit_while_it_is_shown() {
+        use crate::presentation::middle_image;
+        use crate::submission::draw::title_for_test::{in_a_process_of_its_own, is_the_child};
+        if !is_the_child() {
+            return in_a_process_of_its_own(module_path!(), "the_image_in_the_middle_counts_in_a_limit_while_it_is_shown", false);
+        }
+        let now = || {
+            lock_pacer().refresh_generation();
+            (pictures_now(), displayed::adding(), paced_interval())
+        };
+        let (one, two) = (Duration::from_nanos(16_666_667), Duration::from_nanos(33_333_334));
+        set_rate(Some(60.0), false);
+        assert_eq!(now(), (1, false, one));
+        middle_image::may_follow(true);
+        assert_eq!(now(), (1, false, one), "none is drawn yet");
+        middle_image::drawn(11.0);
+        assert_eq!(now(), (2, true, two));
+        assert_eq!([0, 1].map(title_rate_allowed).map(|rate| rate.map(f64::round)), [Some(60.0), Some(30.0)]);
+        middle_image::may_follow(false);
+        assert_eq!(now(), (1, false, one));
+        middle_image::may_follow(true);
+        set_cap_frames(false);
+        set_rate(Some(120.0), false);
+        assert_eq!(now().2, held_by_us(120.0).unwrap(), "the player's limit is on the game's own images");
+        middle_image::may_follow(false);
+        set_rate(Some(1000.0), false);
+        let waits_for_a_screen = || screen_waited_for(Some((60, 1)), false, None);
+        waits_for_a_screen();
+        assert_eq!((now(), under_the_screen()), ((1, false, Duration::ZERO), false), "the screen alone holds the game");
+        middle_image::may_follow(true);
+        waits_for_a_screen();
+        let two_refreshes_and_a_hair = Duration::from_nanos(33_400_134);
+        assert_eq!((now(), under_the_screen()), ((2, true, two_refreshes_and_a_hair), true));
+    }
+
+    #[test]
+    fn a_synced_screen_lets_the_title_alone_show_every_refresh_while_the_image_in_the_middle_is_shown() {
+        use crate::presentation::middle_image;
+        use crate::submission::draw::title_for_test::{in_a_process_of_its_own, is_the_child};
+        if !is_the_child() {
+            let name = "a_synced_screen_lets_the_title_alone_show_every_refresh_while_the_image_in_the_middle_is_shown";
+            return in_a_process_of_its_own(module_path!(), name, false);
+        }
+        set_rate(Some(1000.0), false);
+        middle_image::may_follow(true);
+        middle_image::drawn(11.0);
+        screen_waited_for(Some((60, 1)), false, None);
+        assert_eq!([0, 1].map(title_rate_allowed).map(|rate| rate.map(f64::round)), [Some(60.0), Some(30.0)]);
+    }
+
+    #[test]
+    fn both_images_of_a_step_count_under_the_limit_nobody_sees_the_images_of() {
+        use crate::presentation::middle_image;
+        use crate::submission::draw::title_for_test::{in_a_process_of_its_own, is_the_child};
+        if !is_the_child() {
+            let name = "both_images_of_a_step_count_under_the_limit_nobody_sees_the_images_of";
+            return in_a_process_of_its_own(module_path!(), name, false);
+        }
+        set_rate(Some(60.0), false);
+        middle_image::may_follow(true);
+        middle_image::drawn(11.0);
+        lock_pacer().refresh_generation();
+        set_focused(false);
+        for (fps, slowed) in [(30, true), (45, true), (60, false), (90, false)] {
+            set_background_cap(Some(fps));
+            assert_eq!(slowed_unseen(), slowed, "{fps}: a step of {:?}", lock_pacer().paced());
+        }
+    }
+
+    #[test]
+    fn a_limit_nobody_sees_the_images_of_keeps_the_image_in_the_middle_out() {
+        use crate::submission::draw::title_for_test::{in_a_process_of_its_own, is_the_child};
+        if !is_the_child() {
+            return in_a_process_of_its_own(module_path!(), "a_limit_nobody_sees_the_images_of_keeps_the_image_in_the_middle_out", false);
+        }
+        assert!(!slowed_unseen());
+        set_rate(Some(1000.0), false);
+        set_background_cap(Some(30));
+        assert!(!slowed_unseen(), "the window is in front");
+        set_focused(false);
+        assert!(slowed_unseen());
+        set_background_cap(None);
+        behind_launch_window(true);
+        assert!(slowed_unseen());
     }
 
     #[test]

@@ -48,7 +48,7 @@ fn notes() -> MutexGuard<'static, Notes> {
     NOTES.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-fn on() -> bool {
+pub(super) fn on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
         let on = std::env::var(SWITCH).ok().is_none_or(|v| v.trim() != "0");

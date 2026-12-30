@@ -15,17 +15,19 @@ struct Loading {
     a_second_in_play: u64,
     pending: u64,
     makes_features: bool,
+    unseen: bool,
 }
 
 impl Loading {
     fn of(clean_is_enough: bool, a_second_in_play: u64) -> Self {
-        Loading { clean_is_enough, a_second_in_play, pending: 0, makes_features: false }
+        Loading { clean_is_enough, a_second_in_play, pending: 0, makes_features: false, unseen: false }
     }
 
     fn leaves_after(&self, score: impl Fn(f32) -> f32) -> f32 {
         let began = Instant::now();
         let mut s = initial(began, 0, self.clean_is_enough);
         s.makes_features = self.makes_features;
+        s.unseen = self.unseen;
         let (mut now, mut game, mut percent) = (began, None, 0);
         let mut came = 0.0;
         for frame in 0u64.. {
@@ -45,7 +47,7 @@ impl Loading {
                 return since;
             }
             assert!(s.phase == Phase::Up && since < 60.0, "{since} s");
-            if frame.is_multiple_of(EVERY) {
+            if !self.unseen && frame.is_multiple_of(EVERY) {
                 s.looked(now, score(since), None);
             }
         }
@@ -103,6 +105,20 @@ fn a_clean_picture_still_waits_for_the_pipelines_and_the_upscalers_features() {
 }
 
 #[test]
+fn a_picture_nobody_looks_at_lifts_the_curtain_once_most_of_the_world_has_come() {
+    let nobody = |_: f32| unreachable!("nobody looks");
+    let of = |a_second| Loading { unseen: true, ..Loading::of(true, a_second) };
+    for a_second in [0, LIVING_CITY] {
+        about(of(a_second).leaves_after(nobody), LEAST.as_secs_f32());
+    }
+    let waits = Loading { pending: PIPELINES_LEFT + 1, ..of(0) };
+    let makes = Loading { makes_features: true, ..of(0) };
+    for loading in [of(BULK), waits, makes] {
+        about(loading.leaves_after(nobody), MOST.as_secs_f32());
+    }
+}
+
+#[test]
 fn few_looks_or_a_long_frame_are_not_a_picture_that_stays_clean() {
     let began = Instant::now();
     let mut s = initial(began, 0, true);
@@ -114,4 +130,23 @@ fn few_looks_or_a_long_frame_are_not_a_picture_that_stays_clean() {
     assert!(!s.calm(began + FRAME) && s.calm(began + CLEAN_FOR));
     s.looked(began + CLEAN_FOR, TILES, None);
     assert!(!s.calm(began + 10 * CLEAN_FOR), "tiles came back");
+}
+
+#[test]
+fn it_hides_the_world_only_while_it_covers_all_of_it() {
+    for fullscreen in [false, true] {
+        let mut now = Instant::now();
+        let mut s = initial(now, 0, true);
+        let mut goes_on = |frames: u32, draws: u64| {
+            for _ in 0..frames {
+                now += FRAME;
+                advance(&mut s, now, draws, 0, 0, false);
+            }
+            (s.phase, hides(s.phase.is_drawn(), s.view(now, fullscreen)))
+        };
+        assert_eq!(goes_on(5_000, WORLD_DRAWS), (Phase::Watching, false), "a whole game without a dark picture");
+        assert_eq!(goes_on(60, 0), (Phase::Up, true));
+        assert_eq!(goes_on(60, WORLD_DRAWS), (Phase::Up, fullscreen), "the badge leaves the world in sight");
+        assert_eq!(goes_on(5_000, WORLD_DRAWS), (Phase::Done, false));
+    }
 }

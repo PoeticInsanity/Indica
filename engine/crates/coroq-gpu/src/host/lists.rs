@@ -24,7 +24,7 @@ use crate::submission::keep_contents::Earlier;
 use kept_lately::keep_lately;
 pub(crate) use kept_lately::KeptByList;
 pub(super) use kept_lately::Lent;
-pub(super) use markers::MarkerNotes;
+pub(super) use markers::{MarkerNotes, notes_of};
 use pipeline_names::PipelineNames;
 
 pub(crate) fn issue_id() -> u64 {
@@ -42,6 +42,7 @@ pub(crate) struct HostList {
     pub(crate) list: super::compute_queue::Recording<ID3D12GraphicsCommandList>,
     pub(crate) list7: super::compute_queue::Recording<ID3D12GraphicsCommandList7>,
     pub(super) deferred: Mutex<Deferred>,
+    noted: std::sync::atomic::AtomicBool,
     held_lately: [used_lately::HeldSet; used_lately::SETS],
     pub(super) scratch: Mutex<ListScratch>,
     pub(super) named: Mutex<FastMap<usize, ListTexture>>,
@@ -52,6 +53,7 @@ pub(crate) struct HostList {
     pub(super) twins: Mutex<FastMap<usize, HeldTwin>>,
     pub(super) twin_entries: Mutex<Vec<super::depth_twins::TwinEntry>>,
     pub(super) twin_proofs: Mutex<crate::submission::barriers::twin_scope::Proofs>,
+    pub(crate) twin_held: crate::submission::barriers::twin_scope::Held,
     pub(super) pass_state: std::sync::atomic::AtomicBool,
     close_failed: std::sync::atomic::AtomicBool,
     uses_changed: std::sync::atomic::AtomicU64,
@@ -85,7 +87,7 @@ pub(crate) struct HostList {
     queries: crate::submission::query::OnList,
     pub(crate) zones: crate::diag::card_time::ListTiming,
     pub(crate) markers: crate::diag::gpu_markers::ListMarkers,
-    pub(super) notes: Mutex<MarkerNotes>,
+    pub(super) notes: std::sync::Arc<Mutex<MarkerNotes>>,
     pub(crate) mesh_trace: Option<std::sync::Arc<super::mesh_lifetime::Trace>>,
     fence_number: super::list_fence::FenceNumber,
     #[cfg(feature = "diagnostics")]
@@ -360,11 +362,13 @@ impl Host {
             let list7 = list.cast::<ID3D12GraphicsCommandList7>()?;
             let twice = self.compute_queue.as_ref().filter(|_| !super::compute_queue::asynchronous());
             let (list, list7) = super::compute_queue::Recording::pair(list, list7, twice.map(|_| &self.device));
+            let notes = markers::notes_for(list.breadcrumb_id());
             let built = HostList {
                 hair_trace: Default::default(),
                 list,
                 list7,
                 deferred: Mutex::default(),
+                noted: std::sync::atomic::AtomicBool::new(super::middle::notes_are_taken()),
                 held_lately: std::array::from_fn(|_| used_lately::HeldSet::default()),
                 scratch: Mutex::default(),
                 named: Mutex::default(),
@@ -375,6 +379,7 @@ impl Host {
                 twins: Mutex::default(),
                 twin_entries: Mutex::default(),
                 twin_proofs: Mutex::default(),
+                twin_held: Default::default(),
                 pass_state: std::sync::atomic::AtomicBool::new(false),
                 close_failed: std::sync::atomic::AtomicBool::new(false),
                 uses_changed: std::sync::atomic::AtomicU64::new(0),
@@ -408,7 +413,7 @@ impl Host {
                 queries: crate::submission::query::OnList::default(),
                 zones: crate::diag::card_time::ListTiming::default(),
                 markers: crate::diag::gpu_markers::ListMarkers::default(),
-                notes: Mutex::default(),
+                notes,
                 mesh_trace: super::mesh_lifetime::enabled(self).then(Default::default),
                 fence_number: Default::default(),
                 #[cfg(feature = "diagnostics")]
@@ -506,13 +511,22 @@ impl HostList {
     }
 
     pub(crate) fn close(&self) {
-        if let Err(refusal) = self.close_with(|| self.list.close()) {
+        self.closes(false);
+    }
+
+    pub(crate) fn close_to_be_sent(&self) {
+        self.closes(true);
+    }
+
+    fn closes(&self, to_be_sent: bool) {
+        if let Err(refusal) = self.close_with(to_be_sent, || self.list.close()) {
             fail_hr(refusal.code(), format_args!("{refusal}"));
         }
     }
 
     fn close_with(
         &self,
+        to_be_sent: bool,
         close: impl FnOnce() -> windows::core::Result<()>,
     ) -> Result<(), finish::Refusal> {
         if crate::submission::indirect::group::on() {
@@ -526,6 +540,7 @@ impl HostList {
         self.card_budget_out();
         super::arc::commands::closed(self.list.spent().units());
         self.deferred().at_close.run(true);
+        super::middle::closes(self);
         self.rest_owned_textures();
         self.list.marked(|| crate::diag::card_time::close(self));
         #[cfg(feature = "diagnostics")]
@@ -540,7 +555,7 @@ impl HostList {
             self.list.marked(|| self.markers.closing(&self.list7));
         }
         crate::diag::frame_chain::list_closed(|| self.list.natives());
-        if self.list.close_deferred(late_open::closer(&self.leases)) {
+        if self.list.close_deferred(late_open::closer(&self.leases), to_be_sent) {
             return Ok(());
         }
         if let Err(e) = close() {
@@ -596,6 +611,7 @@ impl HostList {
     }
 
     pub(crate) fn open(&self) {
+        self.notes_are_opened();
         self.list.settle();
         self.list.spent().clear();
         self.fixed_state_lost();
@@ -606,9 +622,10 @@ impl HostList {
     }
 
     fn open_late(&self) -> bool {
-        if crate::diag::gpu_markers::on() || !self.list.deferred() {
+        if crate::diag::gpu_markers::on() || super::arc::traces::title_records() || !self.list.deferred() {
             return false;
         }
+        self.notes_are_opened();
         self.list.settle();
         self.list.spent().clear();
         self.fixed_state_lost();
@@ -641,12 +658,24 @@ impl HostList {
         Ok(())
     }
 
+    pub(crate) fn is_noted(&self) -> bool {
+        self.noted.load(Ordering::Relaxed)
+    }
+
+    fn notes_are_opened(&self) {
+        self.noted.store(super::middle::notes_are_taken(), Ordering::Relaxed);
+    }
+
     fn markers_opened(&self) {
         if crate::diag::gpu_markers::on() {
             self.list.marked(|| self.markers.opened(&self.list7));
         } else {
             self.markers.cleared();
         }
+    }
+
+    pub(super) fn recorded_in(&self) -> smallvec::SmallVec<[crate::submission::allocators::Memory; 2]> {
+        late_open::lock(&self.leases).memory().collect()
     }
 
     pub(super) fn closed_side(&self, side: usize) {
@@ -720,6 +749,7 @@ impl HostList {
             touched::lock(&self.twins).clear();
             touched::lock(&self.twin_entries).clear();
         }
+        self.twin_held.clear();
         self.pass_state.store(false, Ordering::Relaxed);
         if empty & touched::PIPELINES != 0 {
             touched::lock(&self.pipelines).clear();
@@ -755,6 +785,7 @@ impl HostList {
     pub(crate) fn uses(&self, resource: crate::device::object::This, copy: &std::sync::Arc<crate::textures::resource::HostTexture>, wanted: u32) -> bool {
         let legal = legal_for(copy.flags(), wanted);
         let address = std::sync::Arc::as_ptr(copy) as usize;
+        self.follows_a_use(copy, wanted, wanted & TEXTURE_WRITE_MASK != 0);
         let kept_back = crate::memory::copy_back::writes(legal);
         let cacheable = copy.rest().is_none() && !kept_back;
         if cacheable && self.used_lately.holds(address, wanted) {
@@ -842,6 +873,9 @@ impl HostList {
 
     pub(crate) fn stated(&self, copy: &std::sync::Arc<crate::textures::resource::HostTexture>, sub: [u32; 6], layout: u32, said: Said) {
         self.touch(touched::NAMED | touched::ENTRIES);
+        if !said.written {
+            super::middle::a_lamp_is_read(self, copy);
+        }
         {
             let mut named = self.named.lock().unwrap_or_else(|e| e.into_inner());
             let n = named.entry(std::sync::Arc::as_ptr(copy) as usize).or_insert_with(|| ListTexture::of(copy));
@@ -965,6 +999,15 @@ impl HostList {
             return Vec::new();
         }
         self.starts.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    pub(super) fn each_texture_stated(&self, mut each: impl FnMut(&std::sync::Arc<crate::textures::resource::HostTexture>)) {
+        if self.may_hold(touched::STARTS) {
+            touched::lock(&self.starts).iter().for_each(|(copy, ..)| each(copy));
+        }
+        if self.may_hold(touched::ENTRIES) {
+            touched::lock(&self.entries).iter().for_each(|(copy, ..)| each(copy));
+        }
     }
 
     pub(super) fn twins_submitted(&self) {
@@ -1213,6 +1256,7 @@ impl HostList {
         if copies.all.is_empty() {
             return;
         }
+        self.follows_reads_at_any_time(&copies.all);
         let mut deferred = self.deferred();
         if !deferred.copies_listed.iter().any(|held| std::sync::Arc::ptr_eq(held, copies)) {
             deferred.copies_listed.push(copies.clone());
@@ -1220,6 +1264,7 @@ impl HostList {
     }
 
     pub(crate) fn hold_copy(&self, shadow: &std::sync::Arc<crate::memory::shadow::Shadow>) -> bool {
+        self.follows_a_hold(shadow);
         let copy = std::sync::Arc::as_ptr(shadow) as usize;
         let lately = &self.held_lately[used_lately::set_of(copy)];
         let first = if lately.contains(copy) {
@@ -1278,8 +1323,12 @@ impl HostList {
         self.recording.load(Ordering::Relaxed)
     }
 
+    pub(crate) fn counts_as_part_of(&self, list: &HostList) {
+        self.recording.store(list.recording(), Ordering::Relaxed);
+    }
+
     pub(crate) fn goes_on_from(&self, before: &HostList) {
-        self.recording.store(before.recording(), Ordering::Relaxed);
+        self.counts_as_part_of(before);
         if carries_card_writes() {
             let written = before.deferred().gpu_written.clone();
             self.deferred().gpu_written.extend(written);

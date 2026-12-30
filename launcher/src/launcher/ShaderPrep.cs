@@ -34,9 +34,13 @@ internal sealed class ShaderPrep {
     public bool prepPartial { get; set; }
     public int prepMissing { get; set; }
     public int prepFailed { get; set; }
+    public int renewed { get; set; }
+    public long renewedWork { get; set; }
+    public int renewedLongest { get; set; }
     public long prepAt { get; set; }
     public long worldAt { get; set; }
     public long prepCheckedWorldAt { get; set; }
+    public long readCutAt { get; set; }
     public ShaderPrep() { shaders = "never"; }
 
     static readonly KeyValuePair<PropertyInfo,PropertyInfo>[] Pairs = typeof(ShaderPrep).GetProperties()
@@ -55,6 +59,7 @@ internal sealed class ShaderPrep {
     static bool Short(string s) { return s == null || s.Length <= 128; }
     internal bool Valid { get {
         return GameEntry.ShaderStates.Contains(shaders) && pipelines >= 0 && prepared >= 0 && fullLeft >= 0 && essentialTotal >= 0
+            && renewed >= 0 && renewedWork >= 0 && renewedLongest >= 0
             && Short(shaderBuild) && Short(shaderDriver) && Short(shaderCache) && Short(shaderPlace);
     } }
 }

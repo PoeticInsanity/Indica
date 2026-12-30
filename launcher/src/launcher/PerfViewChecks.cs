@@ -15,12 +15,18 @@ namespace Coroq {
 internal sealed partial class Shell {
     static BenchRecord FlownRun(string folder,string asked,params double?[] zones) {
         return new BenchRecord { Folder = folder, At = new DateTime(2026,12,21,19,0,0,DateTimeKind.Utc), Status = "complete", Fps = zones.Average(), Low1 = 30, Generated = 0, Route = Benchmark.DefaultRoute, Zones = zones,
-            Settings = new Dictionary<string,object> { {"upscaler","off"}, {"frame_generation","2x"}, {"route",Benchmark.DefaultRoute}, {"zones",asked}, {"gpu","NVIDIA GeForce RTX 5080"}, {"gpu_driver","32.0.16.2114"} } };
+            Settings = new Dictionary<string,object> { {"upscaler","off"}, {"frame_generation","2x"}, {"route",Benchmark.DefaultRoute}, {"zones",asked}, {"gpu","NVIDIA GeForce RTX 5080"}, {"gpu_driver","32.0.16.2114"},
+                {"engine","4f0c1d7a92be"}, {"scaling_mode",null}, {"middle_image","auto"}, {"dlss_rr",false}, {"fsr_rr",false}, {"dlss_preset","default"}, {"texture_budget","game"} } };
     }
     static void PerfZoneChecks(string home) {
         Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("perfViews (zones): " + what); };
         var shell = PerfShell(home,"en");
         var en = shell.locale;
+        need(!shell.FlowShown,"Indica Flow is counted without a word until it is wanted");
+        shell.SetOverlayField("overlay","flow_shown","true");
+        need(shell.FlowShown,"wanted: named");
+        Func<double?,string> bound = flow => shell.HeldWords(new Benchmark.Result { Overall = new Benchmark.Stats { Extra = flow, GpuBusy = new Benchmark.Busy { P50 = 23 } } }) ?? "";
+        need(bound(null).Contains(shell.Ms(23)) && bound(0).Contains(shell.Ms(23)) && !bound(40).Contains(shell.Ms(23)),"the time of one of the game's frames is not told beside the curve of all rendered ones: " + bound(40));
         BenchRecord whole = FlownRun("whole",null,50,40,45,52,47), one = FlownRun("one","2",null,44,null,null,null), two = FlownRun("two","1,2",51,43,null,null,null);
         var names = Enumerable.Range(1,5).Select(n => shell.ZoneName(shell.RouteFor(one),n)).ToArray();
         need(whole.Asked == null && one.Asked.SequenceEqual(new[]{ 2 }) && two.Asked.SequenceEqual(new[]{ 1, 2 }) && FlownRun("odd","x",50).Asked == null,"the zones asked for");
@@ -40,7 +46,60 @@ internal sealed partial class Shell {
         need(apart.Contains(names[1]) && !apart.Contains(names[0]) && apart.Count(t => t.EndsWith("%",StringComparison.Ordinal)) == 1 && apart.Contains(shell.Signed(10)),"a change only for the zone both flew: " + String.Join(" | ",apart));
         var level = compared(whole,FlownRun("again",null,55,44,45,52,47));
         need(level.Count(t => t.EndsWith("%",StringComparison.Ordinal)) == 3,"the same zones: every change: " + String.Join(" | ",level));
+        BenchRecord same = FlownRun("same",null,50,40,45,52,47), old = FlownRun("old",null,50,40,45,52,47); old.Settings.Remove("middle_image");
+        need(compared(whole,same).Contains(en.T("perfNothingDiffers")) && !compared(whole,same).Contains(en.T("perfSettingsUnknown")),"nothing differs: said");
+        foreach (var pair in new[]{ new[]{ whole, old }, new[]{ old, whole }, new[]{ old, old } })
+            need(compared(pair[0],pair[1]).Contains(en.T("perfSettingsUnknown")) && !compared(pair[0],pair[1]).Any(t => t.Contains(en.T("perfNothingDiffers"))),"a run of an older launcher: " + String.Join(" | ",compared(pair[0],pair[1])));
+        BenchRecord more = FlownRun("more",null,50,40,45,52,47);
+        more.Settings["frame_generation"] = "off"; more.Settings["middle_image"] = "on"; more.Settings["dlss_rr"] = true; more.Settings["dlss_preset"] = "k"; more.Settings["texture_budget"] = "reduced"; more.Settings["render_size"] = "1707x960";
+        whole.Settings["render_size"] = "2560x1440"; more.Displayed = 95; more.Extra = 45; more.WithFlow = new BenchFigures { Fps = 91.8, Low1 = 61, Zones = new double?[]{ 95, 85, 90, 97, 92 } };
+        var told = compared(whole,more);
+        foreach (string word in new[]{ shell.M("menu.sw.middle_image"), shell.M("menu.dlss_rr"), shell.M("panel.dlss_preset"), shell.M("panel.texture_budget"), shell.M("ui.render_scale"), "K", "1707 × 960", "2560 × 1440", shell.M("texture_budget.reduced") })
+            need(told.Contains(word),word + " in Compare: " + String.Join(" | ",told));
+        need(!more.Generating && !told.Contains(en.T("perfDisplayed")) && shell.ShownBesideWords(whole) == "×2","what the displayed frames come from: " + shell.ShownBesideWords(whole));
+        string part = en.T("perfFlowPart","45"), alone1 = en.T("perfFlowOne","B");
+        need(told.Contains(alone1) && told.Contains(en.T("perfFlowHead")) && told.Contains("45") && told.Contains(shell.Rate(more.Rendered.Fps)) && !compared(whole,same).Any(t => t.Contains("Indica Flow")),"only one of the two ran it: said: " + String.Join(" | ",told));
+        need(compared(more,whole).Contains(en.T("perfFlowOne","A")) && !compared(more,more).Any(t => t == alone1 || t == en.T("perfFlowOne","A")),"which of the two, and nothing when both did");
+        var row = shell.RunFacts(more,new List<BenchRecord> { more },null);
+        var facts = LogicalTexts(row).Concat(Logical(row).OfType<Run>().Select(x => x.Text)).ToList();
+        need(facts.Contains(shell.Rate(more.Rendered.Fps)) && facts.Contains(part) && !facts.Contains(shell.Rate(more.Fps)) && facts.Contains(shell.Rate(more.Rendered.Low1)),"the run's figures are the rendered ones, with Indica Flow's part: " + String.Join(" | ",facts));
+        need(!LogicalTexts(shell.RunFacts(same,new List<BenchRecord> { same },null)).Any(t => t.Contains("Indica Flow")),"nothing about it when it did not run");
+        need(shell.SaidOf(more).Contains(part) && !shell.SaidOf(same).Contains("Indica Flow") && shell.BlindFigures(more).Contains(part),"said with the run elsewhere: " + shell.SaidOf(more) + " / " + shell.BlindFigures(more));
+        BenchRecord idle = FlownRun("idle",null,50,40,45,52,47), scaled = FlownRun("scaled",null,50,40,45,52,47); idle.Settings["middle_image"] = "auto off"; scaled.Settings["scaling_mode"] = "3/4";
+        need(shell.SettingWords(idle,"middle_image") == "Auto, off" && shell.SettingWords(same,"middle_image") == "Auto" && shell.DifferingSettings(idle,same).SequenceEqual(new[]{ "middle_image" }),"Auto with and without them: " + shell.SettingWords(idle,"middle_image"));
+        idle.Sweep = "middle_image";
+        need(shell.SweptValue(idle) == "Auto, off" && shell.SweepName("middle_image") == "Indica Flow","a sweep of Indica Flow, named and valued in the page: " + shell.SweptValue(idle));
+        idle.Sweep = null;
+        need(shell.UpscalerWords(scaled) == "TAA 3/4" && shell.DifferingSettings(scaled,same).SequenceEqual(new[]{ "upscaler" }),"the game's own scale: " + shell.UpscalerWords(scaled));
+        more.Generated = 92; more.Displayed = 184; more.Settings["frame_generation"] = "2x";
+        need(LogicalTexts(shell.RunFacts(more,new List<BenchRecord> { more },null)).Count(t => t == part) == 1,"with generation, beside the rendered frames only");
+        need(shell.ShownBesideWords(more) == "×2, " + shell.M("menu.sw.middle_image") && compared(whole,more).Contains(en.T("perfDisplayed")),"both: " + shell.ShownBesideWords(more));
+        need(shell.SetupWords(more,Varied(new[]{ whole, more })).EndsWith(shell.M("menu.sw.middle_image") + " on, " + shell.M("menu.dlss_rr") + " on",StringComparison.Ordinal),"told apart in the row: " + shell.SetupWords(more,Varied(new[]{ whole, more })));
+        PerfFlowAsideChecks(shell,whole,more,part,compared,need);
         need(shell.RunWarnings(one,new RunDetail { Result = result }).SequenceEqual(new[]{ en.T("perfNoneGenerated") }),"generation on, nothing generated: said");
+    }
+    static void PerfFlowAsideChecks(Shell shell,BenchRecord whole,BenchRecord more,string part,Func<BenchRecord,BenchRecord,List<string>> compared,Action<bool,string> need) {
+        string name = shell.M("menu.sw.middle_image"), head = shell.T("perfFlowHead"), alone = shell.T("perfFlowOne","B");
+        need(shell.ColumnsFor(new[]{ whole, more }).Flows && shell.RenderedWords(90,45).EndsWith(part,StringComparison.Ordinal),"wanted: a column of its own");
+        shell.SetOverlayField("overlay","flow_shown","false");
+        var told = compared(whole,more);
+        need(!told.Contains(head) && !told.Contains(alone) && told.Contains(shell.Rate(more.Rendered.Fps)),"Compare counts them without a word: " + String.Join(" | ",told));
+        need(told.Contains(name),"the setting that sets the two apart is still listed: " + String.Join(" | ",told));
+        var facts = shell.RunFacts(more,new List<BenchRecord> { more },null);
+        var said = LogicalTexts(facts).Concat(Logical(facts).OfType<Run>().Select(x => x.Text)).ToList();
+        need(said.Contains(shell.Rate(more.Rendered.Fps)) && said.Contains(shell.Rate(more.Rendered.Low1)) && !said.Any(t => t.Contains(name)),"the run's figures are the same ones: " + String.Join(" | ",said));
+        need(!shell.ColumnsFor(new[]{ whole, more }).Flows && shell.ShownBesideWords(more) == "×2" && shell.RenderedWords(90,45) == shell.T("perfFps",shell.Rate(90)),"no column, no word beside a figure");
+        need(!shell.SaidOf(more).Contains(part) && !shell.BlindFigures(more).Contains(name) && shell.BlindFigures(more).Contains(shell.Rate(more.Rendered.Fps)),"said elsewhere without it: " + shell.SaidOf(more) + " / " + shell.BlindFigures(more));
+        var view = new Shell(shell.home,new Preferences { onboarded = true, language = "en" },true) { view = new Size(960,620) };
+        foreach (var shown in new[]{ new{ Shot = "perf-live-flow", Named = true }, new{ Shot = "perf-live-quiet", Named = false }, new{ Shot = "perf-runs-flow", Named = true }, new{ Shot = "perf-runs-quiet", Named = false } }) {
+            view.PerfSet(shown.Shot); view.Draw();
+            string costs = "Here, " + name + " costs the game FPS.";
+            bool live = view.livePage != null;
+            if (live) { view.demoLive.Now.Note = costs; view.LiveShow(); }
+            var texts = LogicalTexts(view.perfHost).ToList();
+            need(texts.Contains(costs) == (live && shown.Named),shown.Shot + ", what it says of it: " + String.Join(" | ",texts));
+            need(texts.Any(t => t == name || t == head) == shown.Named,shown.Shot + ": " + String.Join(" | ",texts));
+        }
     }
     static void PerfLatencyChecks(string home) {
         var shell = new Shell(home,new Preferences { onboarded = true, language = "en" },true) { perfGame = new GameEntry { title = "Stand-in" } };
@@ -57,6 +116,12 @@ internal sealed partial class Shell {
             };
             Func<bool,string,Dictionary<string,object>> written = (asked,generation) => with(g => { g.VendorLatency = asked; g.FrameGeneration = generation; });
             if (card.Maker == null) GeForceLatencyChecks(shell,with,need);
+            var noted = with(g => { g.SetSwitch(SwitchKeys.MiddleImage,"on"); g.RayReconstruction = true; g.DlssPreset = "k"; g.TextureBudget = "reduced"; });
+            need(noted.Get("middle_image") as string == "on" && Equals(noted.Get("dlss_rr"),true) && noted.Get("dlss_preset") as string == "k" && noted.Get("texture_budget") as string == "reduced","noted with the run");
+            var plain = written(false,"off");
+            var scale = with(g => { g.Upscaler = "off"; g.SetTitleChoice("scaling_mode","3/4"); }); var rest = with(g => g.Upscaler = "off");
+            need(scale.Get("scaling_mode") as string == "3/4" && rest.Get("scaling_mode") as string == OutputShapes.TitleScaleFor(rest.Get("console") as string),"the game's own scale without an upscaler: " + scale.Get("scaling_mode") + " " + rest.Get("scaling_mode"));
+            need(BenchHistory.Told(new BenchRecord { Settings = plain }) && plain.Get("middle_image") as string == "auto" && Equals(plain.Get("dlss_rr"),false) && Equals(plain.Get("fsr_rr"),false),"noted when nothing was chosen too");
             var first = written(false,"off"); var second = written(true,"off"); var made = written(false,"2x");
             need(first.Get("latency") as string == (card.Maker ?? LowLatency.Own) && first.Get("reflex") as string == (card.Maker == null ? "on" : "off") && second.Get("reflex") as string == "on",
                 "written: " + first.Get("latency") + " " + first.Get("reflex") + ", asked for: " + second.Get("reflex"));
@@ -143,6 +208,80 @@ internal sealed partial class Shell {
         ends(shell.perfGame);
         if (!none || !still || said("perfNoSessions") || !said("pastEnded")) throw new InvalidOperationException("perfViews (sessions): the session that ends joins the list on screen");
     }
+    static void PerfRateLabelChecks(string home) {
+        Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("perfViews (rate labels): " + what); };
+        foreach (string code in Locale.Codes) {
+            var l = new Locale(code);
+            need(l.T("perfSessionsOff").Trim().Length > 0 && !l.T("perfSessionsOff").Contains("{") && !l.T("perfSessionsOff").Contains("?"),code + ": perfSessionsOff");
+            need(l.T("perfRenderedNow") != "FPS now" && l.T("perfRenderedNow").Trim().Length > 0 && !l.T("perfRenderedNow").Contains("?"),code + ": perfRenderedNow names rendered FPS");
+        }
+        var live = new Shell(home,new Preferences { onboarded = true, language = "en" },true) { view = new Size(1280,800) };
+        try {
+            live.PerfSet("perf-live"); live.Draw();
+            need(live.livePage != null && live.livePage.HeroWord != null && live.demoLive != null && live.demoLive.Now != null && live.demoLive.Now.Generating,
+                "the demo live view has rendered and displayed rates");
+            need(live.livePage.HeroWord.Text == live.M("panel.displayed") && live.livePage.BesideWord.Text == live.M("panel.rendered"),
+                "the large live rate names displayed and the beside rate names rendered: " + live.livePage.HeroWord.Text + "/" + live.livePage.BesideWord.Text);
+            string name = AutomationProperties.GetName(live.livePage.Hero);
+            need(name.Contains(live.M("panel.displayed")) && name.Contains(live.Round(live.demoLive.Now.Hero)),"the live hero's accessible name names its rate: " + name);
+            live.demoLive.Now.LargeRendered = true;
+            live.LiveShow();
+            need(live.livePage.HeroWord.Text == live.M("panel.rendered") && live.livePage.BesideWord.Text == live.M("panel.displayed"),
+                "a large rendered live rate swaps both labels: " + live.livePage.HeroWord.Text + "/" + live.livePage.BesideWord.Text);
+            name = AutomationProperties.GetName(live.livePage.Hero);
+            need(name.Contains(live.M("panel.rendered")) && !name.Contains(live.M("panel.displayed")),"the live hero's accessible name follows the large rate: " + name);
+            live.demoLive.Now.Displayed = null;
+            live.LiveShow();
+            need(live.livePage.HeroWord.Visibility == Visibility.Collapsed && live.livePage.BesideBox.Visibility == Visibility.Collapsed,
+                "without frame generation the live view shows one rate and no second label");
+            need(AutomationProperties.GetName(live.livePage.Hero) == live.T("perfFps",live.Round(live.demoLive.Now.Hero)),"one live rate keeps the plain accessible name");
+        } finally { live.Close(); }
+        var shell = PerfShell(home,"en");
+        try {
+            var generated = new BenchRecord { Folder = "generated", At = new DateTime(2026,12,21,19,0,0,DateTimeKind.Utc), Status = "complete", Fps = 59.6, Displayed = 118.3, Generated = 58.7, Low1 = 30 };
+            generated.Settings = new Dictionary<string,object> { {"upscaler","off"}, {"frame_generation","2x"}, {"frame_multiplier","2"} };
+            string said = shell.SaidOf(generated);
+            need(said.Contains(shell.T("perfRendered") + " " + shell.T("perfFps",shell.Rate(generated.Fps)))
+                && said.Contains(shell.T("perfDisplayed") + " " + shell.T("perfFps",shell.Rate(generated.Displayed))),"a generating run's description names rendered and displayed FPS: " + said);
+            var single = new BenchRecord { Folder = "single", At = generated.At, Status = "complete", Fps = 59.6, Low1 = 30 };
+            single.Settings = new Dictionary<string,object> { {"upscaler","off"}, {"frame_generation","off"} };
+            string one = shell.SaidOf(single);
+            need(one.Contains(shell.T("perfRendered") + " " + shell.T("perfFps",shell.Rate(single.Fps))) && !one.Contains(shell.T("perfDisplayed")),
+                "a run without generation names only rendered FPS: " + one);
+            var group = new BenchGroup { Kind = BenchGroup.Sort.Series };
+            var first = new BenchRecord { Folder = "r1", Round = 1, At = generated.At, Status = "complete", Fps = 59.6, Displayed = 118.3, Generated = 58.7, Low1 = 30 };
+            first.Settings = new Dictionary<string,object> { {"upscaler","off"}, {"frame_generation","2x"}, {"frame_multiplier","2"} };
+            var second = new BenchRecord { Folder = "r2", Round = 2, At = generated.At.AddMinutes(5), Status = "complete", Fps = 60.4, Displayed = 120.3, Generated = 59.9, Low1 = 31 };
+            second.Settings = new Dictionary<string,object> { {"upscaler","off"}, {"frame_generation","2x"}, {"frame_multiplier","2"} };
+            group.Runs.Add(first); group.Runs.Add(second);
+            string copied = shell.GroupCopyText(group);
+            need(copied.Contains(shell.T("perfRendered") + " 60.0") && copied.Contains(shell.T("perfDisplayed") + " 119.3"),
+                "a generating series copy reports rendered and displayed averages: " + copied.Replace("\n"," | "));
+            need(copied.Contains(shell.T("perfRendered") + " " + shell.T("perfFps",shell.Rate(first.Fps)))
+                && copied.Contains(shell.T("perfDisplayed") + " " + shell.T("perfFps",shell.Rate(second.Displayed))),"each copied run labels both rates: " + copied.Replace("\n"," | "));
+            var plain = new BenchGroup { Kind = BenchGroup.Sort.Series };
+            var p1 = new BenchRecord { Folder = "p1", Round = 1, At = generated.At, Status = "complete", Fps = 59.6, Low1 = 30 };
+            p1.Settings = new Dictionary<string,object> { {"upscaler","off"}, {"frame_generation","off"} };
+            var p2 = new BenchRecord { Folder = "p2", Round = 2, At = generated.At.AddMinutes(5), Status = "complete", Fps = 60.4, Low1 = 31 };
+            p2.Settings = new Dictionary<string,object> { {"upscaler","off"}, {"frame_generation","off"} };
+            plain.Runs.Add(p1); plain.Runs.Add(p2);
+            string plainCopy = shell.GroupCopyText(plain);
+            need(plainCopy.Contains(shell.T("perfRendered")) && !plainCopy.Contains(shell.T("perfDisplayed")),"a series without generation copies rendered FPS only: " + plainCopy.Replace("\n"," | "));
+            string history = Environment.GetEnvironmentVariable("COROQ_SESSION_HISTORY");
+            try {
+                Environment.SetEnvironmentVariable("COROQ_SESSION_HISTORY","0");
+                var off = PerfShell(home,"en");
+                try {
+                    var body = new StackPanel();
+                    off.SessionsView(body,off.perfGame);
+                    var texts = LogicalTexts(body).ToList();
+                    need(texts.Contains(off.T("perfNoSessions")) && texts.Contains(off.T("perfSessionsOff")),
+                        "disabled session history explains the empty list: " + String.Join(" | ",texts));
+                    need(off.PerfViews(off.perfGame).Contains("sessions"),"disabled session history keeps the Sessions view available");
+                } finally { off.Close(); }
+            } finally { Environment.SetEnvironmentVariable("COROQ_SESSION_HISTORY",history); }
+        } finally { shell.Close(); }
+    }
     static void PerfStopChecks(string home) {
         var shell = PerfShell(home,"en");
         Func<string,string,double?,bool> offered = (kind,cause,seconds) => {
@@ -162,7 +301,7 @@ internal sealed partial class Shell {
         int views = 0, texts = 0;
         var wrong = new List<string>();
         try {
-            PerfZoneChecks(home); PerfLatencyChecks(home); PerfStopChecks(home); PerfSessionChecks(home);
+            PerfZoneChecks(home); PerfLatencyChecks(home); PerfStopChecks(home); PerfSessionChecks(home); PerfRateLabelChecks(home);
             foreach (string code in Locale.Codes) {
                 var shell = new Shell(home,new Preferences { onboarded = true, language = code },true);
                 var keys = new HashSet<string>(shell.locale.Strings.Keys.Concat(GameMenu.Texts(code).Keys).Where(k => k.Length > 5));

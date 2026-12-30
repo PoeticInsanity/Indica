@@ -1597,21 +1597,9 @@ mod tests {
         assert!(slabs.line_counts()[2] > 200, "the places of those gone are taken again");
     }
 
-    fn software_device() -> ID3D12Device {
-        use windows::Win32::Graphics::Direct3D::D3D_FEATURE_LEVEL_11_0;
-        use windows::Win32::Graphics::Dxgi::*;
-        unsafe {
-            let factory: IDXGIFactory4 = CreateDXGIFactory2(DXGI_CREATE_FACTORY_FLAGS(0)).expect("factory");
-            let adapter: IDXGIAdapter = factory.EnumWarpAdapter().expect("WARP");
-            let mut device: Option<ID3D12Device> = None;
-            D3D12CreateDevice(&adapter, D3D_FEATURE_LEVEL_11_0, &mut device).expect("WARP device");
-            device.expect("WARP device")
-        }
-    }
-
     #[test]
     fn a_place_used_again_in_the_pcs_memory_reads_as_zeros() {
-        let device = software_device();
+        let device = crate::host::software_device();
         let slabs: &'static Slabs<Arc<SlabHeap>> = Box::leak(Box::new(Slabs::new(never, Some(zero_mapped), || ALIGN)));
         let make = |size: u64| {
             let properties = D3D12_HEAP_PROPERTIES {
@@ -1649,8 +1637,7 @@ mod tests {
     fn small_copies_in_the_pcs_memory_take_the_places_of_those_gone() {
         const LEN: usize = 64 << 10;
         const HELD: usize = 240;
-        let _one = crate::host::software_device_alone();
-        let device = software_device();
+        let device = crate::host::software_device();
         let mut held = std::collections::VecDeque::new();
         for copy in 0..5_000u32 {
             let buffer = crate::memory::heaps::fresh_buffer(

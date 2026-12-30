@@ -22,6 +22,13 @@ internal sealed class MenuPage {
     internal readonly List<MenuPart> Parts = new List<MenuPart>();
 }
 
+internal sealed class MenuApart {
+    internal string With, Why, ButWith;
+    internal object While;
+    internal object[] At;
+    internal bool Free(object value) { return At.Any(at => GraphicsSettings.SameValue(value,at)); }
+}
+
 internal static class MenuMap {
     internal const string Quick = "quick", Rest = "*", Preset = "preset";
     internal const string TitlePrefix = "title_settings.";
@@ -32,9 +39,14 @@ internal static class MenuMap {
     internal static readonly List<MenuPage> Pages = ReadPages();
     internal static readonly Dictionary<string,string> Names = Words(menu.Get("names")), Beside = Words(menu.Get("beside")), Flags = Words(menu.Get("flags"));
     internal static readonly string[] Unread = List(menu.Get("unread")), Pauses = List(menu.Get("pause")), Retired = List(Contract.Get("retired"));
+    internal static readonly Dictionary<string,object> Moved = (Dictionary<string,object>)Contract["moved"];
     internal static readonly Dictionary<string,List<KeyValuePair<string,Dictionary<string,string>>>> Together = ReadTogether();
     internal static readonly Dictionary<string,Dictionary<string,string>> Held = ((Dictionary<string,object>)menu["held"]).ToDictionary(p => p.Key,p => Words(p.Value));
     internal static readonly Dictionary<string,Dictionary<string,object>> Needs = ((Dictionary<string,object>)menu["needs"]).ToDictionary(p => p.Key,p => (Dictionary<string,object>)p.Value);
+    internal static readonly Dictionary<string,List<MenuApart>> Apart = ReadApart();
+    internal static readonly Dictionary<string,Dictionary<string,string>> Absent = ((Dictionary<string,object>)menu["absent"]).ToDictionary(p => p.Key,p => Words(p.Value));
+    internal static readonly Dictionary<string,string> KeptBack = Words(menu.Get("kept_back"));
+    internal static bool KeptBackForTests;
     internal static readonly HashSet<string> Keys = new HashSet<string>(((Dictionary<string,object>)Contract["keys"]).Keys);
     static readonly Dictionary<string,MenuPart> homes = ReadHomes();
 
@@ -50,6 +62,39 @@ internal static class MenuMap {
     static Dictionary<string,string> Words(object value) {
         var d = value as Dictionary<string,object>;
         return d == null ? new Dictionary<string,string>() : d.ToDictionary(p => p.Key,p => Convert.ToString(p.Value));
+    }
+    internal static Dictionary<string,object> IntoPlace(Dictionary<string,object> settings) { return GraphicsSettings.BoxLeft(IntoPlace(settings,Moved),true); }
+    internal static Dictionary<string,object> PresetIntoPlace(Dictionary<string,object> settings) {
+        var placed = IntoPlace(settings,Moved);
+        if (placed != null && placed.Get(MfgUnlocker.Field) == null) placed.Remove(MfgUnlocker.Field);
+        return placed;
+    }
+    internal static Dictionary<string,object> IntoPlace(Dictionary<string,object> settings,Dictionary<string,object> moved) {
+        if (settings == null) return null;
+        foreach (string mark in GraphicsPresets.Marks) {
+            var kept = settings.Get(mark) as Dictionary<string,object>;
+            if (kept != null) { IntoPlace(kept.Get("settings") as Dictionary<string,object>,moved); IntoPlace(kept,moved); }
+        }
+        var title = settings.Get(TitlePrefix.TrimEnd('.')) as Dictionary<string,object>;
+        if (title == null) return settings;
+        foreach (var pair in moved) {
+            var rule = (Dictionary<string,object>)pair.Value;
+            string from = pair.Key.Substring(TitlePrefix.Length), to = ((string)rule["to"]).Substring(TitlePrefix.Length);
+            object was;
+            if (!title.TryGetValue(from,out was)) continue;
+            title.Remove(from);
+            if (title.ContainsKey(to)) continue;
+            string level = GraphicsSettings.AtDefault(was) ? null : LevelNow(Words(rule.Get("words")),was);
+            if (level != null) title[to] = level;
+            else if (GraphicsSettings.AtDefault(was)) title[to] = was;
+        }
+        return settings;
+    }
+    static string LevelNow(Dictionary<string,string> words,object was) {
+        string said = was is string ? ((string)was).Trim() : was is int || was is long ? Convert.ToString(was,System.Globalization.CultureInfo.InvariantCulture) : null, level;
+        if (said == null) return null;
+        string known = words.Keys.FirstOrDefault(word => word.Equals(said,StringComparison.OrdinalIgnoreCase));
+        return words.TryGetValue(known ?? "*",out level) ? level : null;
     }
     static List<MenuPage> ReadPages() {
         var pages = new List<MenuPage>();
@@ -79,6 +124,11 @@ internal static class MenuMap {
         foreach (var row in (Dictionary<string,object>)menu["together"])
             all[row.Key] = ((Dictionary<string,object>)row.Value).Select(level => new KeyValuePair<string,Dictionary<string,string>>(level.Key,Words(level.Value))).ToList();
         return all;
+    }
+    static Dictionary<string,List<MenuApart>> ReadApart() {
+        var said = menu.Get("apart") as Dictionary<string,object> ?? new Dictionary<string,object>();
+        return said.ToDictionary(p => p.Key,p => ((ArrayList)p.Value).Cast<Dictionary<string,object>>()
+            .Select(r => new MenuApart { With = (string)r["with"], At = r["at"] is ArrayList ? ((ArrayList)r["at"]).ToArray() : new[]{r["at"]}, While = r.Get("while"), ButWith = r.Get("but_with") as string, Why = (string)r["why"] }).ToList());
     }
     static Dictionary<string,MenuPart> ReadHomes() {
         var found = new Dictionary<string,MenuPart>();
@@ -116,6 +166,7 @@ internal static class MenuMap {
         get { return GameMenu.Actions.Concat(Shell.FootExtras).Concat(GameMenu.FlightExtras).Where(name => !Placed(KeyRows + name)); }
     }
 
+    internal static bool InPanel(string key) { return key.IndexOf('.') > 0 && !Keys.Contains(key) && !key.StartsWith(TitlePrefix,StringComparison.Ordinal); }
     internal static string RowOf(string key) {
         if (key.StartsWith(TitlePrefix,StringComparison.Ordinal)) return key.Substring(TitlePrefix.Length);
         string row;
@@ -127,6 +178,10 @@ internal static class MenuMap {
         else if (GameMenu.InTitle(row)) keys.Add(TitlePrefix + row);
         keys.AddRange(Beside.Where(p => p.Value == row).Select(p => p.Key));
         return keys;
+    }
+    internal static bool Shown(string row) {
+        string variable;
+        return KeptBackForTests || !KeptBack.TryGetValue(row,out variable) || (Environment.GetEnvironmentVariable(variable) ?? "").Trim() == "1";
     }
     internal static bool Kept(string key) {
         string effect;

@@ -42,7 +42,7 @@ fn words_written_at_the_ends_of_the_data_are_sent_once() {
     let card = vec![0u32; 64];
     let (at, on_card) = (title.as_ptr() as usize, card.as_ptr() as usize);
     let edges = [(at, at + 20 * WORD), (at + 50 * WORD, at + 64 * WORD)];
-    let pool = Pool { range: (at, at + 64 * WORD), links: 0, edges, code: 0 };
+    let pool = Pool { range: (at, at + 64 * WORD), links: 0, edges };
     let there = |address: usize| Some(address - at + on_card);
     assert_eq!(pool.sent_from_the_edges(there), 0);
     for n in [0, 19, 20, 49, 50, 63] {

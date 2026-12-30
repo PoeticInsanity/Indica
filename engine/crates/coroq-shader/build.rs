@@ -10,6 +10,9 @@ mod code_only;
 mod key;
 #[path = "build/adapter.rs"]
 mod adapter;
+#[path = "build/identity.rs"]
+mod identity;
+mod lists_apart;
 #[allow(dead_code)]
 mod translation_format;
 
@@ -25,52 +28,45 @@ fn main() {
     println!("cargo:rerun-if-env-changed=COROQ_KEY_TESTS");
     let tests_in_key = std::env::var_os("COROQ_KEY_TESTS").is_some_and(|v| v == "1");
     println!("cargo:rerun-if-changed=build/adapter.rs");
+    println!("cargo:rerun-if-changed=build/identity.rs");
     let mut files = key::read(&src);
+    lists_apart::leave(&mut files);
     let parts = key::parts(&files, tests_in_key);
     if let Some(why) = &parts.unsure {
         println!("cargo:warning=the translator's key takes the tests too: {why}");
     }
-    let full = key::digest(&files, &parts);
-    let emulated = key::digest(&adapter::emulation(&files), &parts);
-    let mesh_fold = key::digest(&adapter::mesh_fold(&files), &parts);
-    let split = !tests_in_key
-        && parts.unsure.is_none()
-        && adapter::without_emulation(&mut files)
-        && adapter::without_mesh_fold(&mut files);
-    let identity =
-        |files: &std::collections::BTreeMap<String, String>,
-         strip: fn(&mut std::collections::BTreeMap<String, String>) -> bool| {
-            let mut files = files.clone();
-            if split && strip(&mut files) {
-                key::digest(&files, &parts)
-            } else {
-                full
-            }
-        };
-    let amd = identity(&files, adapter::without_intel);
-    let intel = identity(&files, adapter::without_amd);
-    let digest = if split && adapter::common(&mut files) {
-        key::digest(&files, &parts)
-    } else {
-        full
-    };
+    let made = identity::of(&files, &parts, tests_in_key, &adapter::MAKERS).unwrap_or_else(|lost| {
+        panic!("one card's code would count in every card's shader key (build/adapter.rs):\n{}", lost.join("\n"))
+    });
     let out = PathBuf::from(std::env::var("OUT_DIR").expect("cargo sets OUT_DIR"));
-    std::fs::write(out.join("amd_sources.rs"), format!("{amd:?}\n"))
-        .expect("AMD translator identity");
-    std::fs::write(out.join("intel_sources.rs"), format!("{intel:?}\n"))
-        .expect("Intel translator identity");
-    std::fs::write(out.join("emulated_sources.rs"), format!("{emulated:?}\n"))
-        .expect("emulation identity");
-    std::fs::write(out.join("mesh_fold_sources.rs"), format!("{mesh_fold:?}\n"))
-        .expect("mesh fold identity");
-    let sources = out.join("sources.rs");
-    std::fs::write(&sources, format!("{digest:?}\n")).unwrap_or_else(|e| panic!("{}: {e}", sources.display()));
+    let write = |name: &str, text: String| {
+        let path = out.join(name);
+        std::fs::write(&path, text).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    };
+    for (name, digest) in [
+        ("sources.rs", made.common),
+        ("amd_sources.rs", made.amd),
+        ("intel_sources.rs", made.intel),
+        ("emulated_sources.rs", made.emulated),
+        ("mesh_fold_sources.rs", made.mesh_fold),
+    ] {
+        write(name, format!("{digest:?}\n"));
+    }
+    let beside: Vec<(&str, String)> = key::LISTS_BESIDE
+        .iter()
+        .map(|&(cards, name)| {
+            let path = root.join(name);
+            println!("cargo:rerun-if-changed={}", path.display());
+            (cards, std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display())))
+        })
+        .collect();
+    write("lists.rs", format!("{:?}\n", key::CARDS.map(|cards| key::lists(&files, &parts, &beside, cards))));
+    write("sources-told.txt", key::told(&files, &parts));
     let mut list = String::new();
     for (rel, part) in &parts.parts {
         let _ = writeln!(list, "{} {rel}", part.word());
     }
-    let listed = out.join("sources-files.txt");
-    std::fs::write(&listed, list).unwrap_or_else(|e| panic!("{}: {e}", listed.display()));
+    write("sources-files.txt", list);
     translation_tables(&root, &out);
 }
 
@@ -80,7 +76,7 @@ fn translation_tables(root: &std::path::Path, out: &std::path::Path) {
     for input in format::INPUTS.into_iter().chain(format::SOURCE_DIRS).chain([tables]) {
         println!("cargo:rerun-if-changed={input}");
     }
-    let digest = format::sources_digest(root).expect("translator sources");
+    let digest = lists_apart::sources_digest(root, out).expect("translator sources");
     println!("cargo:rustc-env=COROQ_SHADER_SOURCES_DIGEST={}", format::hex(&digest));
     let release = std::env::var("PROFILE").as_deref() == Ok("release")
         && std::env::var("TARGET").as_deref() == Ok("x86_64-pc-windows-msvc")

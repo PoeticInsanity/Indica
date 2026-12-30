@@ -63,7 +63,7 @@ internal sealed partial class Shell {
         section = which;
         try {
             BuildSectionRows(panel);
-            if (FailProbe != null && FailProbe("section:" + which)) throw new InvalidOperationException("self-test: the section " + which + " fails");
+            if (FailProbe != null) FailProbe("section:" + which);
         } catch (Exception ex) { SectionFailed(panel,which,ex); }
         finally { section = kept; }
     }
@@ -102,6 +102,14 @@ internal sealed partial class Shell {
         SettingLine(look,T("expandSections"),Switch(T("expandSections"),prefs.expandSections,true,on => {
             prefs.expandSections = on; SetFolds(); if (!demo) Persist();
         }),T("expandSectionsHint"));
+        SettingLine(look,T("achSettingsTitle"),Switch(T("achSettingsTitle"),!prefs.achievementsOff,true,on => {
+            prefs.achievementsOff = !on; if (!demo) { Persist(); AchievementsIntegration.Sync(home,prefs); }
+            KeepFocus(Draw);
+        }),T("achSettingsHint"));
+        SettingLine(look,T("achSettingsNotices"),Switch(T("achSettingsNotices"),!prefs.achievementNoticesOff,true,on => {
+            prefs.achievementNoticesOff = !on; if (!demo) Persist();
+            KeepFocus(Draw);
+        }),T("achSettingsNoticesHint"));
 
         var start = RowGroup(panel);
         SettingLine(start,T("onStart"),Segmented(T("onStart"),new[]{ T("library"), T("lastPlayedGame") },Array.IndexOf(Preferences.StartPages,prefs.startPage),
@@ -120,8 +128,15 @@ internal sealed partial class Shell {
         SayRefused(path,g);
         return g;
     }
+    readonly HashSet<string> refusedShown = new HashSet<string>(StringComparer.Ordinal);
     void SayRefused(string path,GraphicsSettings g) {
-        if (!demo && Diagnostics.Enabled) GraphicsRefusals.Say(path,g,line => Diagnostics.LauncherLog(home,line));
+        if (demo) return;
+        GraphicsRefusals.Say(path,g,line => {
+            if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,line);
+            if (!refusedShown.Add(path + "|" + String.Join("|",g.Refused))) return;
+            string keys = locale.Series(g.Refused.Take(4)) + (g.Refused.Count > 4 ? "…" : "");
+            Dispatcher.BeginInvoke(new Action(() => { if (toastHost != null && pal != null) Toast(T("valuesUnknown"),T("valuesUnknownBody",keys),"info"); }));
+        });
     }
     void LogImage(string gesture,GraphicsSettings g) {
         if (demo || !Diagnostics.Enabled) return;

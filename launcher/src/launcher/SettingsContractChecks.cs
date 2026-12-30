@@ -29,7 +29,7 @@ internal static class SettingsContractChecks {
                     && GameMenu.Label(setting,code,true) == words["panel.help.title.1"],suite,"displayed rate in " + code);
             }
             foreach (string generation in new[]{"off","2x","3x","4x"}) {
-                foreach (string rate in new[]{"30","60","75","90","120","144","unlocked"}) {
+                foreach (string rate in new[]{"30","60","75","80","90","120","144","unlocked"}) {
                     var g = GraphicsSettings.Load(dir);
                     g.FrameGeneration = generation;
                     GameMenu.Choose(g,setting,rate);
@@ -41,7 +41,7 @@ internal static class SettingsContractChecks {
                         && saved.TitleFrameRate == (delegated ? rate : null),suite,rate + " at " + generation);
                 }
             }
-            Console.WriteLine("displayedCap: 28 round trips, unlocked default, named after the displayed rate");
+            Console.WriteLine("displayedCap: 32 round trips, unlocked default, named after the displayed rate");
             Environment.SetEnvironmentVariable(CapFrames.ChoiceEnv,"0");
             foreach (string mode in new[]{"0","1"}) {
                 Environment.SetEnvironmentVariable(variable,mode);
@@ -164,6 +164,13 @@ internal static class SettingsContractChecks {
         if (!(a is bool) && !(b is bool) && !(a is string) && !(b is string)) return Math.Abs(Convert.ToDouble(a,CultureInfo.InvariantCulture) - Convert.ToDouble(b,CultureInfo.InvariantCulture)) < 1e-9;
         return a.Equals(b);
     }
+    static bool Alike(object a,object b) {
+        Dictionary<string,object> one = a as Dictionary<string,object>, other = b as Dictionary<string,object>;
+        if (one != null || other != null) return one != null && other != null && one.Count == other.Count && one.All(p => other.ContainsKey(p.Key) && Alike(p.Value,other[p.Key]));
+        ArrayList list = a as ArrayList, row = b as ArrayList;
+        if (list != null || row != null) return list != null && row != null && list.Count == row.Count && !list.Cast<object>().Where((v,i) => !Alike(v,row[i])).Any();
+        return Same(a,b);
+    }
 
     static object Effective(GraphicsSettings g,string key) {
         switch (key) {
@@ -177,7 +184,9 @@ internal static class SettingsContractChecks {
             case "frame_generator": return g.FrameGenerator ?? GraphicsSettings.Auto;
             case "reflex": return g.Reflex;
             case "display.tearing": return g.TearingAllowed;
+            case "display.color_filter": return g.DisplayColorFilter;
             case "display.hdr": return g.DisplayHdr;
+            case "display.hdr_look": return g.DisplayHdrLook;
             case "display.hdr_peak": return g.DisplayHdrPeak;
             case "display.hdr_paper_white": return g.DisplayHdrPaperWhite;
             case "display.hdr_black": return g.DisplayHdrBlack;
@@ -259,7 +268,9 @@ internal static class SettingsContractChecks {
             case "display.aspect": return Set(GraphicsSettings.Aspects);
             case "display.shape": return Set(OutputShapes.Shapes);
             case "display.wide_ui": return Set(OutputShapes.WideUis);
+            case "display.color_filter": return Set(GraphicsSettings.ColorFilters);
             case "display.hdr": return Set(GraphicsSettings.HdrModes);
+            case "display.hdr_look": return Set(GraphicsSettings.HdrLooks);
             case "display.hdr_peak": return Set(GraphicsSettings.HdrPeaks);
             case "display.hdr_paper_white": return Set(GraphicsSettings.HdrPaperWhites);
             case "display.hdr_black": return Set(GraphicsSettings.HdrBlacks);
@@ -406,6 +417,20 @@ internal static class SettingsContractChecks {
         Need(gone.Count > 0 && !gone.Keys.Any(k => GameMenu.Settings.Any(s => s.Key == k)),S,"a retired setting of the game has no row left");
         Need(Presets.Refused(new Dictionary<string,object> { {"title_settings",new Dictionary<string,object>(gone) { {"taa","1"} }} }) == null,S,"a preset that holds a retired key is taken");
 
+        foreach (var pair in MenuMap.Moved) {
+            var rule = (Dictionary<string,object>)pair.Value;
+            string to = ((string)rule["to"]).Substring(MenuMap.TitlePrefix.Length);
+            var now = GameMenu.Settings.FirstOrDefault(s => s.Key == to);
+            Need(now != null && !GameMenu.Settings.Any(s => MenuMap.TitlePrefix + s.Key == pair.Key) && !MenuMap.Retired.Contains(pair.Key),S,pair.Key + " is now " + to);
+            foreach (var word in (Dictionary<string,object>)rule["words"]) {
+                Need(now.Choices.Contains((string)word.Value),S,pair.Key + " " + word.Key + ": " + word.Value + " is a level of " + to);
+                var old = new Dictionary<string,object> { {"title_settings",new Dictionary<string,object> { {pair.Key.Substring(MenuMap.TitlePrefix.Length),word.Key} }} };
+                File.WriteAllText(path,Files.Json.Serialize(new Dictionary<string,object>(old) { {"format",GraphicsSettings.Format}, {"version",1} }));
+                Need(GraphicsSettings.LoadFile(path).TitleChoice(to,now.Choices) == (string)word.Value,S,"a file with " + pair.Key + " " + word.Key + " is read as " + to + " " + word.Value);
+            }
+        }
+        MovedKeys(S);
+
         Need(Locale.Codes.Length == Locale.Names.Length,S,"language names");
         int labels = 0;
         foreach (var pair in keys) {
@@ -445,6 +470,26 @@ internal static class SettingsContractChecks {
         File.Delete(path);
         Console.WriteLine("settingsContract: " + lists + " lists as the contract's (the catalogue's and the presets' too), " + cases.Count + " cases read as written with their refusals, "
             + keys.Count + " keys with a reading and an effect, " + labels + " labels in " + Locale.Codes.Length + " languages, the rows' clocks the contract's effects, XeSS frame generation at the next start");
+    }
+
+    static void MovedKeys(string S) {
+        Func<string,Dictionary<string,object>> read = text => Files.Json.Deserialize<Dictionary<string,object>>(text);
+        var table = read("{\"title_settings.fog\":{\"to\":\"title_settings.mist\",\"words\":{\"low\":\"medium\",\"*\":\"high\"}},\"title_settings.sea\":{\"to\":\"title_settings.water\",\"words\":{\"on\":\"on\"}}}");
+        foreach (var one in new[]{
+            Tuple.Create("{\"title_settings\":{\"fog\":\"low\",\"taa\":\"1\"}}","{\"title_settings\":{\"mist\":\"medium\",\"taa\":\"1\"}}"),
+            Tuple.Create("{\"title_settings\":{\"fog\":\" LOW \"}}","{\"title_settings\":{\"mist\":\"medium\"}}"),
+            Tuple.Create("{\"title_settings\":{\"fog\":3}}","{\"title_settings\":{\"mist\":\"high\"}}"),
+            Tuple.Create("{\"title_settings\":{\"fog\":\"default\"}}","{\"title_settings\":{\"mist\":\"default\"}}"),
+            Tuple.Create("{\"title_settings\":{\"sea\":\"off\",\"fog\":{}}}","{\"title_settings\":{}}"),
+            Tuple.Create("{\"title_settings\":{\"fog\":\"low\",\"mist\":\"ultra\"}}","{\"title_settings\":{\"mist\":\"ultra\"}}"),
+            Tuple.Create("{\"custom\":{\"settings\":{\"title_settings\":{\"fog\":\"low\"}}}}","{\"custom\":{\"settings\":{\"title_settings\":{\"mist\":\"medium\"}}}}"),
+            Tuple.Create("{\"preset\":{\"id\":\"console\",\"settings\":{\"title_settings\":{\"sea\":\"on\"}}},\"custom\":{\"preset\":{\"name\":\"Mine\",\"settings\":{\"title_settings\":{\"fog\":\"low\"}}}}}",
+                "{\"preset\":{\"id\":\"console\",\"settings\":{\"title_settings\":{\"water\":\"on\"}}},\"custom\":{\"preset\":{\"name\":\"Mine\",\"settings\":{\"title_settings\":{\"mist\":\"medium\"}}}}}"),
+            Tuple.Create("{\"title_settings\":\"none\",\"custom\":4,\"preset\":[]}","{\"title_settings\":\"none\",\"custom\":4,\"preset\":[]}") }) {
+            var placed = MenuMap.IntoPlace(read(one.Item1),table);
+            Need(Alike(placed,read(one.Item2)) && Alike(MenuMap.IntoPlace(placed,table),read(one.Item2)),S,one.Item1 + " is read as " + one.Item2);
+        }
+        Need(MenuMap.IntoPlace(null,table) == null,S,"no settings, nothing to read");
     }
 
     internal static void SharedSync(string root) {

@@ -20,6 +20,7 @@ use crate::pipeline::prepare::depth_first::told;
 
 const TREES: &str = "phase 76: g-buffer, trees";
 const WAYS: [&str; 2] = ["0", "1"];
+const EACH_IMAGE_AGAIN: &str = "1, each image drawn again";
 const FRAMES: u64 = 40;
 const PROVEN_FOR: usize = 3;
 const FRAMES_APART: u64 = 40;
@@ -124,6 +125,7 @@ struct Trees {
     target: u64,
     pipelines: [This; 4],
     asked: This,
+    shown: Option<This>,
 }
 
 fn cleared(list: This, target: u64, planes: u32, stencil: u8, [from, to]: [u32; 2]) {
@@ -133,7 +135,7 @@ fn cleared(list: This, target: u64, planes: u32, stencil: u8, [from, to]: [u32; 
 }
 
 impl Trees {
-    fn new(scene: &Scene) -> Trees {
+    fn new(scene: &Scene, presented: bool) -> Trees {
         let texture = committed(&shaped([SIDE, SIDE, 1], 1, R32G8X24_TYPELESS, DEPTH));
         let target = slots(descriptor_heap(3, 1, false));
         call(device(), 21, [texture as u64, at(&[D32_S8, 3, 0, 0, 0, 0]), target]);
@@ -157,6 +159,7 @@ impl Trees {
                 leaves_pipeline(&plain, BOTH_SIDES, &added_to_what_is_there()),
             ],
             asked: command_signature(0, 4),
+            shown: presented.then(|| committed(&plane(SIDE, SIDE, TARGET))),
         }
     }
 
@@ -218,7 +221,9 @@ impl Trees {
         name_guest_phase(None);
         call(list, 9, []);
         call(scene.queue, 10, [1, at(&[list])]);
-        scene.ended(2 * frame);
+        queued(scene.queue, 14, [scene.fence as u64, 2 * frame]);
+        self.shown.into_iter().for_each(|shown| scene.presents(shown));
+        waited(scene.fence, 2 * frame);
     }
 }
 
@@ -237,11 +242,15 @@ fn twins_made() -> usize {
 
 fn drawn(way: &str, folder: &Path) {
     use crate::submission::frame::pass_for_test;
-    unsafe { std::env::set_var("COROQ_DEPTH_FIRST", way) };
+    let (first, again) = (way != WAYS[0], way == EACH_IMAGE_AGAIN);
+    unsafe { std::env::set_var("COROQ_DEPTH_FIRST", if first { "1" } else { "0" }) };
+    if again {
+        unsafe { std::env::set_var("COROQ_MIDDLE_IMAGE", "price") };
+    }
     super::a_card();
     rooms_of_its_own();
     let scene = Scene::new(Has::Leaves);
-    let trees = Trees::new(&scene);
+    let trees = Trees::new(&scene, again);
     scene.filled();
     assert!(crate::host::idle());
     crate::pipeline::wait_until_all_made();
@@ -255,10 +264,10 @@ fn drawn(way: &str, folder: &Path) {
         trees.frame(&scene, frame);
         let counts = taken();
         println!("way {way}, frame {frame}: {proven} proven, {counts:?}");
-        match (way, frame) {
-            ("1", 1) => assert_eq!((twins_made(), told().proven, counts), (3, 0, none)),
-            ("1", _) if proven == 3 => assert!([none, all].contains(&counts), "all go twice, but where the card proves"),
-            ("1", _) => assert!(counts == none || told().proven > 0, "a pipeline goes twice once it is proven"),
+        match (first, frame) {
+            (true, 1) => assert_eq!((twins_made(), told().proven, counts), (3, 0, none)),
+            (true, _) if proven == 3 => assert!([none, all].contains(&counts), "all go twice, but where the card proves"),
+            (true, _) => assert!(counts == none || told().proven > 0, "a pipeline goes twice once it is proven"),
             _ => assert_eq!((counts, twins_made()), (none, 0)),
         }
         assert_eq!(told().differ, 0);
@@ -272,7 +281,7 @@ fn drawn(way: &str, folder: &Path) {
         seen.extend_from_slice(&picture);
         seen.extend_from_slice(&super::texels(trees.texture));
     }
-    assert_eq!(all_twice > PROVEN_FOR, way == "1", "{all_twice} frames all twice");
+    assert_eq!(all_twice > PROVEN_FOR, first, "{all_twice} frames all twice");
     crate::host::host().expect("a card").log_messages();
     std::fs::write(folder.join(way), seen).expect("what was drawn");
 }
@@ -283,15 +292,31 @@ fn trees_drawn_depth_first_are_the_title_s_to_the_byte() {
     if let Some((way, folder)) = super::role() {
         return drawn(&way, &folder);
     }
-    let folder = std::env::temp_dir().join(format!("coroq-leaves-{}", std::process::id()));
+    seen_alike(TEST, WAYS);
+}
+
+#[test]
+fn trees_drawn_depth_first_are_the_title_s_in_an_image_drawn_again() {
+    const TEST: &str = "leaves::trees_drawn_depth_first_are_the_title_s_in_an_image_drawn_again";
+    if let Some((way, folder)) = super::role() {
+        return drawn(&way, &folder);
+    }
+    let [once, again] = seen_alike(TEST, [WAYS[0], EACH_IMAGE_AGAIN]);
+    let images = |told: &str| told.matches("the image in the middle: 1 drawn").count() as u64;
+    assert_eq!(images(&once), 0);
+    assert!(images(&again) > FRAMES / 2, "{} of {FRAMES} images drawn again", images(&again));
+}
+
+fn seen_alike(test: &str, ways: [&str; 2]) -> [String; 2] {
+    let folder = std::env::temp_dir().join(format!("coroq-leaves-{}-{}", std::process::id(), ways[1].len()));
     std::fs::create_dir_all(&folder).expect("a folder for what is drawn");
-    let [title, twice] = WAYS.map(|way| {
-        super::without_a_fault(&super::played_by_a_process_of_its_own(TEST, way, &folder));
-        std::fs::read(folder.join(way)).expect("what was drawn")
-    });
+    let told = ways.map(|way| super::played_by_a_process_of_its_own(test, way, &folder));
+    told.iter().for_each(|told| super::without_a_fault(told));
+    let [title, twice] = ways.map(|way| std::fs::read(folder.join(way)).expect("what was drawn"));
     std::fs::remove_dir_all(&folder).expect("the folder");
     let planes = 4 + 4 + 1;
     assert_eq!(title.len(), FRAMES as usize * (SIDE * SIDE) as usize * planes);
     let first = title.iter().zip(&twice).position(|(a, b)| a != b);
     assert!(title.len() == twice.len() && first.is_none(), "first difference at byte {first:?}");
+    told
 }

@@ -43,10 +43,9 @@ pub(super) fn issue(list: &ID3D12GraphicsCommandList7, rate: u32) {
 
 #[cfg(test)]
 pub(super) mod tests {
+    use super::super::left_out::tests as words;
     use super::*;
-    use windows::Win32::Graphics::Direct3D::D3D_FEATURE_LEVEL_11_0;
     use windows::Win32::Graphics::Dxgi::Common::*;
-    use windows::Win32::Graphics::Dxgi::*;
 
     thread_local! {
         pub(super) static ISSUED: std::cell::RefCell<Vec<u32>> = const { std::cell::RefCell::new(Vec::new()) };
@@ -61,20 +60,18 @@ pub(super) mod tests {
         float4 second() : SV_Target { return pixel(4); }
         float4 third() : SV_Target { return pixel(8); }";
 
-    pub(in crate::host::compute_queue) fn device() -> ID3D12Device {
-        unsafe {
-            let factory: IDXGIFactory4 = CreateDXGIFactory2(DXGI_CREATE_FACTORY_FLAGS(0)).expect("factory");
-            let adapter: IDXGIAdapter = factory.EnumWarpAdapter().expect("WARP");
-            let mut device: Option<ID3D12Device> = None;
-            D3D12CreateDevice(&adapter, D3D_FEATURE_LEVEL_11_0, &mut device).expect("WARP device");
-            device.expect("WARP device")
-        }
-    }
-
     pub(in crate::host::compute_queue) struct Lists {
         allocator: ID3D12CommandAllocator,
         pub(in crate::host::compute_queue) list: Recording<ID3D12GraphicsCommandList>,
-        list7: Recording<ID3D12GraphicsCommandList7>,
+        pub(in crate::host::compute_queue) list7: Recording<ID3D12GraphicsCommandList7>,
+        pub(in crate::host::compute_queue) place: usize,
+    }
+
+    impl Lists {
+        pub(in crate::host::compute_queue) fn open_again(&self) {
+            unsafe { self.list.lifecycle().Reset(&self.allocator, None) }.expect("open again");
+            self.list.begin(false);
+        }
     }
 
     pub(in crate::host::compute_queue) fn lists(device: &ID3D12Device, deferred: bool) -> Lists {
@@ -84,16 +81,17 @@ pub(super) mod tests {
             let native: ID3D12GraphicsCommandList =
                 device.CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, &allocator, None).expect("list");
             let extended = native.cast::<ID3D12GraphicsCommandList7>().expect("list 7");
+            let place = words::place_of(&native);
+            words::issued_on(place);
             let (list, list7) = Recording::with_deferred(native, extended, None, deferred);
             list.begin(false);
-            Lists { allocator, list, list7 }
+            Lists { allocator, list, list7, place }
         }
     }
 
     #[test]
     fn a_coarse_rate_lasts_until_something_else_than_the_title_records() {
-        let _alone = crate::host::software_device_alone();
-        let device = device();
+        let device = crate::host::software_device();
         for deferred in [false, true] {
             ISSUED.take();
             let l = lists(&device, deferred);
@@ -115,15 +113,19 @@ pub(super) mod tests {
             unsafe { l.list.lifecycle().Close() }.expect("closed");
             assert_eq!(ISSUED.take(), [5, 0, 5, 0, 4, 5, 0, 5, 0, 5, 0, 1], "deferred {deferred}");
             l.list.clear();
-            unsafe { l.list.lifecycle().Reset(&l.allocator, None) }.expect("open again");
-            l.list.begin(false);
+            l.open_again();
             l.list.shading_rate(0);
             unsafe { l.list.lifecycle().Close() }.expect("closed again");
             assert_eq!(ISSUED.take(), [0u32; 0], "deferred {deferred}: a list starts at one pixel a run");
         }
     }
 
-    fn buffer(device: &ID3D12Device, heap: D3D12_HEAP_TYPE, flags: D3D12_RESOURCE_FLAGS, state: D3D12_RESOURCE_STATES) -> ID3D12Resource {
+    pub(in crate::host::compute_queue) fn buffer(
+        device: &ID3D12Device,
+        heap: D3D12_HEAP_TYPE,
+        flags: D3D12_RESOURCE_FLAGS,
+        state: D3D12_RESOURCE_STATES,
+    ) -> ID3D12Resource {
         let desc = D3D12_RESOURCE_DESC {
             Dimension: D3D12_RESOURCE_DIMENSION_BUFFER,
             Width: 256,
@@ -147,8 +149,7 @@ pub(super) mod tests {
 
     #[test]
     fn a_draw_runs_its_shader_once_for_the_pixels_of_its_rate() {
-        let _alone = crate::host::software_device_alone();
-        let device = device();
+        let device = crate::host::software_device();
         let mut options = D3D12_FEATURE_DATA_D3D12_OPTIONS6::default();
         unsafe {
             device.CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS6, (&raw mut options).cast(), size_of_val(&options) as u32)

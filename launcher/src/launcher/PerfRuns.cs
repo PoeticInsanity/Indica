@@ -13,7 +13,7 @@ using System.Windows.Media;
 namespace Coroq {
 internal sealed partial class Shell {
     const int RunsAtFirst = 30, TrendMost = 40;
-    static readonly string[] TrendKeys = BenchHistory.Compared.Where(k => k != "gpu_driver" && k != "save" && k != "save_sha256" && k != "pure").ToArray();
+    static readonly string[] TrendKeys = BenchHistory.Compared.Where(k => k != "engine" && k != "gpu_driver" && k != "save" && k != "save_sha256" && k != "pure").ToArray();
     readonly List<string> perfTicked = new List<string>();
     bool perfAll, perfFailed;
 
@@ -53,7 +53,7 @@ internal sealed partial class Shell {
         int newest = kinds.FindLastIndex(k => kinds.Count(x => x == k) > 1);
         if (newest < 0) return;
         string kind = kinds[newest];
-        var dots = done.Select((r,i) => new TrendChart.Dot { Rate = r.Fps.Value, Low = r.Low1, Joined = kinds[i] == kind, Version = r.Version, Said = SaidOf(r), Run = r }).ToList();
+        var dots = done.Select((r,i) => new TrendChart.Dot { Rate = r.Rendered.Fps.Value, Low = r.Rendered.Low1, Joined = kinds[i] == kind, Version = r.Version, Said = SaidOf(r), Run = r }).ToList();
 
         var legend = new StackPanel { Orientation = Orientation.Horizontal };
         var varied = Varied(done);
@@ -74,8 +74,9 @@ internal sealed partial class Shell {
             var lines = new StackPanel();
             lines.Children.Add(Words(When(r.At) + (r.Version == null ? "" : Comma + r.Version),13,18,P("Ink"),600));
             var setup = Words(SetupWords(r,varied),12.5,18,P("Muted")); setup.Margin = new Thickness(0,0,0,4); lines.Children.Add(setup);
-            lines.Children.Add(BubbleLine(Rate(r.Fps),T("benchRendered"),P(dots[i].Joined ? "AccentLine" : "Faint")));
-            if (r.Low1.HasValue) lines.Children.Add(BubbleLine(Rate(r.Low1),T("benchLow1"),P("Muted")));
+            lines.Children.Add(BubbleLine(Rate(r.Rendered.Fps),T("benchRendered"),P(dots[i].Joined ? "AccentLine" : "Faint")));
+            if (r.Flow.HasValue && FlowShown) lines.Children.Add(BubbleLine(FlowRate(r.Flow),T("perfFlowHead"),null));
+            if (r.Rendered.Low1.HasValue) lines.Children.Add(BubbleLine(Rate(r.Rendered.Low1),T("benchLow1"),P("Muted")));
             if (r.Generating) lines.Children.Add(BubbleLine(Rate(r.Displayed),T("perfDisplayedFps"),null));
             bubble.Child = lines;
             PlaceBubble(bubble,layer.ActualWidth,at.X,Math.Max(0,at.Y - 40));
@@ -85,21 +86,23 @@ internal sealed partial class Shell {
         pane.Children.Add(both);
     }
 
-    sealed class RunColumns { internal double Date, Rendered, Low, Displayed; internal bool Version, Made; internal HashSet<string> Varied; }
+    sealed class RunColumns { internal double Date, Rendered, Low, Displayed, Flow; internal bool Version, Made, Flows; internal HashSet<string> Varied; }
     RunColumns ColumnsFor(IList<BenchRecord> runs) {
-        return new RunColumns { Date = DateWidth(runs.Select(r => r.At),perfWide ? 152 : 112), Rendered = FigureWidth(T("perfRendered"),108), Displayed = FigureWidth(T("perfDisplayed"),perfWide ? 96 : 72), Low = FigureWidth(T("benchLow1"),perfWide ? 84 : 64), Version = perfWide, Made = runs.Any(r => r.Complete && r.Generating), Varied = Varied(runs) };
+        bool flows = ShowsFlow(runs.Where(r => r.Complete));
+        return new RunColumns { Flow = FigureWidth(FlowHead,perfWide ? 96 : 72), Flows = flows, Date = DateWidth(runs.Select(r => r.At),perfWide ? 152 : 112), Rendered = FigureWidth(T("perfRendered"),108), Displayed = FigureWidth(T("perfDisplayed"),perfWide ? 96 : 72), Low = FigureWidth(T("benchLow1"),perfWide ? 84 : 64), Version = perfWide, Made = (perfWide || !flows) && runs.Any(r => r.Complete && r.Generating), Varied = Varied(runs) };
     }
     KitTable RunTable(RunColumns c) {
         var columns = new List<KitColumn> { new KitColumn(T("benchHistoryWhen"),c.Date), new KitColumn(T("benchHistorySettings")) };
         if (c.Version) columns.Add(new KitColumn(T("benchVersion"),88));
         columns.Add(new KitColumn(T("perfRendered"),c.Rendered) { Figures = true });
+        if (c.Flows) columns.Add(new KitColumn(FlowHead,c.Flow) { Figures = true });
         if (c.Made) columns.Add(new KitColumn(T("perfDisplayed"),c.Displayed) { Figures = true });
         columns.Add(new KitColumn(T("benchLow1"),c.Low) { Figures = true });
         return Table(columns.ToArray());
     }
     FrameworkElement MeasuredCell(BenchRecord r) {
         string tone, trouble = Trouble(r,out tone);
-        var figure = Words(r.Complete ? Rate(r.Fps) : trouble,r.Complete ? 13 : 13.5,18,P(r.Complete ? "Ink" : tone));
+        var figure = Words(r.Complete ? Rate(r.Rendered.Fps) : trouble,r.Complete ? 13 : 13.5,18,P(r.Complete ? "Ink" : tone));
         if (r.Complete) figure.FontFamily = Mono;
         if (!r.Complete || trouble == null) return figure;
         var mark = Icons.Draw("triangle-exclamation-point",14,P(tone)); mark.Margin = new Thickness(0,0,6,0); mark.VerticalAlignment = VerticalAlignment.Center;
@@ -116,8 +119,9 @@ internal sealed partial class Shell {
         var cells = new List<object> { when, words };
         if (c.Version) cells.Add(r.Version ?? "");
         cells.Add(MeasuredCell(r));
+        if (c.Flows) cells.Add(r.Complete && r.Flow.HasValue ? FlowRate(r.Flow) : "");
         if (c.Made) cells.Add(r.Complete && r.Generating ? Rate(r.Displayed) : "");
-        cells.Add(r.Complete ? Rate(r.Low1) : "");
+        cells.Add(r.Complete ? Rate(r.Rendered.Low1) : "");
         return cells.ToArray();
     }
     FrameworkElement Inner(string words) { return new Border { Padding = new Thickness(16,0,0,0), Child = Words(words,13.5,18,P("Ink")) }; }
@@ -158,16 +162,18 @@ internal sealed partial class Shell {
     static bool Averaged(BenchGroup group) { return group.Kind == BenchGroup.Sort.Same || group.Kind == BenchGroup.Sort.Series; }
     FrameworkElement GroupFigures(BenchGroup group,RunColumns c) {
         var row = new StackPanel { Orientation = Orientation.Horizontal };
-        Action<double,double?,double?,bool> figure = (width,mean,spread,flag) => {
+        Action<double,string,bool> cells = (width,said,flag) => {
             var cell = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
             if (flag) { var mark = Icons.Draw("triangle-exclamation-point",14,P("Amber")); mark.Margin = new Thickness(0,0,6,0); mark.VerticalAlignment = VerticalAlignment.Center; cell.Children.Add(mark); cell.ToolTip = T("perfUnsteady"); }
-            var words = Words(mean.HasValue ? Rate(mean) + (spread.HasValue ? " ± " + Rate(spread) : "") : "",13,18,P("Ink"),600); words.FontFamily = Mono;
+            var words = Words(said,13,18,P("Ink"),600); words.FontFamily = Mono;
             cell.Children.Add(words);
             row.Children.Add(new Border { MinWidth = width - 12, Margin = new Thickness(12,0,0,0), Child = cell });
         };
-        figure(c.Rendered,group.Mean(r => r.Fps),group.Spread(r => r.Fps),group.Steady == false);
+        Action<double,double?,double?,bool> figure = (width,mean,spread,flag) => cells(width,mean.HasValue ? Rate(mean) + (spread.HasValue ? " ± " + Rate(spread) : "") : "",flag);
+        figure(c.Rendered,group.Mean(r => r.Rendered.Fps),group.Spread(r => r.Rendered.Fps),group.Steady == false);
+        if (c.Flows) cells(c.Flow,FlowOf(group) == null ? "" : FlowRate(FlowOf(group)),false);
         if (c.Made) figure(c.Displayed,group.Mean(r => r.Generating ? r.Displayed : null),null,false);
-        figure(c.Low,group.Mean(r => r.Low1),null,false);
+        figure(c.Low,group.Mean(r => r.Rendered.Low1),null,false);
         row.Children.Add(new Border { Width = 38 });
         return row;
     }
@@ -214,6 +220,7 @@ internal sealed partial class Shell {
         TickedBar();
     }
     string SweptValue(BenchRecord r) {
+        if (r.Sweep == SwitchKeys.MiddleImage && r.Setting(r.Sweep) != null) return SettingWords(r,r.Sweep);
         string value = r.Setting(r.Sweep) ?? r.Setting(r.Sweep == "dlss_mode" ? "upscaler_mode" : r.Sweep == "dlss_nr" ? "neural_rendering" : r.Sweep);
         return value == null ? SetupWords(r) : value == "on" || value == "off" ? T(value) : GameMenu.Choice(value,locale.Code);
     }

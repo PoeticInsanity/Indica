@@ -214,6 +214,7 @@ internal sealed partial class Shell {
     }
     void FillSettings() {
         if (sliding != null) return;
+        var order = StopsFromHeld();
         pane.Now = RowsFor(pane.Game);
         waitingRows = WaitingRows(pane.Now);
         if (settingsQuery.Length > 0) FillFound();
@@ -229,6 +230,7 @@ internal sealed partial class Shell {
             }
             foreach (string gone in pane.Rows.Keys.Where(id => !kept.Contains(id)).ToList()) pane.Rows.Remove(gone);
         }
+        KeepPlace(order);
         pane.Defaults.IsEnabled = DefaultsOffered(pane.Game,pane.Now.G,ChangedIn(pane.Game,pane.Now.G).Count);
         ShowNotice();
         ShowBar();

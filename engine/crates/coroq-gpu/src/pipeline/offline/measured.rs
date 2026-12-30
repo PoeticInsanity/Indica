@@ -21,9 +21,18 @@ pub(super) fn on() -> bool {
 static PROCESSES: AtomicUsize = AtomicUsize::new(1);
 static MAXIMUM: AtomicBool = AtomicBool::new(false);
 static AT_REST_MB: AtomicU64 = AtomicU64::new(0);
+static FOR_THE_PC_MB: AtomicU64 = AtomicU64::new(0);
 
 pub fn shared_between(processes: usize) {
     PROCESSES.store(processes.max(1), Relaxed);
+}
+
+pub fn keep_for_the_pc(mb: u64) {
+    FOR_THE_PC_MB.store(mb, Relaxed);
+}
+
+pub fn kept_for_the_pc() -> u64 {
+    FOR_THE_PC_MB.load(Relaxed)
 }
 
 pub fn set_maximum(on: bool) {
@@ -52,6 +61,10 @@ impl Kept {
             Self { all_mb: super::kept_free(total_mb), half_mb: super::FLOOR_FREE_MB }
         }
     }
+
+    fn at_least(self, mb: u64) -> Self {
+        Self { all_mb: self.all_mb.max(mb), half_mb: self.half_mb.max(mb / 4 * 3) }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -63,7 +76,8 @@ pub(super) struct Rule {
 
 impl Rule {
     pub(super) fn now(most: usize) -> Self {
-        Self { kept: Kept::of(maximum(), super::total_mb()), processes: processes(), most: most.max(1) }
+        let kept = Kept::of(maximum(), super::total_mb()).at_least(kept_for_the_pc());
+        Self { kept, processes: processes(), most: most.max(1) }
     }
 
     fn half(&self) -> usize {
@@ -244,6 +258,28 @@ mod tests {
     }
 
     #[test]
+    fn the_memory_holds_the_preparation_back_where_a_quarter_of_its_threads_wait_for_it() {
+        let held = |memory, floor, started, cap| {
+            let w = super::super::at_work_of(memory, floor, 3_000, started, cap);
+            super::super::three_quarters_at_most(w.allowed, super::super::working(cap, started))
+        };
+        assert_eq!([(8, 4), (7, 4), (6, 4), (1, 4), (1, 1)].map(|(m, f)| held(m, f, 8, 0)), [false, false, true, true, true]);
+        assert!(!held(2, 1, 31, 2) && held(1, 1, 31, 2) && !held(1, 1, 31, 1));
+    }
+
+    #[test]
+    fn what_the_start_keeps_for_the_pc_is_kept_all_along() {
+        assert_eq!(Kept::of(true, 32_600).at_least(4_000), Kept { all_mb: 4_000, half_mb: 3_000 });
+        assert_eq!(Kept::of(false, 32_600).at_least(4_000), Kept { all_mb: 4_096, half_mb: 3_000 });
+        for total_mb in [SMALL_PC_MB, 32_600] {
+            for maximum in [true, false] {
+                let kept = Kept::of(maximum, total_mb);
+                assert_eq!((kept.at_least(0), kept.at_least(2_048)), (kept, kept));
+            }
+        }
+    }
+
+    #[test]
     fn the_first_compiles_are_few_where_little_is_free_and_as_many_as_asked_elsewhere() {
         let first = |free_mb, each_mb, rule| Threads::first(free_mb, each_mb, rule).now();
         assert_eq!(first(4_400, FIRST_MB, rule(true, 8)), 3);
@@ -333,29 +369,56 @@ mod tests {
         from + (to - from) * at.fract()
     }
 
+    struct Pc {
+        free: fn(f64) -> f64,
+        cores: usize,
+        first_process_mb: f64,
+        at_rest_mb: f64,
+        held_after: f64,
+        rule: Rule,
+    }
+
+    fn sixteen_gigabytes() -> Pc {
+        let free = free_beside_the_preparation;
+        Pc { free, cores: 8, first_process_mb: 0.0, at_rest_mb: 320.0, held_after: 0.0, rule: rule(true, 8) }
+    }
+
     fn played(
         compile_mb: f64,
         taken_by_others: impl Fn(f64) -> f64,
         threads: impl Fn(&mut Threads, Option<Seen>) -> usize,
     ) -> Played {
+        played_on(&sixteen_gigabytes(), compile_mb, taken_by_others, threads)
+    }
+
+    fn played_on(
+        pc: &Pc,
+        compile_mb: f64,
+        taken_by_others: impl Fn(f64) -> f64,
+        threads: impl Fn(&mut Threads, Option<Seen>) -> usize,
+    ) -> Played {
         const STEP_S: f64 = 0.25;
-        const AT_REST_MB: f64 = 320.0;
-        let free = |minute: f64, held: f64| {
-            (free_beside_the_preparation(minute) - taken_by_others(minute) - held).max(0.0) as u64
-        };
+        let at_rest_mb = pc.first_process_mb + pc.rule.processes as f64 * pc.at_rest_mb;
+        let free = |minute: f64, held: f64| ((pc.free)(minute) - taken_by_others(minute) - held).max(0.0) as u64;
         let holds = |c: &Compile| 25.0 + (compile_mb - 25.0) * ((c.done - 0.45) / 0.55).max(0.0);
-        let first = || Threads::first(free(0.0, 2.0 * AT_REST_MB), FIRST_MB, rule(true, 8));
-        let mut processes: [(Threads, Vec<Compile>); 2] = std::array::from_fn(|_| (first(), Vec::new()));
+        let first = |_| (Threads::first(free(0.0, at_rest_mb), FIRST_MB, pc.rule), Vec::new());
+        let mut processes: Vec<(Threads, Vec<Compile>)> = (0..pc.rule.processes).map(first).collect();
+        let mut most_taken = vec![0.0_f64; pc.rule.processes];
         let mut played = Played { threads: 0.0, least_free_mb: u64::MAX, under_a_gigabyte_s: 0.0 };
         let (mut begun, steps) = (0, (18.0 * 60.0 / STEP_S) as u32);
         for step in 0..steps {
-            let taken = processes.each_ref().map(|(_, compiles)| compiles.iter().map(holds).sum::<f64>());
-            let free_mb = free(f64::from(step) * STEP_S / 60.0, taken.iter().sum::<f64>() + 2.0 * AT_REST_MB);
+            let mut taken: Vec<f64> = processes.iter().map(|(_, compiles)| compiles.iter().map(holds).sum()).collect();
+            for (taken, most) in taken.iter_mut().zip(&mut most_taken) {
+                *most = most.max(*taken);
+                *taken = taken.max(*most * pc.held_after);
+            }
+            let free_mb = free(f64::from(step) * STEP_S / 60.0, taken.iter().sum::<f64>() + at_rest_mb);
             played.least_free_mb = played.least_free_mb.min(free_mb);
             played.under_a_gigabyte_s += if free_mb < 1_024 { STEP_S } else { 0.0 };
             let at_work: usize = processes.iter().map(|(_, compiles)| compiles.len()).sum();
             played.threads += at_work as f64 / f64::from(steps);
-            let speed = if at_work > 8 { (8.0 + 0.3 * (at_work - 8) as f64) / at_work as f64 } else { 1.0 };
+            let beyond = at_work.saturating_sub(pc.cores) as f64;
+            let speed = if beyond > 0.0 { (pc.cores as f64 + 0.3 * beyond) / at_work as f64 } else { 1.0 };
             for ((state, compiles), taken_mb) in processes.iter_mut().zip(taken) {
                 compiles.iter_mut().for_each(|c| c.done += STEP_S * speed / c.takes_s);
                 while let Some(ended) = compiles.iter().position(|c| c.done >= 1.0) {
@@ -378,6 +441,60 @@ mod tests {
             state.look(seen, rule(true, 8));
         }
         state.now()
+    }
+
+    fn thirty_two_gigabytes(processes: usize, kept_mb: u64) -> Pc {
+        Pc {
+            free: |_| 18_300.0,
+            cores: 16,
+            first_process_mb: 1_500.0,
+            at_rest_mb: 870.0,
+            held_after: 0.7,
+            rule: Rule { kept: Kept::of(true, 32_368).at_least(kept_mb), processes, most: 32_usize.div_ceil(processes) },
+        }
+    }
+
+    fn all_along(pc: &Pc, compile_mb: f64, taken_by_others: impl Fn(f64) -> f64) -> Played {
+        played_on(pc, compile_mb, taken_by_others, |state, seen| {
+            if let Some(seen) = seen {
+                state.look(seen, pc.rule);
+            }
+            state.now()
+        })
+    }
+
+    #[test]
+    fn thirty_two_gigabytes_with_eighteen_free_keep_three_of_them() {
+        for compile_mb in [200.0, 260.0, 320.0, 390.0] {
+            let before = all_along(&thirty_two_gigabytes(8, 0), compile_mb, |_| 0.0);
+            let now = all_along(&thirty_two_gigabytes(5, 4_046), compile_mb, |_| 0.0);
+            println!(
+                "{compile_mb} MB a compile: {:.1} threads, {} MB free at least; before {:.1} and {}",
+                now.threads, now.least_free_mb, before.threads, before.least_free_mb
+            );
+            assert!(now.least_free_mb >= 2_800, "{compile_mb} MB a compile: {} MB free", now.least_free_mb);
+            assert!(now.threads >= before.threads * 0.85, "{} threads for {}", now.threads, before.threads);
+        }
+    }
+
+    #[test]
+    fn a_pc_whose_memory_fills_during_the_preparation_is_no_longer_short_of_it_than_before() {
+        let others = |minute: f64| if minute >= 4.0 { 7_000.0 } else { 0.0 };
+        for compile_mb in [200.0, 260.0, 320.0, 390.0] {
+            let before = all_along(&thirty_two_gigabytes(8, 0), compile_mb, others);
+            let now = all_along(&thirty_two_gigabytes(5, 4_046), compile_mb, others);
+            println!(
+                "{compile_mb} MB a compile, 7 GB taken at once: {:.1} threads, {} MB free at least, {} s under 1 GB; \
+                 before {:.1}, {} and {}",
+                now.threads,
+                now.least_free_mb,
+                now.under_a_gigabyte_s,
+                before.threads,
+                before.least_free_mb,
+                before.under_a_gigabyte_s
+            );
+            assert!(now.under_a_gigabyte_s <= before.under_a_gigabyte_s);
+        }
     }
 
     fn by_512_mb_beside_3_gb(state: &mut Threads, seen: Option<Seen>) -> usize {

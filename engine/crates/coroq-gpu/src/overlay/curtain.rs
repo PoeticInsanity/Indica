@@ -9,7 +9,7 @@ mod stand;
 #[cfg(test)]
 mod tests;
 pub(super) use drawing::record_curtain;
-pub(crate) use looks::{later as looks_later, sent};
+pub(crate) use looks::{later as looks_later, sent, stops_generation as look_stops_generation};
 pub use preparation::{prep_override, set_prep_fullscreen};
 use arrivals::Arrivals;
 use preparation::Progress;
@@ -20,6 +20,8 @@ use std::time::{Duration, Instant};
 
 use windows::Win32::Graphics::Direct3D12::*;
 use windows::Win32::Graphics::Dxgi::Common::*;
+
+use crate::presentation::picture_looks::{self, Form, Kept, Taken};
 
 pub(super) const WORLD_DRAWS: u64 = 500;
 const DARK_DRAWS: u64 = 8;
@@ -66,13 +68,19 @@ fn clean_is_enough() -> bool {
     })
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Phase {
     Before,
     Watching,
     Up,
     Down,
     Done,
+}
+
+impl Phase {
+    fn is_drawn(self) -> bool {
+        matches!(self, Phase::Watching | Phase::Up | Phase::Down)
+    }
 }
 
 struct State {
@@ -88,6 +96,7 @@ struct State {
     clean: u32,
     clean_from: Option<Instant>,
     clean_is_enough: bool,
+    unseen: bool,
     arrivals: Arrivals,
     scores: Vec<f32>,
     controls: Vec<f32>,
@@ -116,6 +125,7 @@ pub(crate) fn frame(draws: u64) {
     }
     let pending = crate::pipeline::waited_for();
     s.makes_features = crate::presentation::upscale::makes_features();
+    s.unseen = picture_looks::form() == Form::None;
     let previous = s.phase;
     advance(
         s,
@@ -132,8 +142,9 @@ pub(crate) fn frame(draws: u64) {
         }
         if s.phase != Phase::Up {
             looks::over();
+            BUFFER.lock().unwrap_or_else(|e| e.into_inner()).take();
         }
-        show(matches!(s.phase, Phase::Watching | Phase::Up | Phase::Down));
+        show(s.phase.is_drawn());
     }
 }
 
@@ -151,6 +162,7 @@ fn initial(now: Instant, rehydrated: u64, clean_is_enough: bool) -> State {
         clean: 0,
         clean_from: None,
         clean_is_enough,
+        unseen: false,
         arrivals: Arrivals::from(now, rehydrated),
         scores: Vec::new(),
         controls: Vec::new(),
@@ -271,10 +283,11 @@ fn advance(s: &mut State, now: Instant, draws: u64, pending: u64, rehydrated: u6
                 && s.game_at.is_none()
                 && s.made_at.is_none_or(|at| now.duration_since(at) < AFTER_MADE);
             let up_for = s.up_at.map_or(Duration::ZERO, |at| now.duration_since(at));
-            let no_tiles = s.clean >= CLEAN_IN_A_ROW;
-            let without_tiles = no_tiles || settled(&s.medians);
+            let no_tiles = s.no_tiles();
+            let without_tiles = s.without_tiles();
             let why = match s.game_at.map(|at| now.duration_since(at)) {
                 Some(d) if s.ready(now, d, pending, without_tiles) => Some(match (s.quiet >= QUIET_SECONDS, no_tiles) {
+                    _ if s.unseen => "most of the world's structures have come, the picture is not looked at",
                     (true, true) => "calm rehydrations, a picture without tiles",
                     (true, false) => "calm rehydrations, a settled picture",
                     (false, _) => "a picture that stays without tiles",
@@ -301,6 +314,7 @@ fn advance(s: &mut State, now: Instant, draws: u64, pending: u64, rehydrated: u6
             if let Some(why) = why {
                 s.phase = Phase::Down;
                 s.down_at = Some(now);
+                coroq_base::disk_stands::begins();
                 tracing::info!(
                     after_s = format_args!("{:.1}", up_for.as_secs_f32()),
                     after_game_s = format_args!("{:.1}", s.game_at.map_or(0.0, |at| now.duration_since(at).as_secs_f32())),
@@ -341,8 +355,12 @@ pub(crate) fn drawn() -> bool {
     DRAWN.load(Ordering::Acquire)
 }
 
-pub(crate) fn opaque() -> bool {
-    drawn() && preparation::current().opaque()
+fn hides(drawn: bool, view: preparation::View) -> bool {
+    drawn && view.opaque()
+}
+
+pub fn opaque() -> bool {
+    hides(drawn(), preparation::current())
 }
 
 pub(super) fn covers() -> bool {
@@ -365,15 +383,15 @@ pub(crate) fn wanted(frame: u64) -> bool {
         && frame.is_multiple_of(EVERY)
         && !looks::in_flight()
         && STATE.lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_some_and(|s| s.phase == Phase::Up && s.game_at.is_some())
+        && picture_looks::form() != Form::None
 }
 
 pub(crate) struct Look {
     at: Instant,
-    buffer: ID3D12Resource,
+    taken: Taken,
     format: DXGI_FORMAT,
     width: u32,
-    pitch: u64,
-    rows: u32,
+    row: usize,
     periods: Vec<f32>,
     pq_white: Option<f32>,
 }
@@ -391,15 +409,7 @@ fn periods(width: u32, source: [u32; 2]) -> Vec<f32> {
     RENDER_SCALES.iter().map(|s| TILE / s * to_picture).collect()
 }
 
-static BUFFER: Mutex<Option<(u64, ID3D12Resource)>> = Mutex::new(None);
-
-fn bytes_per_pixel(format: DXGI_FORMAT) -> Option<u64> {
-    match format {
-        DXGI_FORMAT_R8G8B8A8_UNORM | DXGI_FORMAT_B8G8R8A8_UNORM | DXGI_FORMAT_R10G10B10A2_UNORM => Some(4),
-        DXGI_FORMAT_R16G16B16A16_FLOAT => Some(8),
-        _ => None,
-    }
-}
+static BUFFER: Mutex<Option<Kept>> = Mutex::new(None);
 
 pub(crate) fn record(
     device: &ID3D12Device,
@@ -408,81 +418,35 @@ pub(crate) fn record(
     area: [u32; 4],
     source: [u32; 2],
 ) -> Option<Look> {
-    let d = unsafe { back.GetDesc() };
-    let bpp = bytes_per_pixel(d.Format)?;
-    let [left, top] = [area[0].min(d.Width as u32 - 1), area[1].min(d.Height - 1)];
-    let [width, height] = [area[2].clamp(2, d.Width as u32 - left), area[3].clamp(1, d.Height - top)];
-    let pitch = (u64::from(width) * bpp).next_multiple_of(u64::from(D3D12_TEXTURE_DATA_PLACEMENT_ALIGNMENT));
-    let size = pitch * u64::from(ROWS);
-    let buffer = {
-        let mut kept = BUFFER.lock().unwrap_or_else(|e| e.into_inner());
-        if kept.as_ref().is_none_or(|(len, _)| *len < size) {
-            *kept = read_back_buffer(device, size).map(|b| (size, b));
-        }
-        kept.as_ref()?.1.clone()
-    };
-    for r in 0..ROWS {
-        let y = top + ((2 * r + 1) as u64 * u64::from(height) / u64::from(2 * ROWS)) as u32;
-        let to = D3D12_TEXTURE_COPY_LOCATION {
-            pResource: unsafe { std::mem::transmute_copy(&buffer) },
-            Type: D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT,
-            Anonymous: D3D12_TEXTURE_COPY_LOCATION_0 {
-                PlacedFootprint: D3D12_PLACED_SUBRESOURCE_FOOTPRINT {
-                    Offset: pitch * u64::from(r),
-                    Footprint: D3D12_SUBRESOURCE_FOOTPRINT { Format: d.Format, Width: width, Height: 1, Depth: 1, RowPitch: pitch as u32 },
-                },
-            },
-        };
-        let from = D3D12_TEXTURE_COPY_LOCATION {
-            pResource: unsafe { std::mem::transmute_copy(back) },
-            Type: D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX,
-            Anonymous: D3D12_TEXTURE_COPY_LOCATION_0 { SubresourceIndex: 0 },
-        };
-        let row = D3D12_BOX { left, top: y, front: 0, right: left + width, bottom: y + 1, back: 1 };
-        unsafe { list.CopyTextureRegion(&to, 0, 0, 0, &from, Some(&row)) };
-    }
-    let pq_white = crate::diag::capture::pq_white(d.Format);
-    Some(Look { at: Instant::now(), buffer, format: d.Format, width, pitch, rows: ROWS, periods: periods(width, source), pq_white })
+    record_in(picture_looks::form(), device, list, back, area, source)
 }
 
-fn read_back_buffer(device: &ID3D12Device, size: u64) -> Option<ID3D12Resource> {
-    let desc = D3D12_RESOURCE_DESC {
-        Dimension: D3D12_RESOURCE_DIMENSION_BUFFER,
-        Width: size,
-        Height: 1,
-        DepthOrArraySize: 1,
-        MipLevels: 1,
-        SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
-        Layout: D3D12_TEXTURE_LAYOUT_ROW_MAJOR,
-        ..Default::default()
-    };
-    let heap = D3D12_HEAP_PROPERTIES { Type: D3D12_HEAP_TYPE_READBACK, ..Default::default() };
-    let mut buffer: Option<ID3D12Resource> = None;
-    unsafe {
-        device
-            .CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &desc, D3D12_RESOURCE_STATE_COPY_DEST, None, &mut buffer)
-            .map_err(|e| tracing::warn!(error = %e, "world curtain: no read-back buffer to look at the picture"))
-            .ok()?;
-    }
-    let buffer = buffer?;
-    crate::memory::host_pools::committed(crate::memory::host_pools::Pool::ReadBack, &heap, &buffer);
-    Some(buffer)
+fn record_in(
+    form: Form,
+    device: &ID3D12Device,
+    list: &ID3D12GraphicsCommandList,
+    back: &ID3D12Resource,
+    area: [u32; 4],
+    source: [u32; 2],
+) -> Option<Look> {
+    let d = unsafe { back.GetDesc() };
+    let texel = picture_looks::bytes_per_texel(d.Format)? as usize;
+    let [left, top] = [area[0].min(d.Width as u32 - 1), area[1].min(d.Height - 1)];
+    let [width, height] = [area[2].clamp(2, d.Width as u32 - left), area[3].clamp(1, d.Height - top)];
+    let rows = (0..ROWS).map(|r| [left, top + ((2 * r + 1) as u64 * u64::from(height) / u64::from(2 * ROWS)) as u32, width]);
+    let taken = picture_looks::take(form, device, list, back, &Vec::from_iter(rows), &BUFFER)?;
+    let pq_white = crate::diag::capture::pq_white(d.Format);
+    let row = width as usize * texel;
+    Some(Look { at: Instant::now(), taken, format: d.Format, width, row, periods: periods(width, source), pq_white })
 }
 
 fn read(look: &Look) {
-    let mut data = std::ptr::null_mut();
-    let score = unsafe {
-        if look.buffer.Map(0, None, Some(&mut data)).is_err() {
-            return;
-        }
-        let bytes = std::slice::from_raw_parts(data.cast::<u8>(), (look.pitch * u64::from(look.rows)) as usize);
-        let scored = as_scored(bytes, look.format, look.width, look.pitch as usize, look.rows, look.pq_white);
-        let score = scored.as_ref().and_then(|(rows, format, pitch)| score(rows, *format, look.width, *pitch, look.rows, &look.periods));
-        let control = scored.as_ref().and_then(|(rows, format, pitch)| control_score(rows, *format, look.width, *pitch, look.rows, &look.periods));
-        look.buffer.Unmap(0, None);
-        score.map(|score| (score, control))
-    };
-    let Some((score, control)) = score else { return };
+    let rows = |bytes: &[u8]| look.taken.starts.iter().map(|&at| &bytes[at..at + look.row]).collect::<Vec<_>>().concat();
+    let Some(rows) = look.taken.read(rows) else { return };
+    let scored = as_scored(&rows, look.format, look.width, look.row, ROWS, look.pq_white);
+    let score = scored.as_ref().and_then(|(rows, format, pitch)| score(rows, *format, look.width, *pitch, ROWS, &look.periods));
+    let control = scored.as_ref().and_then(|(rows, format, pitch)| control_score(rows, *format, look.width, *pitch, ROWS, &look.periods));
+    let Some(score) = score else { return };
     let mut s = STATE.lock().unwrap_or_else(|e| e.into_inner());
     let Some(s) = s.as_mut() else { return };
     if s.game_at.is_some_and(|first| first <= look.at) {
@@ -500,6 +464,14 @@ impl State {
         } else {
             self.forget_clean();
         }
+    }
+
+    fn no_tiles(&self) -> bool {
+        self.unseen || self.clean >= CLEAN_IN_A_ROW
+    }
+
+    fn without_tiles(&self) -> bool {
+        self.no_tiles() || settled(&self.medians)
     }
 
     fn forget_clean(&mut self) {

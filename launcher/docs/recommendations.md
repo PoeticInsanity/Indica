@@ -29,6 +29,12 @@ From the graphics card, its video memory and the PC's memory, the launcher works
 
 **Game settings**, beside the warning, opens the page where to change them. The cross closes it until the launcher restarts.
 
+**Overview** also says when the game **may not fit in video memory**, with the estimate and what the card can give. **Reduce to fit** then changes as little as it takes, in this order, and stops as soon as the estimate no longer exceeds the card: DLSS 5, Ray Reconstruction, Frame Warp and the DLSS model, frame generation, the upscaling mode, and ray tracing last.
+
+- The upscaling mode goes down to **Performance** at most, and never below a render height of 720 lines (540 on a card with 6 GB). It stays as it was when turning ray tracing off is enough by itself.
+- When the upscaling mode or ray tracing would change, the warning names it before you click. Nothing changes without that click, and **Undo** puts everything back.
+- Turning ray tracing off frees 0.6 GB in Series S and 0.8 GB in Series X, measured on a GeForce in 1080p with DLSS Quality. It counts from the next launch.
+
 ## The six presets
 
 The built-in presets, in list order. [Quick settings](f10-quick.md) has the same list in game.

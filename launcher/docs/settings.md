@@ -4,7 +4,7 @@
 
 Where a game's settings files are, how the launcher and the in-game menu share them, and what each key of `graphics.json` means.
 
-**On this page:** [In short](#in-short) · [Where the files are](#where-the-files-are) · [One file for the launcher and F10](#one-file-for-the-launcher-and-f10) · [Share or compare settings](#share-or-compare-settings) · [Keys of `graphics.json`](#keys-of-graphics-json)
+**On this page:** [In short](#in-short) · [Launcher appearance and accessibility](#launcher-appearance-and-accessibility) · [Settings backups and restore](#settings-backups-and-restore) · [Where the files are](#where-the-files-are) · [Portable mode](#portable-mode) · [One file for the launcher and F10](#one-file-for-the-launcher-and-f10) · [Share or compare settings](#share-or-compare-settings) · [Keys of `graphics.json`](#keys-of-graphics-json)
 
 For players. French version: `settings.fr.md`.
 
@@ -13,6 +13,23 @@ For players. French version: `settings.fr.md`.
 - Each game keeps its settings in its own folder. The launcher's **Game settings** and the in-game menu (F10) are one menu, with the same pages, names and values: they read and write the same files, so a change made in one shows in the other.
 - To compare two setups, or to move one to another PC, export a preset and import it there.
 - Indica never changes the game's own files.
+
+## Launcher appearance and accessibility
+
+**Settings › General** holds the launcher's own display and accessibility choices; they do not change a game's graphics settings:
+
+| Setting | Choices | What it does |
+| --- | --- | --- |
+| **Display language** | System and the available languages | Changes the launcher and the in-game menu (F10) language. |
+| **Theme** | **System**, **Dark**, **Light** | Follows Windows or keeps the launcher dark or light. |
+| **Text size** | **Small**, **Medium**, **Large** | Scales the launcher's text; it is reduced to fit the window when needed. |
+| **Reduce transparency** | on or off | Uses solid panels in the launcher and in the game's panels (F9, F10). Turned on by Windows when transparency is off. |
+| **Reduce motion** | on or off | Reduces transitions and animation. Turned on by Windows when animation is off. |
+| **Expand all sections** | on or off | Opens every fold on launcher settings pages; in F10 it applies from the game's next launch. |
+
+## Settings backups and restore
+
+**Settings › General** › **Settings backups** keeps copies of your launcher settings, keys, presets and add-on choices before changes, plus manual copies you make with **Back up now**. Saves and caches are never included. Choose a backup and **Roll back** to restore it; Indica saves your current settings, keys, presets and add-on choices first so you can go back again. A rollback restores the files in the backup and leaves files added later in place; if it fails partway, it restores the files it already changed.
 
 ## Where the files are
 
@@ -27,6 +44,23 @@ For players. French version: `settings.fr.md`.
 
 > [!IMPORTANT]
 > Both files are plain text: you can open them in any editor, but close the game and the launcher's settings first, or your edit may be overwritten.
+
+## Portable mode
+
+Indica can keep its files in its own folder, to use it from another drive or on another PC: Settings › Shaders and storage › **Portable mode** › **Turn on…**. It copies the settings, saves, shaders, mods and logs of this PC into a folder named `portable`, beside `Indica.exe`, then restarts. The files of this PC stay where they are: delete them yourself if you no longer need them. A script hook kept outside the mods folder is not copied: put it in that folder first.
+
+| In these guides | In portable mode |
+| --- | --- |
+| `%APPDATA%\Indica` | `portable\Roaming\Indica` |
+| `%LOCALAPPDATA%\Indica` | `portable\Local\Indica` |
+| `Pictures\Indica` | `portable\Screenshots` |
+
+- **To move it**, close Indica, then copy its whole folder. It finds its files again by itself, and the game too if it is at the same place on Indica's drive. The shaders are prepared again on another PC, and with an NVIDIA card as soon as the folder changes.
+- **Turn off…** goes back to the settings and saves of this PC. The folder stays, renamed `portable-off`, and its saves are offered on the game's page, under **Saves**.
+- To start with nothing from this PC, make an empty folder named `portable` beside `Indica.exe` yourself, then open Indica.
+- Indica must be in a folder of yours, such as `C:\Games\Indica`, not in Program Files. On a USB drive, prefer exFAT or NTFS: FAT32 takes no file above 4 GB.
+- Updating, repairing or uninstalling Indica leaves the `portable` folder in place. Versions before 1.6.0 do not know it: they open the files of the PC.
+- What Windows and the graphics driver keep stays on each PC: the driver's profile and shader cache, shortcuts, temporary files. So do the screenshots taken before.
 
 ## One file for the launcher and F10
 
@@ -62,9 +96,11 @@ Keys written `group.name` are inside the object `group` (`display`, `audio`). A 
 | `sharpen_dlss` | Sharpening | 0 – 1 (step 0.1) or `null` | — | Remembered |
 | `sharpen_fsr` | Sharpening | 0 – 1 (step 0.1) or `null` | — | Remembered |
 | `sharpen_xess` | Sharpening | 0 – 1 (step 0.1) or `null` | — | Remembered |
-| `dlss_sharpener` | Sharpening | `nis`, `cas` | `nis` | Live |
+| `dlss_sharpener` | Sharpening | `nis`, `cas`, `rcas` | `nis` | Live |
 | `fsr_sharpener` | Sharpening | `rcas`, `nis` | `rcas` | Next launch |
-| `frame_rate_cap` | Frame rate limit | `0`, `20`, `30`, `40`, `60`, `75`, `90`, `120`, `144` | `0` | Live |
+| `frame_rate_cap` | Frame rate limit | `0`, `20`, `30`, `40`, `60`, `75`, `80`, `90`, `120`, `144` | `0` | Live |
+| `middle_image` | Indica Flow | `auto`, `on`, `off` | `auto` | Live; next launch to turn it on in a game that started without it |
+| `middle_image_steps` | Minimum game frames | `24`, `20`, `30`, `35`, `40` | `24` | Live |
 | `frame_generation` | Frame generation | `off`, `2x`, `3x`, `4x`, `5x`, `6x`, `8x`, `dynamic` | `off` | Live |
 | `frame_generation_multiplier` | Frame generation | `2`, `3`, `4`, `5`, `6`, `8` | `2` | Live |
 | `frame_generator` | Frame generator | `dlss`, `fsr`, `xess` | `auto` | Live |
@@ -85,6 +121,7 @@ Keys written `group.name` are inside the object `group` (`display`, `audio`). A 
 | `traffic_density` | Traffic density | `20`, `30`, `40`, `50`, `60`, `70`, `80`, `90`, `100` or `null` | `100` | Live |
 | `rain_fix` | Free-roam rain | `true`, `false` | `true` | Live |
 | `dlss_preset` | DLSS model | `default`, `recommended`, `j`, `k`, `l`, `m` | `default` | Next launch |
+| `dlss_int8` | Lighter DLSS | `off`, `precision`, `performance` | `off` | Live |
 | `render_grid` | Render size on a 16-pixel grid | `on`, `off` | `on` | Next launch |
 | `dlss_nr` | DLSS 5 (experimental) | `off`, `auto`, `on` | `off` | Live |
 | `dlss_nr_scale` | DLSS 5 resolution | `100`, `75`, `50`, `25` | `100` | Live |
@@ -101,16 +138,20 @@ Keys written `group.name` are inside the object `group` (`display`, `audio`). A 
 | `frame_warp` | Frame Warp (experimental) | `true`, `false` | `false` | Live |
 | `frame_warp_reach` | Maximum rotation | `10`, `15`, `19`, `25`, `30`, `40` | `19` | Live |
 | `frame_warp_edges` | Edges | `mirror`, `stretch` | `mirror` | Live |
-| `mfg_unlocker` | Unlock multiple frame generation (unofficial) | `true`, `false` or `null` | `true` | Next launch |
+| `mfg_unlocker` | Unlock multiple frame generation (unofficial) | `true`, `false` or `null`; on RTX 40, `true` loads MFG Unlocker at every start, whatever `frame_generation` says. A `graphics.json` that holds `3x` to `6x` without this key reads as `true`; a preset without it leaves the setting as it is | `false` | Next launch |
 | `dlss_fg_rtx2030` | DLSS frame generation (unofficial) | `true`, `false` or `null` | `true` | Next launch |
-| `xefg_mfg` | XeSS FG ×3 and ×4 (unofficial) | `true`, `false` or `null` | `true` | Next launch |
+| `mfg_unlocker_version` | MFG Unlocker version (unofficial) | `auto`, `1.7.3`, `1.8.1`, `own` (your file, chosen in the launcher); on RTX 50, `1.7.3` and `1.8.1` load nothing | `auto` | Next launch |
+| `xefg_mfg` | XeSS FG ×3 and ×4 (unofficial) | `true`, `false` or `null` | `false` | Next launch |
 | `fg_motion_repair` | Motion repair | `on`, `off` | `on` | Next launch |
 | `rr_raw_shadows` | Ray Reconstruction shadows | `off`, `sun`, `both` | `off` | Next launch |
 | `rt_hold_frames` | Delay after loading | `auto`, `off` | `auto` | Next launch |
 | `rt_tuning` | RT denoiser tuning | `off`, `auto`, `crisp`, `max`, `raw` | `off` | Next launch |
 | `gi_ultra` | Ultra global illumination | `off`, `on` | `off` | Next launch |
+| `gi_hold` | Steadier bounced light | `off`, `on` | `off` | Next launch |
 | `full_reflections` | Full-resolution reflections | `off`, `on` | `off` | Next launch |
-| `rr_reflections` | RR reflection denoisers | `title`, `strip`, `raw` | `title` | Next launch |
+| `rr_reflections` | Ray Reconstruction reflections | `title`, `strip`, `raw`, `sharp` | `title` | Next launch |
+| `rr_grain_filter` | Reflection grain filter | `off`, `on` | `off` | Live |
+| `sun_shadow_full` | Whole sun shadow map | `off`, `on` | `off` | Next launch |
 | `rr_model` | Ray Reconstruction model | `auto`, `d`, `e`, `f`, `default` | `auto` | Next launch |
 | `rt_compact_prebuilt` | Compact prebuilt structures | `auto`, `on`, `off` | `auto` | Next launch |
 | `rt_experimental` | Experimental RT upgrades | `off`, `on` | `off` | Next launch |
@@ -142,13 +183,15 @@ Keys written `group.name` are inside the object `group` (`display`, `audio`). A 
 | `display.width` | Resolution | 320 – 16384 or `null` | absent | Next launch |
 | `display.height` | Resolution | 320 – 16384 or `null` | absent | Next launch |
 | `display.refresh` | Resolution | 1 – 1000 or `null` | absent | Next launch |
-| `display.shape` | Aspect ratio | `16:9`, `screen`, `21:9`, `32:9` | `screen` | Next launch |
+| `display.shape` | Aspect ratio | `16:9`, `screen`, `16:10`, `21:9`, `32:9` | `screen` | Next launch |
 | `display.aspect` | Image fit | `wide`, `pillarbox`, `stretch`, `screen` | `screen` | Live |
 | `display.wide_ui` | Ultrawide interface | `edges`, `centered` or `null` | absent | Next launch |
 | `display.tearing` | Allow tearing | `true`, `false` | `true` | Next launch |
 | `display.monitor` | Display | text or `null` | absent | Next launch |
 | `display.monitor_id` | Display | text or `null` | absent | Next launch |
+| `display.color_filter` | Color filter | `0`, `25`, `50`, `75`, `100` | `0` | Live |
 | `display.hdr` | HDR | `auto`, `on`, `off` | `off` | Next launch |
+| `display.hdr_look` | HDR look | `original`, `soft`, `contrast` | `original` | Live |
 | `display.hdr_peak` | Peak brightness | `0`, `400`, `600`, `800`, `1000`, `1500`, `2000`, `4000` | `0` | Next launch |
 | `display.hdr_paper_white` | Interface brightness | `80`, `100`, `120`, `150`, `180`, `200`, `250`, `300`, `400`, `500` | `200` | Live |
 | `display.hdr_black` | Black level | `0`, `1`, `10`, `50`, `100`, `500`, `1000` | `0` | Next launch |

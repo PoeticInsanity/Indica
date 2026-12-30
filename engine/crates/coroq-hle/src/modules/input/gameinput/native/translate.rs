@@ -39,6 +39,7 @@ pub(crate) struct Named {
     pub yaw: [Vec<u16>; 2],
     pub fire: Vec<u16>,
     pub cue: Vec<u16>,
+    pub both_clicks: Vec<u16>,
     pub missing: Vec<&'static str>,
 }
 
@@ -73,6 +74,7 @@ impl Named {
         let yaw = names::YAW.map(&mut each);
         let fire = each(names::AIRCRAFT_FIRE);
         let cue = each(names::CUE);
+        let both_clicks = each(names::BOTH_CLICKS);
         Named {
             left,
             right,
@@ -80,6 +82,7 @@ impl Named {
             yaw,
             fire,
             cue,
+            both_clicks,
             missing,
         }
     }
@@ -115,6 +118,7 @@ pub(crate) fn values(
             .any(|&(a, bit)| a == b && console.buttons & bit != 0),
     };
     let level = level.clamp(0.0, 1.0);
+    let one_click = held(Action::LeftStickClick) != held(Action::RightStickClick);
     for (button, list) in &table.buttons {
         if !held(*button) {
             continue;
@@ -125,6 +129,9 @@ pub(crate) fn values(
             _ => 1.0,
         };
         for &index in list {
+            if one_click && named.both_clicks.contains(&index) {
+                continue;
+            }
             let reads_pressure = matches!(button, Action::LeftTrigger | Action::RightTrigger)
                 && named.pressure.contains(&index);
             out.push((index, if reads_pressure { pull * level } else { pull }));
@@ -170,5 +177,19 @@ mod tests {
             ..Named::default()
         };
         assert_eq!(named.axes(), [1, 2, 4]);
+    }
+
+    #[test]
+    fn the_special_ability_answers_both_stick_clicks_and_not_one() {
+        let table = Table {
+            buttons: vec![(Action::LeftStickClick, vec![1, 7]), (Action::RightStickClick, vec![2, 7])],
+            ..Table::default()
+        };
+        let named = Named { both_clicks: vec![7], ..Named::default() };
+        let pressed = |buttons| values(&table, &named, &Console { buttons, ..Console::default() }, 1.0);
+        assert_eq!(pressed(0x1000), [(1, 1.0)]);
+        assert_eq!(pressed(0x2000), [(2, 1.0)]);
+        assert_eq!(pressed(0x3000), [(1, 1.0), (7, 1.0), (2, 1.0)]);
+        assert_eq!(pressed(0), []);
     }
 }

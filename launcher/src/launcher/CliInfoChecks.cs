@@ -67,7 +67,7 @@ internal static class CliInfoChecks {
         prefs.library.Add(game);
         prefs.Write(home);
         string titleHome = CliInfo.TitleHome(home,game); Directory.CreateDirectory(titleHome);
-        File.WriteAllText(Path.Combine(titleHome,"capabilities.json"),"{\"format\":\"coroq-capabilities\",\"card\":{\"tier\":\"rtx50\"},\"driver_cache_views\":{\"dir\":\"D:\\\\Data\\\\x\"},\"note\":\"D:\\\\Games\\\\x.exe\"}");
+        File.WriteAllText(Path.Combine(titleHome,"capabilities.json"),"{\"format\":\"coroq-capabilities\",\"card\":{\"tier\":\"rtx50\"},\"driver_cache_views\":{\"dir\":\"C:\\\\Data\\\\x\"},\"note\":\"C:\\\\Games\\\\x.exe\"}");
         GraphicsSettings.Ensure(titleHome,"en");
         var gs = GraphicsSettings.LoadFile(GraphicsSettings.PathIn(titleHome));
         GameMenu.Choose(gs,GameMenu.Find("reflex"),"boost"); gs.Save(titleHome,"launcher");

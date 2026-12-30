@@ -14,7 +14,8 @@ use super::{PRESENTING, Presenting, WAITING, held};
 
 mod late;
 
-pub(super) use late::{line, shown};
+pub(super) use late::line;
+pub(in crate::presentation::framegen) use late::shown;
 
 const DEFAULT_SPIN_US: u64 = 750;
 const MOST_SPIN_US: u64 = 3000;
@@ -50,7 +51,7 @@ pub(super) fn wake() {
     }
 }
 
-pub(super) struct PacerTimer {
+pub(in crate::presentation::framegen) struct PacerTimer {
     timer: HANDLE,
     wake: HANDLE,
 }
@@ -58,7 +59,7 @@ pub(super) struct PacerTimer {
 unsafe impl Send for PacerTimer {}
 
 impl PacerTimer {
-    pub(super) fn new() -> Option<PacerTimer> {
+    pub(in crate::presentation::framegen) fn new() -> Option<PacerTimer> {
         let wake = wake_event();
         if wake == 0 {
             return None;
@@ -77,7 +78,7 @@ impl PacerTimer {
         Some(PacerTimer { timer, wake: wake as HANDLE })
     }
 
-    fn wait(&self, deadline: Instant) {
+    pub(in crate::presentation::framegen) fn wait(&self, deadline: Instant) {
         late::keep_priority();
         let sleep = deadline.saturating_duration_since(Instant::now()).saturating_sub(spin_margin());
         if !sleep.is_zero() {

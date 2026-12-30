@@ -271,7 +271,8 @@ internal static class CliInfo {
             {"doctor.check",new List<string>{"event","id","label","status","value","fix"}}, {"crash",new List<string>{"event","id","at","game","cause","module","summary","rule","frozen"}},
             {"logs.result",new List<string>{"event","schema","command","source","file","lines","truncated","exists"}},
             {"saves.save",new List<string>{"event","id","at","reason","label","save","progress","files","bytes","damaged"}},
-            {"mods.mod",new List<string>{"event","name","enabled","order","kind","found","legacy"}},
+            {"mods.mod",new List<string>{"event","name","enabled","order","kind","found","legacy","folder"}}, {"mods.mod_file",CliMods.FileKeys.ToList()}, {"mods.mod_state",CliMods.StateKeys.ToList()},
+            {"mods.add",CliMods.AddKeys.ToList()},
             {"shaders",new List<string>{"event","number","title","console","shaders","prepared","pipelines","complete_left","prep_incomplete","cache_mb"}},
             {"controls.result",new List<string>{"event","schema","command","game","file","bindings","entries"}},
             {"version.result",new List<string>{"event","schema","command","version","channel","engine_version","cli_schema"}} };

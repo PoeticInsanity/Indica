@@ -86,7 +86,7 @@
   "agentsFamilyBench": "Run benchmarks",
   "agentsFamilyGame": "Start and stop the game",
   "agentsFamilySaves": "Copy and restore saves",
-  "agentsFamilyMods": "Turn mods on and off",
+  "agentsFamilyMods": "Install mods, turn them on and off",
   "agentsInstall": "Connect",
   "agentsRemove": "Disconnect",
   "agentsCopyConfig": "Copy",
@@ -100,5 +100,12 @@
   "agentsRemoveAskBody": "Indica removes its entry from {0}. A backup of the file is kept beside it.",
   "agentsInstalledToast": "{0} connected: restart it to see Indica",
   "agentsRemovedToast": "{0} disconnected",
-  "agentsClientFailed": "{0}: not changed. {1}"
+  "agentsClientFailed": "{0}: not changed. {1}",
+  "agentConsentModAdd": "An AI agent asks to install a mod",
+  "agentConsentModAddCli": "A command asks to install a mod",
+  "agentConsentModCopy": "Mod: {0}, from {1}. Indica copies it into its mods folder and turns it on from the next launch.",
+  "agentConsentModPlugin": "Mod: {0}, from {1}. Indica copies it into the folder of {2}, which starts it from the next launch.",
+  "agentConsentModPluginOff": "Mod: {0}, from {1}. Indica copies it into the folder of {2}. {2} is off: turn it on for this mod to load.",
+  "agentConsentModFolder": "Folder: {0}. Files: {1}. Indica copies it into its mods folder and turns {2} on from the next launch.",
+  "agentConsentModUse": "Mod: {0}. Indica uses it where it is, in {1}, from the next launch."
 }

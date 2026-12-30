@@ -1,8 +1,6 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use std::process::Command;
-
 use windows::Win32::Graphics::Direct3D12::*;
 use windows::Win32::Graphics::Dxgi::Common::*;
 use windows::Win32::Graphics::Dxgi::*;
@@ -11,6 +9,7 @@ use windows::core::Interface;
 use super::sheet::{Feature, Offer, SHEETS, Sheet};
 use super::*;
 use crate::pipeline::intel::Texels;
+use crate::submission::draw::title_for_test::a_copy_for;
 
 const CHILD: &str = "COROQ_TEST_CARD_CHILD";
 const AT_ONCE: usize = 6;
@@ -33,10 +32,8 @@ pub(crate) fn of_cards(
     name: &str,
     set: &[(&str, &str)],
 ) -> Vec<(&'static Sheet, String)> {
-    let filter = format!("{}::{name}", module.split_once("::").expect("a module").1);
     let one = |sheet: &'static Sheet| {
-        let output = Command::new(std::env::current_exe().expect("test executable"))
-            .args(["--exact", &filter, "--nocapture", "--test-threads=1", "--include-ignored"])
+        let output = a_copy_for(module, name)
             .envs([(CHILD, "1"), ("COROQ_D3D12_WARP", "1"), (SWITCH, sheet.word)])
             .envs(set.iter().copied())
             .output()
@@ -68,6 +65,10 @@ pub(crate) fn missing(sheet: &Sheet, code: &[u8]) -> Option<String> {
 
 pub(crate) fn has_doubles(sheet: &Sheet) -> bool {
     sheet.offer.features.has(Feature::Doubles)
+}
+
+pub(crate) fn has_mesh_shaders(sheet: &Sheet) -> bool {
+    sheet.offer.features.has(Feature::Mesh)
 }
 
 pub(crate) fn has_typed_atomics(sheet: &Sheet) -> bool {

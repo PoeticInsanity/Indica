@@ -7,11 +7,11 @@ using System.Linq;
 
 namespace Coroq {
 internal static partial class OutputShapes {
-    internal static readonly string[] Shapes = {"16:9","screen","21:9","32:9"};
+    internal static readonly string[] Shapes = {"16:9","screen","16:10","21:9","32:9"};
     internal static readonly string[] WideUis = {"edges","centered"};
     internal static readonly HashSet<string> Verified = new HashSet<string> {
         "series-x 3840x2160", "series-s 1920x1080", "series-x 16:9", "series-s 16:9",
-        "series-x screen", "series-x 21:9", "series-x 32:9", "series-s screen", "series-s 21:9", "series-s 32:9",
+        "series-x screen", "series-x 16:10", "series-x 21:9", "series-x 32:9", "series-s screen", "series-s 16:10", "series-s 21:9", "series-s 32:9",
         "series-x 2560x1440", "series-x 1920x1080", "series-x 1664x936", "series-x 1280x720",
         "series-s 3840x2160", "series-s 2560x1440", "series-s 1664x936", "series-s 1280x720",
     };
@@ -79,6 +79,7 @@ internal static partial class OutputShapes {
             case "21:9": return ImposedOutput(21,9,monitorWidth,monitorHeight,SnapWanted());
             case "32:9": return ImposedOutput(32,9,monitorWidth,monitorHeight,SnapWanted());
             case "screen": return ScreenOutput(monitorWidth,monitorHeight);
+            case "16:10": return ScreenOutput(16,10);
             default: return null;
         }
     }
@@ -117,12 +118,12 @@ internal static partial class OutputShapes {
         if (monitorHeight > 0 && monitorHeight < 720) return 720;
         return monitorHeight > 0 && monitorHeight < DefaultLines ? monitorHeight : DefaultLines;
     }
-    internal static int? UnchosenLines(int[] stage,int monitorWidth,int monitorHeight,string listed) {
-        if (!Taller(stage)) return UnchosenLines(monitorHeight);
-        var size = Parse(listed);
-        if (size != null) return size[0] / 16 * 10;
+    internal static int? UnchosenLines(int[] stage,int roomWidth,int roomHeight,int[] size) {
+        if (!Taller(stage)) return UnchosenLines(roomHeight);
+        bool wider = (long)roomWidth * 10 > (long)roomHeight * 16 && !SameShape(roomWidth,roomHeight,16,10);
+        if (size != null) return wider || !SameShape(size[0],size[1],16,9) ? size[1] : size[0] / 16 * 10;
         if (!DefaultLinesWanted()) return null;
-        int shown = Math.Min(monitorHeight,monitorWidth / 16 * 10);
+        int shown = Math.Min(roomHeight,roomWidth / 16 * 10);
         return shown <= 0 ? TallLinesDefault : Math.Max(TallLinesLeast,Math.Min(TallLinesDefault,shown));
     }
     internal static int?[] LineChoices(int monitorHeight,bool tall = false) {

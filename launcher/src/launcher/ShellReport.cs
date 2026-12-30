@@ -25,6 +25,7 @@ internal sealed partial class Shell {
         internal string MfgFallback;
         internal string RouteFallback;
         internal string Fsr4Fallback;
+        internal string MfgGivenUp;
         internal readonly List<string> Hints = new List<string>();
         internal int Pid;
         internal DateTime Started;
@@ -45,7 +46,19 @@ internal sealed partial class Shell {
             }
             FindRule();
         }
-        internal void FindRule() { Rule = CrashRules.Match(Named,NamedFrames,OfThisRun ? States : null); }
+        internal bool GenerationOff;
+        Dictionary<string,string> Known {
+            get {
+                var known = OfThisRun ? new Dictionary<string,string>(States,StringComparer.Ordinal) : new Dictionary<string,string>(StringComparer.Ordinal);
+                if (GenerationOff && !known.ContainsKey(CrashRules.GenerationState)) known[CrashRules.GenerationState] = "off";
+                return known;
+            }
+        }
+        internal void FindRule() { Rule = CrashRules.Match(Named,NamedFrames,Known); }
+        internal static bool GeneratesNothing(string folder) {
+            try { return GraphicsSettings.Load(folder).FrameGeneration == "off"; }
+            catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; return false; }
+        }
         internal readonly List<string> Frames = new List<string>();
         internal readonly Dictionary<string,string> States = new Dictionary<string,string>(StringComparer.Ordinal);
         internal List<string> NamedFrames { get { return PrimaryApplies ? Frames : null; } }

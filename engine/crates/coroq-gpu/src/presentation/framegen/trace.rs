@@ -5,6 +5,7 @@ use std::sync::{Mutex, OnceLock};
 use std::time::Instant;
 
 use super::{automatic, dlssfg, hudless};
+use crate::host::middle::Around;
 
 fn enabled() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
@@ -24,6 +25,7 @@ struct Timing {
 
 pub(crate) struct Frame {
     pub(crate) read_now: bool,
+    pub(crate) around: Around,
     log: Option<(Timing, Details)>,
 }
 
@@ -64,6 +66,7 @@ impl Frame {
         });
         Self {
             read_now: false,
+            around: Around::default(),
             log: timing.map(|t| {
                 (
                     t,
@@ -75,6 +78,10 @@ impl Frame {
                 )
             }),
         }
+    }
+
+    pub(crate) fn of_the_middle() -> Self {
+        Self { read_now: false, around: Around::default(), log: None }
     }
 
     #[inline]

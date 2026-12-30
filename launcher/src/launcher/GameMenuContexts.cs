@@ -16,9 +16,14 @@ internal static partial class GameMenu {
     }
     internal static bool ContextsOn { get { return ContextsSwitch(Environment.GetEnvironmentVariable("COROQ_KEY_CONTEXTS")); } }
 
+    internal const int Menus = 5;
+    internal static bool MenuTriggerKeys { get { return (Environment.GetEnvironmentVariable("COROQ_MENU_TRIGGER_KEYS") ?? "").Trim() == "1"; } }
+    internal const string RightClickKey = "vehicle_right_click";
+    internal static bool RightClickFree = true;
+
     static readonly int[][] Driving = {
         new[]{0x20,0x0D}, new[]{0x123,0x08}, new[]{0x113,0}, new[]{0x121,0},
-        new[]{0x02,0x09}, new[]{0x01,0x06}, new[]{0x11F,0}, new[]{0x111,0},
+        new[]{0x09,0}, new[]{0x01,0x06}, new[]{0x11F,0}, new[]{0x111,0},
         new[]{0x122,0xA0}, new[]{0x12E,0x04}, new[]{0x12F,0}, new[]{0x1B,0x119},
         new[]{0x26,0}, new[]{0x28,0}, new[]{0x25,0x0E}, new[]{0x27,0x0F},
         new[]{0xA0,0xA1}, new[]{0xA2,0xA3}, new[]{0x11E,0}, new[]{0x120,0},
@@ -30,7 +35,7 @@ internal static partial class GameMenu {
         new[]{0x26,0}, new[]{0x28,0}, new[]{0x25,0x0E}, new[]{0x27,0x0F},
         new[]{0xA0,0x68}, new[]{0xA2,0x65}, new[]{0x110,0x64}, new[]{0x112,0x66},
         new[]{0x117,0}, new[]{0x125,0}, new[]{0x124,0}, new[]{0x126,0} };
-    internal static int[][] ContextTable(int context) {
+    internal static int[][] ContextTable(int context,KeyBase given = KeyBase.Action) {
         int[][] table;
         switch (context) {
             case 1: case 2: table = Driving; break;
@@ -38,14 +43,21 @@ internal static partial class GameMenu {
             default: table = Defaults; break;
         }
         var copy = table.Select(pair => pair.ToArray()).ToArray();
-        if (context == 5) { copy[4] = new[]{0x110,0x09}; copy[5] = new[]{0x112,0x06}; }
+        if (table == Driving && !RightClickFree) copy[4] = new[]{0x02,0x09};
+        if (context == Menus) {
+            copy[4] = new[]{0x110,0x09}; copy[5] = new[]{0x112,0x06};
+            if (MenuTriggerKeys) { copy[6] = new[]{0x12C,0x02}; copy[7] = new[]{0x12D,0x01}; }
+        }
+        if (given == KeyBase.Pc) TakePcKeys(copy,context);
         return copy;
     }
     /// <summary>The stock Coroq 1.5.1 context defaults (legacy baseline and Modern).</summary>
     internal static int[][] StockContextDefaults(int context) {
         return ContextTable(context).Select(pair => new[]{Place(pair[0]),Place(pair[1])}).ToArray();
     }
-    internal static int[][] ContextDefaults(int context) { return StockContextDefaults(context); }
+    internal static int[][] ContextDefaults(int context,KeyBase given = KeyBase.Action) {
+        return ContextTable(context,given).Select(pair => new[]{Place(pair[0]),Place(pair[1])}).ToArray();
+    }
     /// <summary>The Indica default context keys: Indica on foot, stock context defaults with
     /// vehicle and boat RB = Mouse1, Q, every other context stock.</summary>
     internal static int[][] IndicaContext(int context) {
@@ -103,7 +115,7 @@ internal static partial class GameMenu {
     }
     internal static int[][] RawContextKeys(string text,int context,bool indica) {
         if (context == 0) return ReadKeysFrom(text,indica);
-        var keys = indica ? IndicaContext(context) : ContextDefaults(context);
+        var keys = indica ? IndicaContext(context) : ContextDefaults(context,BaseOf(text));
         string section = "";
         foreach (string raw in (text ?? "").Split((char)10)) {
             string line = raw.Split('#')[0].Trim();
@@ -119,15 +131,16 @@ internal static partial class GameMenu {
             keys[action] = pair;
         }
         if (context == Aircraft) LeaveKeysInUse(keys,text);
+        if (context == Menus && MenuTriggerKeys) LeaveMenuKeysInUse(keys,text);
         return keys;
     }
-    internal static string ContextText(int[][] keys,int context,string others = "") {
-        if (context == 0) return KeysText(keys);
+    internal static string ContextText(int[][] keys,int context,string others = "",KeyBase given = KeyBase.Action) {
+        if (context == 0) return KeysText(keys,given);
         var nl = ((char)10).ToString();
-        var d = ContextDefaults(context);
+        var d = ContextDefaults(context,given);
         var t = new StringBuilder();
         for (int a = 0; a < Actions.Length; a++) {
-            if (keys[a][0] == d[a][0] && keys[a][1] == d[a][1]) continue;
+            if (SamePair(keys[a],d[a])) continue;
             t.Append(Actions[a] + " = " + ExtraKeysValue(keys[a]) + nl);
         }
         t.Append(others);
@@ -147,11 +160,12 @@ internal static partial class GameMenu {
         }
         while (lines.Count > 0 && lines[lines.Count - 1].Trim().Length == 0) lines.RemoveAt(lines.Count - 1);
         string others = String.Concat(kept.Select(k => k + nl));
+        var given = BaseOf(before);
         if (context == Aircraft) {
             var turns = yaw ?? YawKeys(before);
-            if (others.Length > 0 || !SameKeys(turns,YawDefaults()) || !SameKeys(keys,ContextDefaults(context))) others = YawText(turns) + others;
+            if (others.Length > 0 || !SameKeys(turns,YawDefaults()) || !SameKeys(keys,ContextDefaults(context,given))) others = YawText(turns) + others;
         }
-        string text = ContextText(keys,context,others);
+        string text = ContextText(keys,context,others,given);
         if (text != null) lines.Add(text);
         string all = String.Join(nl,lines);
         return all.Length == 0 || all.EndsWith(nl) ? all : all + nl;

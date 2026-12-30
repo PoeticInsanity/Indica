@@ -1,3 +1,6 @@
+// Copyright (C) 2026 the Coroq contributors.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 cbuffer C : register(b0) {
     float4 c_size;
     float4 c_proj;

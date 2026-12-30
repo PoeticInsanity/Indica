@@ -494,10 +494,13 @@ impl Building {
         self.built.bytes += size as u64;
         self.built.bottoms += jobs.iter().map(Vec::len).sum::<usize>();
         sent(&buffer, |list| {
-            for (rehydrate, mut jobs) in [true, false].into_iter().zip(jobs) {
-                jobs.iter_mut().for_each(|job| size_build_plan(ready, job));
+            for (rehydrated, mut jobs) in [true, false].into_iter().zip(jobs) {
+                for job in &mut jobs {
+                    job.rehydrated = rehydrated;
+                    size_build_plan(ready, job);
+                }
                 if !jobs.is_empty() {
-                    record_builds(ready, list, jobs, rehydrate, &[]);
+                    record_builds(ready, list, jobs, &[]);
                 }
             }
         });
@@ -523,7 +526,7 @@ impl Building {
         self.built.tops += jobs.len();
         if !jobs.is_empty() {
             sent(&buffer, |list| {
-                record_builds(ready, list, jobs, false, &[]);
+                record_builds(ready, list, jobs, &[]);
             });
         }
     }
@@ -571,6 +574,23 @@ pub(crate) fn ready() -> bool {
 #[cfg(test)]
 pub(crate) fn place_of(name: u64) -> Option<u64> {
     lock_records().as_ref()?.get(&name).map(|s| s.gpu)
+}
+
+#[cfg(test)]
+pub(crate) fn bottoms_of(top: u64) -> Option<impl Fn() -> bool> {
+    let held = Arc::downgrade(lock_records().as_ref()?.get(&top)?.holds.as_ref()?);
+    Some(move || held.strong_count() != 0)
+}
+
+#[cfg(test)]
+pub(crate) fn shown_at(slot: u64) -> Option<u64> {
+    lock_heap_slots().as_ref()?.by_handle.get(&slot)?.1.as_ref().map(|shown| shown.gpu)
+}
+
+#[cfg(test)]
+pub(crate) fn copies_of(top: u64) -> Option<(ID3D12Resource, u64)> {
+    let at = lock_records().as_ref()?.get(&top)?.range.as_ref()?.at;
+    Some((ensure_rt_state()?.copies._pool.clone(), at))
 }
 
 #[cfg(test)]

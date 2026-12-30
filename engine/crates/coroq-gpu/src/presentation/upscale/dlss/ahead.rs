@@ -13,7 +13,7 @@ use super::{CONTEXT_FLAGS, CONTEXT_RENDER, Context, DLSS, FFX_AUTO_EXPOSURE, FFX
 use super::{both, feature_quality, make_feature, start};
 use crate::host::Host;
 use crate::presentation::framegen::dlssfg;
-use crate::presentation::upscale::ahead::{Ahead, LOOKS_EVERY, PATIENCE};
+use crate::presentation::upscale::ahead::{Ahead, LOOKS_EVERY, patience};
 use crate::presentation::upscale::{first_picture, ngx_lock, recovery, reset, rr};
 
 #[cfg(test)]
@@ -111,12 +111,15 @@ pub(super) fn begin_at_the_reset(render: [u32; 2]) {
     }
 }
 
-pub(crate) fn busy() -> bool {
-    busy_past(PATIENCE)
+pub(crate) struct Through {
+    _passing: Option<ngx_lock::Passing<'static>>,
 }
 
-fn busy_past(patience: Duration) -> bool {
-    used() && !ngx_lock::free_within(patience)
+pub(crate) fn passes() -> Option<Through> {
+    if !used() {
+        return Some(Through { _passing: None });
+    }
+    ngx_lock::passes_within(patience()).map(|passing| Through { _passing: Some(passing) })
 }
 
 pub(crate) fn making() -> bool {
@@ -266,28 +269,35 @@ fn small(order: Order) -> Order {
     Order { render: order.render.map(side), output: order.output.map(side), compiled_only: true, ..order }
 }
 
-pub(super) fn there_within(ctx: &Context, patience: Duration, unseen: bool) -> bool {
+pub(super) fn there_within(ctx: &Context, patience: Duration, unseen: bool) -> Option<ngx_lock::Passing<'static>> {
     if !unseen {
         start::settle();
     }
-    ctx.ahead.ends_within_from(start::over_at(), patience) && !busy_past(patience)
+    if !ctx.ahead.ends_within_from(start::over_at(), patience) {
+        return None;
+    }
+    ngx_lock::passes_within(patience)
 }
 
-pub(super) fn goes_on_without(ctx: &Context, desc: *const u8) -> bool {
+pub(super) fn goes(ctx: &Context, desc: *const u8) -> Option<Through> {
     let unseen = first_picture::goes_on_unseen();
-    let patience = if unseen { Duration::ZERO } else { PATIENCE };
+    let patience = if unseen { Duration::ZERO } else { patience() };
     let show = |maker: &str| recovery::enabled() && ctx.recovery.meanwhile(desc, maker, !unseen);
+    let with = Through { _passing: None };
     if let Some(xess) = &ctx.xess {
-        return xess.goes_on_without(patience, || show("Intel"));
+        return (!xess.goes_on_without(patience, || show("Intel"))).then_some(with);
     }
-    if !used() || !ctx.by_dlss() || there_within(ctx, patience, unseen) {
-        return false;
+    if !used() || !ctx.by_dlss() {
+        return Some(with);
     }
-    let shown = show("NVIDIA");
-    if shown {
-        ctx.ahead.went_on_without();
+    if let Some(passing) = there_within(ctx, patience, unseen) {
+        return Some(Through { _passing: Some(passing) });
     }
-    shown
+    if !show("NVIDIA") {
+        return Some(with);
+    }
+    ctx.ahead.went_on_without();
+    None
 }
 
 fn not_ahead<T>(kind: Kind, why: &str) -> Option<T> {

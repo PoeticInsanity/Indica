@@ -6,6 +6,8 @@ mod card_register;
 mod census;
 use census::{Cause, Path as Request};
 mod during_changes;
+mod helped;
+pub(crate) use helped::wide_helped;
 mod listed;
 pub(crate) use listed::{Copied, Listed};
 #[cfg(test)]
@@ -59,6 +61,8 @@ pub(crate) struct Shadow {
     by_address: std::sync::atomic::AtomicBool,
     mapped: bool,
     owned: bool,
+    in_a_shared_heap: bool,
+    filled_once: std::sync::atomic::AtomicBool,
     taken: bool,
     pieces: bool,
     fed: bool,
@@ -84,6 +88,7 @@ struct Lines {
     bytes: u64,
     made: Mutex<Vec<(u64, ID3D12Resource)>>,
     held: Held,
+    _early: Option<Arc<crate::memory::unified::early::Early>>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -664,6 +669,7 @@ struct Workers {
 
 struct WideBatch {
     id: u64,
+    help: bool,
     jobs: std::collections::VecDeque<Job>,
 }
 
@@ -682,9 +688,13 @@ pub(crate) fn wide_stats() -> [u64; 7] {
     std::array::from_fn(|i| WIDE_POOL[i].swap(0, Ordering::Relaxed))
 }
 
-fn next_job(batches: &mut Vec<WideBatch>) -> Option<Job> {
-    let pick = batches.iter().position(|b| !b.jobs.is_empty())?;
-    let job = batches[pick].jobs.pop_front();
+fn next_job(batches: &mut Vec<WideBatch>, of: Option<u64>, may_help: bool) -> Option<(u64, Job)> {
+    let first = |help: bool| {
+        batches.iter().position(|b| b.help == help && !b.jobs.is_empty() && of.is_none_or(|id| b.id == id))
+    };
+    let pick = first(false).or_else(|| may_help.then(|| first(true)).flatten())?;
+    let batch = &mut batches[pick];
+    let job = batch.jobs.pop_front().map(|job| (batch.id, job));
     batches.retain(|b| !b.jobs.is_empty());
     job
 }
@@ -730,7 +740,7 @@ fn workers() -> &'static Workers {
                         let mut jobs = workers.jobs.lock().unwrap_or_else(|e| e.into_inner());
                         let _noted = crate::diag::stall::doing(crate::diag::stall::Doing::Idle, 0);
                         loop {
-                            if let Some(job) = next_job(&mut jobs) {
+                            if let Some((_, job)) = next_job(&mut jobs, None, true) {
                                 break job;
                             }
                             jobs = workers.more.wait(jobs).unwrap_or_else(|e| e.into_inner());
@@ -745,7 +755,19 @@ fn workers() -> &'static Workers {
     workers
 }
 
+static WIDE_CALLS: AtomicU64 = AtomicU64::new(0);
+
 fn wide(jobs: Vec<Job>) {
+    wide_by(jobs, Helps::Whoever);
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Helps {
+    Whoever,
+    Itself,
+}
+
+fn wide_by(jobs: Vec<Job>, helps: Helps) {
     let _zone = coroq_telemetry::zone!("refreshes spread over threads");
     if jobs.len() < 2 {
         for job in jobs {
@@ -753,8 +775,7 @@ fn wide(jobs: Vec<Job>) {
         }
         return;
     }
-    static CALLS: AtomicU64 = AtomicU64::new(0);
-    let id = CALLS.fetch_add(1, Ordering::Relaxed);
+    let id = WIDE_CALLS.fetch_add(1, Ordering::Relaxed);
     let behind = WIDE_BEHIND.with(|b| b.get());
     let started = std::time::Instant::now();
     let workers = workers();
@@ -775,21 +796,20 @@ fn wide(jobs: Vec<Job>) {
                 }) as Job
             })
             .collect();
-        queue.push(WideBatch { id, jobs });
+        queue.push(WideBatch { id, help: false, jobs });
     }
     workers.more.notify_all();
     loop {
         let job = {
             let mut queue = workers.jobs.lock().unwrap_or_else(|e| e.into_inner());
-            let foreign = queue.iter().position(|b| !b.jobs.is_empty()).is_some_and(|i| queue[i].id != id);
-            let job = next_job(&mut queue);
-            if foreign && job.is_some() {
+            let job = next_job(&mut queue, (helps == Helps::Itself).then_some(id), false);
+            if job.as_ref().is_some_and(|(of, _)| *of != id) {
                 WIDE_POOL[6].fetch_add(1, Ordering::Relaxed);
             }
             job
         };
         match job {
-            Some(job) => {
+            Some((_, job)) => {
                 let _zone = coroq_telemetry::zone!("refresh job");
                 job()
             }
@@ -814,6 +834,14 @@ pub(crate) fn wide_run(jobs: Vec<Box<dyn FnOnce() + Send>>) {
 }
 
 pub(crate) fn wide_scoped(jobs: Vec<Box<dyn FnOnce() + Send + '_>>) {
+    scoped_by(jobs, Helps::Whoever);
+}
+
+pub(crate) fn wide_scoped_for_itself(jobs: Vec<Box<dyn FnOnce() + Send + '_>>) {
+    scoped_by(jobs, Helps::Itself);
+}
+
+fn scoped_by(jobs: Vec<Box<dyn FnOnce() + Send + '_>>, helps: Helps) {
     let panicked: Mutex<Option<Box<dyn std::any::Any + Send>>> = Mutex::new(None);
     let caught: Vec<Box<dyn FnOnce() + Send + '_>> = jobs
         .into_iter()
@@ -827,7 +855,7 @@ pub(crate) fn wide_scoped(jobs: Vec<Box<dyn FnOnce() + Send + '_>>) {
         })
         .collect();
     let lent: Vec<Job> = caught.into_iter().map(|job| unsafe { lend(job) }).collect();
-    wide(lent);
+    wide_by(lent, helps);
     if let Some(p) = panicked.into_inner().unwrap_or_else(|e| e.into_inner()) {
         std::panic::resume_unwind(p);
     }
@@ -1477,6 +1505,22 @@ impl Shadow {
         self.owned
     }
 
+    pub(crate) fn in_a_shared_heap(&self) -> bool {
+        self.in_a_shared_heap
+    }
+
+    pub(crate) fn is_filled_once(&self) -> bool {
+        self.filled_once.load(Ordering::Relaxed)
+    }
+
+    pub(crate) fn is_filled_once_from_now_on(&self) -> bool {
+        !self.is_filled_once() && !self.filled_once.swap(true, Ordering::Relaxed)
+    }
+
+    pub(crate) fn range(&self) -> (u64, u64) {
+        (self.start, self.len)
+    }
+
     fn note_asked(&self) {
         if self.uploaded.is_none() || !crate::memory::hybrid::direct_reads::by_warmth() {
             return;
@@ -1580,6 +1624,8 @@ impl Shadow {
             by_address: std::sync::atomic::AtomicBool::new(false),
             mapped: false,
             owned: false,
+            in_a_shared_heap: false,
+            filled_once: std::sync::atomic::AtomicBool::new(false),
             taken: false,
             pieces: false,
             fed: false,
@@ -1637,6 +1683,7 @@ impl Shadow {
             }
             buffer
         });
+        let in_a_shared_heap = pooled.is_some();
         let taken = !window && crate::memory::regions::in_taken(start as usize, len as usize);
         let readback = taken.then(|| crate::memory::copy_back::readbacks::of(start as usize, len as usize)).flatten();
         let rewritten = pooled.is_none() && taken && readback.is_none() && taken_direct::rewritten(start as usize);
@@ -1671,6 +1718,7 @@ impl Shadow {
         *shadow.watched.get_mut() = NOT_WATCHED;
         shadow.window = window;
         shadow.owned = true;
+        shadow.in_a_shared_heap = in_a_shared_heap;
         shadow.taken = taken;
         shadow.readback = readback;
         shadow.object_pages = if taken && shadow.readback.is_none() { object_pages::Pages::of_taken(len as usize) } else { None };
@@ -1697,6 +1745,10 @@ impl Shadow {
         self.owned && self.uploaded.is_none() && !self.fed && self.direct.is_none()
     }
 
+    pub(crate) fn stands_apart(&self) -> bool {
+        !self.window && self.direct.is_none() && self.direct_slab.is_none() && !self.is_the_titles()
+    }
+
     fn fed_copy(start: u64, len: u64) -> Option<Shadow> {
         let size = len.next_multiple_of(1 << 16);
         let host = host()?;
@@ -1705,12 +1757,12 @@ impl Shadow {
         let mapped = (the_titles.is_none() && crate::memory::fed_heap::in_place_asked())
             .then(|| host.uav_buffer_in_mapped_heap(pool, size, BELOW))
             .flatten();
-        let (buffer, heap, below, held) = match (the_titles, mapped) {
-            (Some(opened), _) => (opened.buffer, opened.heap, opened.offset, Held::ByTheTitle),
-            (None, Some((buffer, heap, data))) => (buffer, heap, BELOW, Held::Mapped(data as usize)),
+        let (buffer, heap, below, held, early) = match (the_titles, mapped) {
+            (Some(opened), _) => (opened.buffer, opened.heap, opened.offset, Held::ByTheTitle, Some(opened.early)),
+            (None, Some((buffer, heap, data))) => (buffer, heap, BELOW, Held::Mapped(data as usize), None),
             (None, None) => {
                 let (buffer, heap) = host.uav_buffer_in_heap(pool, size, BELOW)?;
-                (buffer, heap, BELOW, Held::OnTheCard)
+                (buffer, heap, BELOW, Held::OnTheCard, None)
             }
         };
         let place = if held == Held::ByTheTitle { "where the title writes it" } else { "fed in the card's memory" };
@@ -1720,7 +1772,7 @@ impl Shadow {
         *shadow.watched.get_mut() = NOT_WATCHED;
         shadow.owned = true;
         shadow.fed = true;
-        shadow.lines = Some(Lines { heap, below, bytes: size, made: Mutex::new(Vec::new()), held });
+        shadow.lines = Some(Lines { heap, below, bytes: size, made: Mutex::new(Vec::new()), held, _early: early });
         Some(shadow)
     }
 
@@ -1784,6 +1836,10 @@ impl Shadow {
 
     pub(crate) fn uploaded(&self) -> bool {
         self.uploaded.is_some()
+    }
+
+    pub(crate) fn opened_in_place(&self) -> bool {
+        self.direct.is_some()
     }
 
     #[cfg(feature = "diagnostics")]
@@ -1867,8 +1923,16 @@ impl Shadow {
 
     #[track_caller]
     pub(crate) fn gpu_writes(self: &Arc<Self>, list: &HostList, address: u64, len: u64) {
+        list.note_store(self, address, len);
+        self.gpu_may_write(list, address, len);
+    }
+
+    #[track_caller]
+    pub(crate) fn gpu_may_write(self: &Arc<Self>, list: &HostList, address: u64, len: u64) {
         let _zone = coroq_telemetry::zone_fine!("mirror: shader writes declared");
         list.bump_indirect_epoch();
+        list.list.notes().together.wrote(address, len);
+        list.list.notes().constants.wrote(address, len);
         if self.fed {
             list.hold_copy(self);
             return;
@@ -4749,7 +4813,7 @@ pub(crate) fn near(va: u64) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{Shadow, wide_threads};
+    use super::{Shadow, wide_scoped, wide_scoped_for_itself, wide_threads};
 
     #[test]
     fn a_hybrid_processor_keeps_a_quarter_of_its_frame_processors_and_frees_the_other_threads() {
@@ -4770,6 +4834,34 @@ mod tests {
         for (usable, threads) in [(4, 2), (8, 2), (12, 3), (16, 4), (24, 6), (32, 6)] {
             assert_eq!(wide_threads(None, usable, None), (threads, threads), "{usable}");
         }
+    }
+
+    #[test]
+    fn who_helps_only_itself_is_not_held_by_the_jobs_of_another() {
+        use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
+        use std::time::{Duration, Instant};
+        type Jobs<'a> = Vec<Box<dyn FnOnce() + Send + 'a>>;
+        let (over, begun, held, own) = (AtomicBool::new(false), AtomicUsize::new(0), AtomicUsize::new(0), AtomicUsize::new(0));
+        let stands = || {
+            begun.fetch_add(1, SeqCst);
+            let since = Instant::now();
+            while !over.load(SeqCst) && since.elapsed() < Duration::from_secs(5) {
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            held.fetch_add(usize::from(!over.load(SeqCst)), SeqCst);
+        };
+        let works = || {
+            own.fetch_add(1, SeqCst);
+        };
+        std::thread::scope(|threads| {
+            threads.spawn(|| wide_scoped((0..200).map(|_| Box::new(stands) as Box<dyn FnOnce() + Send + '_>).collect::<Jobs>()));
+            while begun.load(SeqCst) == 0 {
+                std::thread::yield_now();
+            }
+            wide_scoped_for_itself((0..8).map(|_| Box::new(works) as Box<dyn FnOnce() + Send + '_>).collect::<Jobs>());
+            over.store(true, SeqCst);
+        });
+        assert_eq!((own.load(SeqCst), held.load(SeqCst)), (8, 0));
     }
 
     #[test]

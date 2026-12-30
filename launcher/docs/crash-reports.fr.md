@@ -22,7 +22,7 @@ Tout est dans `%APPDATA%\Indica` : **Aide**, puis **Ouvrir** sous **Journaux**.
 | `launcher-crash-<date>.txt` | le rapport de plantage du lanceur lui-même |
 | `benchmarks\<date>\` | chaque mesure du benchmark, avec les journaux du benchmark |
 
-Sauvegardes, caches et mods sont dans `%LOCALAPPDATA%\Indica`.
+Sauvegardes, caches et mods sont dans `%LOCALAPPDATA%\Indica`. En [mode portable](settings.fr.md#mode-portable), ces deux dossiers sont dans celui de Indica, sous `portable`.
 
 > [!NOTE]
 > Les 20 rapports de plantage les plus récents sont gardés, chacun avec son instantané ; les plus anciens sont effacés.
@@ -71,6 +71,7 @@ Quand une partie se termine avec un code autre que 0, le lanceur ouvre une fenê
 - Ce qui s'est passé, en mots simples, puis ce qu'il faut faire. Si le jeu ne peut pas démarrer sur ce PC, la fenêtre dit pourquoi ; le bouton principal ouvre alors l'endroit où le régler, et **Signaler un problème** passe dans **Détails**.
 - **Rejouer**, ou **Jouer une fois sans mods** quand des mods étaient chargés, et **Signaler un problème** : voir [Signaler un problème](#signaler-un-problème).
 - Les sauvegardes d'avant la partie sont dans l'onglet **Sauvegardes** du jeu, sous **Copies**.
+- Quand tout le PC s'est figé ou a redémarré, aucune fenêtre ne peut s'ouvrir. Le lanceur dit à son prochain démarrage que la dernière partie ne s'est pas terminée normalement, avec **Signaler un problème**. Si Windows est réglé pour ne jamais redémarrer une carte graphique qui ne répond plus (`TdrLevel` à 0), il le dit aussi : avec ce réglage, un tel arrêt fige tout le PC.
 - **Détails** : le code de sortie, le module en cause quand il est connu, la phrase du moteur, le chemin du rapport de plantage et les dernières lignes de `session.log` ; **Ouvrir le rapport**, **Copier un résumé** (versions, cause, code, durée et derniers appels : ni chemin, ni nom), **Dossier des journaux**, **Vérifier ce PC**.
 
 | Code de sortie | La cause |
@@ -114,7 +115,7 @@ summary: <une phrase>
 ```
 
 - `summary` est la phrase du moteur, en anglais. Quand un mod a agi sur le jeu, elle ajoute « A game mod was active: … ». Quand des DLL d'autres programmes étaient dans le jeu (un trainer, un overlay, un mod ou un script hook choisi par vous), elle ajoute « Third-party modules in the game: … » : l'arrêt peut venir d'eux.
-- Après une ligne vide, le détail : la carte graphique et son pilote, le fil qui s'est arrêté, chaque module tiers et mod du jeu, l'exception, une courte pile d'appels, le script du jeu qui tournait (`script:`, par son numéro et sa position, les mêmes pour tous les joueurs), l'état de la génération d'images et du travail de fond du pilote, et les 200 dernières lignes du journal.
+- Après une ligne vide, le détail : la carte graphique et son pilote, le fil qui s'est arrêté, chaque module tiers et mod du jeu, l'exception, une courte pile d'appels, le script du jeu qui tournait (`script:`, par son numéro et sa position, les mêmes pour tous les joueurs), l'état de la génération d'images et du travail de fond du pilote, et les 200 dernières lignes du journal. Après `0xC0000374`, ce que chaque fil venait de demander au pilote graphique, à la place des lignes du journal.
 - À côté, `crash-<date>.dmp`, un instantané mémoire de 24 Mo au plus. Il n'y en a pas pour une erreur de démarrage ni pour un PC sans la configuration requise.
 
 Les mods qui provoquent des arrêts : [Mods](mods.fr.md).
@@ -133,7 +134,7 @@ Les mods qui provoquent des arrêts : [Mods](mods.fr.md).
 | **Journaux de plantage** | les rapports de plantage trouvés |
 | **Journaux des shaders** | ce qui a été préparé, et les messages du moteur |
 | **Journal du lanceur** | démarrages du lanceur, parties et profil moteur utilisé |
-| **Résumé du système** | carte graphique, pilote, Windows, mémoire, vérification du PC, TrueKeys s'il est installé, paramètres de Indica et du jeu |
+| **Résumé du système** | carte graphique, pilote, Windows, mémoire, vérification du PC, TrueKeys s'il est installé, paramètres de Indica et du jeu, et ce que Windows a noté sur la carte graphique, le moteur et les redémarrages brutaux du PC autour du dernier arrêt |
 
 Depuis Aide, le journal du moteur, les journaux des shaders, le journal du lanceur et le résumé du système sont activés. Après un arrêt, et avec **Exporter…**, tout élément trouvé est activé.
 

@@ -1,8 +1,10 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
+
+use coroq_telemetry::frame_file::Picture;
 
 pub const NS: i64 = 1_000_000_000;
 
@@ -313,7 +315,7 @@ impl Run {
 pub struct Frame {
     pub ticks: i64,
     pub chain: u32,
-    pub generated: bool,
+    pub picture: Picture,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -327,6 +329,7 @@ pub struct Stats {
     pub low1: Option<f64>,
     pub low01: Option<f64>,
     pub generated: bool,
+    pub flow: Option<f64>,
 }
 
 fn summarize(ms: &[f64]) -> Option<Stats> {
@@ -351,6 +354,7 @@ fn summarize(ms: &[f64]) -> Option<Stats> {
         low1: low(100),
         low01: low(1000),
         generated: false,
+        flow: None,
     })
 }
 
@@ -372,8 +376,23 @@ pub struct Series {
 }
 
 impl Results {
-    pub fn mean(&self) -> Option<f64> {
-        self.series.map(|s| s.fps).or(self.fps_of_zones).or(self.overall.map(|o| o.fps))
+    pub fn said(&self) -> Option<String> {
+        let all = self.overall?;
+        let rate = match (self.series, self.fps_of_zones) {
+            (Some(series), _) => format!("{:.2} fps (mean of {} of {} runs)", series.fps, series.done, series.rounds),
+            (None, Some(mean)) => {
+                let flown: Vec<_> = (1..).zip(&self.zones).filter(|(_, zone)| zone.is_some()).map(|(n, _)| n.to_string()).collect();
+                format!("{mean:.2} fps (mean of zones {}), {:.2} fps over all their frames", flown.join(", "), all.fps)
+            }
+            (None, None) => format!("{:.2} fps over all the frames", all.fps),
+        };
+        Some(format!(
+            "{rate}, p95 {:.2} ms, p99 {:.2} ms, {} frames; slowest zone {:?}",
+            all.p95,
+            all.p99,
+            all.samples,
+            self.slowest()
+        ))
     }
 
     pub fn slowest(&self) -> Option<(usize, f64)> {
@@ -397,20 +416,25 @@ fn compute_over(run: &Run, windows: &[Window], measured: usize, frames: &[Frame]
     }
     let mut generated = std::collections::HashSet::new();
     let mut shown: HashMap<u32, HashMap<usize, usize>> = HashMap::new();
+    let mut flow: HashMap<u32, HashMap<usize, usize>> = HashMap::new();
     let mut by_chain: HashMap<u32, HashMap<usize, Vec<f64>>> = HashMap::new();
     let mut last: HashMap<u32, (i64, usize)> = HashMap::new();
     for f in frames {
         let ns = to_ns(f.ticks, hz);
         let Some(&(zone, _, _, _)) = windows.iter().find(|w| w.1 <= ns && ns < w.2) else {
-            if !f.generated {
+            if f.picture != Picture::Generated {
                 last.remove(&f.chain);
             }
             continue;
         };
         *shown.entry(f.chain).or_default().entry(zone).or_default() += 1;
-        if f.generated {
-            generated.insert((f.chain, zone));
-            continue;
+        match f.picture {
+            Picture::Generated => {
+                generated.insert((f.chain, zone));
+                continue;
+            }
+            Picture::Middle => *flow.entry(f.chain).or_default().entry(zone).or_default() += 1,
+            Picture::Title => {}
         }
         if let Some(&(ticks, z)) = last.get(&f.chain)
             && z == zone
@@ -423,8 +447,8 @@ fn compute_over(run: &Run, windows: &[Window], measured: usize, frames: &[Frame]
     let Some((&top, main)) = by_chain.iter().max_by_key(|(c, z)| (z.values().map(Vec::len).sum::<usize>(), std::cmp::Reverse(**c))) else {
         return results;
     };
-    let displayed = |chain: u32, zones: &[&Window]| {
-        let pictures = shown.get(&chain);
+    let rate = |of: &HashMap<u32, HashMap<usize, usize>>, chain: u32, zones: &[&Window]| {
+        let pictures = of.get(&chain);
         let seconds: f64 = zones.iter().map(|w| (w.2 - w.1) as f64 / 1e9).sum();
         let n: usize = zones.iter().map(|w| pictures.and_then(|p| p.get(&w.0)).copied().unwrap_or(0)).sum();
         (seconds > 0.0 && n > 0).then(|| n as f64 / seconds)
@@ -436,20 +460,22 @@ fn compute_over(run: &Run, windows: &[Window], measured: usize, frames: &[Frame]
     };
     results.overall = summarize(&all).map(|mut o| {
         o.generated = generated.iter().any(|&(chain, _)| chain == top);
-        o.displayed = displayed(top, &windows.iter().collect::<Vec<_>>());
+        let zones: Vec<_> = windows.iter().collect();
+        [o.displayed, o.flow] = [&shown, &flow].map(|of| rate(of, top, &zones));
         o
     });
     for i in 1..=run.zones {
         let z = main.get(&i).and_then(|l| summarize(l)).map(|mut z| {
             z.generated = generated.contains(&(top, i));
-            z.displayed = displayed(top, &windows.iter().filter(|w| w.0 == i).collect::<Vec<_>>());
+            let zones: Vec<_> = windows.iter().filter(|w| w.0 == i).collect();
+            [z.displayed, z.flow] = [&shown, &flow].map(|of| rate(of, top, &zones));
             z
         });
         results.zones.push(z);
     }
-    if !results.zones.is_empty() && results.zones.iter().all(Option::is_some) {
-        results.fps_of_zones = Some(results.zones.iter().flatten().map(|z| z.fps).sum::<f64>() / results.zones.len() as f64);
-    }
+    let asked: BTreeSet<usize> = run.passes.iter().filter(|p| !p.warmup).map(|p| p.zone).collect();
+    let flown: Option<Vec<f64>> = asked.iter().map(|&zone| results.zones.get(zone.checked_sub(1)?)?.map(|z| z.fps)).collect();
+    results.fps_of_zones = flown.filter(|rates| !rates.is_empty()).map(|rates| rates.iter().sum::<f64>() / rates.len() as f64);
     results
 }
 
@@ -481,6 +507,7 @@ pub fn compute_series(run: &Run, frames: &[Frame], hz: i64) -> Results {
     let m = mean(&fps);
     let spread = (fps.len() >= 2).then(|| (fps.iter().map(|x| (x - m) * (x - m)).sum::<f64>() / (fps.len() - 1) as f64).sqrt());
     let shown: Vec<f64> = done.iter().filter_map(|s| s.displayed).collect();
+    let flow = |v: &[Stats]| v.iter().any(|s| s.flow.is_some()).then(|| mean(&v.iter().map(|s| s.flow.unwrap_or(0.0)).collect::<Vec<_>>()));
     all.overall = Some(Stats {
         samples: done.iter().map(|s| s.samples).sum(),
         low1: lows(&done, |s| s.low1),
@@ -491,6 +518,7 @@ pub fn compute_series(run: &Run, frames: &[Frame], hz: i64) -> Results {
         p95: of(|s| s.p95),
         p99: of(|s| s.p99),
         displayed: (!shown.is_empty()).then(|| mean(&shown)),
+        flow: flow(&done),
     });
     all.zones = (0..run.zones)
         .map(|i| {
@@ -508,6 +536,7 @@ pub fn compute_series(run: &Run, frames: &[Frame], hz: i64) -> Results {
                     p95: of(|s| s.p95),
                     p99: of(|s| s.p99),
                     displayed: (!shown.is_empty()).then(|| mean(&shown)),
+                    flow: flow(&z),
                 }
             })
         })
@@ -545,9 +574,69 @@ mod tests {
     }
 
     fn frames(generated: i64) -> Vec<Frame> {
+        let of = |g: i64| if g > 0 { Picture::Generated } else { Picture::Title };
         (0..2_000i64)
-            .flat_map(|k| (0..=generated).map(move |g| Frame { ticks: 10 * HZ + k * HZ / 40 + g, chain: 0, generated: g > 0 }))
+            .flat_map(|k| (0..=generated).map(move |g| Frame { ticks: 10 * HZ + k * HZ / 40 + g, chain: 0, picture: of(g) }))
             .collect()
+    }
+
+    fn with_flow(late: i64) -> Vec<Frame> {
+        (0..2_000i64)
+            .flat_map(|k| {
+                let (at, after) = (10 * HZ + k * HZ / 40, HZ / 80 + if k % 20 == 7 { late } else { 0 });
+                [(at, Picture::Title), (at + after, Picture::Middle)].map(|(ticks, picture)| Frame { ticks, chain: 0, picture })
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_extra_rendered_frames_count_as_rendered_and_a_late_one_lowers_the_slowest() {
+        let run = flown();
+        let [even, late] = [0, HZ / 200].map(|late| compute(&run, &with_flow(late), HZ).overall.unwrap());
+        for stats in [even, late] {
+            assert!((stats.fps - 80.0).abs() < 0.1 && !stats.generated, "{stats:?}");
+            assert!((stats.flow.unwrap() - 2_000.0 / 60.0).abs() < 1e-6, "{stats:?}");
+            assert_eq!(stats.displayed, stats.flow.map(|flow| 2.0 * flow));
+        }
+        assert!((even.low1.unwrap() - 80.0).abs() < 0.1 && late.low1.unwrap() < 60.0, "{even:?} {late:?}");
+        assert_eq!(compute(&run, &frames(1), HZ).overall.unwrap().flow, None);
+    }
+
+    const PARTS: [(usize, i64, i64); 3] = [(2, 60, 160_000), (3, 60, 200_000), (6, 172, 250_000)];
+
+    fn some_zones(rounds: usize, empty: Option<usize>) -> Results {
+        let passes = (1..=rounds).flat_map(|round| PARTS.map(|(zone, seconds, _)| Pass { zone, warmup: false, round, seconds: seconds as f64 }));
+        let mut run = Run::new(passes.collect(), None);
+        let (mut at, mut frames) = (0, Vec::new());
+        for (pass, (zone, seconds, step)) in (0..rounds).flat_map(|_| PARTS).enumerate() {
+            let flight = at + 10;
+            at = flight + seconds;
+            for (kind, name, second) in [("pass", (pass + 1).to_string(), flight - 10), ("phase", "flight".to_owned(), flight), ("finish", "flyover".to_owned(), at)] {
+                run.push(&Event { kind: kind.to_owned(), name, ns: second * NS });
+            }
+            let ticks = (flight * HZ..at * HZ).step_by(step as usize).filter(|_| empty != Some(zone));
+            frames.extend(ticks.map(|ticks| Frame { ticks, chain: 0, picture: Picture::Title }));
+        }
+        run.push(&Event { kind: "finish".to_owned(), name: "session".to_owned(), ns: at * NS });
+        compute_series(&run, &frames, HZ)
+    }
+
+    #[test]
+    fn the_mean_of_the_zones_is_the_one_of_those_asked_for() {
+        let some = some_zones(1, None);
+        assert!(some.complete && some.zones.len() == 6 && some.zones.iter().flatten().count() == 3, "{some:?}");
+        assert!((some.overall.unwrap().fps - 46.68).abs() < 0.01, "{some:?}");
+        assert!(some.fps_of_zones.is_some_and(|mean| (mean - 152.5 / 3.0).abs() < 1e-6), "{:?}", some.fps_of_zones);
+        assert!(some.said().unwrap().starts_with("50.83 fps (mean of zones 2, 3, 6), 46.68 fps over all their frames, p95 "), "{:?}", some.said());
+    }
+
+    #[test]
+    fn a_rate_over_all_the_frames_is_never_called_a_mean_of_the_zones() {
+        let short = some_zones(1, Some(3));
+        assert_eq!(short.fps_of_zones, None);
+        assert!(short.said().unwrap().starts_with("45.82 fps over all the frames, p95 "), "{:?}", short.said());
+        let twice = some_zones(2, None);
+        assert!(twice.said().unwrap().starts_with("46.68 fps (mean of 2 of 2 runs), p95 "), "{:?}", twice.said());
     }
 
     #[test]

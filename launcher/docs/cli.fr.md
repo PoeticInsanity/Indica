@@ -8,7 +8,7 @@ sur lequel un script peut compter.
 
 English: [cli.md](cli.md)
 
-**Sur cette page :** [Utilisation](#utilisation) · [Commandes et options](#commandes-et-options) · [Sortie : texte, JSON, tableau, CSV](#sortie-texte-json-tableau-csv) · [Pendant qu’un jeu tourne](#pendant-qu-un-jeu-tourne) · [Ce PC, plantages et journaux](#ce-pc-plantages-et-journaux) · [Changements : paramètres, sauvegardes, mods, shaders, touches](#changements-paramètres-sauvegardes-mods-shaders-touches) · [Notes de version hors ligne](#notes-de-version-hors-ligne) · [Codes de sortie](#codes-de-sortie) · [Erreurs et raisons](#erreurs-et-raisons) · [Ce qu’il affiche : JSON (`--json`)](#ce-qu-il-affiche-json-json) · [Les paramètres que connaît la ligne de commande](#les-paramètres-que-connaît-la-ligne-de-commande) · [Balayage : quels paramètres changent les performances](#balayage-quels-paramètres-changent-les-performances) · [Matrice : plusieurs paramètres dans une tâche](#matrice-plusieurs-paramètres-dans-une-tâche) · [Résultats](#résultats) · [Captures](#captures) · [Agents IA](#agents-ia) · [Fichiers](#fichiers) · [Exemples](#exemples) · [Voir aussi](#voir-aussi)
+**Sur cette page :** [Utilisation](#utilisation) · [Commandes et options](#commandes-et-options) · [Sortie : texte, JSON, tableau, CSV](#sortie-texte-json-tableau-csv) · [Pendant qu’un jeu tourne](#pendant-qu-un-jeu-tourne) · [Ce PC, plantages et journaux](#ce-pc-plantages-et-journaux) · [Changements : paramètres, sauvegardes, mods, shaders, touches](#changements-paramètres-sauvegardes-mods-shaders-touches) · [Mods : vérifier, ajouter, état](#mods-vérifier-ajouter-état) · [Notes de version hors ligne](#notes-de-version-hors-ligne) · [Codes de sortie](#codes-de-sortie) · [Erreurs et raisons](#erreurs-et-raisons) · [Ce qu’il affiche : JSON (`--json`)](#ce-qu-il-affiche-json-json) · [Les paramètres que connaît la ligne de commande](#les-paramètres-que-connaît-la-ligne-de-commande) · [Balayage : quels paramètres changent les performances](#balayage-quels-paramètres-changent-les-performances) · [Matrice : plusieurs paramètres dans une tâche](#matrice-plusieurs-paramètres-dans-une-tâche) · [Résultats](#résultats) · [Captures](#captures) · [Agents IA](#agents-ia) · [Fichiers](#fichiers) · [Exemples](#exemples) · [Voir aussi](#voir-aussi)
 
 ## Utilisation
 
@@ -32,10 +32,10 @@ Pour les outils offerts aux agents IA par le serveur MCP local (`coroq-cli mcp`)
   la fin.
 - **Les lectures n’ont pas besoin de verrou.** `list`, `config`, `status`, `schema`, `changelog`, `version`, `settings` (catalogue, `get`, `validate`),
   `profile`, `results`, `sessions`, `shots`, `live`, `recommend`, `vram`, `doctor`, `crash`, `logs`, `saves list`, `mods list`,
-  `shaders status`, `controls export` et `stop` répondent pendant que la fenêtre est ouverte ou qu’un jeu tourne, et ne
+  `mods check`, `mods status`, `mods add --dry-run`, `shaders status`, `controls export` et `stop` répondent pendant que la fenêtre est ouverte ou qu’un jeu tourne, et ne
   démarrent jamais de moteur. Le `list` d’un agent donne le titre et le numéro de chaque jeu, jamais le chemin de son
   exécutable.
-- **Les changements demandent d’abord.** `settings set`, `settings reset`, `recommend --apply`, `saves snapshot`, `saves restore`, `mods enable`,
+- **Les changements demandent d’abord.** `settings set`, `settings reset`, `recommend --apply`, `saves snapshot`, `saves restore`, `mods add`, `mods enable`,
   `mods disable`, `shaders clear`, `controls import` et `stop-game` demandent avant de changer quoi que ce soit, quel que
   soit celui qui les lance (un script comme un agent IA), et font d’abord une sauvegarde. Tapée dans une fenêtre de
   terminal, la commande y pose sa question : `y` autorise, toute autre réponse refuse. Depuis un script, ou pour un
@@ -55,7 +55,7 @@ Pour les outils offerts aux agents IA par le serveur MCP local (`coroq-cli mcp`)
 | `coroq-cli warmup <game> [--console C] [--json]` | Prépare tous les shaders du jeu, comme le lanceur : sur une installation neuve, la passe cachée les lit d’abord, puis vient l’Essentiel, puis le reste. |
 | `coroq-cli launch <game> [--profile P] [--console C] [--json]` | Lance le jeu et attend sa fin. |
 | `coroq-cli bench <game> [--zones 1,2\|all] [--warm] [--profile P] [--console C] [--json]` | Le benchmark intégré : toutes les zones, ou celles données ; `--warm` les survole d’abord une fois, sans mesure. |
-| `coroq-cli bench <game> --sweep <setting> [--values a,b] [--zones 1,2] [--reference-runs 1-5] [--profile P] [--console C] [--json]` | Un passage court pour chaque valeur d’un paramètre, comparé à la référence (voir [Balayage](#balayage-quels-paramètres-changent-les-performances)). |
+| `coroq-cli bench <game> --sweep <setting> [--values a,b] [--zones 1,2\|all] [--reference-runs 1-5] [--profile P] [--console C] [--json]` | Un passage court pour chaque valeur d’un paramètre, comparé à la référence (voir [Balayage](#balayage-quels-paramètres-changent-les-performances)). |
 | `coroq-cli bench <game> [--set k=v]... [--matrix M \| --matrix-file -] [options] [--json]` | Une matrice de paramètres (voir [Matrice](#matrice-plusieurs-paramètres-dans-une-tâche)) ; `--matrix-file -` la lit sur l’entrée standard. |
 | `coroq-cli settings [--scope graphics\|title\|engine\|all] [--json]` | Le catalogue des paramètres : clés, valeurs, défaut, moment où chacun s’applique, variable qui le remplace, contraintes (voir [Les paramètres que connaît la ligne de commande](#les-paramètres-que-connaît-la-ligne-de-commande)). |
 | `coroq-cli settings get <game> [--json]` | Les valeurs en vigueur du jeu, les valeurs que son fichier contient et que le moteur refuse, les paramètres qu’une variable impose. |
@@ -83,7 +83,8 @@ Pour les outils offerts aux agents IA par le serveur MCP local (`coroq-cli mcp`)
 | `coroq-cli crash list [--limit N] \| show <id> [--json]` | Les rapports de plantage du moteur : cause, module fautif, résumé ; `show` ajoute le rapport lui-même, masqué. |
 | `coroq-cli logs [--launcher\|--engine] [--tail N] [--json]` | La fin de `launcher.log` (par défaut) ou de `engine.log`, 200 lignes par défaut (5000 au plus), masquée. |
 | `coroq-cli saves list <game> \| snapshot <game> \| restore <game> <id> [--json]` | Les instantanés des sauvegardes ; `snapshot` en prend un, `restore` en remet un après avoir gardé les sauvegardes actuelles dans un instantané. Les deux demandent d’abord au joueur. |
-| `coroq-cli mods list \| enable <name> \| disable <name> [--json]` | Les mods du dossier des mods et si chacun est activé ; un changement s’applique au prochain démarrage et demande d’abord au joueur. |
+| `coroq-cli mods list \| status \| enable <name> \| disable <name> [--json]` | Les mods et les script hooks, et si chacun est activé ; `status` dit ce que la dernière partie a fait de chacun. Un changement s’applique au prochain démarrage et demande d’abord au joueur. |
+| `coroq-cli mods check <path> \| add <path> [--dry-run] [--replace] [--json]` | `check` lit un mod qui est sur ce PC, un `.dll`, un `.asi` ou un dossier, sans le lancer ; `add` le met à sa place, le joueur l’autorisant d’abord ; `--dry-run` dit seulement ce que ferait `add` (voir [Mods : vérifier, ajouter, état](#mods-vérifier-ajouter-état)). |
 | `coroq-cli shaders status [<game>] \| clear <game> [--json]` | Les shaders de chaque jeu et la taille du cache ; `clear` vide le cache de la console du jeu (le prochain démarrage prépare de nouveau), le joueur l’autorisant d’abord. |
 | `coroq-cli controls export \| import - [--json]` | Les touches (les sections partagées de `overlay.toml`) en JSON ; `import -` lit `{"bindings": {...}}` sur l’entrée standard et l’écrit dans chaque fichier de touches, après une sauvegarde. |
 | `coroq-cli version [--json]` | La version du lanceur, son canal et le build du moteur. |
@@ -101,8 +102,9 @@ Pour les outils offerts aux agents IA par le serveur MCP local (`coroq-cli mcp`)
   Pour `launch` et `bench`, il s’applique à une copie des paramètres du jeu pour cette seule commande ; seul `settings apply`
   change ceux du jeu.
 - `--color auto|always|never` : la couleur dans les erreurs. `auto` ne colore que dans un terminal ; `NO_COLOR` l’emporte.
-- Aucune commande ne lit un fichier nommé sur sa ligne de commande : des paramètres, un profil ou une matrice arrivent sur
-  l’entrée standard (`--from -`, `settings validate -`, `--matrix-file -`), 64 Ko au plus.
+- Seules `mods check` et `mods add` lisent un fichier nommé sur leur ligne de commande : un mod qui est sur ce PC, par son
+  chemin complet. Des paramètres, un profil ou une matrice arrivent sur l’entrée standard (`--from -`,
+  `settings validate -`, `--matrix-file -`), 64 Ko au plus.
 - Pour arrêter un jeu ou un benchmark, quittez le jeu (Échap pendant un benchmark), ou lancez `coroq-cli stop` pour la tâche d’un agent :
   la commande se termine par le code 5.
 
@@ -116,7 +118,7 @@ Pour les outils offerts aux agents IA par le serveur MCP local (`coroq-cli mcp`)
   coupées à 48 caractères), puis sa ligne de résultat ; `--format csv` les affiche en CSV (une ligne d’en-tête, puis une
   ligne par élément, les cellules entre guillemets si elles contiennent une virgule ou un guillemet) et rien d’autre.
   Les deux ne valent que pour les lectures : `list`, `results list`, `sessions list`,
-  `profile list`, `settings`, `doctor`, `recommend`, `crash list`, `saves list`, `mods list`, `shaders status` ; une tâche
+  `profile list`, `settings`, `doctor`, `recommend`, `crash list`, `saves list`, `mods list`, `mods check`, `mods status`, `shaders status` ; une tâche
   ou un changement les refuse (code 2).
 - `--quiet` (`-q`) retire les lignes de progression, de démarrage et d’avertissement : en texte, seuls le résultat et
   les erreurs restent ; en JSON, seules les lignes `progress` disparaissent.
@@ -155,7 +157,7 @@ affiche une ligne toutes les `--interval` secondes (1 par défaut) jusqu’à la
   résultat les compte (`ok`, `warn`, `fail`, `unknown`, `verdict`).
 - `crash list` donne une ligne `crash` par rapport, du plus récent au plus ancien (20 par défaut) : `id`, `at`, `game` (quand une partie de la
   bibliothèque correspond), `cause`, `module` (le module fautif), `summary`, `rule` (une cause connue : `amd-compiler`,
-  `frame-generation`, `nvidia-background`, `overlay`, `instruction`, `direct3d`, `driver`), `frozen`. `crash show <id>`
+  `rtss-frame-generation`, `frame-generation`, `overlay`, `instruction`, `direct3d`, `driver`), `frozen`. `crash show <id>`
   ajoute `exit` (le code d’exception), `offset`, `engine`, `hints`, `steps` (la correction connue) et `report` (les 200
   premières lignes du rapport).
 - `logs` donne `source`, `file`, `lines` (les dernières lignes, selon `--tail`), `truncated`, `exists`.
@@ -178,7 +180,8 @@ contient que ce que la commande écrit, en lignes JSON avec `--json`.
 | `recommend <game> --apply` | pour un agent, un moteur tourne ; rien à changer (code 0, `changes: 0`, pas de question) | la même | `mode: "apply"`, `changed`, `skipped` (les choix propres du lanceur, console et budgets, laissés tant que sa fenêtre est ouverte), `backup` |
 | `saves snapshot <game>` | un moteur tourne ; pas encore de sauvegardes | — | `mode: "snapshot"`, `id` |
 | `saves restore <game> <id>` | un moteur tourne ; pas d’instantané de ce nom (code 3) ; un instantané endommagé | les sauvegardes actuelles, dans un instantané `beforeRestore` | `mode: "restore"`, `restored`, `backup` |
-| `mods enable\|disable <name>` | pas de mod de ce nom (code 3) ; la fenêtre du lanceur est ouverte (`window_busy` : elle garde la liste) ; un moteur tourne ; déjà dans cet état (code 0, pas de question) | — | `name`, `enabled` |
+| `mods add <path>` | ce n’est pas un chemin complet de ce PC (code 2, `bad_id`) ; rien à cet endroit (code 3) ; un lecteur réseau, ou un lien sur le chemin (`outside_root`) ; une archive, un fichier du dossier d’un jeu, le nom d’une des bibliothèques de Indica, un fichier que le jeu ne peut pas charger, un chargeur que Indica n’a pas, un autre fichier du même nom sans `--replace` (code 6) ; la fenêtre est ouverte ; un moteur tourne ; déjà là et activé (code 0, pas de question) | le fichier remplacé, dans `mods\removed` | `mode: "add"`, `action`, `name`, `to`, `files`, `replaces`, `needs`, `set_aside` |
+| `mods enable\|disable <name>` | pas de mod de ce nom (code 3) ; un `.asi` que ScriptHook ou un autre chargeur doit lancer, ou un fichier que le jeu ne peut pas charger (code 6) ; la fenêtre du lanceur est ouverte (`window_busy` : elle garde la liste) ; un moteur tourne ; déjà dans cet état (code 0, pas de question) | — | `name`, `enabled` |
 | `shaders clear <game>` | la fenêtre est ouverte ; un moteur tourne | — | `mode: "clear"`, `console`, `cleared_mb` |
 | `controls import -` | ce ne sont pas les sections des touches (`keys`, `keys.*`, `pad`, `mouse`, `sticks`, `on_foot`, `steering`, `dualsense`, `prompts`) ; pour un agent, un moteur tourne | chaque fichier de touches dans `agent\backups\controls\<date>\` | `status`, `files`, `entries`, `backup` |
 | `stop-game` | aucun jeu ne tourne (`game_not_running`) ; pour un agent, un programme en plein écran (`player_busy_fullscreen` : le joueur est en train de jouer) | — | `game`, `status` (`stopped`, ou `asked` s’il ne s’est pas terminé en 40 s) |
@@ -194,6 +197,60 @@ console, l’écran, la sortie audio et la langue, comme le bouton de la page.
 carte, ou la limite que vous lui avez choisie si elle est plus basse), `card_mb`, `fits`, `verdict` (`fits`, `tight`,
 `over`), `headroom_mb`, `parts` (ce qui pèse : la console, la sortie, Ray Reconstruction, la génération d’images...),
 `flagged`, `below_minimum`, `console`, `output`, `settings` (les valeurs `--set` essayées).
+
+## Mods : vérifier, ajouter, état
+
+```powershell
+coroq-cli mods check "%USERPROFILE%\Downloads\Mon mod"
+coroq-cli mods add "C:\Mods\light.dll" --dry-run
+```
+
+Donnez le chemin complet : il commence par une lettre de lecteur, ou par `%USERPROFILE%`, `%APPDATA%` ou `%LOCALAPPDATA%`,
+que Indica lit lui-même. Pour savoir ce qu’est chaque sorte de mod, voir [Mods](mods.fr.md).
+
+`mods check` ne lance rien : il ne fait que lire les fichiers. Il donne une ligne `mod_file` pour chaque `.dll` et `.asi` :
+
+| Clé | Valeur |
+| --- | --- |
+| `file`, `version`, `bytes` | le fichier, sa version et sa taille |
+| `kind` | `mod` ; `script` (un `.asi` que Indica charge) ; `hook` (un script hook) ; `plugin` (un `.asi` que son chargeur doit lancer) ; `not_64_bit`, `not_a_library` (le jeu ne peut pas le charger) |
+| `loads` | si Indica peut le charger lui-même |
+| `entry` | le point d’entrée d’un script hook |
+| `loader`, `loader_installed` | ViceHook ou ScriptHook s’il est fait pour l’un d’eux, et si celui-ci est parmi les script hooks de Indica |
+| `place`, `folder` | où il va : `mods` (le dossier des mods), `own_folder` (il reste où il est), `loader` (le dossier de son chargeur), `none` (`mods add` ne le prendrait pas) |
+| `needs` | les bibliothèques qu’il demande et qui ne sont pas sur ce PC |
+| `windows_name` | il porte le nom d’une bibliothèque de Windows : il a été fait pour être posé à côté d’un jeu |
+| `draws` | les signes qu’il dessine par-dessus le jeu |
+| `in_mods_folder`, `enabled` | si un mod de ce nom est dans le dossier des mods, et activé |
+| `say` | tout cela en quelques mots, en anglais |
+
+Le résultat compte les script hooks et les autres fichiers du dossier, et nomme les programmes qui s’y trouvent (`programs`).
+Un dossier est lu sur 4 niveaux, 400 fichiers et 512 Mo au plus ; `cut` dit s’il y en avait davantage.
+
+`mods add` choisit quoi faire d’après le fichier :
+
+| `action` | Ce qu’elle fait |
+| --- | --- |
+| `copy` | un mod : copié dans le dossier des mods et activé |
+| `use` | un script hook : utilisé là où il est, et activé |
+| `copy_folder` | un dossier qui contient un seul script hook : copié en entier dans le dossier des mods, son script hook activé |
+| `plugin` | un `.asi` fait pour un chargeur du dossier des mods : copié là où ce chargeur le lit |
+| `enable` | le même fichier est là, mais désactivé : activé |
+| `none` | rien à faire |
+
+La commande ne télécharge rien, n’ouvre aucune archive, et n’écrit que dans le dossier des mods et dans les paramètres de
+Indica. Elle ne prend rien dans le dossier d’un jeu, ni rien qui porte le nom d’une des bibliothèques de Indica. Elle ne
+remplace jamais un autre fichier sans `--replace` ; l’ancien va alors dans `mods\removed`, et l’onglet **Mods** peut le
+remettre (le mod d’un chargeur revient dans le dossier des mods : remettez-le vous-même dans celui du chargeur).
+`--dry-run` donne la même ligne, avec `blocked` (`window_busy`, `engine_running`) si ce n’était pas possible maintenant.
+Ici, `needs` nomme les bibliothèques qui manqueraient là où va le mod : seul le fichier que vous nommez est copié, pas
+ceux qui sont à côté.
+
+`mods status` lit le journal de la dernière partie : une ligne `mod_state` par mod, avec `state` (`loaded`,
+`left_to_loader`, `failed`, `conflict`, `not_in_last_start`, `off`, et `unknown` quand le journal d’une longue partie n’a
+plus son début), `why`, `needs`, et `said`, les mots mêmes du journal. Son résultat donne
+`last_start`, `running` et `session_log` : quand ce dernier est faux, **Journal de la partie** est désactivé dans
+Paramètres › Confidentialité, et ce que disent les lignes vient d’un lancement plus ancien.
 
 ## Notes de version hors ligne
 
@@ -236,7 +293,7 @@ codes d’erreur qui s’y terminent.
 | --- | --- | --- |
 | 0 | | terminé |
 | 1 | `failed` | échec (le jeu a planté, un passage a échoué, une partie d’un balayage a échoué) ; le code d’erreur nomme ce qui a échoué, comme `start.not-started` ou `prepare.failed` |
-| 2 | `usage` | arguments erronés, ou profil inconnu |
+| 2 | `usage` | arguments erronés, profil inconnu, trajet de mesure que ce paquet n’a pas (`COROQ_BENCH_ROUTE`), ou `COROQ_PROFILE_DIR` qui n’est pas le chemin complet d’un dossier : le profil habituel n’est pas ouvert à sa place |
 | 3 | `missing` | jeu, passage, capture, profil, rapport de plantage, instantané, mod ou notes de version introuvable ; aucun jeu ne tourne (`live`, `stop-game`) |
 | 4 | `busy` | occupé : un moteur tourne, la fenêtre du lanceur est occupée, le joueur est en plein écran, ou le PC est occupé ailleurs |
 | 5 | `stopped` | interrompu (shaders en pause, un passage ou un balayage arrêté, `stop`, un lancement depuis Steam, les bornes de la tâche) |
@@ -249,6 +306,10 @@ Le moteur, `native\coroq-engine.exe`, garde ses propres numéros : 1 `start`, 2
 `coroq-cli play` se termine par 1 quand le moteur s’arrête sur une erreur, et son code d’erreur nomme la famille du moteur
 (`gpu.device-lost` pour 4, par exemple) ; `coroq-cli launch` se termine aussi par 1 et donne le numéro propre du moteur sous `exit`
 dans son résultat.
+
+`COROQ_PROFILE_DIR` donne au lanceur, à `coroq-cli` et à Indica Setup un autre dossier que le profil habituel, pour des essais. Elle
+prend le chemin complet d’un dossier ; toute autre valeur est refusée. Le moteur lancé à la main n’utilise pas ce dossier : il lit
+et écrit le profil habituel.
 
 ## Erreurs et raisons
 
@@ -299,7 +360,7 @@ La liste des valeurs de `reason_id` est fermée :
 | `quota_server` | N’est plus donné : les résultats restent sur ce PC. |
 | `intake_refused` | N’est plus donné : les résultats restent sur ce PC. |
 | `intake_not_ready` | N’est plus donné : les résultats restent sur ce PC. |
-| `not_found` | Pas de passage, de capture, de profil, de partie, de jeu ou de notes de version en cache de ce nom. |
+| `not_found` | Pas de passage, de capture, de profil, de partie, de jeu, de trajet de mesure ou de notes de version en cache de ce nom. |
 | `bad_id` | Pas un identifiant de ce genre. |
 | `outside_root` | Un chemin hors du dossier de Indica, ou passant par un lien. |
 | `too_large` | Un fichier au-dessus de sa limite (résultats 2 Mo, une image 16 Mo, une entrée 64 Ko, des notes de version 2 Mo). |
@@ -320,7 +381,7 @@ Un objet JSON par ligne sur la sortie standard, chacun avec un `"event"`, le der
 `game` (une partie d’une matrice, et les jeux de `list`), `plan` (une matrice), `job` (la tâche d’un agent : son `job_id`), `warning`,
 `notice` (le message propre du lanceur, dans sa langue), `setting` (paramètres), `config`, `status`, `schema`, `changelog`, `run`
 (results list), `session`, `shot`, `profile`, `live`, `change` (recommend), `check` (doctor), `crash`, `save`, `mod`,
-`shaders`, `result`, `error`. `start` et `result` portent `"schema": 1` : à l’intérieur,
+`mod_file` (mods check), `mod_state` (mods status), `shaders`, `result`, `error`. `start` et `result` portent `"schema": 1` : à l’intérieur,
 des champs sont ajoutés, jamais renommés, retirés ni changés de sens. `coroq-cli schema --json` liste les clés de chaque ligne.
 Sans `--json`, les erreurs vont sur la sortie d’erreur. Redirigées (un tube, un fichier), les deux sorties sont en UTF-8 sans marque d’ordre des octets.
 
@@ -330,9 +391,11 @@ quand il a arrêté lui-même le vol, `camera_not_on_route` compris, `startup_ti
 `game_exited`, `hook_not_loaded`…), `folder`, `route`, `warmup_pass`, `zones`
 (un objet par zone : `zone`, `part`, puis les chiffres), `overall` (les chiffres de toutes les zones mesurées).
 
-Chiffres : `fps` (images que le jeu rend par seconde ; les images de la génération d’images exclues), `low1` (le 1 % low),
+Chiffres : `fps` (images que le jeu lui-même rend par seconde ; celles de Indica Flow et de la génération d’images exclues), `low1` (son 1 % low),
 `p50`, `p95`, `p99` (temps par image, ms), `over100` (images de plus de 100 ms), `worst` (ms), `samples`, `displayed` (images
-affichées par seconde avec la génération d’images, sinon null). Ce sont les statistiques propres du benchmark, les mêmes que les résultats de la fenêtre.
+affichées par seconde avec la génération d’images ou Indica Flow, sinon null), `rendered_fps` et `rendered_low_1pct_fps` (les images du
+jeu et celles de Indica Flow ensemble, comme dans la fenêtre ; sans Indica Flow, les mêmes que `fps` et `low1`). Ce sont les
+statistiques propres du benchmark.
 
 ## Les paramètres que connaît la ligne de commande
 
@@ -341,7 +404,8 @@ donnent les pages. Une clé est celle du catalogue (`upscaler_mode`, `gamma`) ou
 dans le fichier (`display.shape`, `audio.volume`, `rain_fix`). Chaque ligne donne `choices` (ses valeurs) ou `range` (son plus
 petit et son plus grand nombre), `default`, `applies` (`now` tout de suite, `reset` après une courte pause, `start` au prochain
 lancement), `scope` (`graphics`, `title` pour les paramètres propres du titre, `engine` pour ceux venus depuis) et `agent`
-(`bench` : un benchmark peut le faire varier ; `set` : on le change, sans le faire varier ; `no` : rien ne le lit dans le jeu).
+(`bench` : un benchmark peut le faire varier ; `set` : on le change, et seul `--sweep` fait varier les interrupteurs de F10 ;
+`no` : rien ne le lit dans le jeu).
 
 - `key=default` laisse Indica choisir, comme le bouton de remise à zéro du paramètre. `settings get` répond `default` pour un
   paramètre que personne n’a choisi, et liste à part les valeurs du fichier qu’il ne peut pas lire (`refused`). `rr_model` a
@@ -350,35 +414,46 @@ lancement), `scope` (`graphics`, `title` pour les paramètres propres du titre, 
   `display.height` vont ensemble.
 - La langue, l’écran et la sortie audio se choisissent dans la fenêtre du lanceur. Les touches, les manettes et le panneau F9 sont
   gardés dans `overlay.toml` ; `controls export` et `controls import` lisent et écrivent les sections des touches.
+  Dans `keys`, `"layout": "pc"` est la disposition Standard PC ; sans elle, une touche non listée est celle de Jeu d’action.
 
 ## Balayage : quels paramètres changent les performances
 
 `bench <game> --sweep <setting>` mesure chaque valeur d’un paramètre (`settings` les liste ; `--values` en garde
-quelques-unes, `default` étant la valeur propre du jeu) :
+quelques-unes, `default` étant la valeur propre du jeu). Il prend les paramètres dont `agent` vaut `bench` et les
+interrupteurs de F10 qui ont des mots, comme `middle_image` (Indica Flow) :
 
 1. La référence, ce sont les paramètres du jeu, ou ceux du profil. Sa propre valeur n’est pas balayée : la référence la mesure.
 2. Les parties, dans l’ordre : la référence, chaque valeur, la référence de nouveau (`--reference-runs 3` à `5` ajoute des passages de
    la référence, répartis entre les valeurs ; `--reference-runs 1` la joue une seule fois, en premier : les changements
-   arrivent sans verdict). Chaque partie démarre à froid, survole les zones (1 et 2 sauf si `--zones` dit autre chose), avec ce seul paramètre changé dans sa
-   propre copie des paramètres.
+   arrivent sans verdict). Chaque partie est un nouveau lancement du jeu : elle démarre à froid, survole les zones (1 et 2
+   sauf si `--zones` dit autre chose), avec ce seul paramètre changé dans sa propre copie des paramètres. Contrairement au
+   « Test GPU » et au « Test CPU » de la fenêtre, un balayage ne change aucun de vos autres paramètres : Indica Flow reste
+   comme vous l’avez réglé.
 3. Le **bruit** est mesuré, jamais supposé : l’écart de la référence sur ses passages complets, (max − min) / moyenne pour
-   `fps` et `low1`, max − min pour `over100`. Il faut deux passages complets de la référence ; avec moins, chaque verdict
-   est `unknown`.
+   `fps`, `low1` et les deux chiffres rendus, max − min pour `over100`. Il faut deux passages complets de la référence ;
+   avec moins, chaque verdict est `unknown`.
 4. Le changement de chaque valeur par rapport à la moyenne de la référence donne son `verdict` : `no_measurable_effect` (sans effet mesurable) quand chaque changement reste
    dans le bruit, `effect` quand un changement le dépasse, `unknown` quand son passage ou le bruit manque, `skipped` (avec
    `reason`) quand le moteur n’a pas pris cette valeur ici, `not_run` quand le balayage s’est arrêté avant elle.
 5. `possibly_placebo` est vrai quand chaque valeur mesurée est `no_measurable_effect`, faux quand une a un effet, null
    sinon. Seules les performances sont mesurées : comparez les images avant de dire qu’un paramètre est un placebo.
 
+Avec `middle_image`, une valeur dont la partie n’a dessiné aucune image de Indica Flow le dit (`reason`) : les chiffres
+n’en mesurent alors rien.
+
 Un balayage est refusé (code 6) quand le paramètre ne peut pas s’appliquer sous la référence (par exemple `upscaler_mode` sans
-DLSS, FSR ni XeSS : donnez un `--profile` qui en a un), ou quand il est imposé par une variable d’environnement. Chaque partie se charge en environ une minute
+DLSS, FSR ni XeSS : donnez un `--profile` qui en a un), ou quand il est imposé par une variable d’environnement. Un
+interrupteur ne se balaie que par une commande tapée par une personne, sans `--dry-run`. Chaque partie se charge en environ une minute
 et demie : un balayage de trois valeurs (cinq parties) prend environ vingt minutes.
 
 Résultat : `schema`, `command`, `mode` (`"sweep"`), `game`, `console`, `profile`, `setting`, `folder`, `zones`, `status`
 (`done`, `interrupted`, `failed`), `reference` (`value`, `runs`, `complete`, `fps`, `low1`, `over100`, `noise` :
-`fps_pct`, `low1_pct`, `over100`), `values` (un objet par valeur : `value`, `status`, `fps`, `low1`, `over100`,
-`displayed`, `fps_pct`, `low1_pct`, `over100_delta`, `verdict`, `reason`, `folder`), `possibly_placebo`. Chaque ligne `step`
-a `step`, `steps`, `reference`, `value` et les champs du passage d’un résultat de bench.
+`fps_pct`, `low1_pct`, `over100`, `rendered_fps_pct`, `rendered_low_1pct_pct` ; puis `rendered_fps`,
+`rendered_low_1pct_fps`), `values` (un objet par valeur : `value`, `status`, `fps`, `low1`, `over100`, `displayed`,
+`fps_pct`, `low1_pct`, `over100_delta`, `verdict`, `reason`, `folder`, `rendered_fps`, `rendered_low_1pct_fps`,
+`rendered_fps_pct`, `rendered_low_1pct_pct`), `possibly_placebo`. Chaque ligne `step` a `step`, `steps`, `reference`,
+`value` et les champs du passage d’un résultat de bench. Avec Indica Flow, le texte donne les images rendues, leur 1 % low
+et combien d’entre elles sont celles du jeu.
 
 ## Matrice : plusieurs paramètres dans une tâche
 
@@ -388,7 +463,7 @@ a `step`, `steps`, `reference`, `value` et les champs du passage d’un résulta
   paramètres dont les valeurs changent : `--matrix "upscaler=dlss,fsr;upscaler_mode=quality,performance"`, ou un objet JSON
   (`{"upscaler":["dlss","fsr"]}`, ou `{"factors":{...},"set":{...}}`). Les clés sont celles du catalogue (les noms propres de
   graphics.json sont pris aussi : `dlss_mode`, `sharpen`) ; aucune variable du moteur n’est jamais prise (`forbidden_variable`). Un
-  paramètre dont `agent` vaut `set` dans le catalogue n’est pas de ceux qu’un benchmark fait varier : changez-le avec `settings set`,
+  paramètre dont `agent` vaut `set` dans le catalogue n’est pas de ceux qu’une matrice fait varier : changez-le avec `settings set`,
   puis mesurez.
 - **Les contraintes** sont des données (`settings --json`, `schema --json`, « requires ») : `upscaler_mode` et
   `upscaler_sharpening` demandent DLSS, FSR ou XeSS (le choix automatique compte) ; `render_scale` demande le mode d’upscaler personnalisé ; `frame_generator` demande la
@@ -413,10 +488,11 @@ a `step`, `steps`, `reference`, `value` et les champs du passage d’un résulta
   `budget_exceeded`). Une matrice peut jouer les parties planifiées et au plus 2 rejeux d’une mesure que le pilote a gâchée, dans
   la limite du joueur ; le dialogue de consentement montre les deux nombres. Un `--sweep` direct de plus de 24 parties est refusé
   (`budget_exceeded`) : réduisez `--values`.
-- **Reprise** : `--resume sweep:<folder>` joue les parties d’une matrice pas encore complètes. C’est une nouvelle tâche : celle d’un agent
-  redemande au joueur.
+- **Reprise** : `--resume sweep:<folder>` joue les parties d’une matrice pas encore complètes, sur ses propres zones et sa
+  console. C’est une nouvelle tâche : celle d’un agent redemande au joueur. Avec un autre trajet, d’autres zones ou une
+  autre console, elle est refusée (`not_comparable`).
 - Une partie dont le pilote a pris plus de 0,5 cœur pendant ses vols (`driver_busy`) est rejouée une fois, dans les
-  bornes. Une partie qui attend le joueur dans le jeu (`needs_player`) est signalée, et arrêtée aux bornes.
+  bornes : le second passage compte, les chiffres du premier restent dans `replaced`. Une partie qui attend le joueur dans le jeu (`needs_player`) est signalée, et arrêtée aux bornes.
 - **Comparabilité** : la clé de chaque partie est le parcours et son tracé, la sauvegarde, les versions du lanceur et du moteur,
   le pilote de la carte, la console, la sortie et le mode de la mesure. Une partie d’une autre clé reçoit `unknown`
   (`not comparable`), jamais un verdict.
@@ -428,18 +504,19 @@ Résultat (`mode: "matrix"`) : `schema`, `command`, `mode`, `game`, `console`, 
 `id`, `folder`, `status`, `reason`, `games_played`, `reference` (ses passages, ses chiffres et `noise`), `drift` (`fps_pct`,
 `step_pct`, `monotonic`, `beyond_noise`, `references`), `comparable`, `values` (un objet par combinaison : `changes`,
 `runs`, `status`, les chiffres, `fps_pct`, `low1_pct`, `over100_delta`, `verdict`, `reason`, `ids`),
-`possibly_placebo`. Le dossier de la matrice contient `matrix.json` (le plan et la mesure de chaque partie, écrits après chaque partie),
+`possibly_placebo`, `replaced` (chaque partie jouée deux fois : `index`, `reason` et les chiffres qui ne comptent pas). Le dossier de la matrice contient `matrix.json` (le plan et la mesure de chaque partie, écrits après chaque partie),
 et un dossier par partie, `step-<n>\`.
 
 ## Résultats
 
 - `results list` donne chaque passage, du plus récent au plus ancien, avec son identifiant, son état, ses chiffres, `zones` (chaque zone survolée : `zone`, `fps`,
-  `low1`, `over100`, `worst`) et ses **marques** : `origin` (`window`,
+  `low1`, `over100`, `worst` ; pour tout le passage, aussi `rendered_fps` et `rendered_low_1pct_fps`) et ses **marques** : `origin` (`window`,
   `cli` ou `agent`), `automated` (le passage d’une ligne de commande l’est toujours),
   `sweep` et `step`, `job_id`, `throwaway`, `first_after_prep`, `prep_incomplete`, `driver_busy`, `pc_busy`,
   `env_overrides`, `sendable`.
 - `results show <id>` donne `results.json` (son résumé ; `--detail full` : tout), les paramètres appliqués
-  (`bench-settings.json`), les marques, `pipelines.jsonl` compté (ses premières lignes avec `--detail full`), le nombre de
+  (`bench-settings.json` ; avec `diagnostics: on` quand les diagnostics de la carte tournaient, `own_shaders: off` quand les shaders
+  de Indica étaient en pause après une carte perdue, et `variables`, celles en `COROQ_` définies à la main), les marques, `pipelines.jsonl` compté (ses premières lignes avec `--detail full`), le nombre de
   captures et les fichiers du passage. Les chemins sont masqués (`%COROQ%`, `%USERPROFILE%`) ; un fichier de plus de 2 Mo est refusé
   (`too_large`).
 - `results frames <id>` lit le `frames.csv` du passage : les temps par image par tranches de `--step-ms` (le plus bas, la moyenne, le plus haut),
@@ -448,7 +525,8 @@ et un dossier par partie, `step-<n>\`.
   `--limit N [--offset N]` pagine les images elles-mêmes (`next_offset`).
 - `results compare <a> <b>` refuse deux passages qui ne sont pas comparables (code 6, `not_comparable`) ; sinon il donne les
   changements et un verdict seulement au-delà de l’écart connu entre deux passages identiques (1 % à chaud, 3 % à froid). Les références propres d’un balayage ou
-  d’une matrice mesurent mieux le bruit.
+  d’une matrice mesurent mieux le bruit. `differences` donne les paramètres qui changent ; `settings_known` vaut `false`
+  quand l’un des deux vient d’une version qui ne les notait pas tous.
 - `sessions list|show` lit `sessions\<name>\session-results.json`.
 
 ## Captures
@@ -522,6 +600,7 @@ coroq-cli status 1 --wait-prep --timeout 3600
 coroq-cli warmup 1
 coroq-cli bench 1 --zones 1,2 --json
 coroq-cli bench 1 --sweep reflex --json
+coroq-cli bench 1 --sweep middle_image --values off,on
 coroq-cli bench 1 --sweep upscaler_mode --values "performance,ultra performance" --profile "4K RT" --reference-runs 3
 coroq-cli bench 1 --set upscaler=dlss --matrix "upscaler_mode=quality,balanced,performance" --dry-run --json
 coroq-cli results frames run:20261209-120000 --zone 2 --step-ms 250 --json
@@ -535,6 +614,7 @@ coroq-cli crash list --limit 5
 coroq-cli logs --engine --tail 100
 coroq-cli saves snapshot 1
 coroq-cli mods disable reshade.dll
+coroq-cli mods status --format table
 coroq-cli controls export --json > keys.json
 ```
 

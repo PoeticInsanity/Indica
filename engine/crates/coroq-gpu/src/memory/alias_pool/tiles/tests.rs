@@ -2,10 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use coroq_formats::texture::{Swizzle, TextureDesc};
-use windows::Win32::Graphics::Direct3D::D3D_FEATURE_LEVEL_11_0;
 use windows::Win32::Graphics::Direct3D12::*;
 use windows::Win32::Graphics::Dxgi::Common::*;
-use windows::Win32::Graphics::Dxgi::*;
 use windows::core::Interface;
 use windows_sys::Win32::System::Memory::{MEM_COMMIT, MEM_RESERVE, PAGE_READWRITE, VirtualAlloc};
 
@@ -30,16 +28,6 @@ fn picture(width: u64, height: u32, levels: u16, format: DXGI_FORMAT, flags: D3D
         SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
         Flags: flags,
         ..Default::default()
-    }
-}
-
-fn warp() -> ID3D12Device10 {
-    unsafe {
-        let factory: IDXGIFactory4 = CreateDXGIFactory2(DXGI_CREATE_FACTORY_FLAGS(0)).expect("DXGI");
-        let adapter: IDXGIAdapter = factory.EnumWarpAdapter().expect("WARP");
-        let mut device: Option<ID3D12Device> = None;
-        D3D12CreateDevice(&adapter, D3D_FEATURE_LEVEL_11_0, &mut device).expect("WARP device");
-        device.expect("WARP device").cast().expect("reserved resources with a layout")
     }
 }
 
@@ -135,7 +123,8 @@ fn elements_agree(tiling: &Tiling, title: &Texture, blocks: &[Option<u32>]) -> u
 
 #[test]
 fn each_tile_stands_for_the_block_the_console_keeps_the_same_texels_in() {
-    let device = warp();
+    let opened = crate::host::software_device();
+    let device: ID3D12Device10 = opened.cast().expect("reserved resources with a layout");
     let shape = |width, height, levels, format| picture(width, height, levels, format, UNORDERED);
     let slices = |slices, desc: D3D12_RESOURCE_DESC| D3D12_RESOURCE_DESC { DepthOrArraySize: slices, ..desc };
     for desc in [
@@ -173,7 +162,8 @@ fn each_tile_stands_for_the_block_the_console_keeps_the_same_texels_in() {
 
 #[test]
 fn a_layout_whose_blocks_are_not_tiles_is_mapped_page_after_page() {
-    let device = warp();
+    let opened = crate::host::software_device();
+    let device: ID3D12Device10 = opened.cast().expect("reserved resources with a layout");
     let desc = picture(1024, 1024, 1, DXGI_FORMAT_R8G8B8A8_UNORM, UNORDERED);
     let tiling = tiling_of(&device, &desc, &[]).expect("a tiling");
     for swizzle in [Swizzle::SW_4KB_S, Swizzle::LINEAR] {
@@ -194,7 +184,8 @@ fn member(desc: D3D12_RESOURCE_DESC, size: u64, pages: usize) -> (One, Console) 
 
 #[test]
 fn a_member_is_mapped_only_where_its_tiles_cost_little_more_than_its_bytes() {
-    let device = warp();
+    let opened = crate::host::software_device();
+    let device: ID3D12Device10 = opened.cast().expect("reserved resources with a layout");
     let desc = picture(1024, 1024, 1, DXGI_FORMAT_R8G8B8A8_UNORM, UNORDERED);
     let tiling = tiling_of(&device, &desc, &[]).expect("a tiling");
     let under = |title| Under { blocks: (0..64).collect(), title, casts: Box::default() };

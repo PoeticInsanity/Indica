@@ -391,6 +391,8 @@ const LENT_CONTEXTS: Record = Record {
         field("copy", Shape::Keyed(&GUEST_CALL)),
         field("switch", RVA),
         field("frame_kinds", RVA),
+        field("kinds_added", Shape::Keyed(&PATCHED_INSTRUCTION)),
+        field("safe", Shape::Int(Int::U32)),
         field("phases", Shape::SliceOf(&Shape::Tuple(&[RVA, Shape::Int(Int::U32)]))),
     ],
 };

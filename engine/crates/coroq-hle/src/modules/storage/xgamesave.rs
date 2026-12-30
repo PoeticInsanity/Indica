@@ -6,6 +6,8 @@
 mod calls;
 mod failure;
 mod held;
+mod shelf;
+mod slow;
 mod snapshots;
 mod update;
 
@@ -24,7 +26,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime};
 
-use super::local;
+use coroq_base::disk_stands::{self, Place};
+
+use super::{local, waits};
 use crate::modules::online::xuser;
 use crate::modules::system::xasync::{self, AsyncBlock, E_INVALIDARG};
 use crate::modules::system::xgameruntime::{
@@ -87,7 +91,10 @@ fn hold_save_lock() -> std::sync::MutexGuard<'static, ()> {
 }
 
 fn lock_storage() -> std::sync::MutexGuard<'static, ()> {
-    SAVES.lock().unwrap_or_else(|e| e.into_inner())
+    let saves = SAVES.lock().unwrap_or_else(|e| e.into_inner());
+    slow::wait();
+    disk_stands::here(Place::Saves);
+    saves
 }
 
 fn file_name(name: &str) -> String {
@@ -278,17 +285,25 @@ fn load_named_version(dir: &Path, name: &str) -> std::io::Result<Option<Version>
     }
 }
 
-fn containers(root: &Path) -> Vec<(String, PathBuf)> {
-    listed(root, true)
+struct Listing {
+    saves: Vec<(String, PathBuf)>,
+    whole: bool,
 }
 
-fn listed(root: &Path, convert_old: bool) -> Vec<(String, PathBuf)> {
+fn containers(root: &Path) -> Vec<(String, PathBuf)> {
+    listing(root, true).saves
+}
+
+fn listing(root: &Path, convert_old: bool) -> Listing {
     let mut out = Vec::new();
+    let mut whole = true;
     let patient = Cell::new(true);
-    for entry in std::fs::read_dir(root).into_iter().flatten().flatten() {
+    let entries = std::fs::read_dir(root).inspect_err(|_| whole = false);
+    for entry in entries.into_iter().flatten() {
+        let Ok(entry) = entry.inspect_err(|_| whole = false) else { continue };
         let path = entry.path();
         let file = entry.file_name().to_string_lossy().into_owned();
-        if !path.is_dir() {
+        if !std::fs::metadata(&path).inspect_err(|_| whole = false).is_ok_and(|m| m.is_dir()) {
             continue;
         }
         if file.ends_with(".gone") {
@@ -298,20 +313,23 @@ fn listed(root: &Path, convert_old: bool) -> Vec<(String, PathBuf)> {
                 Ok(Some(v)) if folder_name(&v.name) == file => out.push((v.name, path)),
                 Ok(Some(v)) => say_another_save(&path, &v.name),
                 Ok(None) => {}
-                Err(e) => say_unreadable(&path, &e),
+                Err(e) => {
+                    whole = false;
+                    say_unreadable(&path, &e);
+                }
             }
         } else if file.contains('~') || !path.join(OLD_DISPLAY).is_file() {
             leave_in_place(&path);
-        } else if convert_old
-            && let Some(name) = decode(&file)
-            && let Some(dir) = migrate(root, &name, &path, &patient)
-        {
-            out.push((name, dir));
+        } else if let Some(name) = decode(&file) {
+            match convert_old.then(|| migrate(root, &name, &path, &patient)).flatten() {
+                Some(dir) => out.push((name, dir)),
+                None => whole = false,
+            }
         }
     }
     out.sort();
     out.dedup();
-    out
+    Listing { saves: out, whole }
 }
 
 fn first_look(folder: &Path) -> bool {
@@ -519,7 +537,8 @@ fn convert(root: &Path, name: &str, old: &Path, late: bool, patient: &Cell<bool>
 }
 
 fn used_bytes(root: &Path) -> u64 {
-    listed(root, false)
+    listing(root, false)
+        .saves
         .iter()
         .filter_map(|(name, dir)| load_named_version(dir, name).ok().flatten())
         .map(|v| v.sizes().iter().map(|(_, size)| size).sum::<u64>())
@@ -555,10 +574,15 @@ impl Provider {
         std::fs::create_dir_all(&root).map_err(|_| NO_ACCESS)?;
         let _saves = hold_save_lock();
         containers(&root);
+        shelf::opened(&root);
         Ok(Provider { root })
     }
 
     fn remaining(&self) -> u64 {
+        slow::begins();
+        if let Some(left) = shelf::remaining(&self.root) {
+            return left;
+        }
         let _saves = hold_save_lock();
         remaining(&self.root)
     }
@@ -574,7 +598,7 @@ impl Provider {
 fn remaining(root: &Path) -> u64 {
     PER_USER_LIMIT
         .saturating_sub(used_bytes(root))
-        .min(local::host_free_bytes(root))
+        .min(shelf::free_bytes(root))
 }
 
 fn report_io_error(phase: Phase, dir: &Path, e: &std::io::Error) -> Failure {
@@ -585,8 +609,14 @@ fn report_io_error(phase: Phase, dir: &Path, e: &std::io::Error) -> Failure {
 }
 
 fn delete(root: &Path, name: &str) -> HRESULT {
-    let started = failure::start();
     let _saves = hold_save_lock();
+    let hr = delete_held(root, name);
+    shelf::deleted(root, name, hr == S_OK);
+    hr
+}
+
+fn delete_held(root: &Path, name: &str) -> HRESULT {
+    let started = failure::start();
     let dir = locate_container(root, name);
     match load_named_version(&dir, name) {
         Ok(Some(_)) => {}
@@ -635,6 +665,10 @@ fn read_payload(
 }
 
 fn read(c: &Container, names: Option<Vec<String>>) -> Result<Vec<(String, Vec<u8>)>, HRESULT> {
+    let root = c.dir.parent().unwrap_or(&c.dir);
+    if let Some(read) = shelf::read(root, &c.name, names.as_deref()) {
+        return read;
+    }
     let started = failure::start();
     let failed = |e| report_io_error(Phase::Read, &c.dir, &e).report(started);
     let _saves = hold_save_lock();
@@ -647,7 +681,7 @@ fn read(c: &Container, names: Option<Vec<String>>) -> Result<Vec<(String, Vec<u8
         let data = read_payload(file, expected, failed)?;
         Ok((name, data))
     };
-    match names {
+    let read: Result<Vec<_>, HRESULT> = match names {
         None => version
             .blobs
             .iter()
@@ -665,13 +699,17 @@ fn read(c: &Container, names: Option<Vec<String>>) -> Result<Vec<(String, Vec<u8
                 read_at(i, name)
             })
             .collect(),
+    };
+    if let Ok(blobs) = &read {
+        shelf::read_from_disk(root, &c.name, version.number, blobs);
     }
+    read
 }
 
 fn read_said(c: &Container, names: Option<Vec<String>>) -> Result<Vec<(String, Vec<u8>)>, HRESULT> {
     let read = read(c, names);
     calls::say("read blobs", &c.name, read.as_ref().err().copied().unwrap_or(S_OK), || {
-        read.iter().flatten().map(|(name, data)| (name.clone(), data.len())).collect()
+        read.iter().flatten().map(|(name, data)| calls::Blob::whole(name, data)).collect()
     });
     read
 }
@@ -739,7 +777,13 @@ fn report(
     context: *mut c_void,
     callback: XGameSaveContainerInfoCallback,
 ) {
-    let infos: Vec<(CString, CString, u32, u64, i64)> = {
+    let made = |name: &str, display: &str, sizes: &[(String, u64)], modified: i64| {
+        let size = sizes.iter().map(|(_, s)| s).sum();
+        (make_cstring(name), make_cstring(display), sizes.len() as u32, size, modified)
+    };
+    let infos: Vec<(CString, CString, u32, u64, i64)> = if let Some(kept) = shelf::infos(root) {
+        kept.iter().filter(|i| keep(&i.name)).map(|i| made(&i.name, &i.display, &i.sizes, i.modified)).collect()
+    } else {
         let _saves = hold_save_lock();
         containers(root)
             .into_iter()
@@ -751,15 +795,7 @@ fn report(
                     .ok()
                     .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
                     .map_or(0, |d| d.as_secs() as i64);
-                let size = v.sizes().iter().map(|(_, s)| s).sum();
-                let count = v.blobs.len() as u32;
-                (
-                    make_cstring(&v.name),
-                    make_cstring(&v.display),
-                    count,
-                    size,
-                    modified,
-                )
+                made(&v.name, &v.display, &v.sizes(), modified)
             })
             .collect()
     };
@@ -794,6 +830,7 @@ extern "system" fn initialize_provider_async(
     _sync_on_demand: bool,
     block: *mut AsyncBlock,
 ) -> HRESULT {
+    let _asked = waits::Asked::call("XGameSaveInitializeProviderAsync");
     let saves = runtime::title().saves();
     let result = if saves.parent().is_none_or(|p| p.as_os_str().is_empty()) {
         Err(NO_ACCESS)
@@ -820,9 +857,11 @@ extern "system" fn get_remaining_quota_async(
     provider: *const Provider,
     block: *mut AsyncBlock,
 ) -> HRESULT {
+    let _asked = waits::Asked::call("XGameSaveGetRemainingQuotaAsync");
     let result = get(provider)
         .ok_or(E_INVALIDARG)
         .map(|p| xasync::bytes(p.remaining() as i64));
+    calls::say("room left", "", result.as_ref().err().copied().unwrap_or(S_OK), Vec::new);
     xasync::finished_with(block, (&raw const REMAINING_CALL).cast(), result)
 }
 extern "system" fn get_remaining_quota_result(
@@ -839,6 +878,7 @@ extern "system" fn delete_container_async(
     name: *const c_char,
     block: *mut AsyncBlock,
 ) -> HRESULT {
+    let _asked = waits::Asked::call("XGameSaveDeleteContainerAsync");
     let hr = match (get(provider), text(name)) {
         (Some(p), Some(name)) if follows_name_rules(&name) => delete(&p.root, &name),
         (Some(_), Some(_)) => E_GS_INVALID_CONTAINER_NAME,
@@ -859,6 +899,7 @@ extern "system" fn get_container_info(
     context: *mut c_void,
     callback: Option<XGameSaveContainerInfoCallback>,
 ) -> HRESULT {
+    let _asked = waits::Asked::call("XGameSaveGetContainerInfo");
     let (Some(p), Some(name), Some(callback)) = (get(provider), text(name), callback) else {
         return E_INVALIDARG;
     };
@@ -876,6 +917,7 @@ extern "system" fn enumerate_container_info(
     context: *mut c_void,
     callback: Option<XGameSaveContainerInfoCallback>,
 ) -> HRESULT {
+    let _asked = waits::Asked::call("XGameSaveEnumerateContainerInfo");
     let (Some(p), Some(callback)) = (get(provider), callback) else {
         return E_INVALIDARG;
     };
@@ -918,11 +960,14 @@ extern "system" fn enumerate_blob_info_by_name(
     context: *mut c_void,
     callback: Option<XGameSaveBlobInfoCallback>,
 ) -> HRESULT {
+    let _asked = waits::Asked::call("XGameSaveEnumerateBlobInfoByName");
     let (Some(c), Some(callback)) = (get(container), callback) else {
         return E_INVALIDARG;
     };
     let prefix = text(prefix).unwrap_or_default();
-    let blobs = {
+    let blobs = if let Some(sizes) = c.dir.parent().and_then(|root| shelf::sizes(root, &c.name)) {
+        sizes
+    } else {
         let _saves = hold_save_lock();
         let version = load_named_version(&c.dir, &c.name).ok().flatten();
         version.map(|v| v.sizes()).unwrap_or_default()
@@ -931,7 +976,7 @@ extern "system" fn enumerate_blob_info_by_name(
         Ok(blobs) => blobs,
         Err(hr) => return hr,
     };
-    calls::say("blob info", &c.name, S_OK, || blobs.iter().map(|(n, s)| (n.clone(), *s as usize)).collect());
+    calls::say("blob info", &c.name, S_OK, || blobs.iter().map(|(n, s)| calls::Blob::sized(n, *s as usize)).collect());
     for (name, size) in blobs {
         let name = make_cstring(&name);
         let info = XGameSaveBlobInfo {
@@ -953,6 +998,7 @@ extern "system" fn read_blob_data(
     size: usize,
     out: *mut u8,
 ) -> HRESULT {
+    let _asked = waits::Asked::call("XGameSaveReadBlobData");
     let Some(c) = get(container) else {
         return E_INVALIDARG;
     };
@@ -979,6 +1025,7 @@ extern "system" fn read_blob_data_async(
     count: u32,
     block: *mut AsyncBlock,
 ) -> HRESULT {
+    let _asked = waits::Asked::call("XGameSaveReadBlobDataAsync");
     let result = match get(container) {
         Some(c) => read_said(c, names(blob_names, count)).and_then(|blobs| layout(&blobs, 0)),
         None => Err(E_INVALIDARG),

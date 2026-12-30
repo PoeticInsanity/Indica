@@ -95,7 +95,9 @@ internal sealed class EndRow : Panel {
 
 internal sealed class Flow : Panel {
     internal double Gap = 8;
+    internal double RowGap = double.NaN;
     internal bool Right, Middle;
+    double Vertical { get { return Double.IsNaN(RowGap) ? Gap : RowGap; } }
     internal Flow(IEnumerable<UIElement> items = null) { if (items != null) foreach (var item in items) if (item != null) Children.Add(item); }
     List<List<UIElement>> Rows(double width) {
         var rows = new List<List<UIElement>>();
@@ -112,14 +114,14 @@ internal sealed class Flow : Panel {
     protected override Size MeasureOverride(Size available) {
         foreach (UIElement child in InternalChildren) child.Measure(new Size(available.Width,Double.PositiveInfinity));
         var rows = Rows(available.Width);
-        return rows.Count == 0 ? new Size() : new Size(rows.Max(r => Wide(r)),rows.Sum(r => r.Max(c => c.DesiredSize.Height)) + Gap * (rows.Count - 1));
+        return rows.Count == 0 ? new Size() : new Size(rows.Max(r => Wide(r)),rows.Sum(r => r.Max(c => c.DesiredSize.Height)) + Vertical * (rows.Count - 1));
     }
     protected override Size ArrangeOverride(Size final) {
         double top = 0;
         foreach (var row in Rows(final.Width)) {
             double spare = Math.Max(0,final.Width - Wide(row)), left = Right ? spare : Middle ? Math.Floor(spare / 2) : 0, tall = row.Max(c => c.DesiredSize.Height);
             foreach (var child in row) { child.Arrange(new Rect(left,top,Math.Min(final.Width,child.DesiredSize.Width),tall)); left += child.DesiredSize.Width + Gap; }
-            top += tall + Gap;
+            top += tall + Vertical;
         }
         return final;
     }
@@ -158,7 +160,7 @@ internal sealed class SideRow : Panel {
 }
 
 internal sealed class Fact {
-    internal string Label, Note, Tip, Tone;
+    internal string Label, More, Note, Tip, Tone;
     internal string[] Parts;
     internal Action Act;
 }
@@ -197,7 +199,11 @@ internal sealed partial class Shell {
     }
 
     FrameworkElement Tabs(string name,string[] labels,int selected,Action<int> changed,UIElement end = null,UIElement keep = null) {
-        var row = new StackPanel { Orientation = Orientation.Horizontal };
+        // Wrapping tab flow: six game tabs (including Achievements) stay whole and
+        // reachable at narrow widths and with long translations; gaps come from the
+        // Tab style margins so single-row spacing/styling matches the former row.
+        var row = new Flow { Gap = 0, RowGap = 2 };
+        var options = new List<RadioButton>();
         string group = "tab" + Guid.NewGuid().ToString("N");
         for (int i = 0; i < labels.Length; i++) {
             int index = i;
@@ -205,7 +211,23 @@ internal sealed partial class Shell {
             AutomationProperties.SetName(tab,labels[i]);
             tab.Checked += delegate { Guard(delegate { changed(index); }); };
             row.Children.Add(tab);
+            options.Add(tab);
         }
+        row.PreviewKeyDown += delegate(object s,KeyEventArgs e) {
+            var focused = Keyboard.FocusedElement as RadioButton;
+            int at = focused == null ? -1 : options.IndexOf(focused);
+            if (at < 0) return;
+            int next = at;
+            if (e.Key == Key.Left || e.Key == Key.Up) next = (at - 1 + options.Count) % options.Count;
+            else if (e.Key == Key.Right || e.Key == Key.Down) next = (at + 1) % options.Count;
+            else if (e.Key == Key.Home) next = 0;
+            else if (e.Key == Key.End) next = options.Count - 1;
+            else return;
+            var target = options[next];
+            target.Focus();
+            target.IsChecked = true;
+            e.Handled = true;
+        };
         KeyboardNavigation.SetDirectionalNavigation(row,KeyboardNavigationMode.Cycle);
         Marks.Follow(row,"Mark");
         var strip = new Border { BorderBrush = P("PaneEdge"), BorderThickness = new Thickness(0,0,0,1), Child = new ContentColumn { Child = new EndRow(row,end,keep) } };
@@ -281,8 +303,9 @@ internal sealed partial class Shell {
                     : new Run(f.Parts[i]) { FontSize = 14, Foreground = P("Muted") });
             }
             stack.Children.Add(value);
+            if (!String.IsNullOrEmpty(f.More)) { var more = Words(f.More,13,18,P("Muted")); Kit.TipWhenCut(more); stack.Children.Add(more); }
             if (!String.IsNullOrEmpty(f.Note)) { var note = Words(f.Note,13,18,P("Faint")); if (f.Tip != null) note.ToolTip = f.Tip; else Kit.TipWhenCut(note); stack.Children.Add(note); }
-            string said = f.Label + ", " + String.Join(" ",(f.Parts ?? new string[0]).Where(p => !String.IsNullOrEmpty(p))) + (String.IsNullOrEmpty(f.Note) ? "" : ", " + f.Note);
+            string said = f.Label + ", " + String.Join(" ",(f.Parts ?? new string[0]).Where(p => !String.IsNullOrEmpty(p))) + (String.IsNullOrEmpty(f.More) ? "" : ", " + f.More) + (String.IsNullOrEmpty(f.Note) ? "" : ", " + f.Note);
             if (f.Act == null) { AutomationProperties.SetName(stack,said); row.Children.Add(stack); continue; }
             var open = new Button { Style = S("Plain"), FocusVisualStyle = S("RingSquare"), Content = stack, HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Top };
             AutomationProperties.SetName(open,said);

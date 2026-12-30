@@ -14,6 +14,7 @@ cbuffer Params : register(b0) {
     float g_max_ratio;
     float g_strength;
     float g_lights;
+    float g_blacks;
 };
 
 Texture2D<float4> g_src : register(t0);
@@ -144,6 +145,10 @@ void resolve_pass(uint2 tid) {
     float3 result =
         (before + K) * (srgb_to_linear(given) + K) / (srgb_to_linear(shown) + K) - K;
     if (g_hdr != 0) {
+        if (g_blacks > 0.0) {
+            float light = max(before.r, max(before.g, before.b));
+            result = lerp(before, result, light / (light + g_blacks));
+        }
         float was = dot(before, LUMA);
         float now = dot(max(result, 0.0), LUMA);
         float most = was * g_max_ratio + 0.02;

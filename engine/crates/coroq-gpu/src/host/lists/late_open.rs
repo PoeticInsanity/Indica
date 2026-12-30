@@ -72,6 +72,10 @@ impl Leases {
         self.owed = true;
     }
 
+    pub(super) fn memory(&self) -> impl Iterator<Item = allocators::Memory> {
+        self.held.iter().flatten().map(Lease::memory)
+    }
+
     pub(super) fn closed(&self, side: usize) {
         if let Some(lease) = &self.held[side] {
             lease.closed();

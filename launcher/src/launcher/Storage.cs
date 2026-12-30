@@ -17,6 +17,9 @@ internal sealed class Problem : Exception {
     internal readonly object[] Args;
     internal FolderIssue Folder;
     internal string FolderReason;
+    internal WarmupProgress Seen;
+    internal int Code;
+    internal string Cause;
     internal Problem(string key,params object[] args) : base(key) { Args = args ?? new object[0]; }
 }
 internal static class Files {
@@ -94,6 +97,16 @@ internal static class Files {
             throw;
         }
     }
+    internal static void Patiently(string from,Action move,int most = Int32.MaxValue) {
+        try { Updater.Retry(from,move,most); }
+        catch (Updater.LockedFile e) {
+            var since = System.Diagnostics.Stopwatch.StartNew();
+            if (Directory.Exists(from)) foreach (string file in Directory.EnumerateFiles(from,"*",SearchOption.AllDirectories).TakeWhile(f => since.ElapsedMilliseconds < 2000))
+                using (new FileStream(file,FileMode.Open,FileAccess.Read,FileShare.None)) {}
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(e.InnerException).Throw();
+        }
+    }
+    internal static void MoveFolder(string from,string to,int most = Int32.MaxValue) { Patiently(from,() => Directory.Move(from,to),most); }
     internal static bool Busy(Exception e) { int code = e.HResult & 0xFFFF; return e is IOException && (code == 0x20 || code == 0x21); }
     internal static bool DiskFull(Exception e) { int code = e.HResult & 0xFFFF; return e is IOException && (code == 0x70 || code == 0x27); }
     internal static void Settle(string path) {
@@ -349,11 +362,14 @@ internal sealed class Preferences {
     public bool expandSections { get; set; }
     public string startPage { get; set; }
     public bool stayOpenWhilePlaying { get; set; }
+    public bool achievementsOff { get; set; }
+    public bool achievementNoticesOff { get; set; }
     public bool solidPanels { get; set; }
     public bool reduceMotion { get; set; }
     public string console { get; set; }
     public string goal { get; set; }
     public string firstPreset { get; set; }
+    public string firstLook { get; set; }
     public string channel { get; set; }
     public string updateChannel { get; set; }
     public bool updateChecks { get; set; }
@@ -371,10 +387,13 @@ internal sealed class Preferences {
     public bool fgAutoReset { get; set; }
     public List<string> fgAutoPending { get; set; }
     public bool arcRtReset { get; set; }
+    public List<string> changedOnce { get; set; }
     public bool introReset { get; set; }
+    public List<string> introPending { get; set; }
     public string whatsNewSeen { get; set; }
     public bool whatsNewOff { get; set; }
     public List<string> foreignClosed { get; set; }
+    public List<string> foreignFolders { get; set; }
     public bool seriesXKept { get; set; }
     public string dataBefore { get; set; }
     public bool discordHidden { get; set; }
@@ -397,6 +416,7 @@ internal sealed class Preferences {
     public int tourGame { get; set; }
     public double prepRate { get; set; }
     public double essentialRate { get; set; }
+    public double restRate { get; set; }
     public string lastVersion { get; set; }
     public List<GameEntry> library { get; set; }
     public List<string> mods { get; set; }
@@ -410,6 +430,7 @@ internal sealed class Preferences {
     public List<string> driverCacheFiles { get; set; }
     public long driverCacheCap { get; set; }
     public string driverCacheKey { get; set; }
+    public bool driverCacheEmptied { get; set; }
     public string defenderRoot { get; set; }
     public List<string> defenderFolders { get; set; }
     public Dictionary<string,string> driverCacheAside { get; set; }
@@ -427,7 +448,7 @@ internal sealed class Preferences {
     internal static readonly int[] CardBudgets = {0,16384,15360,14336,13312,12288,11264,10240,9216,8192,7168,6144,5120,4096};
     internal static bool HookPath(string path) {
         if (String.IsNullOrWhiteSpace(path) || path.IndexOf(';') >= 0 || path.StartsWith(@"\\",StringComparison.Ordinal) ||
-            !path.EndsWith(".dll",StringComparison.OrdinalIgnoreCase)) return false;
+            !Mods.Library(path) && !Mods.Script(path)) return false;
         try { return Path.IsPathRooted(path) && Path.GetFullPath(path) == path; } catch (Exception e) { if (e is ArgumentException || e is NotSupportedException || e is PathTooLongException) return false; throw; }
     }
     internal static readonly string[] Themes = {"system","dark","light"}, StartPages = {"library","recent"}, Channels = {"stable","preview"}, UpdateChannels = {"stable","rc"};
@@ -486,9 +507,11 @@ internal sealed class Preferences {
         if (agentConsent != 0 && (agentConsent < AgentPolicy.LeastConsent || agentConsent > AgentPolicy.MostConsent)) agentConsent = 0;
         agentOff = AgentPolicy.CleanFamilies(agentOff);
         if (String.IsNullOrWhiteSpace(dataBefore) || dataBefore.Length > 1024) dataBefore = null;
-        if (foreignClosed != null) foreignClosed = foreignClosed.Where(x => !String.IsNullOrWhiteSpace(x) && x.Length <= 1024).Distinct(Files.Names).Take(32).ToList();
+        if (foreignClosed != null) foreignClosed = ForeignSaves.Kept(foreignClosed);
+        if (foreignFolders != null) foreignFolders = ForeignSaves.Kept(foreignFolders);
         if (Double.IsNaN(prepRate) || Double.IsInfinity(prepRate) || prepRate < 0 || prepRate > 1e6) prepRate = 0;
         if (Double.IsNaN(essentialRate) || Double.IsInfinity(essentialRate) || essentialRate < 0 || essentialRate > 1e6) essentialRate = 0;
+        if (Double.IsNaN(restRate) || Double.IsInfinity(restRate) || restRate < 0 || restRate > 1e6) restRate = 0;
         if (lastVersion != null && (lastVersion.Length > 32 || Release.Number("v" + lastVersion) == null)) lastVersion = null;
         if (nvProfileApplied != null && nvProfileApplied.Length > 4096) nvProfileApplied = null;
         nvHeap = NvHeap.Valid(nvHeap);
@@ -503,7 +526,7 @@ internal sealed class Preferences {
             data = FolderIssue.Storage(this,home,"data",data);
         } else {
             Files.SafeRoot(cache); Files.SafeRoot(data); Files.Separate(cache,data);
-            foreach (var p in new[]{data,cache}) { Files.Separate(p,home); Files.Separate(p,AppDomain.CurrentDomain.BaseDirectory); }
+            foreach (var p in new[]{data,cache}) { Files.Separate(p,home); if (PortableMode.Overlaps(p)) throw new Problem("overlap"); }
         }
         PlayerProfiles.Clean(this,home);
     }
@@ -525,6 +548,7 @@ internal sealed class Preferences {
         var props = Files.Json.Deserialize<Dictionary<string,object>>(raw);
         if (props == null || !props.ContainsKey("schema_version")) throw new Problem("badSettings");
         var prefs = Files.Json.Deserialize<Preferences>(raw);
+        PortableMode.Follow(prefs);
         object single;
         if (props.TryGetValue("executable",out single)) Library.Adopt(prefs,single as string);
         if (!props.ContainsKey("sessionLog")) prefs.sessionLog = true;
@@ -617,13 +641,33 @@ internal static class CacheKeeper {
 }
 
 internal static class Relocation {
+    internal static Func<string,long> Largest = folder => {
+        try { return new DriveInfo(Path.GetPathRoot(Path.GetFullPath(folder))).DriveFormat.StartsWith("FAT",StringComparison.OrdinalIgnoreCase) ? UInt32.MaxValue : Int64.MaxValue; }
+        catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; return Int64.MaxValue; }
+    };
+    internal static void Sizes(IEnumerable<long> files,string dest) {
+        long largest = Largest(dest);
+        if (files.Any(bytes => bytes > largest)) throw new Problem("driveFat32");
+    }
     internal static void Room(string source,string dest,Func<string,long> free) {
-        long bytes = Directory.Exists(source) ? Files.Size(source) : 0, need = bytes + FormerFolders.Margin;
+        var sizes = Directory.Exists(source) ? Files.Tree(source).Where(File.Exists).Select(p => new FileInfo(p).Length).ToList() : new List<long>();
+        long need = sizes.Sum() + FormerFolders.Margin;
         string parent = Path.GetDirectoryName(Files.Full(dest));
+        Sizes(sizes,parent);
         long have = free(parent);
         if (have >= 0 && have < need) throw new Problem("moveNoRoom",Path.GetPathRoot(parent).TrimEnd('\\'),(need + (1 << 20) - 1) >> 20,have >> 20);
     }
-    internal static void Move(string source, string dest, Action<int> progress, Action<bool> selectDestination) {
+    internal const int CopyBuffer = 131072;
+    internal static void CopyChecked(string source,string target,byte[] buffer,Action<int> read) {
+        using (var input = File.OpenRead(source))
+        using (var output = new FileStream(target,FileMode.CreateNew)) {
+            for (int n; (n = input.Read(buffer,0,buffer.Length)) != 0; ) { output.Write(buffer,0,n); read(n); }
+            output.Flush(true); input.Position = output.Position = 0;
+            if (Files.Hash(input) != Files.Hash(output)) throw new Problem("checksum");
+        }
+        Files.Date(target,File.GetLastWriteTimeUtc(source));
+    }
+    internal static void Move(string source, string dest, Action<int> progress, Action<bool> selectDestination, Action<string> say = null) {
         Files.SafeRoot(source); Files.SafeRoot(dest); Files.Separate(source,dest);
         if (File.Exists(dest) || Directory.Exists(dest)) throw new Problem("destinationExists");
         string stage = Files.Unique(Path.GetDirectoryName(dest));
@@ -633,28 +677,21 @@ internal static class Relocation {
             var paths = Files.Tree(source).ToList();
             long total = paths.Where(File.Exists).Sum(p => new FileInfo(p).Length), copied = 0;
             int reported = -1;
-            var buffer = new byte[131072];
+            var buffer = new byte[CopyBuffer];
             foreach (string path in paths) {
                 var target = Path.Combine(stage,path.Substring(source.TrimEnd('\\').Length + 1));
                 if (Directory.Exists(path)) { Directory.CreateDirectory(target); continue; }
-                using (var input = File.OpenRead(path))
-                using (var output = new FileStream(target,FileMode.CreateNew)) {
-                    int n;
-                    while ((n = input.Read(buffer,0,buffer.Length)) != 0) {
-                        output.Write(buffer,0,n); copied += n;
-                        int percent = (int)(copied * 100 / Math.Max(total,1));
-                        if (reported != percent) { progress(percent); reported = percent; }
-                    }
-                    output.Flush(true); input.Position = output.Position = 0;
-                    if (Files.Hash(input) != Files.Hash(output)) throw new Problem("checksum");
-                }
-                Files.Date(target,File.GetLastWriteTimeUtc(path));
+                CopyChecked(path,target,buffer,n => {
+                    copied += n;
+                    int percent = (int)(copied * 100 / Math.Max(total,1));
+                    if (reported != percent) { progress(percent); reported = percent; }
+                });
             }
-            Directory.Move(stage,dest);
-            try { selectDestination(true); } catch { Directory.Move(dest,stage); throw; }
+            Files.MoveFolder(stage,dest,Updater.JournalTries);
+            try { selectDestination(true); } catch { Files.MoveFolder(dest,stage); throw; }
             try {
                 if (Directory.Exists(source)) {
-                    Directory.Move(source,parked);
+                    Files.MoveFolder(source,parked,Updater.JournalTries);
                     var copiedNames = new HashSet<string>(Files.Tree(dest).Select(p => p.Substring(dest.Length)),Files.Names);
                     foreach (var original in Files.Tree(parked)) {
                         string suffix = original.Substring(parked.Length);
@@ -667,9 +704,12 @@ internal static class Relocation {
                     if (copiedNames.Count != 0) throw new Problem("sourceChanged");
                 }
             } catch {
-                if (Directory.Exists(parked)) Directory.Move(parked,source);
+                if (Directory.Exists(parked)) try { Files.MoveFolder(parked,source); } catch {
+                    (say ?? SaveFiles.Say)("Storage: putting " + source + " back failed; what it held is kept in " + parked + ", and Indica uses the copy in " + dest);
+                    throw;
+                }
                 selectDestination(false);
-                Directory.Move(dest,stage); throw;
+                Files.MoveFolder(dest,stage); throw;
             }
         } finally { Files.RemoveTree(stage); }
         try { Files.RemoveTree(parked); }
@@ -807,8 +847,8 @@ internal static class FormerFolders {
                 o.Result = "merged";
             } else if (rename) {
                 Directory.CreateDirectory(Path.GetDirectoryName(to));
-                Directory.Move(from,to);
-                try { select(true); } catch { Directory.Move(to,from); throw; }
+                Files.MoveFolder(from,to,Updater.JournalTries);
+                try { select(true); } catch { Files.MoveFolder(to,from); throw; }
                 o.Result = "moved";
             } else {
                 try {
@@ -899,8 +939,7 @@ internal static class FormerFolders {
             int lost = 0;
             for (int i = renamed.Count - 1; i >= 0; i--) {
                 try {
-                    if (Directory.Exists(renamed[i].Value)) Directory.Move(renamed[i].Value,renamed[i].Key);
-                    else File.Move(renamed[i].Value,renamed[i].Key);
+                    Shift(renamed[i].Value,renamed[i].Key);
                 } catch (Exception e) { if (!(e is IOException || e is UnauthorizedAccessException)) throw; lost++; }
             }
             for (int i = made.Count - 1; i >= 0; i--) {
@@ -921,12 +960,15 @@ internal static class FormerFolders {
             return "Windows did not delete all of the former folder (" + e.Message + ")";
         }
     }
+    static void Shift(string from,string to) {
+        if (Directory.Exists(from)) Files.MoveFolder(from,to,Updater.JournalTries); else Files.Patiently(from,() => File.Move(from,to),Updater.JournalTries);
+    }
     static void Rename(string from,string to,List<KeyValuePair<string,string>> renamed) {
         foreach (string entry in Directory.GetFileSystemEntries(from)) {
             string target = Path.Combine(to,Path.GetFileName(entry));
             bool folder = Directory.Exists(entry);
             if (folder && Directory.Exists(target)) { Rename(entry,target,renamed); continue; }
-            if (folder) Directory.Move(entry,target); else File.Move(entry,target);
+            Shift(entry,target);
             renamed.Add(new KeyValuePair<string,string>(entry,target));
         }
     }

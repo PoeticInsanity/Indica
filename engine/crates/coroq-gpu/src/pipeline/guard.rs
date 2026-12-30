@@ -13,6 +13,9 @@ use windows::Win32::Foundation::{E_FAIL, E_POINTER};
 use windows::Win32::Graphics::Direct3D12::*;
 use windows::core::{GUID, HRESULT, Interface};
 
+use crate::host::card_as::{is_program, parts};
+use crate::host::compute_queue::beside_present;
+use crate::host::compute_queue::first_bind::{self, Shaders};
 use crate::tape::stood_in;
 
 #[repr(C)]
@@ -68,6 +71,30 @@ pub(crate) fn counts() -> (u64, u64) {
     (SET_ASIDE.load(Relaxed), PASSED_OVER.load(Relaxed))
 }
 
+unsafe fn codes<'a>(programs: impl IntoIterator<Item = &'a D3D12_SHADER_BYTECODE>) -> impl Iterator<Item = &'a [u8]> {
+    let there = |code: &&D3D12_SHADER_BYTECODE| !code.pShaderBytecode.is_null() && code.BytecodeLength != 0;
+    programs.into_iter().filter(there).map(|code| unsafe {
+        std::slice::from_raw_parts(code.pShaderBytecode.cast::<u8>(), code.BytecodeLength)
+    })
+}
+
+unsafe fn shaders<'a>(programs: impl IntoIterator<Item = &'a D3D12_SHADER_BYTECODE>) -> Shaders {
+    unsafe { codes(programs) }.fold(Shaders::default(), |shaders, code| shaders.with(code))
+}
+
+unsafe fn hashes<'a>(programs: impl IntoIterator<Item = &'a D3D12_SHADER_BYTECODE>) -> Vec<[u8; 32]> {
+    unsafe { codes(programs) }.map(|code| *blake3::hash(code).as_bytes()).collect()
+}
+
+unsafe fn programs_of_stream(desc: &D3D12_PIPELINE_STATE_STREAM_DESC) -> impl Iterator<Item = &D3D12_SHADER_BYTECODE> {
+    let programs = unsafe { parts(desc) }.filter(|&(kind, _)| is_program(kind));
+    programs.map(|(_, part)| unsafe { &*part.cast::<D3D12_SHADER_BYTECODE>() })
+}
+
+unsafe fn shaders_of_stream(desc: &D3D12_PIPELINE_STATE_STREAM_DESC) -> Shaders {
+    unsafe { shaders(programs_of_stream(desc)) }
+}
+
 pub(crate) unsafe fn compute(
     device: &ID3D12Device,
     desc: &D3D12_COMPUTE_PIPELINE_STATE_DESC,
@@ -78,6 +105,8 @@ pub(crate) unsafe fn compute(
     let made = unsafe { call(entry, device.as_raw(), asked.cast(), true) };
     let pso = made.inspect_err(|_| REFUSED.set(REFUSED.get() + 1))?;
     unsafe { crate::host::compute_queue::note_shader(&pso, &desc.CS) };
+    first_bind::made_of(&pso, || unsafe { shaders([&desc.CS]) });
+    beside_present::made_of(&pso, || unsafe { hashes([&desc.CS]) });
     Ok(pso)
 }
 
@@ -91,13 +120,16 @@ pub(crate) unsafe fn graphics(
     let make = |desc: &D3D12_GRAPHICS_PIPELINE_STATE_DESC| unsafe {
         call(entry, device.as_raw(), std::ptr::from_ref(desc).cast(), true)
     };
-    match unsafe { masked::graphics(asked) } {
+    let pso = match unsafe { masked::graphics(asked) } {
         Some(kept) => {
             let from_blob = !asked.CachedPSO.pCachedBlob.is_null();
             masked::kept_or_as_asked(from_blob, || make(&kept), || make(asked))
         }
         None => make(asked),
-    }
+    }?;
+    first_bind::made_of(&pso, || unsafe { shaders([&desc.VS, &desc.PS, &desc.DS, &desc.HS, &desc.GS]) });
+    beside_present::made_of(&pso, || unsafe { hashes([&desc.VS, &desc.PS, &desc.DS, &desc.HS, &desc.GS]) });
+    Ok(pso)
 }
 
 pub(crate) unsafe fn stream(
@@ -110,10 +142,13 @@ pub(crate) unsafe fn stream(
     let make = |desc: &D3D12_PIPELINE_STATE_STREAM_DESC| unsafe {
         call(entry, device.as_raw(), std::ptr::from_ref(desc).cast(), false)
     };
-    match unsafe { masked::stream(asked) } {
+    let pso = match unsafe { masked::stream(asked) } {
         Some(kept) => masked::kept_or_as_asked(kept.from_blob, || make(&kept.desc), || make(asked)),
         None => make(asked),
-    }
+    }?;
+    first_bind::made_of(&pso, || unsafe { shaders_of_stream(desc) });
+    beside_present::made_of(&pso, || unsafe { hashes(programs_of_stream(desc)) });
+    Ok(pso)
 }
 
 unsafe fn call(
@@ -153,7 +188,7 @@ unsafe fn call(
     if out.is_null() {
         return Err(E_POINTER.into());
     }
-    Ok(unsafe { ID3D12PipelineState::from_raw(out) })
+    Ok(first_bind::born(unsafe { ID3D12PipelineState::from_raw(out) }))
 }
 
 fn compiler_base() -> *const c_void {
@@ -261,6 +296,8 @@ fn module_of(at: u64) -> Option<(String, u64)> {
 
 #[cfg(not(test))]
 const LIST_FILE: &str = "pipelines-set-aside.txt";
+#[cfg(test)]
+pub(crate) const LIST_FOR_TEST: &str = "COROQ_TEST_SET_ASIDE_LIST";
 
 fn compiler_worker(name: Option<&str>) -> bool {
     name.and_then(|s| s.rsplit_once('-')).is_some_and(|(pool, index)| {
@@ -283,7 +320,7 @@ fn list() -> &'static Mutex<rules::List> {
     static LIST: OnceLock<Mutex<rules::List>> = OnceLock::new();
     LIST.get_or_init(|| {
         #[cfg(test)]
-        let (driver, path) = ("test".to_owned(), None);
+        let (driver, path) = ("test".to_owned(), std::env::var_os(LIST_FOR_TEST).map(std::path::PathBuf::from));
         #[cfg(not(test))]
         let (driver, path) = (
             compiler_identity(
@@ -311,6 +348,7 @@ fn list() -> &'static Mutex<rules::List> {
 
 const IN_FLIGHT_FILE: &str = "pipelines-in-flight.txt";
 const SUSPECT_FILE: &str = "pipelines-suspect.txt";
+const STOPPED_FILE: &str = "pipelines-stopped-alone.txt";
 
 static SUSPECTS: Mutex<Option<std::collections::HashSet<String>>> = Mutex::new(None);
 static JOURNAL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -416,6 +454,10 @@ pub(crate) fn settle_last_end() {
             tracing::warn!(error = %e, "compiler guard: the suspects not written");
         }
     }
+    let stopped = stopped_alone();
+    if stopped.iter().any(|name| !after.contains(name)) {
+        note_stopped_alone(&stopped.into_iter().filter(|name| after.contains(name)).collect::<Vec<_>>());
+    }
     let _ = std::fs::remove_file(&flight);
     for file in workers {
         let _ = std::fs::remove_file(file);
@@ -462,26 +504,76 @@ pub(crate) fn journal_freeze(failed: Option<&str>) {
     JOURNAL_KEPT.store(true, Relaxed);
     let alone = ALONE_NAME.lock().unwrap_or_else(|e| e.into_inner()).take();
     if let Some(name) = alone {
-        drop_suspect(&name);
-        let mut list = list().lock().unwrap_or_else(|e| e.into_inner());
-        let entry = rules::Entry {
-            name: name.clone(),
-            driver: list.driver().to_owned(),
-            kind: "removed".to_owned(),
-            code: 0,
-            time: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs()),
-            injected: false,
-            shaders: String::new(),
-        };
-        let written = list.add(&entry);
-        SET_ASIDE.fetch_add(1, Relaxed);
-        tracing::warn!(
-            pipeline = %name,
-            driver = list.driver(),
-            not_written = ?written.err(),
-            "compiler guard: the host device was removed again while a suspect was made alone: {name} set aside for \
-             this driver"
-        );
+        aside_alone(&name, "removed", "the host device was removed again while a suspect was made alone");
+    }
+}
+
+fn aside_alone(name: &str, kind: &str, why: &str) {
+    drop_suspect(name);
+    let mut list = list().lock().unwrap_or_else(|e| e.into_inner());
+    let entry = rules::Entry {
+        name: name.to_owned(),
+        driver: list.driver().to_owned(),
+        kind: kind.to_owned(),
+        code: 0,
+        time: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs()),
+        injected: false,
+        shaders: String::new(),
+    };
+    let written = list.add(&entry);
+    SET_ASIDE.fetch_add(1, Relaxed);
+    tracing::warn!(
+        pipeline = %name,
+        driver = list.driver(),
+        not_written = ?written.err(),
+        "compiler guard: {why}: {name} set aside for this driver"
+    );
+}
+
+pub(crate) fn journal_stuck(name: &str) {
+    if !JOURNAL.load(Relaxed) {
+        return;
+    }
+    if made_alone(name) {
+        ALONE_NAME.lock().unwrap_or_else(|e| e.into_inner()).take();
+        aside_alone(name, "stuck", "a suspect made alone does not end");
+    } else {
+        JOURNAL_KEPT.store(true, Relaxed);
+    }
+}
+
+pub(crate) fn journal_stopped(name: &str) {
+    if JOURNAL.load(Relaxed) && made_alone(name) {
+        let mut names = stopped_alone();
+        if !names.iter().any(|n| n == name) {
+            names.push(name.to_owned());
+            note_stopped_alone(&names);
+            tracing::warn!(
+                pipeline = %name,
+                "compiler guard: stopped while {name} was made alone, at rest: it stays a suspect, a second such stop sets \
+                 it aside"
+            );
+            return;
+        }
+    }
+    journal_stuck(name);
+}
+
+fn made_alone(name: &str) -> bool {
+    ALONE_NAME.lock().unwrap_or_else(|e| e.into_inner()).as_deref() == Some(name)
+}
+
+fn stopped_alone() -> Vec<String> {
+    let text = beside_blobs(STOPPED_FILE).and_then(|path| std::fs::read_to_string(path).ok()).unwrap_or_default();
+    text.lines().map(|l| l.trim().to_owned()).filter(|l| !l.is_empty()).collect()
+}
+
+fn note_stopped_alone(names: &[String]) {
+    let Some(path) = beside_blobs(STOPPED_FILE) else { return };
+    let text: String = names.iter().map(|n| format!("{n}\n")).collect();
+    let done = if text.is_empty() { std::fs::remove_file(&path) } else { write_whole(&path, &text) };
+    if let Err(e) = done {
+        tracing::warn!(error = %e, "compiler guard: the suspects stopped while made alone not written");
     }
 }
 
@@ -497,6 +589,10 @@ pub(crate) fn journal_stop() {
 }
 
 fn drop_suspect(name: &str) {
+    let stopped = stopped_alone();
+    if stopped.iter().any(|n| n == name) {
+        note_stopped_alone(&stopped.into_iter().filter(|n| n != name).collect::<Vec<_>>());
+    }
     let mut suspects = SUSPECTS.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(s) = suspects.as_mut()
         && s.remove(name)
@@ -834,4 +930,100 @@ fn inject() -> bool {
         .and_then(|n| n.strip_prefix("coroq-pipelines-"))
         .is_some_and(|i| !i.is_empty() && i.bytes().all(|b| b.is_ascii_digit()));
     worker && SEEN.fetch_add(1, Relaxed) + 1 == at
+}
+
+#[cfg(test)]
+mod tests {
+    use windows::Win32::Graphics::Direct3D12::*;
+    use windows::core::{Interface, s};
+
+    use crate::host::compute_queue::first_bind::{self, Shaders};
+    use crate::submission::draw::title_for_test;
+
+    #[test]
+    fn a_pipeline_says_which_shaders_it_is_made_of() {
+        const NAME: &str = "a_pipeline_says_which_shaders_it_is_made_of";
+        if !title_for_test::is_the_child() {
+            return title_for_test::in_a_process_with(module_path!(), NAME, true, &[("COROQ_PSO_FIRST_BIND_LOCK", "shaders")]);
+        }
+        let device = crate::pipeline::sampler_order::tests::warp();
+        let root = crate::host::root_signature_from_params(&device, &[]).expect("a root signature");
+        let [one, other] = [1, 2].map(|threads| {
+            let source = format!("[numthreads({threads}, 1, 1)] void main() {{}}");
+            crate::host::compile(&source, s!("main"), s!("cs_5_1")).expect("a shader")
+        });
+        let compute = |code: &[u8]| {
+            let desc = D3D12_COMPUTE_PIPELINE_STATE_DESC {
+                pRootSignature: unsafe { std::mem::transmute_copy(&root) },
+                CS: D3D12_SHADER_BYTECODE { pShaderBytecode: code.as_ptr().cast(), BytecodeLength: code.len() },
+                ..Default::default()
+            };
+            first_bind::shaders_of(&unsafe { super::compute(&device, &desc) }.expect("a pipeline"))
+        };
+        assert_ne!(compute(&one), Shaders::default(), "it says nothing");
+        assert_eq!(compute(&one), compute(&one));
+        assert_eq!(compute(&one), Shaders::default().with(&one));
+        assert_eq!(compute(&other), Shaders::default().with(&other));
+
+        let vertex = "float4 main(uint id : SV_VertexID) : SV_Position { return id; }";
+        let vertex = crate::host::compile(vertex, s!("main"), s!("vs_5_1")).expect("a shader");
+        let depth_only = D3D12_GRAPHICS_PIPELINE_STATE_DESC {
+            pRootSignature: unsafe { std::mem::transmute_copy(&root) },
+            VS: D3D12_SHADER_BYTECODE { pShaderBytecode: vertex.as_ptr().cast(), BytecodeLength: vertex.len() },
+            SampleMask: u32::MAX,
+            RasterizerState: D3D12_RASTERIZER_DESC {
+                FillMode: D3D12_FILL_MODE_SOLID,
+                CullMode: D3D12_CULL_MODE_NONE,
+                ..Default::default()
+            },
+            PrimitiveTopologyType: D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE,
+            SampleDesc: windows::Win32::Graphics::Dxgi::Common::DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+            ..Default::default()
+        };
+        let made = unsafe { super::graphics(&device, &depth_only) }.expect("a pipeline");
+        assert_eq!(first_bind::shaders_of(&made), Shaders::default().with(&vertex), "a stage it lacks counts for nothing");
+
+        #[repr(C, align(8))]
+        struct Part(D3D12_PIPELINE_STATE_SUBOBJECT_TYPE, D3D12_SHADER_BYTECODE);
+        let part = |kind, code: &[u8]| {
+            Part(kind, D3D12_SHADER_BYTECODE { pShaderBytecode: code.as_ptr().cast(), BytecodeLength: code.len() })
+        };
+        let mut stream = [part(D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_MS, &one), part(D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_PS, &other)];
+        let desc = D3D12_PIPELINE_STATE_STREAM_DESC {
+            SizeInBytes: size_of_val(&stream),
+            pPipelineStateSubobjectStream: stream.as_mut_ptr().cast(),
+        };
+        assert_eq!(unsafe { super::shaders_of_stream(&desc) }, Shaders::default().with(&one).with(&other));
+        let hashes = [&one, &other].map(|code| *blake3::hash(code).as_bytes());
+        assert_eq!(unsafe { super::hashes(super::programs_of_stream(&desc)) }, hashes);
+    }
+
+    #[test]
+    fn a_pipeline_is_new_even_where_one_that_was_bound_stood() {
+        let device = crate::host::software_device();
+        let code = crate::host::compile("[numthreads(1, 1, 1)] void main() {}", s!("main"), s!("cs_5_1")).expect("a shader");
+        let root = crate::host::root_signature_from_params(&device, &[]).expect("a root signature");
+        let kind = D3D12_COMMAND_LIST_TYPE_COMPUTE;
+        let desc = D3D12_COMPUTE_PIPELINE_STATE_DESC {
+            pRootSignature: unsafe { std::mem::transmute_copy(&root) },
+            CS: D3D12_SHADER_BYTECODE { pShaderBytecode: code.as_ptr().cast(), BytecodeLength: code.len() },
+            ..Default::default()
+        };
+        let mut places = std::collections::HashSet::new();
+        let mut again = 0;
+        for _ in 0..200 {
+            unsafe {
+                let allocator: ID3D12CommandAllocator = device.CreateCommandAllocator(kind).expect("an allocator");
+                let list: ID3D12GraphicsCommandList = device.CreateCommandList(0, kind, &allocator, None).expect("a list");
+                let pipeline = super::compute(&device, &desc).expect("a pipeline");
+                assert!(!first_bind::bound_for_test(&pipeline), "a pipeline just made counts as bound");
+                again += usize::from(!places.insert(pipeline.as_raw() as usize));
+                first_bind::set(&list, &pipeline);
+                assert!(first_bind::bound_for_test(&pipeline), "a pipeline just bound counts as new");
+                list.Close().expect("closed");
+                drop(list);
+            }
+        }
+        assert!(again > 0, "no pipeline was made where another one stood: nothing is shown");
+    }
 }

@@ -81,7 +81,7 @@ fn mine() -> Vec<Own> {
             json!({
                 "upscaler": "fsr", "dlss_mode": "balanced", "crowd_density": 50, "frame_rate_cap": 60, "skip_intro": "off",
                 "language": "fr", "vram_limit_mb": 6144, "rr_model": "d", "display": { "hdr": "on", "monitor": "MONITOR" },
-                "title_settings": { "resolution": "3840x2160", "water_quality": "ultra", "gamma": "20" },
+                "title_settings": { "resolution": "3840x2160", "water_simulation_quality": "ultra", "gamma": "20" },
             }),
         ),
     ]
@@ -94,14 +94,15 @@ fn walks(at: usize, pc: &Pc) -> Vec<(Value, Vec<Value>)> {
     let still = || put(json!({}));
     let back = || json!({ "back": true });
     let raised = json!({
-        "upscaler": "off", "dlss_mode": "dlaa", "sharpen": 0.3, "frame_generation": "4x", "frame_generation_multiplier": 4,
+        "upscaler": "off", "dlss_mode": "dlaa", "sharpen": 0.3, "frame_generation": "4x", "frame_generation_multiplier": 4, "mfg_unlocker": false,
         "texture_detail": 2, "draw_distance": 200, "crowd_density": 40, "vram_limit_mb": 8192, "skip_intro": "off", "rr_model": "f",
         "rt_experimental": "on", "async_compute_queue": "on", "fg_motion_repair": "off", "first_person": true,
-        "title_settings": { "gamma": "20", "water_quality": "ultra", "directional_shadow_quality": "ultra", "resolution": "1920x1080" },
+        "title_settings": { "gamma": "20", "water_simulation_quality": "ultra", "directional_shadow_quality": "ultra", "resolution": "1920x1080" },
     });
     let older = json!({
         "upscaler": "auto", "dlss_mode": "custom", "render_scale": 67, "reflex": null, "texture_detail": "1 level down",
         "frame_generation": "on", "frame_generation_multiplier": 3, "ray_tracing_mode": "console", "dlss_fg_rtx2030": false,
+        "mfg_unlocker": false,
         "preset": { "name": "Gone", "settings": { "upscaler": "fsr" } },
     });
     let from_another_pc = json!({
@@ -114,9 +115,9 @@ fn walks(at: usize, pc: &Pc) -> Vec<(Value, Vec<Value>)> {
         (from_another_pc, vec![still(), pick("quality"), pick("balanced")]),
     ];
     if at < 3 {
-        let world = json!({ "crowd_density": 50, "rr_model": "e", "reflex": "boost", "title_settings": { "water_quality": "high" } });
+        let world = json!({ "crowd_density": 50, "rr_model": "e", "reflex": "boost", "title_settings": { "water_simulation_quality": "high" } });
         all.push((
-            json!({}),
+            json!({ "mfg_unlocker": false }),
             vec![
                 still(),
                 pick("balanced"),

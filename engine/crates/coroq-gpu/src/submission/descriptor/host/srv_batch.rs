@@ -5,7 +5,10 @@ use std::cell::{Cell, OnceCell};
 
 use windows::Win32::Graphics::Direct3D12::*;
 
+use super::kept_slots::KeptResource;
+
 const BATCH_SRVS: u32 = 256;
+const GONE_TOGETHER: usize = 256;
 
 pub(super) type SrvKey = (usize, [u32; 10]);
 
@@ -38,16 +41,49 @@ thread_local! {
 
 pub(crate) struct RemakeBatch {
     pub(super) cache: Option<SrvCache>,
+    gone: Vec<ID3D12Resource>,
+    most_gone: usize,
 }
 
 impl RemakeBatch {
     pub(crate) fn new(count: usize) -> Self {
-        Self { cache: (count > 1).then(|| SPARE_SRVS.try_with(Cell::take).unwrap_or_default()) }
+        Self::of(count, crate::textures::events::slots_by_place())
+    }
+
+    fn of(count: usize, groups: bool) -> Self {
+        Self {
+            cache: (count > 1).then(|| SPARE_SRVS.try_with(Cell::take).unwrap_or_default()),
+            gone: Vec::new(),
+            most_gone: if groups { count.min(GONE_TOGETHER) } else { 0 },
+        }
+    }
+
+    pub(super) fn let_go(&mut self, old: Option<KeptResource>) {
+        match old {
+            Some(KeptResource { resource, direct_lease: None }) if self.cache.is_some() && self.most_gone != 0 => {
+                if self.gone.is_empty() {
+                    self.gone.reserve_exact(self.most_gone);
+                }
+                self.gone.push(resource);
+                if self.gone.len() == self.most_gone {
+                    self.retire();
+                }
+            }
+            Some(alone) => alone.retire(),
+            None => {}
+        }
+    }
+
+    fn retire(&mut self) {
+        if !self.gone.is_empty() {
+            crate::host::retire(std::mem::take(&mut self.gone));
+        }
     }
 }
 
 impl Drop for RemakeBatch {
     fn drop(&mut self) {
+        self.retire();
         if let Some(mut cache) = self.cache.take() {
             cache.entries.clear();
             let _ = SPARE_SRVS.try_with(|spare| spare.set(cache));

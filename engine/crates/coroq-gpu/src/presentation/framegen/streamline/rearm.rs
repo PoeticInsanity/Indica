@@ -168,8 +168,16 @@ pub(super) fn set_menu_open(open: bool) {
     MENU_OPEN.store(open, Release);
 }
 
-pub(super) fn menu_pause_active() -> bool {
+fn pauses_in_a_menu() -> bool {
     MENU_OPEN.load(Acquire) && menu_pause_enabled()
+}
+
+pub(super) fn menu_pause_active() -> bool {
+    pauses_in_a_menu() || super::super::world_first::after_loading()
+}
+
+pub(super) fn waits_after_loading() -> bool {
+    super::super::world_first::after_loading() && !pauses_in_a_menu()
 }
 
 pub(super) fn settings_pause_enabled() -> bool {

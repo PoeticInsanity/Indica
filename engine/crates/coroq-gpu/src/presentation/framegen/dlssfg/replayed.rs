@@ -1,5 +1,9 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
+//
+// Indica integration: selective Candy v1.5.1 port for frame-generation detail tests (source
+// stand be98f993ba31daf14b76654d35b8aee0ebde0852; archive SHA-256
+// 82321c38155c4743efe7db6423adbe64db52c33305745cf5e59459c7e6652936).
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -13,21 +17,21 @@ use super::*;
 use crate::presentation::upscale::ngx_for_test;
 use crate::submission::draw::title_for_test::{in_a_process_of_its_own, is_the_child};
 
-const PICTURE_FORMAT: DXGI_FORMAT = DXGI_FORMAT_R8G8B8A8_UNORM;
+pub(super) const PICTURE_FORMAT: DXGI_FORMAT = DXGI_FORMAT_R8G8B8A8_UNORM;
 
-struct Bench {
-    host: &'static Host,
+pub(crate) struct Bench {
+    pub(crate) host: &'static Host,
     queue: ID3D12CommandQueue,
     fence: ID3D12Fence,
     sent: u64,
 }
 
-fn pitch(width: u32) -> u32 {
+pub(super) fn pitch(width: u32) -> u32 {
     (4 * width).next_multiple_of(256)
 }
 
 impl Bench {
-    fn run(&mut self, record: impl FnOnce(&ID3D12GraphicsCommandList)) {
+    pub(crate) fn run(&mut self, record: impl FnOnce(&ID3D12GraphicsCommandList)) {
         let kind = D3D12_COMMAND_LIST_TYPE_DIRECT;
         unsafe {
             let allocator: ID3D12CommandAllocator = self.host.device.CreateCommandAllocator(kind).expect("an allocator");
@@ -92,7 +96,7 @@ impl Bench {
         });
     }
 
-    fn written(&mut self, texture: (&ID3D12Resource, D3D12_RESOURCE_STATES), form: (DXGI_FORMAT, [u32; 2]), bytes: &[u8]) {
+    pub(crate) fn written(&mut self, texture: (&ID3D12Resource, D3D12_RESOURCE_STATES), form: (DXGI_FORMAT, [u32; 2]), bytes: &[u8]) {
         assert_eq!(bytes.len(), (pitch(form.1[0]) * form.1[1]) as usize, "{:?}", form.1);
         let rows = self.rows(false, form.1);
         unsafe {
@@ -104,7 +108,7 @@ impl Bench {
         self.copy(texture, &rows, false, form);
     }
 
-    fn read(&mut self, texture: (&ID3D12Resource, D3D12_RESOURCE_STATES), form: (DXGI_FORMAT, [u32; 2])) -> Vec<u8> {
+    pub(crate) fn read(&mut self, texture: (&ID3D12Resource, D3D12_RESOURCE_STATES), form: (DXGI_FORMAT, [u32; 2])) -> Vec<u8> {
         let rows = self.rows(true, form.1);
         self.copy(texture, &rows, true, form);
         unsafe {
@@ -117,7 +121,7 @@ impl Bench {
     }
 }
 
-fn bench(host: &'static Host) -> Bench {
+pub(crate) fn bench(host: &'static Host) -> Bench {
     let desc = D3D12_COMMAND_QUEUE_DESC { Type: D3D12_COMMAND_LIST_TYPE_DIRECT, ..Default::default() };
     Bench {
         host,
@@ -147,7 +151,7 @@ pub(crate) struct Scene {
     pub(crate) shots: [Shot; 2],
 }
 
-fn surface([width, height]: [u32; 2], format: DXGI_FORMAT, flags: D3D12_RESOURCE_FLAGS) -> ID3D12Resource {
+pub(super) fn surface([width, height]: [u32; 2], format: DXGI_FORMAT, flags: D3D12_RESOURCE_FLAGS) -> ID3D12Resource {
     let desc = D3D12_RESOURCE_DESC {
         Dimension: D3D12_RESOURCE_DIMENSION_TEXTURE2D,
         Width: u64::from(width),
@@ -202,6 +206,7 @@ fn generated(bench: &mut Bench, scene: &Scene, tried: Option<Try>, ngx: bool) ->
                     feature,
                     pictures: &pictures,
                     inputs: &inputs,
+                    depth: &copies.depth,
                     vectors: &copies.vectors,
                     view: &view,
                     clip_to_earlier: motion.to_previous,
@@ -260,7 +265,7 @@ fn made_up() -> Scene {
     }
 }
 
-fn half(v: f32) -> u16 {
+pub(super) fn half(v: f32) -> u16 {
     let bits = v.to_bits();
     ((bits >> 16 & 0x8000) | ((bits >> 23 & 0xff) - 112) << 10 | bits >> 13 & 0x3ff) as u16
 }

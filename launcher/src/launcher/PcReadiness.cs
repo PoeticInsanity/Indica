@@ -41,6 +41,15 @@ internal sealed class PcFacts {
             Hags = HagsOn, RuntimeMissing = new string[0] };
         return f;
     }
+
+    internal bool ChosenAs(PcFacts other) {
+        return GameMode == other.GameMode && PowerScheme == other.PowerScheme && OnBattery == other.OnBattery && PowerMode == other.PowerMode;
+    }
+    internal PcFacts Choosing(PcFacts other) {
+        var f = (PcFacts)MemberwiseClone();
+        f.GameMode = other.GameMode; f.PowerScheme = other.PowerScheme; f.OnBattery = other.OnBattery; f.PowerMode = other.PowerMode;
+        return f;
+    }
 }
 
 internal static class PcReadiness {
@@ -62,12 +71,11 @@ internal static class PcReadiness {
         Try(delegate { ReadSticks(f,Smbios(),hardware == null ? null : hardware.ram); });
         Try(delegate { ReadBoard(f); });
         Try(delegate { f.CpuFeatures = CpuFeatures(); });
-        Try(delegate { f.GameMode = GameModeOn(); });
         Try(delegate { f.Hvci = HvciOn(); f.Vbs = VbsFrom(f.Hvci,HypervisorOn(),VbsPolicy()); });
-        Try(delegate { ReadPower(f); });
-        Try(delegate { f.PowerMode = PowerMode.Now(); });
+        ReadChoices(f);
         Try(delegate {
             f.Links = DisplayColor.Links();
+            foreach (var link in f.Links) link.Drawn = HardwareProbe.VirtualScreen(link.Adapter);
             var primary = Displays.Read().FirstOrDefault(d => d.Primary);
             f.PrimaryDevice = primary == null ? null : primary.Device;
         });
@@ -83,6 +91,12 @@ internal static class PcReadiness {
             Try(delegate { f.Seek[at] = SeekPenalty(at); });
         }
         return f;
+    }
+    internal static PcFacts Choices() { var f = new PcFacts(); ReadChoices(f); return f; }
+    static void ReadChoices(PcFacts f) {
+        Try(delegate { f.GameMode = GameModeOn(); });
+        Try(delegate { ReadPower(f); });
+        Try(delegate { f.PowerMode = PowerMode.Now(); });
     }
     static void Try(Action read) {
         try { read(); }
@@ -103,6 +117,11 @@ internal static class PcReadiness {
         using (var k = hive.OpenSubKey(key)) return k == null ? null : Convert.ToString(k.GetValue(name),CultureInfo.InvariantCulture);
     }
     const string GraphicsDrivers = @"SYSTEM\CurrentControlSet\Control\GraphicsDrivers";
+    internal static PcFacts Timeouts() {
+        var f = new PcFacts();
+        Try(delegate { ReadTdr(f); });
+        return f;
+    }
     static void ReadTdr(PcFacts f) {
         f.TdrLevel = Dword(Registry.LocalMachine,GraphicsDrivers,"TdrLevel");
         f.TdrDelay = Dword(Registry.LocalMachine,GraphicsDrivers,"TdrDelay");
@@ -199,7 +218,9 @@ internal static class PcReadiness {
         return missing;
     }
 
+    internal static Func<bool?> GameModeProbe;
     static bool? GameModeOn() {
+        if (GameModeProbe != null) return GameModeProbe();
         int? auto = Dword(Registry.CurrentUser,@"Software\Microsoft\GameBar","AutoGameModeEnabled");
         if (!auto.HasValue) auto = Dword(Registry.CurrentUser,@"Software\Microsoft\GameBar","AllowAutoGameMode");
         return auto.HasValue ? (bool?)(auto.Value != 0) : null;
@@ -249,13 +270,6 @@ internal static class PcReadiness {
     }
     static bool SaverPlan(PcFacts f) { return f.PowerScheme.HasValue && f.PowerScheme.Value == PowerSaver; }
 
-    [StructLayout(LayoutKind.Sequential)] struct OpenFromLuid { public uint LuidLow; public int LuidHigh; public uint Adapter; }
-    [StructLayout(LayoutKind.Sequential)] struct QueryInfo { public uint Adapter; public int Type; public IntPtr Data; public uint Size; }
-    [StructLayout(LayoutKind.Sequential)] struct CloseInfo { public uint Adapter; }
-    [DllImport("gdi32.dll")] static extern int D3DKMTOpenAdapterFromLuid(ref OpenFromLuid open);
-    [DllImport("gdi32.dll")] static extern int D3DKMTQueryAdapterInfo(ref QueryInfo query);
-    [DllImport("gdi32.dll")] static extern int D3DKMTCloseAdapter(ref CloseInfo close);
-    const int Wddm27Caps = 70;
     static long? LuidOf(Gpu gpu,Dictionary<long,long> luids) {
         long luid;
         return gpu != null && gpu.device.HasValue && luids.TryGetValue(((long)(uint)gpu.vendor << 32) | (uint)gpu.device.Value,out luid) ? (long?)luid : null;
@@ -267,28 +281,25 @@ internal static class PcReadiness {
     internal static void ScreenCard(PcFacts f,Hardware hardware,Dictionary<long,long> luids) {
         var link = MainLink(f);
         var game = hardware == null ? null : hardware.Preferred;
-        if (link == null || game == null) return;
+        if (link == null || game == null || link.Drawn) return;
         var screen = hardware.gpus.Where(g => LuidOf(g,luids) == link.Adapter).ToList();
         if (screen.Count != 1) return;
         f.GameCard = game.name; f.ScreenCard = screen[0].name; f.ScreenApart = screen[0] != game;
     }
+    internal static HardwareCheck TwinScreen(Hardware hardware,PcFacts f,Locale l) {
+        var game = hardware == null ? null : hardware.Preferred;
+        if (game == null || !game.device.HasValue || f.ScreenCard != null || f.Links.Any(k => k.Drawn)) return null;
+        int same = hardware.gpus.Count(g => g.vendor == game.vendor && g.device == game.device);
+        if (same < 2 || same < hardware.gpus.Length && MainLink(f) == null) return null;
+        return Warn("screenCard","\uE7F4",l.T("checkScreenCard"),game.name,l.T("adviceScreenTwin",game.name));
+    }
     static int LiveHags(Hardware hardware,Dictionary<long,long> luids) {
         long? luid = LuidOf(hardware == null ? null : hardware.Preferred,luids);
         if (!luid.HasValue) return PcFacts.HagsUnknown;
-        var open = new OpenFromLuid { LuidLow = (uint)(luid.Value & 0xFFFFFFFF), LuidHigh = (int)(luid.Value >> 32) };
-        if (D3DKMTOpenAdapterFromLuid(ref open) != 0) return PcFacts.HagsUnknown;
-        IntPtr caps = Marshal.AllocHGlobal(16);
-        try {
-            Marshal.WriteInt64(caps,0,0); Marshal.WriteInt64(caps,8,0);
-            var query = new QueryInfo { Adapter = open.Adapter, Type = Wddm27Caps, Data = caps, Size = 4 };
-            if (D3DKMTQueryAdapterInfo(ref query) != 0) return PcFacts.HagsUnknown;
-            int value = Marshal.ReadInt32(caps) & 3;
-            return value == 3 ? PcFacts.HagsOn : value == 1 ? PcFacts.HagsOff : PcFacts.HagsUnsupported;
-        } finally {
-            Marshal.FreeHGlobal(caps);
-            var close = new CloseInfo { Adapter = open.Adapter };
-            D3DKMTCloseAdapter(ref close);
-        }
+        int? caps = HardwareProbe.AdapterInfo(luid.Value,HardwareProbe.Wddm27Caps);
+        if (!caps.HasValue) return PcFacts.HagsUnknown;
+        int value = caps.Value & 3;
+        return value == 3 ? PcFacts.HagsOn : value == 1 ? PcFacts.HagsOff : PcFacts.HagsUnsupported;
     }
 
     internal static string DriveOf(string folder) {
@@ -348,8 +359,9 @@ internal static class PcReadiness {
         if (g == null) return Possible.Unknown;
         string upper = (g.name ?? "").ToUpperInvariant();
         if (g.Nvidia) {
-            var rtx = Regex.Match(upper,@"\bRTX\s*(?:A)?([0-9]{2})[0-9]{2}\b");
-            if (rtx.Success) return Int32.Parse(rtx.Groups[1].Value,CultureInfo.InvariantCulture) >= 30 ? Possible.Yes : Possible.No;
+            int series = g.device.HasValue ? GpuFamily.OfDevice(g.device.Value) : 0;
+            if (series == 0) series = GpuFamily.OfName(g.name);
+            if (series > 0) return series >= 30 ? Possible.Yes : Possible.No;
             if (upper.Contains("GTX") || upper.Contains("GT ") || upper.Contains("TITAN")) return Possible.No;
             return Possible.Unknown;
         }
@@ -443,7 +455,7 @@ internal static class PcReadiness {
         var steps = new List<string> { l.T("rebarStepEnter") };
         if (legacy) { steps.Add(l.T("rebarStepMbr")); steps.Add(l.T("rebarStepCsm")); }
         steps.Add(l.T("rebarStep_" + vendor));
-        if (g != null && g.Nvidia && Regex.IsMatch((g.name ?? "").ToUpperInvariant(),@"\bRTX\s*30[0-9]{2}\b")) steps.Add(l.T("rebarStepVbios"));
+        if (g != null && g.Nvidia && GpuFamily.OfName(g.name) == 30 && Regex.IsMatch((g.name ?? "").ToUpperInvariant(),@"\bRTX\s*30[0-9]{2}\b")) steps.Add(l.T("rebarStepVbios"));
         steps.Add(l.T("rebarStepSave"));
         var text = new List<string> { why };
         text.AddRange(reasons);
@@ -537,7 +549,7 @@ internal static class PcReadiness {
         if (f.ScreenCard != null)
             text.Append("screen on      ").Append(f.ScreenCard).Append(f.ScreenApart ? ", the game on " + f.GameCard : ", as the game").Append('\n');
         foreach (var k in f.Links)
-            text.Append("display        ").Append(k.BuiltIn ? "built in" : Technology(k.Technology) ?? "other").Append(", ").Append(k.Hz.ToString("0.##",CultureInfo.InvariantCulture))
+            text.Append("display        ").Append(k.Drawn ? "virtual" : k.BuiltIn ? "built in" : Technology(k.Technology) ?? "other").Append(", ").Append(k.Hz.ToString("0.##",CultureInfo.InvariantCulture))
                 .Append(" Hz (preferred ").Append(k.PreferredHz.ToString("0.##",CultureInfo.InvariantCulture)).Append(" Hz)").Append('\n');
         foreach (var where in new[]{ new KeyValuePair<string,string>("game",gameFolder), new KeyValuePair<string,string>("cache",cacheFolder) }) {
             string drive = where.Value == null ? null : DriveOf(where.Value);

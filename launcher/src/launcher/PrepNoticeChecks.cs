@@ -37,8 +37,8 @@ internal sealed partial class Shell {
             var driverStale = shell.Outdated(machine("572.16"));
             need(driverStale.Count == 1 && driverStale[0] == h && cause(h) == "driver",code + ": the driver named for the other");
             Func<GameEntry,List<string>> beside = x => {
-                var host = new StackPanel(); TextBlock made, time; ScaleTransform fill;
-                shell.BuildShaderPane(host,x,ShaderState.Of(new ShaderFacts { Game = x, Available = true, Running = true, Step = ShaderStep.Compiling, Before = x.prepared, Done = 10, Total = 600 }),out made,out time,out fill);
+                var host = new StackPanel(); TextBlock made, time, held; ScaleTransform fill;
+                shell.BuildShaderPane(host,x,ShaderState.Of(new ShaderFacts { Game = x, Available = true, Running = true, Step = ShaderStep.Compiling, Before = x.prepared, Done = 10, Total = 600 }),out made,out time,out held,out fill);
                 return LogicalTexts(host).ToList();
             };
             Func<GameEntry,List<string>> gate = x => { shell.ShowGate(x); var said = LogicalTexts(shell.overlay).ToList(); shell.overlay.Children.Clear(); return said; };
@@ -63,13 +63,13 @@ internal sealed partial class Shell {
         var other = new Hardware { gpus = new[]{ new Gpu { name = "AMD Radeon RX 7600", vendor = 0x1002, fl12 = true, driver = "572.16" } } };
         g.staleBy = null; g.shaderPlace = null; g.shaderDriver = "572.16";
         try {
-            EngineFolderProbe = @"D:\one\native";
+            EngineFolderProbe = @"C:\one\native";
             need(shell.Outdated(null).Count == 0 && g.shaderPlace == null,code + ": the folder kept before the card is known");
             need(shell.Outdated(here).Count == 0 && g.shaders == "ready" && g.shaderPlace != null,code + ": ready by a version that kept no folder: takes this one");
             string first = g.shaderPlace;
-            EngineFolderProbe = @"d:\ONE\Native";
+            EngineFolderProbe = @"c:\ONE\Native";
             need(shell.Outdated(here).Count == 0 && g.shaderPlace == first,code + ": the same folder in other letters");
-            EngineFolderProbe = @"D:\two\native";
+            EngineFolderProbe = @"C:\two\native";
             need(shell.Outdated(other).Count == 0 && g.shaders == "ready",code + ": another folder without an NVIDIA card: nothing to prepare again");
             Environment.SetEnvironmentVariable(Off,"0");
             need(shell.Outdated(here).Count == 0 && g.shaders == "ready",code + ": " + Off + "=0: the folder still looked at");

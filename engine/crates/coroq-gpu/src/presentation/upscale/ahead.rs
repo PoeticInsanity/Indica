@@ -2,12 +2,45 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+use super::rr;
+use crate::diag::capture::world_drawn_for;
+
 pub(super) const PATIENCE: Duration = Duration::from_millis(500);
+pub(super) const IN_PLAY: Duration = Duration::from_millis(10);
 pub(super) const LOOKS_EVERY: Duration = Duration::from_millis(1);
+
+pub(in crate::presentation) fn goes_on_in_play() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = asked_by(std::env::var("COROQ_UPSCALER_GOES_ON").ok().as_deref());
+        tracing::info!(
+            on,
+            "upscaler: in play, while a runtime makes a new part, the pictures {} (COROQ_UPSCALER_GOES_ON: on unless 0)",
+            if on {
+                "go on without it at once, and only those lit by Ray Reconstruction wait for it, half a second at most"
+            } else {
+                "wait for it, half a second at most, and then go on without it"
+            }
+        );
+        on
+    })
+}
+
+fn asked_by(value: Option<&str>) -> bool {
+    value.map(str::trim) != Some("0")
+}
+
+pub(super) fn patience() -> Duration {
+    patience_of(goes_on_in_play() && world_drawn_for().is_some(), rr::relied_on)
+}
+
+fn patience_of(goes_on: bool, noisy_without: impl FnOnce() -> bool) -> Duration {
+    if goes_on && !noisy_without() { IN_PLAY } else { PATIENCE }
+}
 
 struct Maker<T> {
     began: Instant,
@@ -87,6 +120,14 @@ mod tests {
     use std::sync::mpsc::channel;
 
     const LONG: Duration = Duration::from_secs(60);
+
+    #[test]
+    fn only_a_picture_in_play_that_is_right_without_the_new_part_goes_on_at_once() {
+        assert_eq!(patience_of(true, || false), IN_PLAY);
+        assert_eq!(patience_of(true, || true), PATIENCE, "the title leaves its light noisy for Ray Reconstruction");
+        assert_eq!(patience_of(false, || panic!("not asked")), PATIENCE, "a loading, a menu, or the switch off");
+        assert!([None, Some("1"), Some("")].into_iter().all(asked_by) && !asked_by(Some(" 0 ")));
+    }
 
     #[test]
     fn a_picture_waits_a_moment_for_what_is_made_ahead_and_then_goes_on_without() {

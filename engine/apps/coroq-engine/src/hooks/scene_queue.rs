@@ -105,6 +105,7 @@ unsafe extern "system" fn emptied(owner: *mut u8, value: i32, len: usize) -> *mu
         note(entries);
         super::object_distances::drawn(home, entries);
         super::view_margin::drawn(entries);
+        super::many_doors::drawn();
         super::small_objects::drawn(entries);
     }
     unsafe { std::ptr::write_bytes(owner, value as u8, len) };

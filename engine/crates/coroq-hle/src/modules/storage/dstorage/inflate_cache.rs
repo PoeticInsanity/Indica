@@ -296,7 +296,12 @@ fn budget() -> usize {
         let mb = std::env::var("COROQ_INFLATE_CACHE_MB")
             .ok()
             .and_then(|s| s.parse::<usize>().ok())
-            .unwrap_or_else(|| budget_mb(super::physical_gib()))
+            .unwrap_or_else(|| {
+                let mb = budget_mb(super::physical_gib());
+                let told = if mb == 0 { "off".to_owned() } else { mb.to_string() };
+                coroq_gpu::diag::in_use::chose("zlib_cache_mb", told);
+                mb
+            })
             .min(2048);
         tracing::info!(mb, "dstorage: decoded zlib working set (COROQ_INFLATE_CACHE_MB)");
         mb * MIB / SHARDS

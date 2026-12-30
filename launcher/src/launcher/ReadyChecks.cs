@@ -8,7 +8,7 @@ using System.Threading.Tasks;
 
 namespace Coroq {
 internal enum CheckGroup { Pc, Game }
-internal enum CheckFix { None, Repair, PrepareShaders, Exclude, PageFile, FreeSpace, PagingDrive, OpenCache, OpenGame, WindowsUpdate, PowerSettings }
+internal enum CheckFix { None, Repair, PrepareShaders, Exclude, PageFile, FreeSpace, PagingDrive, OpenCache, OpenGame, WindowsUpdate, PowerSettings, GameMode }
 
 internal sealed class MemoryRoom {
     internal long Need, Free;
@@ -27,7 +27,7 @@ internal sealed class ReadyFacts {
     internal long? CacheFree, SystemFree;
     internal bool? Scheduling;
     internal int? SchedulingMode;
-    internal bool AslrOff, Unmeasured, Excluded, PageFileFixed, Repairing;
+    internal bool AslrOff, Unmeasured, Excluded, PageFileFixed, Repairing, ScreenElsewhere;
     internal HardwareCheck Commit, DriverCache;
     internal string[] Running = new string[0];
     internal GameFolder.Contents Files;
@@ -38,13 +38,14 @@ internal sealed class ReadyFacts {
         try { return String.IsNullOrEmpty(path) ? null : Path.GetDirectoryName(path); }
         catch (ArgumentException) { return null; }
     }
-    internal static ReadyFacts Read(Hardware pc,PcFacts facts,Locale words,Func<long,string> size,string cache,string capabilities,string game) {
+    internal static ReadyFacts Read(Hardware pc,PcFacts facts,Locale words,Func<long,string> size,string cache,string capabilities,string game,DateTime? lastPlayed = null) {
         var f = new ReadyFacts { Words = words, Size = size, Today = DateTime.Now, Pc = pc, Facts = facts, Cache = cache, GamePath = game, Folder = FolderOf(game),
             EngineExe = Product.EngineIn(Engine.Folder), SystemDrive = (Environment.GetEnvironmentVariable("SystemDrive") ?? "C:").TrimEnd('\\') };
         f.CacheFree = Requirements.FreeBytes(cache);
         var system = Requirements.DriveSpace(f.SystemDrive + "\\");
         f.SystemFree = system == null ? null : (long?)system[0];
         f.Os = EngineOs.Read(capabilities);
+        f.ScreenElsewhere = ConfigReasons.ScreenElsewhere(FrameGen.Read(capabilities)) && !EngineOffer.Stale(File.GetLastWriteTimeUtc(capabilities),lastPlayed);
         f.Choice = GpuPreference.Read(f.EngineExe);
         f.AslrOff = AslrPolicy.SystemDisabled();
         f.Scheduling = Requirements.HagsSetting(Requirements.WindowsBuildNow());
@@ -56,7 +57,7 @@ internal sealed class ReadyFacts {
     }
     internal static ReadyFacts Sample(Hardware pc,Locale words,Func<long,string> size,string cache,string engine) {
         return new ReadyFacts { Words = words, Size = size, Today = DateTime.Now, Pc = pc, Facts = PcFacts.Sample(), Cache = cache, EngineExe = engine, SystemDrive = "C:",
-            Folder = @"D:\XboxGames\Game\Content", CacheFree = 412L << 30, SystemFree = 180L << 30, Files = new GameFolder.Contents { TtpfLength = GameFolder.TtpfBytes } };
+            Folder = @"C:\XboxGames\Game\Content", CacheFree = 412L << 30, SystemFree = 180L << 30, Files = new GameFolder.Contents { TtpfLength = GameFolder.TtpfBytes } };
     }
 }
 
@@ -64,6 +65,7 @@ internal static class ReadyChecks {
     static readonly Dictionary<string,string> Anchors = new Dictionary<string,string> {
         {"cpuFeatures","cpu"}, {"ramSpeed","ram"}, {"ramSticks","ram"}, {"memoryIntegrity","windows"}, {"tdr","driver"}, {"gameDrive","disk"}, {"cacheDrive","disk"} };
     const int ShownImports = 8;
+    const string UploadHeap = "gpu_upload_heap", HeapInPlace = "graphics_heap_in_place";
 
     internal static List<HardwareCheck> Rows(ReadyFacts f) {
         var rows = Pc(f);
@@ -98,14 +100,15 @@ internal static class ReadyChecks {
         bool dlss = GeneratesWithDlss(f);
         if (f.Os == null) {
             if (dlss && f.Scheduling == false) rows.Add(Row("hags",Shell.GlyphOf(0xE7F4),l.T("checkHags"),l.T("hagsOffSetting"),CheckState.Warn,l.T("adviceHags")));
-        } else Engine(rows,f.Os,l,dlss);
+        } else Engine(rows,f,dlss);
         ThisPc(rows,f,dlss);
         var antivirus = Antivirus(f);
         if (antivirus != null) rows.Add(antivirus);
         return rows;
     }
     static bool GeneratesWithDlss(ReadyFacts f) { var card = f.Pc == null ? null : f.Pc.Preferred; return card != null && card.Rtx; }
-    static void Engine(List<HardwareCheck> rows,EngineOs os,Locale l,bool dlss) {
+    static void Engine(List<HardwareCheck> rows,ReadyFacts f,bool dlss) {
+        var os = f.Os; var l = f.Words;
         string imports = os.MissingImports.Count == 0 ? null
             : l.T("missingImports",l.Series(os.MissingImports.Take(ShownImports).Concat(os.MissingImports.Skip(ShownImports).Take(1).Select(more => "…"))));
         if (os.Supported == false || os.Unsupported)
@@ -114,12 +117,16 @@ internal static class ReadyChecks {
         else if (imports != null)
             rows.Add(Row("preflight",Shell.GlyphOf(0xE7BA),l.T("checkPreflight"),l.T("importsMissing",os.MissingImports.Count),CheckState.Warn,imports));
         if (dlss && os.Hags == false && os.HagsSupported != false) rows.Add(Row("hags",Shell.GlyphOf(0xE7F4),l.T("checkHags"),l.T("hagsOff"),CheckState.Warn,l.T("adviceHags")));
-        bool windows10 = os.Windows11 == false || (os.Build > 0 && os.Build < Requirements.Windows11Build);
-        if (!windows10 || os.Missing.Count == 0) return;
-        var names = os.Missing.Select(m => Feature(l,m.Key) + (m.Value > 0 ? " (build " + m.Value + ")" : ""));
-        rows.Add(Row("windows11",Shell.GlyphOf(0xE770),l.T("checkWindows11"),l.T("windows11Missing",os.Missing.Count),CheckState.Warn,l.T("adviceWindows11",l.Series(names))));
+        if (WritesLater(f)) rows.Insert(rows.FindLastIndex(c => c.Key == "windows") + 1,
+            Row("windows11",Shell.GlyphOf(0xE770),l.T("checkWindows11"),l.T("windows11Later"),CheckState.Ok));
     }
-    static string Feature(Locale l,string id) { return l.Strings.ContainsKey("os_" + id) ? l.T("os_" + id) : id; }
+    static bool WritesLater(ReadyFacts f) {
+        var os = f.Os; var card = f.Pc == null ? null : f.Pc.Preferred;
+        int build;
+        bool windows10 = f.Pc != null && Int32.TryParse(f.Pc.Build,out build) ? build < Requirements.Windows11Build : os.Windows11 == false, inPlace;
+        if (!windows10 || !os.Missing.Any(m => m.Key == UploadHeap) || os.Checks.TryGetValue(HeapInPlace,out inPlace) && inPlace) return false;
+        return card == null || card.uma != true && card.Rebar != false;
+    }
     static void ThisPc(List<HardwareCheck> rows,ReadyFacts f,bool dlss) {
         if (f.Facts == null) return;
         var l = f.Words;
@@ -130,6 +137,8 @@ internal static class ReadyChecks {
             int at = Anchors.TryGetValue(row.Key,out anchor) ? rows.FindLastIndex(c => c.Key == anchor) : -1;
             if (at >= 0) rows.Insert(at + 1,row); else rows.Add(row);
         }
+        var twin = f.ScreenElsewhere ? PcReadiness.TwinScreen(f.Pc,f.Facts,l) : null;
+        if (twin != null) rows.Add(twin);
         if (dlss) PcReadiness.Hags(rows,f.Facts.Hags,f.SchedulingMode,l);
     }
     static HardwareCheck Antivirus(ReadyFacts f) {
@@ -148,7 +157,7 @@ internal static class ReadyChecks {
     static List<HardwareCheck> Game(ReadyFacts f) {
         var l = f.Words;
         var rows = GameFolder.Rows(f.Files,l);
-        if (f.Files != null && f.Files.Missing.Count == 0) rows.Insert(0,Row("gameFiles","\uE8B7",l.T("checkGameFiles"),l.T("gameFilesFound"),CheckState.Ok));
+        if (f.Files != null && f.Files.Lacking.Count == 0) rows.Insert(0,Row("gameFiles","\uE8B7",l.T("checkGameFiles"),l.T("gameFilesFound"),CheckState.Ok));
         rows.Add(Row("engineFiles","\uE90F",l.T("checkEngineFiles"),f.RepairWord ?? l.T(f.EngineProblem != null ? "engineFilesMissing" : "filesComplete"),
             f.Repairing ? CheckState.Unknown : f.EngineProblem != null ? CheckState.Fail : f.RepairWord != null ? CheckState.Warn : CheckState.Ok,f.RepairWhy ?? f.EngineProblem));
         if (f.Shaders != null) rows.Add(Row("shaders","\uE945",l.T("warmup"),f.ShaderWord,Shaders(f.Shaders)));
@@ -172,6 +181,7 @@ internal static class ReadyChecks {
             case "gameFiles": return CheckFix.OpenGame;
             case "windows": return CheckFix.WindowsUpdate;
             case "power": return row.Value == f.Words.T("powerMode") ? CheckFix.PowerSettings : CheckFix.None;
+            case "gameMode": return CheckFix.GameMode;
             default: return CheckFix.None;
         }
     }
@@ -202,7 +212,8 @@ internal sealed partial class Shell {
         if (demo) return () => ReadyFacts.Sample(hardware,locale,Size,CheckedCache,EnginePath);
         var pc = hardware; var facts = pcFacts; var words = locale;
         string cache = prefs.ActiveCache, capabilities = CapabilitiesPath, path = g == null ? null : g.path;
-        return () => ReadyFacts.Read(pc,facts,words,Size,cache,capabilities,path);
+        var last = Library.Recent(prefs.library); var played = last == null ? null : last.LastPlayed;
+        return () => ReadyFacts.Read(pc,facts,words,Size,cache,capabilities,path,played);
     }
     void ChecksLater(GameEntry g,Action<List<HardwareCheck>> then) {
         Task.Run(ReadyReader(g)).ContinueWith(t => Dispatcher.BeginInvoke(new Action(delegate { then(t.IsFaulted ? null : ReadyChecks.Rows(ReadyWith(t.Result,g,false))); })));
@@ -210,7 +221,7 @@ internal sealed partial class Shell {
     ReadyFacts ReadyNow(GameEntry g,bool unmeasured) { return ReadyWith(ReadyReader(g)(),g,unmeasured); }
     ReadyFacts ReadyWith(ReadyFacts f,GameEntry g,bool unmeasured) {
         f.Today = Now; f.Unmeasured = unmeasured;
-        if (demo) { f.AslrOff = demoAslrOff; if (demoMissing || demoCopy) f.Files = null; }
+        if (demo) { f.AslrOff = demoAslrOff; f.Os = demoOs; f.Facts.GameMode = !demoGameModeOff; if (demoMissing || demoCopy) f.Files = null; }
         f.Commit = CommitRow();
         f.PageFileFixed = ReadPageFileNotice() == PageFileNotice.Fixed;
         f.DriverCache = Requirements.DriverShaderCacheCheck(NvidiaPc,demo ? NvGlobalCache.Text(NvGlobalCache.Wanted) : nvGlobal,prefs.nvGlobalCache,locale,Size,NvGlobalSwitchPath,NvRepairPath);
@@ -235,6 +246,7 @@ internal sealed partial class Shell {
             case CheckFix.OpenCache: case CheckFix.OpenGame: return T("diagOpenLocation");
             case CheckFix.WindowsUpdate: return T("diagWindowsUpdate");
             case CheckFix.PowerSettings: return T("fixPowerSettings");
+            case CheckFix.GameMode: return T("fixGameMode");
             default: return null;
         }
     }
@@ -251,6 +263,7 @@ internal sealed partial class Shell {
             case CheckFix.OpenGame: if (g != null) Reveal(Path.GetDirectoryName(g.path)); break;
             case CheckFix.WindowsUpdate: Open("ms-settings:windowsupdate"); break;
             case CheckFix.PowerSettings: Open("ms-settings:powersleep"); break;
+            case CheckFix.GameMode: Open("ms-settings:gaming-gamemode"); break;
         }
     }
     void FixShaders(GameEntry g) {

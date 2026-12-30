@@ -10,7 +10,7 @@ use crate::submission::indirect::{Bound, bounded, split_flags};
 const WINDOW_CULL: &str = "a1f6cdf8874960a9";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) struct Named(u8);
+pub(crate) struct Named(u16);
 
 impl Named {
     pub(crate) const WINDOW_CULL: Named = Named(1 << 0);
@@ -21,6 +21,7 @@ impl Named {
     pub(crate) const RAYLESS_LIGHT: Named = Named(1 << 5);
     pub(crate) const FAR_GATHER: Named = Named(1 << 6);
     pub(crate) const WATCHED: Named = Named(1 << 7);
+    pub(crate) const DRAWN_TRACE: Named = Named(1 << 8);
 
     pub(crate) fn is(self, program: Named) -> bool {
         self.0 & program.0 != 0
@@ -58,6 +59,12 @@ impl DispatchPlan {
             split_flags: split_flags(hash),
             named: Named::of(hash, stage.plan.structures),
         }
+    }
+
+    pub(super) fn of_drawn(stages: &[Stage]) -> DispatchPlan {
+        use crate::presentation::upscale::rr::beer;
+        let drawn = beer::asked() && stages.last().is_some_and(|stage| beer::filters_in_a_draw(&stage.shader.hash));
+        DispatchPlan { named: if drawn { Named::DRAWN_TRACE } else { Named::default() }, ..DispatchPlan::default() }
     }
 }
 

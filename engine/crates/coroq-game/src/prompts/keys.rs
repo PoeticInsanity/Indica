@@ -129,6 +129,46 @@ impl Keycaps {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Place {
+    OnFoot,
+    Vehicle,
+    Menu,
+    Aircraft,
+    Boat,
+    Passenger,
+}
+
+impl Place {
+    pub const ALL: [Place; 6] =
+        [Place::OnFoot, Place::Vehicle, Place::Menu, Place::Aircraft, Place::Boat, Place::Passenger];
+
+    pub(super) fn branch(self, level: usize) -> usize {
+        (self as usize).saturating_sub(2 * level).min(2)
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PlacedKeys([Keycaps; Place::ALL.len()]);
+
+impl PlacedKeys {
+    pub fn of(caps: impl FnMut(Place) -> Keycaps) -> Self {
+        Self(Place::ALL.map(caps))
+    }
+
+    pub fn everywhere(caps: Keycaps) -> Self {
+        Self::of(|_| caps.clone())
+    }
+
+    pub fn at(&self, place: Place) -> &Keycaps {
+        &self.0[place as usize]
+    }
+
+    pub fn differ(&self) -> usize {
+        self.0.iter().enumerate().filter(|&(i, caps)| !self.0[..i].contains(caps)).count()
+    }
+}
+
 pub type EmPoint = [f64; 2];
 
 #[derive(Clone, Debug, PartialEq)]

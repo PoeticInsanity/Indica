@@ -7,9 +7,10 @@ use windows::Win32::Foundation::RECT;
 use windows::Win32::Graphics::Direct3D12::*;
 use windows::Win32::Graphics::Dxgi::Common::*;
 
-use super::super::{CLEAN_SCORE, EVERY, Phase, STATE, TILE, initial, record, show, wanted};
+use super::super::{CLEAN_SCORE, EVERY, Phase, STATE, TILE, initial, record, record_in, show, wanted};
 use super::*;
 use crate::host::{Host, transition};
+use crate::presentation::picture_looks::Form;
 use crate::submission::draw::title_for_test::{in_a_process_of_its_own, is_the_child};
 
 const SIZE: [u32; 2] = [2560, 1440];
@@ -30,6 +31,14 @@ fn a_look_waits_for_its_submission_and_no_longer_than_it_may() {
 fn looks_are_read_later_unless_the_switch_says_no() {
     assert!(asked(None) && asked(Some("1")));
     assert!(!asked(Some("0")) && !asked(Some(" 0 ")));
+}
+
+#[test]
+fn a_look_leaves_a_generator_that_presents_by_itself_on() {
+    assert!(!stops_when(true, true, true));
+    assert!(stops_when(true, false, true), "the layer's own generation presents before a look is recorded");
+    assert!(stops_when(false, true, true), "a look read at once is a present read back at once");
+    assert!(stops_when(true, true, false), "the switch gives the former behaviour back");
 }
 
 fn picture(host: &Host, step: impl Fn(i32) -> i32) -> ID3D12Resource {
@@ -147,6 +156,34 @@ fn a_look_read_later_says_what_one_read_at_once_says_and_holds_nobody() {
     }
     assert!(reader().is_none(), "the thread goes with the curtain");
     assert!(said[0] > CLEAN_SCORE && said[0] > 2.0 * said[1], "{said:?}");
+}
+
+#[test]
+fn the_whole_picture_says_what_its_rows_say() {
+    if !is_the_child() {
+        return in_a_process_of_its_own(module_path!(), "the_whole_picture_says_what_its_rows_say", true);
+    }
+    crate::host::install_warp();
+    let host = crate::host::host().expect("a device");
+    the_world_comes();
+    for picture in [picture(host, |_| TILE as i32), picture(host, |i| 7 + i * i * 13 % 23)] {
+        for form in [Form::Pieces, Form::Whole] {
+            let look = || {
+                let list = host.new_list().expect("a list");
+                let look = record_in(form, &host.device, &list.list, &picture, [160, 100, 2080, 1200], [2080, 1200]);
+                list.close();
+                host.execute(&[&list]);
+                look
+            };
+            let taken = look().unwrap_or_else(|| {
+                std::thread::sleep(Duration::from_millis(60));
+                look().expect("a look once its buffer has stood for a while")
+            });
+            sent(taken, 0);
+        }
+    }
+    let said = scores();
+    assert!(said.len() == 4 && said[0] == said[1] && said[2] == said[3] && said[0] > 2.0 * said[2], "{said:?}");
 }
 
 #[test]

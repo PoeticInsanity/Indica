@@ -102,6 +102,7 @@ pub(super) enum What<'a> {
     Groups(u32),
     Records { records: &'a ID3D12Resource, at: u64, stride: u32, most: u32, count: Option<(&'a ID3D12Resource, u64)> },
     Strip,
+    Heap(This),
     Other(&'a dyn Fn(&HostList)),
 }
 
@@ -182,8 +183,12 @@ impl Canvas {
     }
 
     pub(super) fn sent_and_done(&mut self, list: &HostList) {
+        unsafe { list.list.lifecycle().Close() }.expect("closed");
+        self.goes(list);
+    }
+
+    pub(super) fn goes(&mut self, list: &HostList) {
         unsafe {
-            list.list.lifecycle().Close().expect("closed");
             self.queue.ExecuteCommandLists(&[Some(list.list.lifecycle().cast().expect("a list"))]);
             self.sent += 1;
             self.queue.Signal(&self.fence, self.sent).expect("signal");
@@ -193,9 +198,13 @@ impl Canvas {
     }
 
     pub(super) fn drawn(&mut self, draws: &[Draw]) -> Picture {
+        self.drawn_with(&[], draws)
+    }
+
+    pub(super) fn drawn_with(&mut self, heaps: &[This], draws: &[Draw]) -> Picture {
         let list = crate::host::made().expect("a device").new_list().expect("a list");
         self.begun(&list);
-        recorded(&list, draws);
+        let _until_it_is_done = recorded_with(&list, heaps, draws);
         self.read_back(&list)
     }
 }
@@ -274,14 +283,20 @@ pub(super) fn words_of(read: &ID3D12Resource, from: u64, words: usize) -> Vec<u3
 }
 
 pub(super) fn recorded(list: &HostList, draws: &[Draw]) {
+    drop(recorded_with(list, &[], draws));
+}
+
+fn recorded_with(list: &HostList, heaps: &[This], draws: &[Draw]) -> State {
     let mut state = State::default();
     state.set_topology(list, STRIP);
+    state.set_heaps(heaps);
     for draw in draws {
         state.set_pipeline(draw.pipeline);
         state.set_constants(false, 0, &draw.constants, 0);
         match draw.what {
             What::Groups(groups) => state.dispatch_mesh(list, groups),
             What::Strip => state.draw(list, 4, 1, 0, 0),
+            What::Heap(heap) => state.set_heaps(&[heap]),
             What::Other(work) => {
                 work(list);
                 state.host_pipeline = 0;
@@ -311,6 +326,7 @@ pub(super) fn recorded(list: &HostList, draws: &[Draw]) {
             }
         }
     }
+    state
 }
 
 pub(super) struct Picture {
@@ -350,9 +366,10 @@ pub(super) const PLAIN: Meshes = Meshes {
     quads: false,
     shared: false,
     voted: false,
+    in_parts: false,
 };
 
-pub(super) const SHAPES: [(&str, Meshes, u32); 15] = [
+pub(super) const SHAPES: [(&str, Meshes, u32); 16] = [
     ("a quad", Meshes { threads: 4, vertices: 4, primitives: 2, ..PLAIN }, 2),
     ("a single triangle", Meshes { threads: 3, vertices: 3, primitives: 1, ..PLAIN }, 2),
     ("more threads than vertices", Meshes { threads: 64, vertices: 24, primitives: 40, ..PLAIN }, 8),
@@ -367,6 +384,7 @@ pub(super) const SHAPES: [(&str, Meshes, u32); 15] = [
     ("values of the quad's lanes", Meshes { quads: true, ..PLAIN }, 8),
     ("values of other threads", Meshes { threads: 128, vertices: 128, primitives: 128, shared: true, ..PLAIN }, 8),
     ("lanes that vote", Meshes { voted: true, ..PLAIN }, 8),
+    ("outputs written in parts", Meshes { in_parts: true, ..PLAIN }, 8),
     ("all of it", ALL, 8),
 ];
 
@@ -382,6 +400,7 @@ pub(super) const ALL: Meshes = Meshes {
     quads: true,
     shared: true,
     voted: true,
+    in_parts: true,
 };
 
 pub(super) fn programs(mesh: Meshes, pixel: Pixels) -> Programs {

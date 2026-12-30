@@ -15,7 +15,7 @@ internal sealed partial class Shell {
         const long G = 1L << 30;
         var en = new Locale("en","en");
         Func<long,string> size = n => (n / (double)G).ToString("0.#",CultureInfo.InvariantCulture) + " GiB";
-        string cache = @"D:\Coroq\cache";
+        string cache = @"E:\Coroq\cache";
         Func<long?,List<HardwareCheck>> pc = bytes => Requirements.Checks(Hardware.Sample(),en,new DateTime(2026,12,10,0,0,0,DateTimeKind.Utc),bytes,cache,size,
             @"C:\Program Files\Coroq\native\coroq-engine.exe");
         Func<string,CheckState,HardwareCheck> row = (id,state) => new HardwareCheck { Key = id, Label = id, Value = id + " value", State = state, Advice = id + " advice" };
@@ -35,13 +35,13 @@ internal sealed partial class Shell {
             need(said.Title == en.T("diagEngineRefused") && said.Measure == null && said.Advice == refused.Advice && said.Action == null,"refused: its title and the engine's sentence");
         }
         var full = find(pc(1 * G));
-        need(full.Check != null && full.Check.Key == "disk" && full.Action == StartObstacle.Act.Reveal && full.Target == cache && full.Drive == "D:","the cache's volume full: D: opened");
+        need(full.Check != null && full.Check.Key == "disk" && full.Action == StartObstacle.Act.Reveal && full.Target == cache && full.Drive == "E:","the cache's volume full: E: opened");
         var fullSaid = StartObstacle.Words(full,en,ago);
-        need(fullSaid.Title == en.T("diagCacheFull") && fullSaid.Measure == en.T("diskValue",size((long)(1 * G)),"D:") && fullSaid.Action == en.T("diagOpenLocation")
+        need(fullSaid.Title == en.T("diagCacheFull") && fullSaid.Measure == en.T("diskValue",size((long)(1 * G)),"E:") && fullSaid.Action == en.T("diagOpenLocation")
             && fullSaid.Advice == en.T("adviceDisk",Requirements.FreeWarnGiB),"the cache's volume full: its words (" + fullSaid.Title + " / " + fullSaid.Measure + ")");
         var both = pc(1 * G); both.Add(new HardwareCheck { Key = "systemDisk", Label = en.T("checkSystemDisk"), Value = en.T("diskValue","12 GiB","C:"), State = CheckState.Warn });
         var first = find(both);
-        need(first.Check.Key == "disk" && first.Drive == "D:","the cache's volume refused, the system drive warned: D: first");
+        need(first.Check.Key == "disk" && first.Drive == "E:","the cache's volume refused, the system drive warned: E: first");
         need(StartObstacle.Words(find(pc(6 * G)),en,ago).Title == en.T("diagCacheLow"),"the cache's volume under its margin: almost full");
         var sys = pc(400 * G); sys.Add(new HardwareCheck { Key = "systemDisk", Label = en.T("checkSystemDisk"), Value = en.T("diskValue","12 GiB","C:"), State = CheckState.Warn });
         var system = find(sys);
@@ -112,7 +112,7 @@ internal sealed partial class Shell {
             }
             need(l.T("diagEngineAt","X").Contains("X") && l.T("diagUnmeasured","X").Contains("X"),code + ": the date and the rows in their sentence");
         }
-        Console.WriteLine("startObstacle: the engine's refusal before a low disk, the cache's own volume (D:) before the system's, refused before warned, speed advice never a cause, unread rows not measured, the engine's last check dated");
+        Console.WriteLine("startObstacle: the engine's refusal before a low disk, the cache's own volume (E:) before the system's, refused before warned, speed advice never a cause, unread rows not measured, the engine's last check dated");
     }
 
     internal static void StartObstacleWindowChecks(string home) {
@@ -208,13 +208,13 @@ internal sealed partial class Shell {
                 captures.ShowReport(crash);
                 need(!words(captures.overlay).Contains(CommitAdvice.Hint(captures.locale)),code + ": managed page file after a stop");
                 CommitRowProbe = previousCommit;
-                need(words(captures.overlay).Contains(captures.T("diagCacheFull")) && Logical(captures.overlay).OfType<Button>().Any(b => NameOf(b) == captures.T("diagOpenLocation") + ", D:"),
+                need(words(captures.overlay).Contains(captures.T("diagCacheFull")) && Logical(captures.overlay).OfType<Button>().Any(b => NameOf(b) == captures.T("diagOpenLocation") + ", C:"),
                     code + ": a start that fails says that the drive with the shaders is full and opens it");
                 need(captures.reportDiagnose != null && NameOf(captures.reportDiagnose) == captures.T("diagCheck"),code + ": the report's Check this PC");
                 press(captures.reportDiagnose);
                 var inReport = Logical(captures.overlay).OfType<Border>().FirstOrDefault(b => b.Tag is StartObstacle.Finding);
-                need(inReport != null && ((StartObstacle.Finding)inReport.Tag).Drive == "D:" && words(inReport).FirstOrDefault() == captures.T("diagCacheFull"),
-                    code + ": in the report, the cache's volume D:");
+                need(inReport != null && ((StartObstacle.Finding)inReport.Tag).Drive == "C:" && words(inReport).FirstOrDefault() == captures.T("diagCacheFull"),
+                    code + ": in the report, the cache's volume C:");
                 captures.overlay.Children.Clear();
                 captures.ShowReport(new Crash { Game = p.library[0], Code = 1, EngineCode = 2, Cause = "unsupported", Duration = TimeSpan.FromSeconds(2), Detail = "",
                     Summary = "Windows 10 build 19042.746 is below 19042.789, the first update the engine runs on: install the latest Windows updates." });
@@ -222,12 +222,26 @@ internal sealed partial class Shell {
                 need(texts.Any(t => t.Contains("19042.789")) && !texts.Contains(captures.T("diagCacheFull"))
                     && Logical(captures.overlay).OfType<Button>().Any(b => NameOf(b) == captures.T("diagWindowsUpdate")),code + ": the reason the engine gave, not the full drive (" + String.Join(" | ",texts) + ")");
                 captures.overlay.Children.Clear();
+                rows = pc(400L << 30);
+                rows.Add(new HardwareCheck { Key = "commit", Label = shell.T("checkCommit"), Value = shell.T("commitRoom",CommitAdvice.SessionGiB,12), State = CheckState.Warn,
+                    Advice = shell.T("crashHint_pagefile") });
+                StartChecksProbe = () => rows;
+                foreach (bool known in new[]{false,true}) {
+                    var compiler = new Crash { Game = p.library[0], Code = unchecked((int)0xC0000409), EngineCode = unchecked((int)0xC0000409), Duration = TimeSpan.FromSeconds(4), Detail = "",
+                        Engine = known ? "coroq 1.5.2" : null, Fault = new WindowsEvents.Fault { Code = 0xC0000409, Module = "nvgpucomp64.dll", Offset = 0x1234 } };
+                    compiler.FindRule();
+                    captures.ShowReport(compiler);
+                    texts = words(captures.overlay);
+                    bool button = Logical(captures.overlay).OfType<Button>().Any(b => NameOf(b) == captures.T("diagPerformanceOptions"));
+                    need(compiler.Rule != null && compiler.Rule.Id == "driver" && texts.Contains(captures.T("crashStepDriver")),code + ": the driver's compiler named, and its rule");
+                    need(texts.Contains(captures.T("diagCommitShort")) == !known && button == !known,
+                        code + ": the commit limit short behind the driver's compiler, " + (known ? "left to the engine's own report" : "said with its button") + " (" + String.Join(" | ",texts) + ")");
+                    captures.overlay.Children.Clear();
+                }
+                StartChecksProbe = null;
                 captures.ShowReport(LauncherBatchChecks.NvidiaStop(p.library[0]));
                 texts = words(captures.overlay);
-                need(new[]{"crashRuleNvidiaBackground","crashStepDriver","crashStepDeveloperMode"}.All(k => texts.Contains(captures.T(k))),code + ": the driver's background work, what helps and what it can cost (" + String.Join(" | ",texts) + ")");
-                opened.Clear();
-                press(Logical(captures.overlay).OfType<Button>().Single(b => NameOf(b) == captures.T("crashOpenWindowsSettings")));
-                need(opened.Count == 1 && opened[0] == "ms-settings:developers",code + ": Windows' page for developers, opened and nothing else (" + String.Join(",",opened) + ")");
+                need(new[]{"crashRuleDriver","crashStepDriver"}.All(k => texts.Contains(captures.T(k))),code + ": the NVIDIA driver named, and what helps (" + String.Join(" | ",texts) + ")");
                 captures.overlay.Children.Clear();
             }
         } finally {

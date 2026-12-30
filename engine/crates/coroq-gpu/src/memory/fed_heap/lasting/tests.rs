@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 mod heap;
+mod items;
 
 use std::cell::{Cell, RefCell};
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicUsize, Ordering::SeqCst};
@@ -13,17 +14,21 @@ use windows_sys::Win32::System::Memory::{
 
 use super::*;
 
-pub(super) struct View {
-    pub(super) section: HANDLE,
-    pub(super) at: usize,
+pub(in super::super) struct View {
+    pub(in super::super) section: HANDLE,
+    pub(in super::super) at: usize,
 }
 
 impl View {
-    pub(super) fn new(len: usize, at: usize) -> View {
+    pub(in super::super) fn new(len: usize, at: usize) -> View {
         let sizes = ((len as u64 >> 32) as u32, len as u32);
         let section = unsafe {
             CreateFileMappingW(INVALID_HANDLE_VALUE, std::ptr::null(), PAGE_READWRITE, sizes.0, sizes.1, std::ptr::null())
         };
+        View::of(section, len, at)
+    }
+
+    pub(in super::super) fn of(section: HANDLE, len: usize, at: usize) -> View {
         assert!(!section.is_null());
         let there = unsafe { MapViewOfFileEx(section, FILE_MAP_ALL_ACCESS, 0, 0, len, at as *const _) }.Value as usize;
         assert!(there != 0 && (at == 0 || there == at));

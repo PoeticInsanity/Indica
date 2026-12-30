@@ -11,15 +11,10 @@ pub(super) enum Taken {
 
 #[cfg(test)]
 thread_local! {
-    pub(super) static TEST_ASKED: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
     pub(super) static COUNTS: std::cell::Cell<[u32; 2]> = const { std::cell::Cell::new([0; 2]) };
 }
 
 fn asked() -> bool {
-    #[cfg(test)]
-    if let Some(on) = TEST_ASKED.get() {
-        return on;
-    }
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| {
         parse(

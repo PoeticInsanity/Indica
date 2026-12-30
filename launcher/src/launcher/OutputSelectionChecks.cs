@@ -14,7 +14,7 @@ internal static class OutputSelectionChecks {
         string was = Environment.GetEnvironmentVariable(OutputShapes.TallVariable);
         try {
             Environment.SetEnvironmentVariable(OutputShapes.TallVariable,"0");
-            Need(OutputShapes.ScreenOutput(2560,1600) == null && !OutputShapes.Offered(2560,1600,null),"16:10 as 16:9 with the switch at 0");
+            Need(OutputShapes.ScreenOutput(2560,1600) == null && OutputShapes.ShapeOutput("16:10",2560,1600) == null && !OutputShapes.Offered(2560,1600,null),"16:10 as 16:9 with the switch at 0");
             Environment.SetEnvironmentVariable(OutputShapes.TallVariable,null);
             var stage = OutputShapes.ScreenOutput(2560,1600);
             foreach (string screen in new[]{"1280x800","1680x1050","1920x1200","2880x1800","3840x2400"}) {
@@ -42,9 +42,34 @@ internal static class OutputSelectionChecks {
                     Need(plan.InterfaceStage(g).SequenceEqual(stage),row + ": one interface on 16:10");
                 }
             }
+            TallByHand(stage);
             Need(OutputShapes.UiPoolMiB(new[]{2560,1600},false,true,stage) == 104 && OutputShapes.UiPoolMiB(new[]{1920,1200},true,true,stage) == 90,"the interface's memory");
             Need(String.Join(",",OutputShapes.LineChoices(1800,true)) == ",1800,1600,1200,800","16:10 lines");
         } finally { Environment.SetEnvironmentVariable(OutputShapes.TallVariable,was); }
+    }
+
+    static void TallByHand(int[] stage) {
+        string[] cases = {
+            "2560x1600 - 2560x1600", "1920x1080 - 1728x1080", "2560x1440 - 2304x1440", "3840x2160 - 2560x1600", "3440x1440 - 2304x1440",
+            "2560x1600 2560x1440 2560x1600", "2560x1600 1920x1080 1920x1200", "2560x1600 1920x1200 1920x1200", "2560x1600 3440x1440 2304x1440", "2256x1504 1920x1080 1920x1200",
+            "2560x1440 2560x1440 2304x1440", "3840x2160 2560x1440 2304x1440", "3440x1440 3440x1440 2304x1440",
+        };
+        foreach (string row in cases)
+        foreach (string console in new[]{"series-s","series-x"}) {
+            int[][] values = row.Split(' ').Select(OutputShapes.Parse).ToArray();
+            var g = GraphicsSettings.Defaults();
+            OutputShapes.SetSize(g,values[1]);
+            OutputShapes.SetShape(g,"16:10");
+            var plan = OutputShapes.Plan(g,console,values[0][0],values[0][1],true);
+            Need(plan.Size.SequenceEqual(values[2]) && plan.Scene.SequenceEqual(values[2]) && plan.Stage.SequenceEqual(stage),"16:10 by hand, " + row + " " + console + ": " + plan.Size[0] + "x" + plan.Size[1]);
+        }
+        var window = GraphicsSettings.Defaults();
+        window.SetDisplay("mode","windowed");
+        OutputShapes.SetSize(window,new[]{2560,1440});
+        OutputShapes.SetShape(window,"16:10");
+        Need(OutputShapes.Plan(window,"series-x",2560,1600,true).Size.SequenceEqual(new[]{2304,1440}),"16:10 by hand inside a 16:9 window");
+        foreach (int width in new[]{2560,3440})
+            Need(!OutputShapes.Offered(width,1440,stage,"16:10") && OutputShapes.Offered(width,1440,null,"16:10") && OutputShapes.Offered(width,1440,stage,"screen"),"16:10 by hand: its own sizes only");
     }
 
     internal static void Run() {
@@ -83,7 +108,7 @@ internal static class OutputSelectionChecks {
             var size = values[1];
             foreach (string mode in new[]{"windowed","borderless"})
             foreach (string console in new[]{"series-s","series-x"})
-            foreach (string shape in OutputShapes.Shapes)
+            foreach (string shape in OutputShapes.Shapes.Where(x => x != "16:10"))
             foreach (int? lines in new int?[]{null,720,1080,1440,2160}) {
                 g = GraphicsSettings.Defaults();
                 g.SetDisplay("mode",mode);

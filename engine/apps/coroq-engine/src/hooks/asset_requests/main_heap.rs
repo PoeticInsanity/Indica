@@ -7,7 +7,7 @@ use super::on;
 
 pub(super) const MORE: u64 = 512 << 20;
 
-pub(super) fn larger(value: Option<&str>, farther: bool) -> bool {
+pub(in crate::hooks) fn larger(value: Option<&str>, farther: bool) -> bool {
     match value.map(str::trim) {
         Some("1") => true,
         value => farther && on(value),

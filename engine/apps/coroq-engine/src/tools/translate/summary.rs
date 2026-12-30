@@ -239,14 +239,34 @@ fn write_exact(out: &mut Summary, t: &Tally, seeds: u32, compared: Comparison) {
         Comparison::ExactLot | Comparison::Execz => "the exact lot",
         Comparison::WideTiles => "the widened tile word (COROQ_WIDE_TILES)",
         Comparison::NestedJoins => "the joins that no branch ends (COROQ_NEST_JOINS)",
+        Comparison::Reductions => "the passes asked for one by one (COROQ_SHADER_GUARDED_VALUES and three more)",
         Comparison::Meetings => "the meetings of the waves of a group",
         Comparison::Halves => "what the lanes of a group share",
         Comparison::ZeroOrder => "a card that orders the zeros of a maximum and a minimum",
+        Comparison::ZeroTests => "the tests of a product's factors for zero (COROQ_ZERO_TESTS_PROVED)",
+        Comparison::PlainProducts => "the tests that ordinary numbers need (COROQ_PLAIN_PRODUCTS)",
+        Comparison::EarlyAsks => {
+            "the tables and the sizes asked early (COROQ_TABLES_EARLY, COROQ_SIZES_ONCE)"
+        }
+        Comparison::Waits => "the waits of a group (COROQ_FEWER_WAITS)",
+        Comparison::Widths => "a wave of any width (COROQ_ARC_ANY_WIDTH)",
+        Comparison::Since => "this version, against the one before it (COROQ_SHADER_GENERATION)",
+        Comparison::Ranges => "what is known of the bits of a value (COROQ_RANGES_BY_BITS)",
+        Comparison::OwnLights => "each lane walking its own lights (COROQ_OWN_LIGHTS)",
+        Comparison::Relief => "the steps of a surface's relief read from the engine (COROQ_SURFACE_RELIEF)",
+        Comparison::LeafKills => "the leaves' pixels gone before their last reads (COROQ_EARLY_LEAF_KILLS)",
+        Comparison::LaneReads => "the half words read whole from a lane (COROQ_AMD_WHOLE_LANE_READS)",
+        Comparison::Shifts => "the shifts of the views taken from the words of the lists (COROQ_TABLE_SLOT_SHIFTS=0)",
+        Comparison::ListedShifts => {
+            "the shifts taken from the words of the lists where every view is read through them (COROQ_LISTED_SHIFTS)"
+        }
+        Comparison::HelperLists => "helper pixels going through a list of their own (COROQ_HELPER_OWN_VALUES)",
     };
     let changed_into = match compared {
         Comparison::WideTiles => "programs proven over every input".to_owned(),
         Comparison::Meetings => "programs whose waves meet at every sync".to_owned(),
         Comparison::Halves => "programs where nothing is written that another lane reads".to_owned(),
+        Comparison::LeafKills | Comparison::HelperLists => format!("programs that leave the same pixels over {seeds} quads"),
         _ => format!("equal ones over {seeds} seeds"),
     };
     let [same, neither, equal, different, unchecked] = t.exact_counts;

@@ -13,6 +13,8 @@ use crate::submission::barriers::card_writes;
 mod level_lists;
 mod mip_plan;
 mod mip_slots;
+#[cfg(test)]
+pub(crate) mod order_for_test;
 mod read_now;
 mod slots_apart;
 #[cfg(test)]
@@ -113,7 +115,7 @@ impl Host {
         let on = queue == crate::submission::queue::host_queues::GRAPHICS
             && prologue_in_call()
             && !timed
-            && !crate::diag::card_time::on()
+            && !crate::diag::card_time::takes_times()
             && !holding();
         if on {
             HELD.with_borrow_mut(|held| *held = Some(Vec::new()));
@@ -195,12 +197,17 @@ fn end_of_call_barriers(buffers: &[&ID3D12Resource]) -> Vec<D3D12_RESOURCE_BARRI
     barriers
 }
 
-fn decays(buffer: &ID3D12Resource) -> bool {
+fn heap_type(buffer: &ID3D12Resource) -> Option<D3D12_HEAP_TYPE> {
     let mut heap = D3D12_HEAP_PROPERTIES::default();
-    match unsafe { buffer.GetHeapProperties(Some(&mut heap), None) } {
-        Ok(()) => !matches!(heap.Type, D3D12_HEAP_TYPE_UPLOAD | D3D12_HEAP_TYPE_READBACK) && heap.Type.0 != 5,
-        Err(_) => true,
-    }
+    unsafe { buffer.GetHeapProperties(Some(&mut heap), None) }.ok().map(|()| heap.Type)
+}
+
+pub(super) fn changes_state(buffer: &ID3D12Resource) -> bool {
+    !matches!(heap_type(buffer), Some(D3D12_HEAP_TYPE_UPLOAD | D3D12_HEAP_TYPE_READBACK))
+}
+
+pub(super) fn decays(buffer: &ID3D12Resource) -> bool {
+    changes_state(buffer) && heap_type(buffer) != Some(D3D12_HEAP_TYPE_GPU_UPLOAD)
 }
 
 pub(crate) fn prologue_line(frames: f64) {
@@ -459,14 +466,15 @@ impl Host {
         out
     }
 
-    pub(super) fn keep_ahead(&self, number: u64, list: &HostList) -> Option<ID3D12CommandList> {
+    pub(super) fn keep_ahead(&self, number: u64, list: &HostList, after_ours: bool) -> (Option<ID3D12CommandList>, bool) {
         let starts = list.starts();
         if starts.is_empty() {
-            return None;
+            return (None, false);
         }
-        let (wait, barriers) = crate::submission::keep_contents::ahead(&starts, number);
+        let ahead = crate::submission::keep_contents::ahead(&starts, number, after_ours);
+        let (wait, barriers) = (ahead.wait, ahead.textures);
         if wait.is_none() && barriers.is_empty() {
-            return None;
+            return (None, ahead.apart);
         }
         let compute = list.list.on_compute() && !barriers.iter().any(crate::submission::barriers::compute_side::moves_graphics_layout);
         let Some((lease, small)) = self.open_small_list(compute) else {
@@ -478,10 +486,10 @@ impl Host {
         let closed = unsafe { small.Close() };
         let out = closed.ok().and_then(|()| small.cast::<ID3D12CommandList>().ok());
         park_prologue(number, (lease, small), Vec::new());
-        match out {
-            Some(out) => Some(out),
-            None => fail(format_args!("the list taking kept ranges to their layouts ahead of a title list did not close")),
+        if out.is_none() {
+            fail(format_args!("the list taking kept ranges to their layouts ahead of a title list did not close"));
         }
+        (out, ahead.apart)
     }
 
     pub(super) fn small_send_copies(&self, number: u64) -> Vec<crate::memory::shadow::OwnedSend> {

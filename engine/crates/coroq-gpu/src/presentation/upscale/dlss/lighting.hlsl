@@ -26,7 +26,7 @@ float luminance(float3 rgb) {
 bool sameSurface(int2 p, float z, float2 v, float oldDepth) {
     if (checkCamera == 0) return abs(oldDepth - z) < z * 0.02;
     float2 halfScreen = float2(size) * float2(0.5, -0.5);
-    float2 ndc = (float2(p) + 0.5 + currentJitter - 0.5 * float2(size)) / halfScreen;
+    float2 ndc = (float2(p) + 0.5 - currentJitter - 0.5 * float2(size)) / halfScreen;
     float distanceNow = invertedDepth.y / (z + invertedDepth.x);
     float4 pointNow = float4(ndc * distanceNow, distanceNow, 1);
     float w = dot(previousW, pointNow);

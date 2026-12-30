@@ -5,6 +5,7 @@ use std::sync::LazyLock;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use super::PADS;
+use super::hotplug::Owner;
 use super::prompts::{Hands, hands};
 
 pub(super) type Levels = (u16, u16, u32);
@@ -37,6 +38,35 @@ pub(super) fn laid_down(slot: usize) -> bool {
     LAID_DOWN.load(Ordering::Relaxed) & (1 << slot) != 0
 }
 
+pub(super) struct Traded(AtomicU32);
+
+pub(super) static TRADED: Traded = Traded::new();
+
+impl Traded {
+    const fn new() -> Traded {
+        Traded(AtomicU32::new(0))
+    }
+
+    pub(super) fn places(&self, slots: [usize; 2]) {
+        self.0.fetch_or(slots.iter().fold(0, |all, slot| all | 1 << slot), Ordering::Relaxed);
+    }
+
+    pub(super) fn take(&self, slot: usize) -> bool {
+        self.0.fetch_and(!(1 << slot), Ordering::Relaxed) & (1 << slot) != 0
+    }
+}
+
+#[derive(Default)]
+pub(super) struct Routes([Option<Owner>; PADS]);
+
+impl Routes {
+    pub(super) fn left_and_now(&mut self, slot: usize, owners: &[Option<Owner>; PADS]) -> [Option<Owner>; 2] {
+        let was = std::mem::replace(&mut self.0[slot], owners[slot]);
+        let left = was.filter(|_| owners.contains(&was) && !self.0.contains(&was));
+        [left, owners[slot]]
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Motors {
     asked: [Levels; PADS],
@@ -44,7 +74,18 @@ pub(super) struct Motors {
 }
 
 impl Motors {
-    pub(super) fn next(&mut self, slot: usize, call: Option<Levels>, laid_down: bool) -> Option<Levels> {
+    pub(super) fn step(
+        &mut self,
+        slot: usize,
+        call: Option<Levels>,
+        laid_down: bool,
+        another_pad: bool,
+    ) -> Option<Levels> {
+        let next = self.next(slot, call, laid_down);
+        next.or_else(|| another_pad.then_some(self.sent[slot]))
+    }
+
+    fn next(&mut self, slot: usize, call: Option<Levels>, laid_down: bool) -> Option<Levels> {
         if let Some(levels) = call {
             self.asked[slot] = levels;
         }
@@ -107,6 +148,61 @@ mod tests {
             assert_eq!(motors.next(0, None, laid_down), None);
         }
         assert_eq!(motors.next(0, Some(SHOT), false), Some(SHOT));
+    }
+
+    #[test]
+    fn a_trade_stops_the_pad_that_leaves_and_shakes_the_one_that_comes_without_a_new_call() {
+        const KEYBOARD: Owner = Owner::XInput(0);
+        const DUALSENSE: Owner = Owner::Hid(7);
+        for (front, other) in [(0, 1), (1, 0), (2, 0), (0, 3)] {
+            for laid_down in [false, true] {
+                let mut owners = [None; PADS];
+                (owners[front], owners[other]) = (Some(KEYBOARD), Some(DUALSENSE));
+                let (mut motors, mut routes) = (Motors::default(), Routes::default());
+                let mut felt = [STILL; 2];
+                let mut tick = |owners: &[Option<Owner>; PADS], call: Option<Levels>, traded: bool, laid_down: bool| {
+                    for slot in 0..PADS {
+                        let traded = traded && (slot == front || slot == other);
+                        let call = call.filter(|_| slot == front);
+                        let Some(levels) = motors.step(slot, call, laid_down, traded) else { continue };
+                        let [left, now] = routes.left_and_now(slot, owners);
+                        for (owner, levels) in [(left, STILL), (now, levels)] {
+                            match owner {
+                                Some(KEYBOARD) => felt[0] = levels,
+                                Some(DUALSENSE) => felt[1] = levels,
+                                _ => {}
+                            }
+                        }
+                    }
+                    felt
+                };
+                assert_eq!(tick(&owners, Some(SHOT), false, false), [SHOT, STILL]);
+                for (n, expected) in [[STILL, SHOT], [SHOT, STILL], [STILL, SHOT]].into_iter().enumerate() {
+                    owners.swap(front, other);
+                    let expected = if laid_down { [STILL; 2] } else { expected };
+                    assert_eq!(tick(&owners, None, true, laid_down), expected, "trade {n}, slots {front} and {other}");
+                    assert_eq!(tick(&owners, None, false, laid_down), expected);
+                }
+                assert_eq!(tick(&owners, Some(STILL), false, false), [STILL; 2]);
+            }
+        }
+    }
+
+    #[test]
+    fn a_pad_that_is_gone_gets_no_call_and_the_next_one_plays() {
+        let mut routes = Routes::default();
+        let (first, second) = (Some(Owner::Hid(7)), Some(Owner::Hid(8)));
+        assert_eq!(routes.left_and_now(0, &[first, None, None, None]), [None, first]);
+        assert_eq!(routes.left_and_now(0, &[second, None, None, None]), [None, second]);
+        assert_eq!(routes.left_and_now(0, &[None; PADS]), [None, None]);
+    }
+
+    #[test]
+    fn each_trade_is_seen_once_by_each_slot() {
+        let traded = Traded::new();
+        traded.places([1, 3]);
+        let seen = || [0, 1, 2, 3].map(|slot| traded.take(slot));
+        assert_eq!((seen(), seen()), ([false, true, false, true], [false; PADS]));
     }
 
     #[test]

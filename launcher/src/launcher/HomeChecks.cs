@@ -13,7 +13,7 @@ using System.Windows.Media;
 namespace Coroq {
 internal sealed partial class Shell {
     static readonly Size[] PageSizes = { new Size(1280,800), new Size(960,620), new Size(960,520), new Size(1920,1080), new Size(3440,1440), new Size(853,485) };
-    static readonly string[] HomeStates = { "game","game-running","game-prepare","game-counting","game-preparing","game-preparing-then-play","game-paused","game-stalled","game-shaders-partial","game-repair" };
+    static readonly string[] HomeStates = { "game","game-running","game-prepare","game-counting","game-preparing","game-preparing-then-play","game-preparing-held","game-preparing-last","game-paused","game-stalled","game-shaders-partial","game-repair" };
 
     static IEnumerable<TextBlock> ShownTexts(Shell shell) {
         foreach (var text in Below<TextBlock>(shell.root)) {
@@ -89,8 +89,16 @@ internal sealed partial class Shell {
             session(now.AddMinutes(-30),25); picture("last",now.AddMinutes(-10));
             shell.ReadFactsAgain(g); Pump(() => strip().Children.Count == 2,8000); shell.Lay();
             need(strip().Children.Count == 2 && LogicalTexts(shell.stage).Contains(shell.T("factSessions",2)),"the session that has just ended, and its picture: " + strip().Children.Count);
+            var benchFacts = shell.FactsShown(g,new HomeFacts { Bench = new BenchRecord { Fps = 59.6, Low1 = 30, At = now } });
+            var benchFact = benchFacts.FirstOrDefault(f => f.Label == shell.T("factBench"));
+            need(benchFact != null && benchFact.Parts != null && benchFact.Parts.Length == 2 && benchFact.Parts[0] == "59.6" && benchFact.Parts[1] == shell.T("factFps"),
+                "the benchmark fact names rendered FPS: " + (benchFact == null ? "no fact" : String.Join(" ",benchFact.Parts)));
+            foreach (string code in Locale.Codes) {
+                var l = new Locale(code);
+                need(l.T("factFps").Trim().Length > 0 && l.T("factFps") != "FPS" && !l.T("factFps").Contains("{") && !l.T("factFps").Contains("?"),code + ": factFps names rendered FPS (" + l.T("factFps") + ")");
+            }
         } finally { Environment.SetEnvironmentVariable("COROQ_SCREENSHOTS",asked); EngineRunningProbe = null; EnginePidsProbe = null; NoWindowsNotice = quiet; }
-        Console.WriteLine("gameFacts: the facts and the pictures of a game are its own, follow its sessions, and stay still when nothing is new");
+        Console.WriteLine("gameFacts: the facts and the pictures of a game are its own, follow its sessions, and stay still when nothing is new; the benchmark fact names rendered FPS in " + Locale.Codes.Length + " languages");
     }
 
     internal static void GamePageChecks(string home) {

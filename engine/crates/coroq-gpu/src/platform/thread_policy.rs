@@ -1678,6 +1678,23 @@ pub(crate) fn machine_cores() -> Option<Vec<(u8, u64)>> {
 }
 
 #[cfg(windows)]
+pub(crate) fn cores_by_speed() -> Option<Vec<usize>> {
+    use windows_sys::Win32::System::SystemInformation::{GetLogicalProcessorInformationEx, RelationProcessorCore};
+    let (words, len) = query_lpi_ex(RelationProcessorCore, GetLogicalProcessorInformationEx)?;
+    count_by_speed(words_as_bytes(&words, len))
+}
+
+pub(crate) fn count_by_speed(mut records: &[u8]) -> Option<Vec<usize>> {
+    let mut classes = std::collections::BTreeMap::<std::cmp::Reverse<u8>, usize>::new();
+    while !records.is_empty() {
+        let size = u32::from_le_bytes(records.get(4..8)?.try_into().ok()?) as usize;
+        *classes.entry(std::cmp::Reverse(*records.get(9)?)).or_default() += 1;
+        records = records.get(size.max(LPI_HEADER_SIZE)..)?;
+    }
+    (!classes.is_empty()).then(|| classes.into_values().collect())
+}
+
+#[cfg(windows)]
 pub(crate) fn machine_caches() -> Option<Vec<(u64, u64)>> {
     use windows_sys::Win32::System::SystemInformation::{GetLogicalProcessorInformationEx, RelationCache};
     let (words, len) = query_lpi_ex(RelationCache, GetLogicalProcessorInformationEx)?;

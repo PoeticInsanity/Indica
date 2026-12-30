@@ -12,7 +12,7 @@ internal static class AtomicWriteChecks {
         Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("atomicWrite: " + what); };
         string folder = Path.Combine(root,"atomic"); Directory.CreateDirectory(folder);
         string file = Path.Combine(folder,"settings");
-        Func<int> leftovers = () => Directory.GetFiles(folder).Count(f => Path.GetFileName(f).StartsWith(".coroq-",StringComparison.Ordinal));
+        Func<int> leftovers = () => Directory.GetFiles(folder).Count(f => Path.GetFileName(f).StartsWith(".indica-",StringComparison.Ordinal));
         var replace = Files.ReplaceStep;
         int fallbacks = Files.Fallbacks;
         try {

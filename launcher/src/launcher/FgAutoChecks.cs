@@ -12,17 +12,17 @@ internal static class FgAutoChecks {
         const long G = 1L << 30;
 
         var g = GraphicsSettings.Defaults();
-        rule("A1",!FgAuto.On(g) && g.Field(FgAuto.Field) == null,"off without the key");
+        rule("C1",!FgAuto.On(g) && g.Field(FgAuto.Field) == null,"off without the key");
         FgAuto.Set(g,true);
-        rule("A1",FgAuto.On(g) && Equals(g.Field(FgAuto.Field),true),"true written");
+        rule("C1",FgAuto.On(g) && Equals(g.Field(FgAuto.Field),true),"true written");
         string effect;
-        rule("A1",GraphicsSettings.Effects.TryGetValue(FgAuto.Field,out effect) && effect == "live","live");
+        rule("C1",GraphicsSettings.Effects.TryGetValue(FgAuto.Field,out effect) && effect == "live","live");
 
-        rule("A2",FgAuto.ForcedOn("0") == false && FgAuto.ForcedOn("off") == false && FgAuto.ForcedOn("1") == true && FgAuto.ForcedOn("yes") == true
+        rule("C2",FgAuto.ForcedOn("0") == false && FgAuto.ForcedOn("off") == false && FgAuto.ForcedOn("1") == true && FgAuto.ForcedOn("yes") == true
             && FgAuto.ForcedOn(null) == null && FgAuto.ForcedOn("") == null,"the variable's words");
         var off = GraphicsSettings.Defaults();
-        rule("A2",FgAuto.Effective(g,"0") == false && FgAuto.Effective(off,"1") == true && FgAuto.Effective(g,null) == true && FgAuto.Effective(off,null) == false,"the variable over the option");
-        rule("A2",FgAuto.Lock("1","{0}") == FgAuto.Env && FgAuto.Lock(null,"{0}") == null,"locked while the variable is set");
+        rule("C2",FgAuto.Effective(g,"0") == false && FgAuto.Effective(off,"1") == true && FgAuto.Effective(g,null) == true && FgAuto.Effective(off,null) == false,"the variable over the option");
+        rule("C2",FgAuto.Lock("1","{0}") == FgAuto.Env && FgAuto.Lock(null,"{0}") == null,"locked while the variable is set");
 
         Func<string,int,long,long,Hardware> pc = (name,vendor,vram,ram) => new Hardware { gpus = new[]{ new Gpu { name = name, vendor = vendor, vram = vram * G, dxr = 11 } },
             physical = 8, logical = 16, ram = ram * G, available_ram = ram * G / 2 };
@@ -32,18 +32,18 @@ internal static class FgAutoChecks {
             string card = h.gpus[0].name;
             var t = Tuning.For(h,true);
             var fresh = GraphicsSettings.Defaults(); fresh.Recommend(t);
-            rule("A3",fresh.Field(FgAuto.Field) == null && !FgAuto.On(fresh) && !GraphicsSettings.RecommendedBlock(t).ContainsKey(FgAuto.Field),
+            rule("C3",fresh.Field(FgAuto.Field) == null && !FgAuto.On(fresh) && !GraphicsSettings.RecommendedBlock(t).ContainsKey(FgAuto.Field),
                 "the first start and the recommended block leave it off (" + card + ")");
             foreach (var preset in GraphicsPresets.BuiltIn) {
                 var picked = GraphicsSettings.Defaults(); picked.Recommend(t);
                 GraphicsPresets.Write(preset,picked,new PresetPc { Tuned = t, Hardware = h, Lines = 1440 });
-                rule("A3",!FgAuto.On(picked),"no built-in preset turns the automatic frame generation mode on (" + preset.Id + ", " + card + ")");
+                rule("C3",!FgAuto.On(picked),"no built-in preset turns the automatic frame generation mode on (" + preset.Id + ", " + card + ")");
             }
         }
         var bare = pc("NVIDIA GeForce RTX 3060",0x10de,12,32);
         var made = GraphicsSettings.Defaults();
         GraphicsPresets.Write(GraphicsPresets.Find(GraphicsPresets.Quality),made,new PresetPc { Tuned = Tuning.For(bare,false), Hardware = bare, Lines = 1440 });
-        rule("A3",!FgAuto.On(made) && made.FrameGeneration == "2x","Ultra keeps fixed 2x frame generation without the automatic mode");
+        rule("C3",!FgAuto.On(made) && made.FrameGeneration == "2x","Ultra keeps fixed 2x frame generation without the automatic mode");
 
         var rtx = Tuning.For(pc("NVIDIA GeForce RTX 4070",0x10de,12,32),true);
         var file = GraphicsSettings.Defaults();

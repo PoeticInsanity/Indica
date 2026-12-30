@@ -39,6 +39,7 @@ mod tests {
     use windows::Win32::Graphics::Direct3D12::ID3D12Resource;
     use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_R10G10B10A2_UNORM;
 
+    use super::super::blacks::HALF_KEPT_AT;
     use super::super::{Constants, MAX_RATIO, OUTPUT_REST, PROXY_FORMAT, PROXY_REST, Pass, transition};
     use super::*;
     use crate::presentation::upscale::rr::bench::Bench;
@@ -73,17 +74,24 @@ mod tests {
     }
 
     fn ten_bits(nits: f32) -> [u8; 4] {
-        let code = (pq(nits) * 1023.0).round() as u32;
+        coded_as((pq(nits) * 1023.0).round() as u32)
+    }
+
+    fn coded_as(code: u32) -> [u8; 4] {
         (code | code << 10 | code << 20 | 3 << 30).to_le_bytes()
     }
 
+    fn code_of(texel: [u8; 4]) -> u32 {
+        u32::from_le_bytes(texel) >> 10 & 1023
+    }
+
     fn nits(texel: [u8; 4]) -> f32 {
-        let code = ((u32::from_le_bytes(texel) >> 10 & 1023) as f32 / 1023.0).powf(1.0 / 78.84375);
+        let code = (code_of(texel) as f32 / 1023.0).powf(1.0 / 78.84375);
         10000.0 * ((code - 0.835_937_5).max(0.0) / (18.851_563 - 18.6875 * code)).powf(1.0 / 0.159_301_76)
     }
 
     fn play(
-        lights: f32,
+        [lights, blacks]: [f32; 2],
         hdr: bool,
         picture: impl Fn(u32, u32) -> [u8; 4],
         answer: impl Fn(u32, u32) -> [u8; 4],
@@ -107,6 +115,7 @@ mod tests {
             max_ratio: MAX_RATIO,
             strength: 1.0,
             lights,
+            blacks,
         };
         let written = |target: &ID3D12Resource, format, slot, read, constants: &Constants| unsafe {
             bench.list.ResourceBarrier(&[transition(target, PROXY_REST, OUTPUT_REST)]);
@@ -121,7 +130,7 @@ mod tests {
     }
 
     fn every_pair(lights: f32) -> Played {
-        play(lights, false, |x, _| grey(x), |_, y| grey(y))
+        play([lights, 0.0], false, |x, _| grey(x), |_, y| grey(y))
     }
 
     #[test]
@@ -172,7 +181,7 @@ mod tests {
             [r, g, b, 255]
         };
         let given = |x: u32, _| [of(x)[0], of(x)[1], of(x)[2], 255];
-        let shown = play(LEAST_KEPT, false, given, |x, _| dull(of(x))).shown;
+        let shown = play([LEAST_KEPT, 0.0], false, given, |x, _| dull(of(x))).shown;
         for (x, sign) in signs.into_iter().enumerate() {
             let now = shown[at(x, 0)];
             assert!(now.iter().zip(sign).all(|(now, was)| now.abs_diff(was) <= 14), "{sign:?} became {now:?}");
@@ -182,7 +191,7 @@ mod tests {
     #[test]
     fn a_light_past_white_comes_back_whole_in_hdr() {
         let picture = |x: u32, _| ten_bits([1000.0, 400.0, 20.0, 2.0][(x / 64) as usize]);
-        let [before, after] = [0.0, LEAST_KEPT].map(|lights| play(lights, true, picture, |_, _| grey(90)));
+        let [before, after] = [0.0, LEAST_KEPT].map(|lights| play([lights, 0.0], true, picture, |_, _| grey(90)));
         let given = |x: usize| before.proxy[at(x, 0)][1];
         assert!(given(0) >= 250 && given(64) >= 240, "a light past white is given as white: {} {}", given(0), given(64));
         let shown = |played: &Played, x: usize| nits(played.shown[at(x, 0)]);
@@ -190,6 +199,40 @@ mod tests {
         assert!(shown(&after, 0) > 920.0 && shown(&after, 64) > 365.0, "{} {}", shown(&after, 0), shown(&after, 64));
         for x in [128, 192] {
             assert_eq!(before.shown[at(x, 0)], after.shown[at(x, 0)], "the rest keeps the answer");
+        }
+    }
+
+    #[test]
+    fn a_step_of_the_answer_s_eight_bits_neither_lifts_a_black_nor_puts_it_out_in_hdr() {
+        const DARKER: usize = 0;
+        const THE_SAME: usize = 1;
+        const LIGHTER: usize = 2;
+        const HALVED: usize = 3;
+        const DIM: usize = 23;
+        let picture = |x: u32, _| coded_as(2 * x);
+        let given = play([LEAST_KEPT, 0.0], true, picture, |_, _| grey(0)).proxy;
+        let answer = |x: u32, y: u32| {
+            let level = u32::from(given[at(x as usize, 0)][1]);
+            grey([level.saturating_sub(1), level, (level + 1).min(255), level / 2][y as usize % 4])
+        };
+        let [before, after] = [0.0, HALF_KEPT_AT].map(|blacks| play([LEAST_KEPT, blacks], true, picture, answer).shown);
+        let shown = |played: &[[u8; 4]], x: usize, y: usize| nits(played[at(x, y)]);
+        let dim = nits(coded_as(2 * DIM as u32));
+        assert!((0.04..0.05).contains(&dim) && given[at(DIM, 0)][1] == 1, "{dim} nits, given as {:?}", given[at(DIM, 0)]);
+        assert!(shown(&before, 0, LIGHTER) > 0.05, "whole, a step lifts a black: {} nits", shown(&before, 0, LIGHTER));
+        assert_eq!(shown(&before, DIM, DARKER), 0.0, "whole, a step puts {dim} nits out");
+        assert_eq!(shown(&after, 0, LIGHTER), 0.0, "a black stays black");
+        assert!(shown(&after, DIM, DARKER) > 0.8 * dim, "{dim} nits became {}", shown(&after, DIM, DARKER));
+        for x in 0..SIDE as usize {
+            for (step, most) in [(DARKER, 5), (THE_SAME, 1), (LIGHTER, 5)] {
+                let now = code_of(after[at(x, step)]);
+                assert!(now.abs_diff(2 * x as u32) <= most, "source {}, step {step}: {now}", 2 * x);
+            }
+            let was = nits(coded_as(2 * x as u32));
+            if was >= 20.0 {
+                let kept = (was - shown(&after, x, HALVED)) / (was - shown(&before, x, HALVED));
+                assert!(kept > 0.95, "{was} nits, halved by the model: {kept} of its change is kept");
+            }
         }
     }
 }

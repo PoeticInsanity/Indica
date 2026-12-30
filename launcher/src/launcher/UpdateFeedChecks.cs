@@ -418,11 +418,12 @@ internal static class UpdateFeedChecks {
             Environment.SetEnvironmentVariable(UpdateSource.Variable,saved);
             Environment.SetEnvironmentVariable("COROQ_TEST_HEADLESS",savedHeadless);
         }
-        Need(IndicaUpdate.Display("0.3.0-rc.2") == "0.3.0 RC.2" && IndicaUpdate.Display("0.3.0") == "0.3.0","display version");
+        Need(IndicaUpdate.Display("0.3.0-rc.2") == "0.3.0 RC.2" && IndicaUpdate.Display("0.4.0-alpha.1") == "0.4.0 Alpha 1" && IndicaUpdate.Display("0.3.0") == "0.3.0","display version");
         Need(IndicaUpdate.DefaultChannel("0.3.0-rc.2") == "rc" && IndicaUpdate.DefaultChannel("0.3.0") == "stable","default channel by version");
         Need(IndicaUpdate.Accepts("rc","0.3.0-rc.2") && !IndicaUpdate.Accepts("stable","0.3.0-rc.2") && IndicaUpdate.Accepts("stable","0.3.0") && !IndicaUpdate.Accepts("rc","0.3.0"),"channel/version pairing");
-        Need(IndicaUpdate.Accepts("rc","0.3.0-rc.1") && !IndicaUpdate.Accepts("rc","0.3.0-rc.0") && !IndicaUpdate.Accepts("rc","0.3.0-beta.1") &&
-            !IndicaUpdate.Accepts("rc","0.3.0-test.1") && !IndicaUpdate.Accepts("rc","0.3.0-exp.5") && !IndicaUpdate.Accepts("rc","0.3.0-alpha.1"),"rc channel accepts only rc.N with N >= 1");
+        Need(IndicaUpdate.Accepts("rc","0.3.0-rc.1") && !IndicaUpdate.Accepts("rc","0.3.0-rc.0") && IndicaUpdate.Accepts("rc","0.3.0-alpha.1") &&
+            !IndicaUpdate.Accepts("rc","0.3.0-alpha.0") && !IndicaUpdate.Accepts("rc","0.3.0-beta.1") &&
+            !IndicaUpdate.Accepts("rc","0.3.0-test.1") && !IndicaUpdate.Accepts("rc","0.3.0-exp.5"),"rc channel accepts alpha.N and rc.N with N >= 1");
         string guardChannel; ReleaseNumber guardNumber;
         Need(!IndicaUpdate.Accepts("stable","1.5.0") && !IndicaUpdate.Accepts("rc","1.5.0-rc.1") && !IndicaUpdate.ChannelOf("1.5.0",out guardChannel,out guardNumber),"major 0 guard rejects upstream 1.x versions");
         Need(UpdateFeed.ChannelFor("0.3.0-rc.2",new Preferences()) == "rc" && UpdateFeed.ChannelFor("0.3.0",new Preferences()) == "stable" &&
@@ -434,11 +435,14 @@ internal static class UpdateFeedChecks {
         Need(UpdateFeed.Accepts("stable","stable") && UpdateFeed.Accepts("rc","rc") && !UpdateFeed.Accepts("stable","rc") && !UpdateFeed.Accepts("rc","stable"),"never cross-channel");
         Need(ReleaseNumber.Parse("0.3.0-rc.2") > ReleaseNumber.Parse("0.3.0-rc.1") && ReleaseNumber.Parse("0.3.0") > ReleaseNumber.Parse("0.3.0-rc.2") &&
             ReleaseNumber.Parse("0.3.0-rc.1") > ReleaseNumber.Parse("0.2.0"),"semantic ordering rc.2 > rc.1 and stable > rc");
-        Need(Product.Version == "0.3.3" && Product.DisplayVersion == "0.3.3","this stable build is Indica 0.3.3");
-        Need(IndicaUpdate.DefaultChannel(Product.Version) == "stable" && UpdateFeed.ChannelFor(Product.Version,new Preferences()) == "stable" &&
+        ReleaseNumber product = ReleaseNumber.Parse(Product.Version);
+        Need(product != null && Product.DisplayVersion == Product.ForDisplay(Product.Version) && Product.DisplayVersion.Length > 0,
+            "this build has an Indica version (" + Product.Version + " / " + Product.DisplayVersion + ")");
+        string productChannel = product.Pre == null ? "stable" : "rc";
+        Need(IndicaUpdate.DefaultChannel(Product.Version) == productChannel && UpdateFeed.ChannelFor(Product.Version,new Preferences()) == productChannel &&
             UpdateFeed.ChannelFor(Product.Version,new Preferences { updateChannel = "rc" }) == "rc" &&
             UpdateFeed.ChannelFor("0.3.3-rc.1",new Preferences()) == "rc",
-            "stable 0.3.3 defaults to the stable channel; explicit rc choice and rc builds stay rc");
+            "the build's channel follows its version; explicit rc choice and rc builds stay rc");
         var stableSource = UpdateSource.Production();
         Need(stableSource.FeedUri("stable").AbsoluteUri == IndicaUpdate.FeedUrl("stable") &&
             stableSource.FeedUri("stable").AbsoluteUri == "https://raw.githubusercontent.com/PoeticInsanity/Indica/indica-update-stable/latest.json",

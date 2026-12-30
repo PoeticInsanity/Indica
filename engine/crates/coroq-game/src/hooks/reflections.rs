@@ -18,6 +18,9 @@ pub struct ReflectionSites {
     pub world_light: WorldLight,
     pub hair_shadows: BytePatch,
     pub probe_latch: BytePatch,
+    pub beer: [BytePatch; 2],
+    pub refused: usize,
+    pub read_as_known: [(usize, &'static [u8]); 5],
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -94,6 +97,22 @@ pub(super) const SITES: ReflectionSites = ReflectionSites {
         expected: &[0x41, 0x39, 0xF7, 0x44, 0x0F, 0x43, 0xFE],
         patched: &[0x41, 0x39, 0xF7, 0x41, 0x89, 0xF7, 0x90],
     },
+    beer: [
+        BytePatch {
+            rva: 0x15E_B674,
+            expected: &[0x0F, 0x97, 0x05, 0xDD, 0x28, 0x56, 0x05],
+            patched: &[0xC6, 0x05, 0xDD, 0x28, 0x56, 0x05, 0x00],
+        },
+        BytePatch { rva: 0x359_2879, expected: &[0x0F, 0x93, 0xC0], patched: &[0xB0, 0x00, 0x90] },
+    ],
+    refused: 0x6B4_E038,
+    read_as_known: [
+        (0x22_AF02, &[0x80, 0x3D, 0x2F, 0x31, 0x92, 0x06, 0x00, 0x0F, 0x84, 0x03, 0x01, 0x00, 0x00]),
+        (0x22_AF34, &[0x34, 0x01, 0x88, 0x05, 0xFC, 0x30, 0x92, 0x06]),
+        (0x358_E54A, &[0x8B, 0x05, 0xE0, 0xFA, 0x5B, 0x03]),
+        (0x358_E583, &[0x89, 0x84, 0x24, 0xC8, 0x02, 0x00, 0x00]),
+        (0x52D_22F0, &[0x83, 0x3D, 0x39, 0xBD, 0x87, 0x01, 0x00, 0x0F, 0x9F, 0xC0]),
+    ],
 };
 
 #[cfg(test)]
@@ -123,6 +142,30 @@ mod tests {
         assert_eq!(p.expected[..3], p.patched[..3]);
         assert_eq!(&p.expected[3..], &[0x44, 0x0F, 0x43, 0xFE]);
         assert_eq!(&p.patched[3..], &[0x41, 0x89, 0xF7, 0x90]);
+    }
+
+    #[test]
+    fn beer_changes_whole_instructions_and_the_store_of_the_upscale_switch_keeps_its_aim() {
+        assert!(SITES.beer.iter().all(|p| p.expected.len() == p.patched.len()));
+        let store = SITES.beer[0];
+        assert_eq!((store.rva, store.expected), (SITES.update.0, &SITES.update.1[..]));
+        let aim = |distance: &[u8]| {
+            store.rva + store.expected.len() + u32::from_le_bytes(distance.try_into().unwrap()) as usize
+        };
+        assert_eq!([aim(&store.expected[3..]), aim(&store.patched[2..6])], [SITES.upscale; 2]);
+        assert_eq!(store.patched[6], 0);
+    }
+
+    #[test]
+    fn the_blur_and_the_refused_history_are_read_where_the_values_are_written() {
+        let aims_at = |at: usize, field: usize, after: usize| {
+            let (rva, bytes) = SITES.read_as_known[at];
+            let distance = u32::from_le_bytes(bytes[field..field + 4].try_into().unwrap()) as usize;
+            rva + field + 4 + after + distance
+        };
+        let blurred = SITES.tuning.reflection[7];
+        assert_eq!([aims_at(0, 2, 1), aims_at(1, 4, 0)], [SITES.refused; 2]);
+        assert_eq!([aims_at(2, 2, 0), aims_at(4, 2, 1)], [blurred; 2]);
     }
 
     #[test]

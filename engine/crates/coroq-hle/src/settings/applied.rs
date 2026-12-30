@@ -150,7 +150,7 @@ fn now(opts: &[Opt]) -> Applied {
         },
         upscaler,
         mode,
-        rt: !coroq_gpu::raytracing::structures::title_shadows_off(),
+        rt: coroq_gpu::raytracing::structures::rays_run(),
         frame_cap,
         fg: coroq_gpu::presentation::framegen::dlssfg::running()
             .map_or(1, |_| coroq_gpu::presentation::framegen::dlssfg::generated_each() + 1),

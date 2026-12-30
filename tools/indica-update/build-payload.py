@@ -8,7 +8,7 @@ SHA-256 and size from the signed feed before staging any file.
 
 Example:
   python tools/indica-update/build-payload.py \
-    --tree D:\\VodkaMod\\staging\\indica-0.3.3 \
+    --tree <release-tree> \
     --version 0.3.3 --out indica-payload.zip
 
 Never reads saves, user settings, caches, logs, keys or private files.
@@ -110,7 +110,7 @@ def main() -> int:
     parser.add_argument("--version", required=True, help="version such as 0.3.3 or 0.3.3-rc.1 (no leading v)")
     parser.add_argument("--out", required=True, help="output payload zip, upload as indica-payload.zip")
     parser.add_argument("--file-list", default="indica-files.json", help="manifest file name inside the release tree")
-    parser.add_argument("--parity-out", default="", help="optional parity report JSON for the A1 parity audit (required for release builds)")
+    parser.add_argument("--parity-out", default="", help="optional parity report JSON for the parity audit (required for release builds)")
     args = parser.parse_args()
 
     version = args.version

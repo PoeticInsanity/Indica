@@ -247,6 +247,7 @@ struct Buffer {
 
 struct Space {
     free: BTreeMap<u32, u32>,
+    longest: Vec<u32>,
     chunk_units: u32,
     chunk_used: Vec<u32>,
     chunk_emptied_ms: Vec<u64>,
@@ -255,8 +256,11 @@ struct Space {
 impl Space {
     fn new(chunk: u64) -> Self {
         let count = (LARGE / chunk) as usize;
+        let mut longest = vec![0; count];
+        longest[0] = UNITS;
         Self {
             free: BTreeMap::from([(0, UNITS)]),
+            longest,
             chunk_units: (chunk / UNIT) as u32,
             chunk_used: vec![0; count],
             chunk_emptied_ms: vec![0; count],
@@ -273,14 +277,50 @@ impl Space {
         end.saturating_sub(start)
     }
 
+    fn first_fit(&self, n: u32) -> Option<u32> {
+        let c = self.longest.iter().position(|&longest| longest >= n)?;
+        let (start, end) = self.chunk_range(c);
+        self.free.range(start..end).find_map(|(&first, &len)| (len >= n).then_some(first))
+    }
+
+    fn run_at(&self, at: u32) -> (u32, u32) {
+        self.free.range(..=at).next_back().map_or((at, 0), |(&first, &len)| (first, len))
+    }
+
     fn take(&mut self, first: u32, n: u32) {
+        let (from, len) = self.run_at(first);
         take_range(&mut self.free, first, n);
+        self.shorter(from, len);
+        self.longer(first + n, (from + len).saturating_sub(first + n));
         self.adjust_chunks(first, n, true, 0);
     }
 
     fn release(&mut self, first: u32, n: u32, now_ms: u64) {
+        let after = self.free.get(&(first + n)).copied();
         give(&mut self.free, first, n);
+        let (from, len) = self.run_at(first);
+        self.longer(from, len);
+        if let Some(after) = after {
+            self.shorter(first + n, after);
+        }
         self.adjust_chunks(first, n, false, now_ms);
+    }
+
+    fn longer(&mut self, from: u32, len: u32) {
+        let longest = &mut self.longest[(from / self.chunk_units) as usize];
+        *longest = len.max(*longest);
+    }
+
+    fn shorter(&mut self, from: u32, was: u32) {
+        let c = (from / self.chunk_units) as usize;
+        if self.longest[c] == was {
+            self.longest[c] = self.longest_in(c);
+        }
+    }
+
+    fn longest_in(&self, c: usize) -> u32 {
+        let (start, end) = self.chunk_range(c);
+        self.free.range(start..end).map(|(_, &len)| len).max().unwrap_or(0)
     }
 
     fn adjust_chunks(&mut self, first: u32, n: u32, add: bool, now_ms: u64) {
@@ -640,14 +680,11 @@ impl State {
             return Some((slot, 0, None));
         }
         let n = (len / UNIT) as u32;
-        let mut spaces = self.buffers.iter().filter_map(|(&slot, b)| Some((slot, b.space.as_ref()?)));
+        let spaces = self.buffers.iter().filter_map(|(&slot, b)| Some((slot, b.space.as_ref()?)));
         let found = if fullest_first() {
             pick_place(spaces, n, crate::host::now_ms())
         } else {
-            spaces.find_map(|(slot, s)| {
-                let (&first, _) = s.free.iter().find(|&(_, &len)| len >= n)?;
-                Some((slot, first))
-            })
+            first_place(spaces, n)
         };
         let (slot, first) = match found {
             Some(found) => found,
@@ -781,6 +818,10 @@ pub(crate) fn take_range(free: &mut BTreeMap<u32, u32>, at: u32, n: u32) {
     if at + n < end {
         free.insert(at + n, end - (at + n));
     }
+}
+
+fn first_place<'a>(mut spaces: impl Iterator<Item = (u32, &'a Space)>, n: u32) -> Option<(u32, u32)> {
+    spaces.find_map(|(slot, s)| Some((slot, s.first_fit(n)?)))
 }
 
 fn first_fit_in_chunk(free: &BTreeMap<u32, u32>, (start, end): (u32, u32), n: u32) -> Option<u32> {
@@ -1215,6 +1256,9 @@ pub(crate) fn take() -> Vec<crate::host::CopyUp> {
 
 #[cfg(test)]
 mod upload_tests;
+
+#[cfg(test)]
+mod place_tests;
 
 #[cfg(test)]
 pub(crate) fn goes_up(copy: crate::host::CopyUp) {

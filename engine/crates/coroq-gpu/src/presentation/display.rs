@@ -1,5 +1,9 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
+//
+// Indica integration: selective Candy v1.5.1 F11 hook port (source stand
+// be98f993ba31daf14b76654d35b8aee0ebde0852; archive SHA-256
+// 82321c38155c4743efe7db6423adbe64db52c33305745cf5e59459c7e6652936).
 
 mod selection;
 pub use selection::{
@@ -86,17 +90,19 @@ pub enum Shape {
     #[default]
     Own,
     Screen,
+    Tall,
     Wide21,
     Wide32,
 }
 
 impl Shape {
-    pub const ALL: [Shape; 4] = [Shape::Own, Shape::Screen, Shape::Wide21, Shape::Wide32];
+    pub const ALL: [Shape; 5] = [Shape::Own, Shape::Screen, Shape::Tall, Shape::Wide21, Shape::Wide32];
 
     pub const fn word(self) -> &'static str {
         match self {
             Shape::Own => "16:9",
             Shape::Screen => "screen",
+            Shape::Tall => "16:10",
             Shape::Wide21 => "21:9",
             Shape::Wide32 => "32:9",
         }
@@ -114,7 +120,7 @@ impl Shape {
         match self {
             Shape::Wide21 => Some([21, 9]),
             Shape::Wide32 => Some([32, 9]),
-            Shape::Own | Shape::Screen => None,
+            Shape::Own | Shape::Screen | Shape::Tall => None,
         }
     }
 
@@ -165,6 +171,10 @@ impl WideUi {
 
 pub fn wide_ui_from(var: Option<&str>, config: Option<WideUi>) -> WideUi {
     var.and_then(WideUi::of_word).or(config).unwrap_or_default()
+}
+
+pub fn on_another_card() -> Option<bool> {
+    crate::host::adapter::screen::window_elsewhere()
 }
 
 pub fn wide_ui() -> WideUi {
@@ -236,10 +246,12 @@ pub fn interface_in_window() -> [f32; 4] {
 pub const VERIFIED_SHAPES: &[(bool, Shape)] = &[
     (false, Shape::Own),
     (false, Shape::Screen),
+    (false, Shape::Tall),
     (false, Shape::Wide21),
     (false, Shape::Wide32),
     (true, Shape::Own),
     (true, Shape::Screen),
+    (true, Shape::Tall),
     (true, Shape::Wide21),
     (true, Shape::Wide32),
 ];
@@ -287,6 +299,8 @@ pub struct Config {
     pub hdr_peak: Option<u32>,
     pub hdr_paper_white: Option<u32>,
     pub hdr_black: Option<u32>,
+    pub hdr_look: Option<super::hdr::Look>,
+    pub color_filter: Option<u32>,
 }
 
 mod identity;
@@ -311,6 +325,8 @@ pub fn configure(config: Config) {
     let hdr_peak = config.hdr_peak.unwrap_or(0);
     let hdr_paper_white = config.hdr_paper_white.unwrap_or(super::hdr::DEFAULT_PAPER);
     let hdr_black = config.hdr_black.unwrap_or(0);
+    let hdr_look = config.hdr_look.unwrap_or_default();
+    let color_filter = config.color_filter.unwrap_or(0);
     tracing::info!(
         mode = config.mode.word(),
         monitor = config.monitor.as_deref().unwrap_or("the primary"),
@@ -323,11 +339,15 @@ pub fn configure(config: Config) {
         hdr_peak,
         hdr_paper_white,
         hdr_black,
+        hdr_look = hdr_look.word(),
+        color_filter,
         "display: the launcher's choices"
     );
     super::hdr::configure(hdr, hdr_peak);
     super::hdr::dolby::start();
     super::hdr::configure_tone(hdr_paper_white, hdr_black);
+    super::hdr::set_look(hdr_look);
+    super::color_filter::set(color_filter);
     tearing::set_next(config.tearing.unwrap_or(true));
     set_aspect(config.aspect);
     OUTPUT_SIZE.store(config.size.map_or(0, pack), Ordering::Relaxed);
@@ -652,6 +672,13 @@ pub fn on_switch(report: fn(Mode)) {
     let _ = ON_SWITCH.set(report);
 }
 
+static ON_F11: OnceLock<fn()> = OnceLock::new();
+
+/// F11 turns DLSS 5 on and off; Alt+Enter keeps the window's mode.
+pub fn on_f11(act: fn()) {
+    let _ = ON_F11.set(act);
+}
+
 fn pack([width, height]: [u32; 2]) -> u64 {
     u64::from(width) << 32 | u64::from(height)
 }
@@ -758,7 +785,33 @@ fn fullscreen_buffers_fit() -> bool {
 pub(crate) fn layout(picture: [u32; 2]) -> Layout {
     let placed = place(picture);
     SHOWN.store(pack_shares(placed.shares()), Ordering::Relaxed);
+    say_shown(picture, &placed);
     placed
+}
+
+const SIZES_SAID: u32 = 32;
+
+fn shown_at(placed: &Layout, window: Option<[u32; 2]>) -> [u32; 2] {
+    let [_, _, width, height] = placed.shares();
+    let [across, down] = window.unwrap_or(placed.buffers);
+    [(width * across as f32).round() as u32, (height * down as f32).round() as u32]
+}
+
+fn say_shown(picture: [u32; 2], placed: &Layout) {
+    static LAST: AtomicU64 = AtomicU64::new(0);
+    static SAID: AtomicU32 = AtomicU32::new(0);
+    let window = window_size();
+    let shown = shown_at(placed, window);
+    if LAST.swap(pack(shown), Ordering::Relaxed) == pack(shown) || SAID.fetch_add(1, Ordering::Relaxed) >= SIZES_SAID {
+        return;
+    }
+    tracing::info!(
+        ?shown,
+        ?picture,
+        ?window,
+        "display: the size the picture is seen at in the window, whatever size it is calculated at (its first {SIZES_SAID} \
+         changes are said)"
+    );
 }
 
 fn place(picture: [u32; 2]) -> Layout {
@@ -849,6 +902,11 @@ pub(crate) fn window_changed() {
     STALE.store(true, Ordering::Release);
 }
 
+#[cfg(test)]
+pub(crate) fn window_is_for_test(size: [u32; 2]) {
+    CLIENT.store(pack(size), Ordering::Release);
+}
+
 pub fn window_size() -> Option<[u32; 2]> {
     unpack(CLIENT.load(Ordering::Acquire))
 }
@@ -931,6 +989,15 @@ fn pick_screen(asked: &identity::Asked) -> Option<Screen> {
     }
     let at = found.or_else(|| screens.iter().position(|s| s.primary)).unwrap_or(0);
     Some(screens.swap_remove(at))
+}
+
+pub(crate) fn asked_screen(config: &Config) -> Option<(HMONITOR, [i32; 4])> {
+    let Screen { handle, area, .. } = pick_screen(&identity::Asked::of(config))?;
+    Some((handle, [area.left, area.top, area.right - area.left, area.bottom - area.top]))
+}
+
+pub(crate) fn model_of(number: &str) -> Option<String> {
+    identity::model(&identity::interface(number)).map(str::to_owned)
 }
 
 pub(crate) fn home_name() -> Option<String> {
@@ -1163,6 +1230,15 @@ pub fn alt_enter(hwnd: *mut std::ffi::c_void, message: u32, wparam: usize, lpara
     };
     if !key || !shown {
         return false;
+    }
+    if message == WM_KEYDOWN
+        && let Some(act) = ON_F11.get()
+    {
+        if lparam & AUTO_REPEAT == 0 {
+            crate::overlay::advisor::dismiss_alert();
+            act();
+        }
+        return true;
     }
     if message == WM_KEYDOWN && lparam & AUTO_REPEAT == 0 && crate::overlay::advisor::hotkey() {
         return true;

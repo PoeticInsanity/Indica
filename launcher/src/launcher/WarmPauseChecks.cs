@@ -100,10 +100,13 @@ internal sealed partial class Shell {
             run("read",() => shell.RunWarmup(g),true,() => need(shell.ShadersOf(g).Step == ShaderStep.Reading,"read: wrong phase"));
             pausedAt("read",new[]{ "read" });
             need(made == 0,"read: something compiled");
+            string part = Directory.CreateDirectory(Path.Combine(Engine.CacheFor(p.ActiveCache,"series-s"),"pipelines","series-s")).FullName;
+            File.WriteAllText(Path.Combine(part,Engine.PipelinesFile),"VICPSOS1 with a part of the records");
+            need(shell.ReadsFirst(g,false) && Preferences.Load(home).library[0].ReadCut,"read: cut by the pause, what it left passes for the whole");
 
             string read = Directory.CreateDirectory(Path.Combine(Engine.CacheFor(p.ActiveCache,"series-x"),"pipelines","series-x")).FullName;
             File.WriteAllText(Path.Combine(read,Engine.PipelinesFile),"VICPSOS1 with records");
-            g.console = "series-x"; shell.bgHeld.Clear();
+            g.console = "series-x"; g.readCutAt = 0; shell.bgHeld.Clear();
             need(!shell.ReadsFirst(g,false),"Series X reads first");
             run("check",() => shell.RunWarmup(g),true,() => need(shell.ShadersOf(g).Step == ShaderStep.Counting,"check: wrong phase"));
             pausedAt("check",new[]{ "check" });
@@ -115,7 +118,7 @@ internal sealed partial class Shell {
             need(made == madeBeforePause && g.prepared == madeBeforePause && g.shaders == "needed","run: what was made not kept (" + g.prepared + ")");
 
             need(shell.ShadersOf(g).Phase == ShaderPhase.Paused && shell.ShadersOf(g).Main == ShaderAct.Resume && shell.FaceOf(g).Label == shell.T("resume"),"the paused game's Play does not say Resume");
-            double from = (double)madeBeforePause / essential;
+            double from = ShaderPace.SpentAt((double)madeBeforePause / essential);
             run("run",() => shell.RunWarmup(g),false,() => {
                 var now = shell.ShadersOf(g);
                 need(now.Percent.HasValue && Math.Abs(now.Percent.Value - from) < 1e-9,"resumed: the bar at " + now.Percent + ", not at what was made (" + from + ")");

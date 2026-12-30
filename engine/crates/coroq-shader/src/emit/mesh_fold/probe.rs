@@ -2,12 +2,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use std::cell::{Cell, RefCell};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::ops::Range;
 
 use super::super::bitcode::interp::lanes::{self, Group, Outputs, Stopped};
 use super::super::bitcode::mesh_fold as fold;
-use super::super::bitcode::mesh_fold::probe::{Served, WINDOW};
+use super::super::bitcode::mesh_fold::probe::{Served, WINDOW, made_twice};
 use super::super::bitcode::{Attr, Bin, Cast, Module, Rmw, Term, V, code, pred};
 use super::super::container::{self, SigElement};
 use super::super::shader::{Mesh, SLOT_MEMORY, Shader, flags};
@@ -274,6 +274,10 @@ impl Maker {
 
     fn load(&mut self, own: bool) {
         let at = self.pick(own);
+        self.load_at(at, own);
+    }
+
+    fn load_at(&mut self, at: V, own: bool) {
         let at = self.and(at, 0xffc);
         let i32t = self.s.t.i32;
         let ret = self.s.m.named_struct("dx.types.ResRet.i32", vec![i32t; 5]);
@@ -525,6 +529,37 @@ impl Maker {
         self.s.op(self.block, "setMeshOutputCounts", Attr::NoUnwind, void, 168, &[v, p]);
     }
 
+    fn copy(&mut self, thread: V) -> V {
+        let i32t = self.s.t.i32;
+        let (one, all) = (self.number(1), self.number(u32::MAX));
+        let most = [31, 127, 255][self.roll(3)];
+        let each = self.pick(false);
+        let each = self.and(each, most);
+        let each = self.s.m.bin(self.block, Bin::Or, each, one);
+        let copy = if self.roll(2) == 0 {
+            self.s.m.bin(self.block, Bin::UDiv, thread, each)
+        } else {
+            let part = self.s.m.bin(self.block, Bin::UDiv, all, each);
+            let pair = self.s.m.named_struct("dx.types.twoi32", vec![i32t; 2]);
+            let product = self.s.op(self.block, "binaryWithTwoOuts.i32", Attr::ReadNone, pair, 42, &[thread, part]);
+            let copy = self.s.m.extract(self.block, product, 0);
+            let before = self.s.m.bin(self.block, Bin::Mul, copy, each);
+            let left = self.s.m.bin(self.block, Bin::Sub, thread, before);
+            let short = self.s.m.cmp(self.block, pred::IUGE, left, each);
+            let next = self.s.m.bin(self.block, Bin::Add, copy, one);
+            self.s.m.select(self.block, short, next, copy)
+        };
+        let step = self.number(2);
+        self.s.m.bin(self.block, Bin::Shl, copy, step)
+    }
+
+    fn mix(&mut self) {
+        let own = self.pick(true);
+        let common = self.common[self.common.len() - 1];
+        let mixed = self.s.m.bin(self.block, Bin::Add, own, common);
+        self.own.push(mixed);
+    }
+
     fn whole(&mut self, thread: V) {
         let n = self.number(PLACES);
         self.counts(n, n);
@@ -576,6 +611,66 @@ impl Maker {
                 m.output(false, 1, col, zero, thread);
             }
         });
+    }
+
+    fn part_for_arithmetic(&mut self, counts: [V; 2], most: V, thread: V) -> [V; 2] {
+        let far = self.and(thread, 1 << COUNT_BITS);
+        let x = self.pick(false);
+        let mut own = [counts[0], counts[1], x].map(|v| self.s.m.bin(self.block, Bin::Add, v, far));
+        own[2] = self.and(own[2], 15);
+        let k = self.roll(16) as u32;
+        let k = self.number(k);
+        let c = self.s.m.cmp(self.block, pred::IULT, own[2], k);
+        let (from, then, join) = (self.block, self.s.m.new_block(), self.s.m.new_block());
+        let past_it = if self.roll(3) == 0 { join } else { self.s.m.new_block() };
+        let (yes, no) = if self.roll(2) == 0 { (then, past_it) } else { (past_it, then) };
+        self.s.m.terminate(from, Term::CondBr(c, yes, no));
+        let mark = self.own.len();
+        if past_it != join {
+            self.block = past_it;
+            for _ in 0..self.roll(3) {
+                self.math(true);
+            }
+        }
+        let past = self.pick(true);
+        self.own.truncate(mark);
+        if past_it != join {
+            self.s.m.terminate(past_it, Term::Br(join));
+        }
+        self.block = then;
+        for _ in 0..1 + self.roll(5) {
+            self.math(true);
+        }
+        match self.roll(6) {
+            0 => self.load(true),
+            1 => {
+                let x = self.pick(true);
+                let f = self.first(x);
+                self.own.push(f);
+            }
+            _ => {}
+        }
+        let beside = [own[0], own[1]].map(|n| {
+            let by = self.pick(false);
+            let by = self.first(by);
+            let by = self.and(by, 31);
+            let one = self.number(1);
+            let by = self.s.m.bin(self.block, Bin::Add, by, one);
+            let n = self.s.m.bin(self.block, Bin::Add, n, by);
+            self.least(n, most)
+        });
+        let kept = self.pick(true);
+        self.own.truncate(mark);
+        self.s.m.terminate(then, Term::Br(join));
+        self.block = join;
+        let i32t = self.s.t.i32;
+        let phis = [(own[0], beside[0]), (own[1], beside[1]), (past, kept)].map(|(past, beside)| {
+            let phi = self.s.m.phi(join, i32t);
+            self.s.m.set_phi(phi, vec![(past, if past_it == join { from } else { past_it }), (beside, then)]);
+            phi
+        });
+        self.own.push(phis[2]);
+        [phis[0], phis[1]].map(|n| if self.roll(3) == 0 { n } else { self.first(n) })
     }
 
     fn ask(&mut self, thread: V, v: V, p: V) {
@@ -683,6 +778,65 @@ fn make(seed: u64) -> Made {
     Made { s: m.s, threads }
 }
 
+fn make_parting(seed: u64) -> Made {
+    let threads = [128, 128, 64][seed as usize % 3];
+    let (mut m, _, thread) = shell(threads, seed ^ 0x6c8e_9cf5, seed % 4 == 0);
+    m.lanes = true;
+    let (most, zero) = (m.number(threads), m.number(0));
+    m.load(false);
+    m.counts(most, most);
+    m.indices(thread, &[zero; 3]);
+    m.some(false, 1);
+    m.load(true);
+    let counts = m.sizes([threads; 2]);
+    let [v, p] = m.part_for_arithmetic(counts, most, thread);
+    m.guarded(thread, v, &|m| {
+        m.some(true, 1);
+        m.vertex(thread);
+    });
+    m.some(true, 0);
+    m.ask(thread, v, p);
+    m.guarded(thread, p, &|m| {
+        m.some(true, 1);
+        m.triangle(thread, v);
+    });
+    m.s.m.terminate(m.block, Term::Ret);
+    Made { s: m.s, threads }
+}
+
+fn make_with_copies(seed: u64) -> Made {
+    let threads = [128, 128, 64][seed as usize % 3];
+    let (mut m, _, thread) = shell(threads, seed ^ 0x2545_f491, seed % 4 == 0);
+    m.lanes = m.roll(4) == 0;
+    m.load(false);
+    m.some(false, 1);
+    let [v, p] = m.sizes([threads; 2]);
+    m.counts(v, p);
+    let copies: Vec<V> = (0..1 + m.roll(4) / 3).map(|_| m.copy(thread)).collect();
+    let few = m.common.len().saturating_sub(m.roll(3));
+    m.common.drain(..few);
+    m.guarded(thread, v, &|m| {
+        for &copy in &copies {
+            m.load_at(copy, false);
+            m.mix();
+        }
+        for _ in 0..3 + m.roll(8) {
+            m.statement(false, 0);
+            if m.roll(3) == 0 {
+                m.statement(true, 1);
+            }
+        }
+        m.mix();
+        m.vertex(thread);
+    });
+    m.guarded(thread, p, &|m| {
+        m.some(true, 1);
+        m.triangle(thread, v);
+    });
+    m.s.m.terminate(m.block, Term::Ret);
+    Made { s: m.s, threads }
+}
+
 fn nothing_to_output() -> Made {
     let (mut m, _, thread) = shell(PLACES, 1, false);
     let none = m.number(0);
@@ -710,6 +864,7 @@ pub struct Tried {
     pub refused: BTreeMap<&'static str, u32>,
     pub fixed: BTreeMap<&'static str, u32>,
     pub first_thread: u32,
+    pub levelled: u32,
     pub several_ends: u32,
     pub first_lane: u32,
     pub apart: u32,
@@ -720,12 +875,20 @@ pub struct Tried {
 }
 
 pub fn random(seeds: Range<u64>) -> Result<Tried, String> {
+    tried(seeds, make)
+}
+
+pub fn random_parting(seeds: Range<u64>) -> Result<Tried, String> {
+    tried(seeds, make_parting)
+}
+
+fn tried(seeds: Range<u64>, make: fn(u64) -> Made) -> Result<Tried, String> {
     let mut out = Tried::default();
     for seed in seeds {
         let old = without(|| make(seed)).s.m;
         let Made { s, threads } = make(seed);
         let group = |lanes, number, loose| Group { threads, lanes, number, loose, served: None };
-        let done = s.m.fold_mesh_threads(threads).and_then(|(new, folded)| {
+        let done = s.m.fold_mesh_threads(threads, super::levels()).and_then(|(new, folded)| {
             let mut clean = new.clone();
             clean.set_group(Some([fold::LANES, 1, 1]), None);
             clean.optimise_in(super::AFTER, false);
@@ -752,6 +915,7 @@ pub fn random(seeds: Range<u64>) -> Result<Tried, String> {
             *out.fixed.entry(why).or_default() += 1;
         }
         out.first_thread += u32::from(folded.first_thread);
+        out.levelled += u32::from(folded.levelled != 0);
         out.several_ends += u32::from(folded.ends > 1);
         out.first_lane += u32::from(folded.first_lane);
         out.apart += folded.apart;
@@ -784,6 +948,70 @@ pub fn random(seeds: Range<u64>) -> Result<Tried, String> {
     Ok(out)
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct TriedKept {
+    pub kept: u32,
+    pub refused: BTreeMap<&'static str, u32>,
+    pub values: u32,
+    pub again: u32,
+    pub loops: u32,
+    pub two_keys: u32,
+    pub fewer_reads: u32,
+    pub wrong_if_blind: u32,
+    pub compared: Compared,
+}
+
+pub fn random_kept(seeds: Range<u64>) -> Result<TriedKept, String> {
+    let mut out = TriedKept::default();
+    for seed in seeds {
+        let old = without(|| make_with_copies(seed)).s.m;
+        let Made { s, threads } = make_with_copies(seed);
+        let group = |lanes, number| Group { threads, lanes, number, loose: None, served: None };
+        let done = s.m.fold_mesh_threads(threads, super::levels()).and_then(|(mut folded, _)| {
+            folded.set_group(Some([fold::LANES, 1, 1]), None);
+            folded.optimise_in(super::AFTER, false);
+            let why = folded.refused_once_folded();
+            let (new, kept) = why.map_or_else(|| folded.keep_by_copy(0), Err)?;
+            Ok((folded, new, kept))
+        });
+        let (folded, new, kept) = match done {
+            Ok(done) => done,
+            Err(why) => {
+                *out.refused.entry(why).or_default() += 1;
+                continue;
+            }
+        };
+        out.kept += 1;
+        out.values += kept.values;
+        out.again += kept.again;
+        out.loops += kept.loops;
+        out.two_keys += u32::from(kept.keys > 1);
+        let mut clean = new.clone();
+        clean.optimise_in(super::TIDY, false);
+        let mut reads = Compared::default();
+        for (which, m) in [("folded", &folded), ("kept", &new), ("cleaned", &clean)] {
+            for lanes in [32, 16, 8, 4] {
+                for number in 0..3 {
+                    let into = if which == "folded" { &mut reads } else { &mut out.compared };
+                    compare(&old, m, seed, group(lanes, number), None, into)
+                        .map_err(|e| format!("program {seed}, {which}, waves of {lanes}, group {number}: {e}"))?;
+                }
+            }
+        }
+        let mut after = Compared::default();
+        for number in 0..3 {
+            compare(&folded, &clean, seed, Group { threads: fold::LANES, ..group(32, number) }, None, &mut after)?;
+        }
+        out.fewer_reads += u32::from(after.reads[1] < after.reads[0]);
+        let mut blind = new;
+        blind.blind_to_the_copy(kept.guard);
+        let mut aside = Compared::default();
+        let wrong = (0..3).any(|n| compare(&old, &blind, seed, group(32, n), None, &mut aside).is_err());
+        out.wrong_if_blind += u32::from(wrong);
+    }
+    Ok(out)
+}
+
 pub struct Refusal {
     pub wanted: &'static str,
     pub said: Option<&'static str>,
@@ -796,7 +1024,7 @@ pub fn refusals() -> Vec<Refusal> {
         if m.s.m.term(m.block).is_none() {
             m.s.m.terminate(m.block, Term::Ret);
         }
-        Refusal { wanted, said: m.s.m.fold_mesh_threads(PLACES).map_or_else(Some, |(_, folded)| folded.fixed) }
+        Refusal { wanted, said: m.s.m.fold_mesh_threads(PLACES, super::levels()).map_or_else(Some, |(_, folded)| folded.fixed) }
     };
     let whole = Maker::whole;
     let asked = |m: &mut Maker, word: V| super::request(&mut m.s, m.block, word);
@@ -1174,6 +1402,8 @@ impl Recorded {
 
 pub enum Source<'a> {
     Random(u64),
+    Copies(u64),
+    Parting(u64),
     Nothing,
     Unwritten,
     Container(&'a [u8]),
@@ -1203,7 +1433,33 @@ thread_local! {
     static WANTED: Cell<Option<Wanted>> = const { Cell::new(None) };
     static RECORD: RefCell<Option<Result<Kept, &'static str>>> = const { RefCell::new(None) };
     static ASKS_ONLY: Cell<bool> = const { Cell::new(false) };
+    static SALT: Cell<u32> = const { Cell::new(0) };
     static WAY: Cell<Way> = const { Cell::new(Way::Folded) };
+    static LEAST_SPARED: Cell<Option<Option<u32>>> = const { Cell::new(None) };
+    static LEAST_WHEN_TRIED: Cell<Option<u32>> = const { Cell::new(None) };
+    static LEVELS: Cell<Option<bool>> = const { Cell::new(None) };
+}
+
+pub(super) fn least_spared() -> Option<Option<u32>> {
+    LEAST_SPARED.get()
+}
+
+pub(super) fn least_when_tried() -> Option<u32> {
+    LEAST_WHEN_TRIED.get()
+}
+
+pub fn trying_from<R>(least: u32, f: impl FnOnce() -> R) -> R {
+    let was = LEAST_WHEN_TRIED.replace(Some(least));
+    let r = f();
+    LEAST_WHEN_TRIED.set(was);
+    r
+}
+
+pub fn keeping<R>(least: Option<u32>, f: impl FnOnce() -> R) -> R {
+    let was = LEAST_SPARED.replace(Some(least));
+    let r = f();
+    LEAST_SPARED.set(was);
+    r
 }
 
 pub fn in_way<R>(way: Way, f: impl FnOnce() -> R) -> R {
@@ -1226,12 +1482,24 @@ pub(super) fn reshape(s: &mut Shader, folded: Folded, threads: u32) {
 pub(super) fn before(s: &Shader) -> bool {
     if s.mesh.is_some() {
         RECORD.take();
+        made_twice(&HashMap::new());
     }
     ASKS_ONLY.get()
 }
 
 pub(super) fn waves() -> Option<u32> {
     WAVES.get()
+}
+
+pub(super) fn levels() -> Option<bool> {
+    LEVELS.get()
+}
+
+pub fn with_levels<R>(levels: bool, f: impl FnOnce() -> R) -> R {
+    let was = LEVELS.replace(Some(levels));
+    let r = f();
+    LEVELS.set(was);
+    r
 }
 
 pub fn with_waves<R>(lanes: u32, f: impl FnOnce() -> R) -> R {
@@ -1250,6 +1518,8 @@ fn finished(made: impl Fn() -> Made) -> Vec<u8> {
 pub fn translated(source: &Source<'_>, folded: bool) -> Result<Vec<u8>, String> {
     let made = || match source {
         Source::Random(seed) => Ok(finished(|| make(*seed))),
+        Source::Copies(seed) => Ok(finished(|| make_with_copies(*seed))),
+        Source::Parting(seed) => Ok(finished(|| make_parting(*seed))),
         Source::Nothing => Ok(finished(nothing_to_output)),
         Source::Unwritten => Ok(finished(last_one_unwritten)),
         Source::Container(container) => translate(container).map(|s| s.dxil).map_err(|e| e.to_string()),
@@ -1269,9 +1539,18 @@ fn watched(source: &Source<'_>, folded: bool, wanted: Wanted) -> Result<(Vec<u8>
     Ok((dxil, kept, module))
 }
 
+pub fn salted<R>(salt: u32, f: impl FnOnce() -> R) -> R {
+    let was = SALT.replace(salt);
+    let r = f();
+    SALT.set(was);
+    r
+}
+
 pub fn recorded(source: &Source<'_>, folded: bool) -> Result<Recorded, String> {
     let threads = match source {
         Source::Random(seed) => make(*seed).threads,
+        Source::Copies(seed) => make_with_copies(*seed).threads,
+        Source::Parting(seed) => make_parting(*seed).threads,
         Source::Nothing | Source::Unwritten | Source::Container(_) => PLACES,
     };
     let (dxil, Kept { places, hidden, .. }, module) = watched(source, folded, Wanted::Outputs)?;
@@ -1322,7 +1601,7 @@ fn record(s: &mut Shader) -> Result<Kept, &'static str> {
     let zeros = s.root_srv_handle(RECORD_SLOT);
     let kept = start..s.m.made();
     first.into_iter().for_each(|i| s.m.put_back(entry, i));
-    let hidden = s.m.hide_reads(&Served { kept, low: None, zeros: (zeros, zero) })?;
+    let hidden = s.m.hide_reads(&Served { kept, low: None, zeros: (zeros, zero), salt: SALT.get() })?;
     alone(s);
     s.root_srvs.push((RECORD_SLOT, zeros));
     s.flags |= UAVS_AT_EVERY_STAGE.0;
@@ -1400,7 +1679,7 @@ fn paced(s: &mut Shader) -> Result<Kept, &'static str> {
     let kept = start..s.m.made();
     first.into_iter().for_each(|i| s.m.put_back(entry, i));
     let low = ((1 << 2 * SIZE_BITS) - 1, low);
-    let hidden = s.m.hide_reads(&Served { kept, low: Some(low), zeros: (from, base) })?;
+    let hidden = s.m.hide_reads(&Served { kept, low: Some(low), zeros: (from, base), salt: SALT.get() })?;
     alone(s);
     s.root_srvs.push((RECORD_SLOT, from));
     let position = s.outputs.iter().position(|e| e.kind == POSITION).ok_or("no position")? as i64;

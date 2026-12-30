@@ -1,9 +1,8 @@
 use std::hash::{DefaultHasher, Hash, Hasher};
-use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::{Mutex, OnceLock};
 use std::time::Instant;
 
-use super::timing::{self, Key};
+use super::timing::{self, Awaited, Key};
 use super::{Hold, Name, Record};
 use crate::memory::{card_budget::pressure, commit::margin};
 
@@ -12,7 +11,7 @@ pub(super) use reads::Read;
 use reads::Reads;
 
 static WINDOW: OnceLock<Mutex<Window>> = OnceLock::new();
-static ACTIVE: AtomicBool = AtomicBool::new(false);
+static AWAITED: Awaited = Awaited::new();
 
 pub(super) fn configure() -> bool {
     let on = timing::wanted(std::env::var("COROQ_STREAM_LATE_DIAG").ok().as_deref());
@@ -35,18 +34,13 @@ pub fn stream_diagnostics_enabled() -> bool {
     WINDOW.get().is_some()
 }
 
-pub(super) fn active() -> bool {
-    ACTIVE.load(Relaxed)
+#[inline]
+pub(super) fn awaits_a_draw(handle: u64) -> bool {
+    AWAITED.has(handle)
 }
 
 fn with_window<T>(f: impl FnOnce(&mut Window) -> T) -> Option<T> {
-    let mut w = WINDOW.get()?.lock().unwrap_or_else(|e| e.into_inner());
-    let active = w.live != 0;
-    let out = f(&mut w);
-    if active != (w.live != 0) {
-        ACTIVE.store(w.live != 0, Relaxed);
-    }
-    Some(out)
+    Some(f(&mut WINDOW.get()?.lock().unwrap_or_else(|e| e.into_inner())))
 }
 
 #[derive(Default, Debug)]
@@ -366,6 +360,13 @@ impl Window {
         self.draws.push((frame, s.key));
     }
 
+    fn waits(&self, handle: u64) -> bool {
+        self.slots[bucket(handle)]
+            .iter()
+            .flatten()
+            .any(|s| s.key.handle == handle && s.resident.is_some() && s.drawn.is_none())
+    }
+
     fn present(&mut self, frame: u64, at: u64) {
         self.draws.retain(|&(draw, key)| {
             if draw > frame {
@@ -443,11 +444,22 @@ pub(super) fn failed(handle: u64, change: u64) {
 }
 
 pub(super) fn resident(key: Key, object: usize) {
-    with_window(|w| w.resident(key, object, timing::now()));
+    with_window(|w| {
+        w.resident(key, object, timing::now());
+        AWAITED.set(key.handle);
+    });
 }
 
 pub(super) fn drawn(handle: u64, first: u32, object: usize, frame: u64, at: u64) {
-    with_window(|w| w.draw(handle, first, object, frame, at));
+    if !awaits_a_draw(handle) {
+        return;
+    }
+    with_window(|w| {
+        w.draw(handle, first, object, frame, at);
+        if !w.waits(handle) {
+            AWAITED.clear(handle);
+        }
+    });
 }
 
 pub(super) fn presented(frame: u64, at: u64) {

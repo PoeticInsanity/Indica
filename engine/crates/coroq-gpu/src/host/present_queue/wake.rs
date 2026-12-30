@@ -2,7 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
+use std::sync::atomic::{
+    AtomicBool, AtomicU64,
+    Ordering::{Acquire, Relaxed, Release},
+};
 use std::time::{Duration, Instant};
 
 use windows::Win32::System::Threading::{
@@ -63,6 +66,15 @@ fn on() -> bool {
     })
 }
 
+fn late() -> bool {
+    static LATE: OnceLock<bool> = OnceLock::new();
+    *LATE.get_or_init(|| late_by(std::env::var(Lever::PresentQueueWake.switch()).ok().as_deref()))
+}
+
+fn late_by(value: Option<&str>) -> bool {
+    value.is_some_and(|v| v.trim() == "late")
+}
+
 fn wakes() -> bool {
     static TURNS: Turns = Turns::of("COROQ_PRESENT_QUEUE_WAKE");
     TURNS.on()
@@ -79,6 +91,7 @@ pub(super) struct Wake {
     leaves: HANDLE,
     given_up: AtomicBool,
     given_up_at_us: AtomicU64,
+    ready: AtomicBool,
     over: AtomicBool,
 }
 
@@ -129,15 +142,29 @@ impl Wake {
         };
         let device = device.ok_or_else(windows::core::Error::empty)?;
         let fence = queue.fence.clone();
-        let [given_up, over] = [const { AtomicBool::new(false) }; 2];
+        let [given_up, ready, over] = [const { AtomicBool::new(false) }; 3];
         let [sent, refresh_ns, given_up_at_us] = [const { AtomicU64::new(0) }; 3];
-        let wake = Arc::new(Wake { fence, sent, after, refresh_ns, told, leaves, given_up, given_up_at_us, over });
+        let wake = Arc::new(Wake { fence, sent, after, refresh_ns, told, leaves, given_up, given_up_at_us, ready, over });
         let watching = Arc::clone(&wake);
         std::thread::Builder::new().name("coroq-present-wake".into()).spawn(move || {
-            if let Err(e) = works(&device).and_then(|mut works| watching.watch(&mut works)) {
+            let began = Instant::now();
+            let made = works(&device);
+            let took = began.elapsed();
+            let mut works = match made {
+                Ok(works) => works,
+                Err(e) => {
+                    watching.over.store(true, Relaxed);
+                    tracing::warn!(target: "coroq_gpu::host", error = %e, "{}", not_made(took));
+                    return;
+                }
+            };
+            watching.ready.store(true, Release);
+            tracing::info!(target: "coroq_gpu::host", "{}", made_in(took, late()));
+            let watched = watching.watch(&mut works);
+            watching.over.store(true, Relaxed);
+            if let Err(e) = watched {
                 not_woken(&e);
             }
-            watching.over.store(true, Relaxed);
         })?;
         Ok(wake)
     }
@@ -273,6 +300,34 @@ fn no_more(stood: Duration, given: u64, done: bool) -> String {
     )
 }
 
+fn made_in(took: Duration, late: bool) -> String {
+    let when = if late {
+        "at the first picture of frame generation (COROQ_PRESENT_QUEUE_WAKE=late)"
+    } else {
+        "with the swap chain (COROQ_PRESENT_QUEUE_WAKE=late: at the first picture of frame generation)"
+    };
+    format!("present queue: the two queues that wake the card were made in {:.1} ms, {when}", millis(took))
+}
+
+fn not_made(took: Duration) -> String {
+    format!(
+        "present queue: the two queues that wake the card could not be made, after {:.1} ms; they are not tried again before the \
+         next start, and a picture that does not leave is not looked after (COROQ_PRESENT_QUEUE_WAKE)",
+        millis(took)
+    )
+}
+
+fn not_ready() {
+    static SAID: AtomicBool = AtomicBool::new(false);
+    if !SAID.swap(true, Relaxed) {
+        tracing::warn!(
+            target: "coroq_gpu::host",
+            "present queue: frame generation shows pictures and the two queues that wake the card are not there yet: a picture that \
+             does not leave is not looked after until they are (COROQ_PRESENT_QUEUE_WAKE; said once)"
+        );
+    }
+}
+
 fn not_woken(e: &windows::core::Error) {
     static SAID: AtomicBool = AtomicBool::new(false);
     if !SAID.swap(true, Relaxed) {
@@ -281,14 +336,26 @@ fn not_woken(e: &windows::core::Error) {
 }
 
 impl PresentQueue {
+    pub(super) fn wakes_from_the_start(&self, may_generate: bool) {
+        if !may_generate || late() || !on() {
+            return;
+        }
+        if let Err(e) = self.wake.get_or_init(|| Wake::start(self, AFTER, Beside::new)) {
+            not_woken(e);
+        }
+    }
+
     pub(super) fn sees_it_leave(&self, picture: u64) {
         if dlssfg::generated_each() == 0 || !on() {
             return;
         }
         let Some(refresh) = crate::host::refresh_waited_for() else { return };
-        let told = match self.wake.get_or_init(|| Wake::start(self, AFTER, Beside::new)) {
-            Ok(wake) => wake.tell(picture, refresh),
-            Err(e) => Err(e.clone()),
+        let wake = if late() { Some(self.wake.get_or_init(|| Wake::start(self, AFTER, Beside::new))) } else { self.wake.get() };
+        let told = match wake {
+            Some(Ok(wake)) if late() || wake.ready.load(Acquire) => wake.tell(picture, refresh),
+            Some(Ok(wake)) if wake.over.load(Relaxed) => return,
+            Some(Err(e)) => Err(e.clone()),
+            _ => return not_ready(),
         };
         if let Err(e) = told {
             not_woken(&e);

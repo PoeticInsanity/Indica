@@ -43,7 +43,7 @@ impl Title {
 #[cfg(test)]
 pub(super) mod for_test {
     use super::super::super::title_image::write;
-    use super::{CUT_ENTRY, KNOWN, RAYS_ENTRY};
+    use super::{CUT_ENTRY, KNOWN, RAYS, RAYS_ENTRY};
 
     pub(in super::super) const PAGES: [std::ops::Range<usize>; 7] = [
         0x22_9000..0x22_A000,
@@ -61,6 +61,10 @@ pub(super) mod for_test {
         write(base + KNOWN[3].0 + KNOWN[3].1.len(), &[0x31, 0xC0, 0xC3]);
         [0x4DA_CD70, 0x4F4_6280].into_iter().for_each(|no| write(base + no, &[0x31, 0xC0, 0xC3]));
         assert_eq!(CUT_ENTRY.len(), 16);
+    }
+
+    pub(in super::super) fn answers_rays(base: usize, on: bool) {
+        write(base + RAYS + RAYS_ENTRY.len() + 5, &[on.into()]);
     }
 }
 

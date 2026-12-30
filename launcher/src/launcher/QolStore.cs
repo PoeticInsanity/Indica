@@ -147,6 +147,36 @@ internal static class QolStore {
             || Directory.Exists(Path.Combine(Qol.SeedFolder,Qol.KeroseneFolder));
     }
 
+    static bool RecordFileMatches(string path,long size,string sha256) {
+        if (String.IsNullOrEmpty(path) || size < 0 || !ReliabilityContract.IsSha256(sha256)) return false;
+        try {
+            var info = new FileInfo(path);
+            if (!info.Exists || info.Length != size) return false;
+            using (var stream = File.OpenRead(path)) return String.Equals(Files.Hash(stream),sha256,StringComparison.OrdinalIgnoreCase);
+        } catch (Exception e) {
+            if (e is OutOfMemoryException) throw;
+            return false;
+        }
+    }
+
+    static bool RecordFilesMatch(InstalledModRelease record) {
+        if (record == null || record.files == null || record.files.Count == 0) return false;
+        string root;
+        try { root = Path.GetFullPath(Qol.NativeFolder).TrimEnd('\\','/') + Path.DirectorySeparatorChar; }
+        catch (Exception e) { if (e is OutOfMemoryException) throw; return false; }
+        foreach (QolReleaseFile file in record.files) {
+            if (file == null || String.IsNullOrEmpty(file.path)) return false;
+            string target;
+            try {
+                target = Path.GetFullPath(Path.Combine(Qol.NativeFolder,file.path.Replace('/',Path.DirectorySeparatorChar)));
+                if (!target.StartsWith(root,StringComparison.OrdinalIgnoreCase)) return false;
+                QolArchive.RequireNoReparse(target);
+            } catch (Exception e) { if (e is OutOfMemoryException) throw; return false; }
+            if (!RecordFileMatches(target,file.size,file.sha256)) return false;
+        }
+        return true;
+    }
+
     static void Health(QolCatalog catalog,QolCatalogItem item,bool enabled,bool active,out bool installed,out bool healthy,out string errorKey) {
         installed = false; healthy = false; errorKey = null;
         if (!item.DownloadOnly) {
@@ -202,6 +232,15 @@ internal static class QolStore {
         if (partial) { errorKey = "qolStatusDamaged"; return; }
         if (!installed) { errorKey = "qolStatusMissing"; return; }
         if (!catalog.ManifestOk) { errorKey = "qolStatusManifestMissing"; return; }
+        // A strict installation record is trusted only when it matches the
+        // current verified official descriptor; otherwise built-in catalog pins
+        // remain authoritative (legacy stores stay on the existing path).
+        InstalledModRelease verified = QolCatalog.VerifiedInstalledRecord(Qol.StoreRoot,item);
+        if (verified != null) {
+            if (!RecordFilesMatch(verified)) { errorKey = "qolStatusDamaged"; return; }
+            healthy = true;
+            return;
+        }
         if (!FileMatches(dllPath,item.RuntimeDllSize,item.RuntimeDllSha256) || !dataComplete) { errorKey = "qolStatusDamaged"; return; }
         healthy = true;
     }

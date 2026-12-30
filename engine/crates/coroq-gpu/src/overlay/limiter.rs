@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 use super::perf::Held;
 use crate::memory::card_budget::pressure;
 use crate::memory::commit;
+use crate::presentation::middle_image;
 
 pub(super) mod load;
 
@@ -21,13 +22,14 @@ pub enum Limit {
     Ram,
     Cpu,
     Shaders,
+    Refresh,
 }
 
-pub const KINDS: usize = 7;
+pub const KINDS: usize = 8;
 
 impl Limit {
     pub const ALL: [Limit; KINDS] =
-        [Limit::Unknown, Limit::FrameCap, Limit::Gpu, Limit::Vram, Limit::Ram, Limit::Cpu, Limit::Shaders];
+        [Limit::Unknown, Limit::FrameCap, Limit::Gpu, Limit::Vram, Limit::Ram, Limit::Cpu, Limit::Shaders, Limit::Refresh];
 
     pub const fn index(self) -> usize {
         self as usize
@@ -41,8 +43,13 @@ impl Limit {
             4 => Limit::Ram,
             5 => Limit::Cpu,
             6 => Limit::Shaders,
+            7 => Limit::Refresh,
             _ => Limit::Unknown,
         }
+    }
+
+    fn told(self, refresh_holds: impl Fn() -> bool) -> Limit {
+        if self == Limit::FrameCap && refresh_holds() { Limit::Refresh } else { self }
     }
 
     pub const fn word(self) -> &'static str {
@@ -54,6 +61,7 @@ impl Limit {
             Limit::Ram => "system memory",
             Limit::Cpu => "processor",
             Limit::Shaders => "shader preparation",
+            Limit::Refresh => "variable refresh limit",
         }
     }
 }
@@ -254,6 +262,11 @@ fn cap_of(interval_us: u32, pictures: u32, set: Option<u32>, counts_displayed: b
     Some(Cap { shown, rendered })
 }
 
+fn drawn(steps: f32, twice: bool, cap: Option<Cap>) -> (f32, Option<f32>) {
+    let each = if twice { 2.0 } else { 1.0 };
+    (each * steps, cap.map(|cap| each * cap.rendered))
+}
+
 pub(super) fn cap() -> Option<Cap> {
     use crate::submission::frame;
     let set = Some(CAP.load(Relaxed)).filter(|&c| c > 0);
@@ -321,12 +334,16 @@ pub(super) fn current() -> Option<Limit> {
     Some(verdict())
 }
 
-fn verdict() -> Limit {
+fn judged() -> Limit {
     Limit::of_index(SHOWN.load(Relaxed))
 }
 
+fn verdict() -> Limit {
+    judged().told(crate::submission::frame::refresh_holds)
+}
+
 pub(super) fn benchmark(panel: Option<Limit>) -> Option<Limit> {
-    if gpu_first() { Some(verdict()) } else { panel }
+    if gpu_first() { Some(judged()) } else { panel }
 }
 
 pub(crate) fn shown() -> Option<Limit> {
@@ -367,28 +384,28 @@ pub(super) fn tick() {
         return;
     }
     let seconds = elapsed.as_secs_f32();
-    let (fps, frame_ms) = (
-        live.frames as f32 / seconds,
-        seconds * 1000.0 / live.frames as f32,
-    );
+    let extra_ms = middle_image::running();
+    let (fps, cap) = drawn(live.frames as f32 / seconds, extra_ms.is_some(), cap());
+    let step_ms = seconds * 1000.0 / live.frames as f32;
+    let extra_ms = extra_ms.unwrap_or_default();
     let held = live.held;
     live.begin(now);
     let waits = live.held.longest_ms(held) / (seconds * 1000.0);
     let busy = if gpu_first() {
-        load::share(now, frame_ms)
+        load::share(now, step_ms, extra_ms)
     } else {
         super::perf::card_time()[0]
-            .map(|ms| ms / frame_ms)
+            .map(|ms| (ms + extra_ms) / step_ms)
             .or_else(|| super::perf::per_second()[2].map(|percent| percent / 100.0))
     };
     BUSY.store(busy.unwrap_or(f32::NAN).to_bits(), Relaxed);
     let round = Round {
         fps,
-        frame_ms,
+        frame_ms: step_ms,
         busy,
         waits,
         world: WORLD.load(Relaxed),
-        cap: cap().map(|c| c.rendered),
+        cap,
         vram_short: pressure::vram_short(),
         ram_short: commit::room().ram_used_up(commit::judge()),
         shaders: crate::pipeline::waited_for(),
@@ -497,6 +514,17 @@ mod tests {
     }
 
     #[test]
+    fn a_limit_holds_once_both_images_of_a_step_reach_it() {
+        let said = |steps: f32, interval_us: u32, limit: u32| {
+            let (fps, cap) = drawn(steps, true, cap_of(interval_us, 2, Some(limit), true));
+            classify_with(&Round { busy: Some(0.98), ..round(fps, cap, 0) }, Limit::Unknown, true)
+        };
+        assert_eq!([said(45.0, 14_493, 138), said(15.0, 33_334, 60)], [Limit::Gpu; 2], "half of the limit is not the limit");
+        assert_eq!([said(68.9, 14_493, 138), said(30.0, 33_334, 60)], [Limit::FrameCap; 2]);
+        assert_eq!(drawn(45.0, false, cap_of(16_667, 1, Some(60), true)).0, 45.0);
+    }
+
+    #[test]
     fn a_limit_nobody_set_is_said_as_it_is_paced() {
         assert_eq!(cap_of(7_234, 1, None, true).unwrap().shown, 138);
         assert_eq!(cap_of(14_468, 2, None, true).unwrap().shown, 138);
@@ -513,6 +541,10 @@ mod tests {
             assert!(!switch_on(Some(off)), "{off:?}");
         }
         assert_eq!(Limit::of_index(Limit::Shaders as u8), Limit::Shaders);
-        assert_eq!(Limit::Shaders.index() + 1, KINDS);
+        assert_eq!(Limit::Refresh.index() + 1, KINDS);
+        for limit in Limit::ALL {
+            assert_eq!(limit.told(|| false), limit);
+            assert_eq!(limit.told(|| true), if limit == Limit::FrameCap { Limit::Refresh } else { limit });
+        }
     }
 }

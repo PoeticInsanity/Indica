@@ -148,6 +148,8 @@ internal static partial class AgentsMcpChecks {
             Tuple.Create(new[]{"saves","list","1"},CliGate.Access.Read,CliGate.Route.Info,"read"), Tuple.Create(new[]{"saves","snapshot","1"},CliGate.Access.Change,CliGate.Route.Change,"saves"),
             Tuple.Create(new[]{"saves","restore","1","save:x"},CliGate.Access.Change,CliGate.Route.Change,"saves"), Tuple.Create(new[]{"mods","list"},CliGate.Access.Read,CliGate.Route.Info,"read"),
             Tuple.Create(new[]{"mods","enable","a.dll"},CliGate.Access.Change,CliGate.Route.Change,"mods"), Tuple.Create(new[]{"mods","disable","a.dll"},CliGate.Access.Change,CliGate.Route.Change,"mods"),
+            Tuple.Create(new[]{"mods","status"},CliGate.Access.Read,CliGate.Route.Info,"read"), Tuple.Create(new[]{"mods","check",@"C:\a.dll"},CliGate.Access.Read,CliGate.Route.Info,"read"),
+            Tuple.Create(new[]{"mods","add",@"C:\a.dll","--dry-run"},CliGate.Access.Read,CliGate.Route.Info,"read"), Tuple.Create(new[]{"mods","add",@"C:\a.dll"},CliGate.Access.Change,CliGate.Route.Change,"mods"),
             Tuple.Create(new[]{"shaders","status"},CliGate.Access.Read,CliGate.Route.Info,"read"), Tuple.Create(new[]{"shaders","clear","1"},CliGate.Access.Change,CliGate.Route.Change,"prep"),
             Tuple.Create(new[]{"controls","export"},CliGate.Access.Read,CliGate.Route.Info,"read"), Tuple.Create(new[]{"controls","import","-"},CliGate.Access.Change,CliGate.Route.Change,"settings"),
             Tuple.Create(new[]{"settings","set","1","upscaler=off"},CliGate.Access.Change,CliGate.Route.Change,"settings"), Tuple.Create(new[]{"settings","reset","1"},CliGate.Access.Change,CliGate.Route.Change,"settings"),
@@ -278,6 +280,7 @@ internal static partial class AgentsMcpChecks {
         File.WriteAllText(Path.Combine(mods,"demo.dll"),"MZ");
         CliExtras.ModFolders = () => new[]{ mods };
         Need(Run(AgentReq("mods","list"),home) == Cli.Ok && Events("mod").Count == 1 && !(bool)Events("mod")[0]["enabled"],"mods list");
+        ModReads(root,home);
 
         Need(Run(AgentReq("shaders","status"),home) == Cli.Ok && Events("shaders").Count == 1 && Events("shaders")[0]["shaders"] as string == "ready","shaders status");
         Need(Run(AgentReq("shaders","status","7"),home) == Cli.NoGame,"shaders status: no such game");
@@ -349,7 +352,7 @@ internal static partial class AgentsMcpChecks {
             && Result()["backup"] != null && Archives.History(history).Any(s => s.Info.reason == "beforeRestore"),"restore: the saves back, the replaced ones kept first");
 
         string mods = Path.Combine(root,"mods"); Directory.CreateDirectory(mods);
-        File.WriteAllText(Path.Combine(mods,"demo.dll"),"MZ");
+        File.WriteAllBytes(Path.Combine(mods,"demo.dll"),ModFilesChecks.Mod);
         CliExtras.ModFolders = () => new[]{ mods };
         AgentStore.SayHolder(home,"window","idle",null,"library");
         Need(Run(AgentReq("mods","enable","demo.dll"),home) == Cli.Busy && Cli.LastReason == "window_busy","mods with the window open: window_busy");
@@ -360,6 +363,11 @@ internal static partial class AgentsMcpChecks {
         Need(Run(AgentReq("mods","enable","demo.dll"),home) == Cli.Ok && asked == null,"already on: nothing asked");
         Need(Run(AgentReq("mods","disable","demo.dll"),home) == Cli.Ok && !Preferences.Load(home).mods.Contains("demo.dll"),"mods disable");
         Need(Run(AgentReq("mods","enable","ghost.dll"),home) == Cli.NoGame,"mods enable: no such file");
+        File.WriteAllBytes(Path.Combine(mods,"walk.asi"),ModFilesChecks.Mod); File.WriteAllBytes(Path.Combine(mods,"script.asi"),ModFilesChecks.Plugin("shvi_plugin_load"));
+        Need(Run(AgentReq("mods","enable","walk.asi"),home) == Cli.Ok && Preferences.Load(home).mods.Contains("walk.asi") && Run(AgentReq("mods","disable","walk.asi"),home) == Cli.Ok,"mods enable: an .asi");
+        asked = null;
+        Need(Run(AgentReq("mods","enable","script.asi"),home) == Cli.Refused && asked == null && !Preferences.Load(home).mods.Contains("script.asi"),"mods enable: an .asi its own loader has to start");
+        ModChanges(root,home);
 
         Need(Files.Names.Equals(prefs.ActiveCache,Path.Combine(root,"cache")),"the test's cache folder");
         string cache = Engine.CacheFor(prefs.ActiveCache,"series-x"); Directory.CreateDirectory(cache);
@@ -424,11 +432,12 @@ internal static partial class AgentsMcpChecks {
         foreach (var words in new[]{ new[]{"bench","1","--format","csv"}, new[]{"list","--format","xml"}, new[]{"list","--watch"}, new[]{"live","--count","2"}, new[]{"list","--tail","3"},
             new[]{"list","--apply"}, new[]{"logs","--engine","--launcher"}, new[]{"crash","show"}, new[]{"saves","restore","1"}, new[]{"mods","enable"}, new[]{"controls","import","x.json"},
             new[]{"open","nowhere"}, new[]{"settings","set","1"}, new[]{"settings","set","1","upscaler"}, new[]{"help","nonsense"}, new[]{"list","--json","--format","csv"},
+            new[]{"mods","add"}, new[]{"mods","check"}, new[]{"mods","status","1"}, new[]{"mods","enable","a.dll","--dry-run"}, new[]{"mods","check",@"C:\a.dll","--replace"}, new[]{"list","--replace"},
             new[]{"vram"}, new[]{"recommend"}, new[]{"shaders","clear"}, new[]{"stop-game","1"} })
             Need(Refusal(words) != null,"refused: " + String.Join(" ",words));
         foreach (var words in new[]{ new[]{"live","--watch","--count","2","--interval","5"}, new[]{"logs","--engine","--tail","20"}, new[]{"crash","list","--limit","5"},
             new[]{"saves","restore","1","save:x"}, new[]{"settings","set","1","upscaler=dlss","upscaler_mode=quality"}, new[]{"vram","1","--set","upscaler=dlss"},
-            new[]{"help","bench"}, new[]{"open","captures"}, new[]{"launch","1","--origin","agent","--owner",Owner,"--job","job:20261220-120000-00aa"} })
+            new[]{"mods","add",@"C:\a b\a.dll","--dry-run","--replace"}, new[]{"mods","check","%USERPROFILE%\\a.asi"}, new[]{"help","mods"}, new[]{"help","bench"}, new[]{"open","captures"}, new[]{"launch","1","--origin","agent","--owner",Owner,"--job","job:20261220-120000-00aa"} })
             Need(Refusal(words) == null,"taken: " + String.Join(" ",words) + " (" + Refusal(words) + ")");
         var set = Req("settings","set","1","upscaler=dlss","upscaler_mode=quality");
         Need(set.Game == "1" && set.Sets.Count == 2 && set.Words.Count == 1,"settings set: the pairs");

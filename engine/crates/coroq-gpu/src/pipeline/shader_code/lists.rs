@@ -11,6 +11,8 @@ use bitstream::{Abbreviation, Bits, Block, Step};
 
 mod bitstream;
 #[cfg(test)]
+mod marks;
+#[cfg(test)]
 mod tests;
 
 const LLVM_MAGIC: u64 = 0xDEC0_4342;

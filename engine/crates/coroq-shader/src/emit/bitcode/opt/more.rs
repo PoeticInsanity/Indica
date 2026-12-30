@@ -115,11 +115,11 @@ impl Module {
         Some(&self.insts[i as usize].op)
     }
 
-    fn undef_value(&self, v: V) -> bool {
+    pub(super) fn undef_value(&self, v: V) -> bool {
         matches!(v, V::Const(c) if matches!(self.consts[c as usize].1, Const::Undef))
     }
 
-    fn rewrite_values(&mut self, repl: &[Option<V>]) {
+    pub(super) fn rewrite_values(&mut self, repl: &[Option<V>]) {
         for blk in &mut self.blocks {
             blk.phis.retain(|&p| repl[p as usize].is_none());
             if let Some(Term::CondBr(c, t, f)) = blk.term {

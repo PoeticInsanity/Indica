@@ -23,6 +23,18 @@ static ON: Turns = Turns::of(SWITCH);
 static STATE: Mutex<State> = Mutex::new(State::new());
 static GATE: OnceLock<windows::core::Result<Arc<Gate>>> = OnceLock::new();
 
+pub(super) fn holds_one() -> bool {
+    matches!(GATE.get(), Some(Ok(gate)) if gate.holds_one())
+}
+
+pub(super) fn lets_all_go() -> u32 {
+    GATE.get().and_then(|gate| gate.as_ref().ok()).map_or(0, |gate| gate.lets_all_go())
+}
+
+pub(super) fn holds_by(fence: &ID3D12Fence) -> bool {
+    matches!(GATE.get(), Some(Ok(gate)) if gate.is(fence))
+}
+
 fn asked_by(value: Option<&str>) -> bool {
     value.is_some_and(|v| v.trim() == "1")
 }
@@ -291,11 +303,14 @@ pub(super) fn line() {
         tracing::info!(
             target: "coroq_gpu::host",
             "even pictures: the queue that shows them went on {:.2} ms after it was told to, {:.2} ms at most; {} times it had \
-             not gone on then, and {} pictures were let go by a later one ({SWITCH})",
+             not gone on then, and {} pictures were let go by a later one; a call to the card kept the thread that tells it \
+             {:.2} ms at most, another thread {:.2} ms ({SWITCH})",
             1e3 * gate.went_on.as_secs_f64() / f64::from(gate.opened.max(1)),
             1e3 * gate.longest.as_secs_f64(),
             gate.stayed,
             gate.late,
+            1e3 * gate.call.as_secs_f64(),
+            1e3 * gate.kept.as_secs_f64(),
         );
     }
 }

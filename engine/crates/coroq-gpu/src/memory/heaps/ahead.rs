@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use windows::core::Interface;
 
 use super::allocation::{heap_size, make_heap, upload_heap_size};
-use super::pool::Pool;
+use super::pool::{Keep, Pool};
 use super::demand::{small_in_play, uploads_small};
 use super::{
     HEAP, KINDS, Kind, MOST, activity, full_card, join_uploads, let_go, pools, retire, spare_let_go, spare_pressed,
@@ -184,9 +184,12 @@ fn note_grown(kind: Kind) {
     *k = [k[1], now_ms().max(1)];
 }
 
+pub(super) fn last_grown(kind: Kind) -> Option<u64> {
+    Some(lock(&GREW)[kind as usize][1]).filter(|&last| last != 0)
+}
+
 fn grew_within(kind: Kind, ms: u64) -> bool {
-    let last = lock(&GREW)[kind as usize][1];
-    last != 0 && now_ms().saturating_sub(last) < ms
+    last_grown(kind).is_some_and(|last| now_ms().saturating_sub(last) < ms)
 }
 
 pub(super) fn keep_on_put(pool: &Pool, kind: usize) -> usize {
@@ -194,7 +197,7 @@ pub(super) fn keep_on_put(pool: &Pool, kind: usize) -> usize {
     if !on() {
         return 1;
     }
-    if kind == Kind::Upload && pool.held().1 <= UPLOAD_BOUND { usize::MAX } else { spares(kind) }
+    if kind == Kind::Upload && pool.held().1 <= UPLOAD_BOUND { usize::MAX } else { as_much(spares(kind), kind) }
 }
 
 fn keep_spares(old: usize, near: bool, grew: bool) -> usize {
@@ -209,13 +212,33 @@ fn keep_now(kind: Kind) -> usize {
     keep_spares(old, near(), grew_within(kind, GRACE_MS))
 }
 
-pub(super) fn wanted(kind: Kind) -> usize {
-    if turns(kind) { keep_now(kind) } else { 0 }
+pub(super) fn wanted(kind: Kind) -> Keep {
+    if !turns(kind) {
+        return Keep::NONE;
+    }
+    let heaps = keep_now(kind);
+    if small_now(kind) {
+        Keep { heaps: as_much(heaps, kind), bytes: size_of(kind).saturating_mul(heaps as u64) }
+    } else {
+        Keep::heaps(heaps)
+    }
+}
+
+fn small_now(kind: Kind) -> bool {
+    uploads_small(kind) && in_play()
+}
+
+fn as_much(heaps: usize, kind: Kind) -> usize {
+    as_much_of(heaps, size_of(kind), small_now(kind))
+}
+
+fn as_much_of(heaps: usize, heap: u64, small: bool) -> usize {
+    if small { heaps * (heap / MOST).max(1) as usize } else { heaps }
 }
 
 fn short_of_room(pool: &Pool, kind: Kind) -> bool {
     let (_, _, empty, free) = pool.held();
-    free < line(kind) && empty < keep_now(kind)
+    free < line(kind) && empty < as_much(keep_now(kind), kind)
 }
 
 pub(super) fn cut(pool: &Pool, kind: Kind, len: u64) -> bool {
@@ -875,6 +898,15 @@ mod tests {
         assert!(!in_play(), "unless asked, they stay as large as while it loads");
     }
 
+    #[test]
+    fn small_heaps_are_kept_ready_for_as_many_bytes_as_large_ones() {
+        for heaps in [0, 1, 2] {
+            assert_eq!(as_much_of(heaps, HEAP, false), heaps);
+            assert_eq!(as_much_of(heaps, HEAP, true) as u64 * MOST, heaps as u64 * HEAP);
+            assert_eq!(as_much_of(heaps, 16 << 20, true), heaps, "a heap under the small size counts for one");
+        }
+    }
+
     fn uploads_settled() -> (usize, u64) {
         let held = || {
             let (heaps, bytes, ..) = pools()[Kind::Upload as usize].held();
@@ -893,12 +925,15 @@ mod tests {
 
     #[test]
     fn the_upload_heaps_made_ahead_of_the_game_grow_small_when_the_world_is_drawn() {
-        if crate::submission::draw::title_for_test::is_the_child() {
-            for (name, value) in [("COROQ_UPLOAD_HEAPS_SMALL_IN_PLAY", "1"), (stock::SWITCH, "1")] {
-                unsafe { std::env::set_var(name, value) };
-            }
+        use crate::submission::draw::title_for_test::{in_a_process_with, is_the_child};
+        if is_the_child() {
+            unsafe { std::env::set_var(stock::SWITCH, "1") };
+        } else {
+            in_a_process_with(module_path!(), IN_PLAY, true, &[(super::super::demand::IN_PLAY_SWITCH, "0")]);
         }
         let Some(host) = on_the_software_card(IN_PLAY) else { return };
+        let small = std::env::var(super::super::demand::IN_PLAY_SWITCH).is_err();
+        assert_eq!(small_in_play(), small, "on unless the switch says no");
         let mut sent = Vec::new();
         let mut next_heap = || {
             let mut before = uploads_settled();
@@ -914,8 +949,11 @@ mod tests {
         };
         assert_eq!(next_heap(), HEAP, "while it loads");
         crate::diag::capture::world_drawn_for_test();
-        assert_eq!(next_heap(), MOST);
-        assert_eq!(next_heap(), MOST);
+        for _ in 0..if small { 4 } else { 1 } {
+            assert_eq!(next_heap(), if small { MOST } else { HEAP });
+            let (_, _, _, free) = pools()[Kind::Upload as usize].held();
+            assert!(free >= AHEAD_LOW, "{} MB free", free >> 20);
+        }
     }
 
     #[test]

@@ -24,6 +24,7 @@ const THREAD_CONTEXT: usize = 0x1108;
 const WITHOUT: u32 = u32::MAX;
 const ALWAYS: u32 = 1 << 31;
 const GO_ON: [u8; 6] = [0x31, 0xC9, 0x0F, 0x1F, 0x40, 0x00];
+const OTHER_KINDS: &str = "the kinds of asynchronous work start in another way";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::hooks::subrender) enum Asked {
@@ -271,6 +272,10 @@ fn uses(phases: &[(usize, u32)], base: usize, function: usize) -> Option<u32> {
     None
 }
 
+fn gets_one(own: u32, kinds: u32) -> bool {
+    own & (kinds | ALWAYS) != 0
+}
+
 fn tell_unknown(rva: usize, id: u32) {
     static TOLD: Mutex<Vec<usize>> = Mutex::new(Vec::new());
     let mut told = TOLD.lock().unwrap_or_else(PoisonError::into_inner);
@@ -340,7 +345,7 @@ impl Lender {
         }
         let function = unsafe { ((phase + self.phase_function) as *const usize).read() };
         match uses(self.table.phases, self.base, function) {
-            Some(own) => own & (kinds | ALWAYS) != 0,
+            Some(own) => gets_one(own, kinds),
             None => {
                 tell_unknown(function.wrapping_sub(self.base), unsafe { ((phase + self.phase_id) as *const u32).read() });
                 true
@@ -409,6 +414,13 @@ fn site(name: &'static str, call: GuestCall) -> CallSite {
     CallSite { name, rva: call.rva, bytes: call.bytes }
 }
 
+fn title_kinds(old: &[u8]) -> Option<u32> {
+    match *old {
+        [0xB8, a, b, c, d, 0x89, ..] => Some(u32::from_le_bytes([a, b, c, d])),
+        _ => None,
+    }
+}
+
 fn with_kinds_only(old: &[u8], kinds: u32) -> Option<Vec<u8>> {
     let &[0xB8, _, _, _, _, 0x89, ref rest @ ..] = old else {
         return None;
@@ -416,21 +428,27 @@ fn with_kinds_only(old: &[u8], kinds: u32) -> Option<Vec<u8>> {
     Some([&[0xB8][..], &kinds.to_le_bytes(), &[0x89], rest].concat())
 }
 
-fn place_all(s: &RecordingThreadPatch, base: usize, threads: usize, kinds: Option<u32>) -> Result<(), String> {
+fn with_none_added_but(old: &[u8], kinds: u32) -> Option<Vec<u8>> {
+    let &[0x80, 0x0D, ref place @ .., added] = old else {
+        return None;
+    };
+    (place.len() == 4).then(|| [&[0x80, 0x0D][..], place, &[added & kinds.to_le_bytes()[0]]].concat())
+}
+
+fn place_all(s: &RecordingThreadPatch, base: usize, threads: usize, kinds: u32) -> Result<(), String> {
     let table = &s.lent;
     let mut tags = table.tags.old.to_vec();
     *tags.last_mut().ok_or("the tags of the asynchronous contexts have no code")? = room_beside(threads).1;
     let off = switched_off(s.async_compute.old);
-    let mut edits = vec![
+    let only = with_kinds_only(s.async_kinds.old, kinds).ok_or(OTHER_KINDS)?;
+    let added = with_none_added_but(table.kinds_added.old, kinds).ok_or("the kinds of asynchronous work are added to in another way")?;
+    let edits = [
         (base + table.tags.rva, table.tags.old, &tags[..]),
         (base + table.created.rva, table.created.old, &GO_ON[..]),
         (base + s.async_compute.rva, &off[..], s.async_compute.old),
+        (base + s.async_kinds.rva, s.async_kinds.old, &only[..]),
+        (base + table.kinds_added.rva, table.kinds_added.old, &added[..]),
     ];
-    let only = kinds.map(|kinds| with_kinds_only(s.async_kinds.old, kinds).ok_or("the kinds of asynchronous work start in another way"));
-    let only = only.transpose()?;
-    if let Some(only) = &only {
-        edits.push((base + s.async_kinds.rva, s.async_kinds.old, only));
-    }
     for &(at, old, _) in &edits {
         if unsafe { std::slice::from_raw_parts(at as *const u8, old.len()) } != old {
             return Err(format!("title+{:#x} holds other code", at - base));
@@ -445,6 +463,21 @@ fn place_all(s: &RecordingThreadPatch, base: usize, threads: usize, kinds: Optio
         ],
     )?;
     unsafe { coroq_loader::patch_all(&edits) }.map_err(|e| e.to_string())
+}
+
+fn kinds_kept(s: &RecordingThreadPatch, kinds: Option<u32>) -> Result<u32, String> {
+    let asked = kinds.or_else(|| title_kinds(s.async_kinds.old)).ok_or(OTHER_KINDS)?;
+    let (kept, refused) = (asked & s.lent.safe, asked & !s.lent.safe);
+    if refused != 0 {
+        tracing::warn!(
+            "recording threads: {LENT} leaves out the kinds of work {refused:#x}: phases that get no context ask for them or wait for \
+             them, and the title would stand still"
+        );
+    }
+    if kept == 0 {
+        return Err(format!("{LENT} is left without a kind of work"));
+    }
+    Ok(kept)
 }
 
 pub(in crate::hooks::subrender) fn install(
@@ -462,6 +495,7 @@ pub(in crate::hooks::subrender) fn install(
     if super::split::placed() {
         return Err("the lighting is split in parts".to_owned());
     }
+    let kinds = kinds_kept(s, kinds)?;
     let lender = Lender::of(s, base, threads);
     let most = lender.most;
     LENDER.set(lender).map_err(|_| "async contexts are already lent".to_owned())?;
@@ -469,8 +503,7 @@ pub(in crate::hooks::subrender) fn install(
     ON.store(true, Release);
     tracing::info!(
         "recording threads: async compute on beside {threads} threads, {most} contexts lent to the phases that use them, kinds of \
-         work {} ({LENT})",
-        kinds.map_or_else(|| "as the title has them".to_owned(), |kinds| format!("{kinds:#x} only"))
+         work {kinds:#x} only ({LENT})"
     );
     Ok(())
 }
@@ -514,7 +547,7 @@ mod tests {
     fn every_place_holds_the_title_s_code_and_aims_where_it_is_read() {
         let s = table();
         let t = &s.lent;
-        for site in [&t.tags, &t.created, &s.async_compute, &s.async_kinds] {
+        for site in [&t.tags, &t.created, &t.kinds_added, &s.async_compute, &s.async_kinds] {
             title_image::assert_holds(site.rva, site.old);
         }
         for call in [&t.create, &t.queue, &t.copy] {
@@ -528,6 +561,7 @@ mod tests {
         assert_eq!(title_image::aims_at(s.async_compute.rva, s.async_compute.old, 2, 1), t.switch);
         assert_eq!(t.switch, SWITCH);
         assert_eq!(title_image::aims_at(s.async_kinds.rva, s.async_kinds.old, 7, 0) + 4, t.frame_kinds);
+        assert_eq!(title_image::aims_at(t.kinds_added.rva, t.kinds_added.old, 2, 1) + 4, t.frame_kinds);
         title_image::assert_holds(0x262_9530, &[0x31, 0xC0, 0x80, 0x3D]);
         title_image::assert_aims(&[(t.switch, 0x262_9534, 1), (t.frame_kinds, 0x262_9543, 0)]);
     }
@@ -550,6 +584,64 @@ mod tests {
     }
 
     #[test]
+    fn no_phase_waits_without_a_context_for_the_kinds_that_are_safe() {
+        const WAITS: [(usize, u32); 13] = [
+            (0x15B_4AB0, 0x824E),
+            (0xCE_F7F0, 0x6A02),
+            (0x130_4DE0, 0x4402),
+            (0x6B_6710, 0x47),
+            (0xD2_9A00, 0x46),
+            (0xC4_CE60, 0x246),
+            (0xA8_DD10, 0x202),
+            (0x93_CD10, 0x42),
+            (0xD3_AC70, 0xA2),
+            (0x47_DF70, 0x2),
+            (0x7E_8BF0, 0x800),
+            (0x32B_1100, 0x20),
+            (0x111_C550, 0x2),
+        ];
+        let s = table();
+        let stuck = |kinds: u32| {
+            WAITS.iter().any(|&(rva, waits)| {
+                let (_, own) = s.lent.phases.iter().find(|&&(known, _)| known == rva).unwrap();
+                waits & kinds != 0 && !gets_one(*own, kinds)
+            })
+        };
+        let title = title_kinds(s.async_kinds.old).unwrap();
+        assert_eq!((title, title & s.lent.safe), (0xDE4F, s.lent.safe));
+        assert_eq!((0..=title).filter(|kinds| kinds & !s.lent.safe == 0 && stuck(*kinds)).count(), 0);
+        for kind in [0x1, 0x2, 0x20, 0x40, 0x200, 0x800, 0x2000, 0x4000] {
+            assert!(stuck(kind) && kind & s.lent.safe == 0, "{kind:#x}");
+        }
+        assert!(stuck(title) && stuck(0xDE0F) && stuck(0x5C00));
+        assert_eq!(title_kinds(s.async_compute.old), None);
+    }
+
+    #[test]
+    fn only_the_kinds_that_are_safe_are_kept() {
+        let kept = |kinds| kinds_kept(table(), kinds).ok();
+        assert_eq!([None, Some(0xDE0F), Some(0x404), Some(0x8042)].map(kept), [0x840C, 0x840C, 0x404, 0x8000].map(Some));
+        assert_eq!([0x1, 0x2, 0x40, 0x5842].map(|kinds| kept(Some(kinds))), [None; 4]);
+    }
+
+    #[test]
+    fn the_title_adds_no_kind_to_those_that_are_kept() {
+        const MOVES_ON: usize = 9;
+        let old = table().lent.kinds_added.old;
+        let left = |old: &[u8], kinds: u32| {
+            let mut code = [old, &[0x8B, 0x05, 3, 0, 0, 0, 0xC3, 0, 0][..], &kinds.to_le_bytes()].concat();
+            code[2..6].copy_from_slice(&(MOVES_ON as i32).to_le_bytes());
+            let run: extern "system" fn() -> u32 = unsafe { std::mem::transmute(title_image::runnable(&code)) };
+            run()
+        };
+        assert_eq!([0x840C, 0xDE4F].map(|kinds| left(old, kinds)), [0x844E, 0xDE4F]);
+        for kinds in [0x840C, 0x404, 0x8000, 0x40, 0x2, 0xDE4F] {
+            assert_eq!(left(&with_none_added_but(old, kinds).unwrap(), kinds), kinds, "{kinds:#x}");
+        }
+        assert_eq!(with_none_added_but(table().async_kinds.old, 0x840C), None);
+    }
+
+    #[test]
     fn everything_is_placed_or_nothing_is() {
         let s = table();
         let t = &s.lent;
@@ -562,6 +654,7 @@ mod tests {
             (t.copy.rva, &t.copy.bytes),
             (s.async_compute.rva, &off),
             (s.async_kinds.rva, s.async_kinds.old),
+            (t.kinds_added.rva, t.kinds_added.old),
         ];
         let pages: Vec<_> = sites
             .iter()
@@ -585,20 +678,21 @@ mod tests {
             *other.last_mut().unwrap() ^= 0xFF;
             title_image::write(base + rva, &other);
             let before = held();
-            assert!(place_all(s, base, 8, Some(0x40)).is_err(), "title+{rva:#x}");
+            assert!(place_all(s, base, 8, 0x40).is_err(), "title+{rva:#x}");
             assert_eq!(held(), before, "title+{rva:#x}");
         }
         title();
-        place_all(s, base, 8, Some(0x40)).unwrap();
+        place_all(s, base, 8, 0x40).unwrap();
         let now = held();
         assert_eq!(now[0], [&t.tags.old[..6], &[0x38]].concat());
         assert_eq!(now[2], GO_ON);
         assert_eq!(now[5], s.async_compute.old);
         assert_eq!(now[6], with_kinds_only(s.async_kinds.old, 0x40).unwrap());
+        assert_eq!(now[7], [&t.kinds_added.old[..6], &[0x40]].concat());
         for k in [1, 3, 4] {
             assert!(now[k][0] == 0xE8 && now[k] != sites[k].1);
         }
-        assert!(place_all(s, base, 8, None).is_err());
+        assert!(place_all(s, base, 8, 0x40).is_err());
         assert_eq!(held(), now);
     }
 

@@ -64,16 +64,16 @@ fn the_items_move_to_the_card_and_the_lists_of_free_ones_to_memory_of_their_own(
     let title = Title::new(&pools, &laid, &beside);
     let image = title.image.as_ptr() as usize;
     let mut told = Vec::new();
-    let refused = |at: usize, len: usize, items: &[Items]| {
-        told.push((at, len, items.to_vec()));
+    let refused = |at: usize, len: usize, items: &[Items], used: &[usize]| {
+        told.push((at, len, items.to_vec(), used.to_vec()));
         false
     };
     unsafe { handed_over(&pools, image, (DATA, LEN), refused, [on_card, links]) };
-    assert_eq!(told, [(DATA, LEN, laid.to_vec())]);
+    assert_eq!(told, [(DATA, LEN, laid.to_vec(), vec![0x77; laid.len()])]);
     let as_made = Title::new(&pools, &laid, &beside);
     assert_eq!(title.records, as_made.records, "refused: nothing moves");
     assert_eq!(title.get(pools.beside + 8), DATA + 0x500);
-    unsafe { handed_over(&pools, image, (DATA, LEN), |_, _, _| true, [on_card, links]) };
+    unsafe { handed_over(&pools, image, (DATA, LEN), |_, _, _, _| true, [on_card, links]) };
     for (record, items) in title.records.iter().zip(&laid) {
         assert_eq!(record[1] as usize, on_card(items.at), "where the card reads them and the title writes them");
         assert_eq!(record[2] as usize, links(items.at), "where the title keeps the number of the next free one");
@@ -82,7 +82,7 @@ fn the_items_move_to_the_card_and_the_lists_of_free_ones_to_memory_of_their_own(
     }
     let there = [0, 1, 2, 5].map(|kind| title.get(pools.beside + 8 * kind));
     assert_eq!(there, [0, on_card(DATA + 0x500), 0, 0x9000_0000], "only what lies in the data moves");
-    unsafe { handed_over(&pools, image, (0, LEN), |_, _, _| panic!("there are no data yet"), [on_card, links]) };
+    unsafe { handed_over(&pools, image, (0, LEN), |_, _, _, _| panic!("there are no data yet"), [on_card, links]) };
 }
 
 #[repr(C)]

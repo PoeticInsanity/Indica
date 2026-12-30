@@ -1,7 +1,9 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use coroq_gpu::presentation::upscale::nr;
+use coroq_gpu::presentation::framegen::unlocker;
+use coroq_gpu::presentation::middle_image::{self, Player};
+use coroq_gpu::presentation::upscale::{int8, nr, rr::beer};
 use serde_json::{Map, Value};
 use std::sync::{Mutex, OnceLock};
 
@@ -10,6 +12,8 @@ pub(super) enum Card {
     Any,
     Amd,
     Nvidia,
+    Rtx,
+    Rtx20And30,
     Rtx40And50,
 }
 
@@ -21,6 +25,12 @@ pub(super) struct Switch {
     pub card: Card,
 }
 
+pub(super) const LIGHTER_DLSS: &str = "dlss_int8";
+pub(super) const EXTRA_IMAGE: &str = "middle_image";
+pub(super) const EXTRA_IMAGE_STEPS: &str = "middle_image_steps";
+pub(super) const UNLOCKER_VERSION: &str = "mfg_unlocker_version";
+pub(super) const FOR_RECONSTRUCTION: &str = "rr_reflections";
+pub(super) const GRAIN_FILTER: &str = "rr_grain_filter";
 const ON_OFF: [&str; 2] = ["off", "on"];
 const KEPT_ON: [&str; 2] = ["on", "off"];
 const AUTO_ON_OFF: [&str; 3] = ["auto", "on", "off"];
@@ -38,13 +48,27 @@ const fn kept_on(key: &'static str, env: &'static str, card: Card) -> Switch {
     Switch { key, env, words: &KEPT_ON, values: &[None, Some("0")], card }
 }
 
-pub(super) const SWITCHES: [Switch; 76] = [
+pub(super) const SWITCHES: [Switch; 83] = [
     Switch {
         key: "dlss_nr",
         env: "COROQ_DLSS_NR",
         words: &["off", "auto", "on"],
         values: &[None, Some("auto"), Some("1")],
         card: Card::Rtx40And50,
+    },
+    Switch {
+        key: EXTRA_IMAGE,
+        env: "COROQ_MIDDLE_IMAGE",
+        words: &AUTO_ON_OFF,
+        values: &[None, Some("1"), Some("0")],
+        card: Card::Any,
+    },
+    Switch {
+        key: EXTRA_IMAGE_STEPS,
+        env: "COROQ_MIDDLE_IMAGE_LEAST_STEPS",
+        words: &["24", "20", "30", "35", "40"],
+        values: &[None, Some("20"), Some("30"), Some("35"), Some("40")],
+        card: Card::Any,
     },
     kept_on("render_grid", "COROQ_RENDER_GRID", Card::Any),
     kept_on("menu_fg_pause", "COROQ_MENU_FG_PAUSE", Card::Any),
@@ -136,12 +160,13 @@ pub(super) const SWITCHES: [Switch; 76] = [
         card: Card::Nvidia,
     },
     Switch {
-        key: "rr_reflections",
-        env: "COROQ_RR_RT_BLEND",
-        words: &["title", "strip", "raw"],
-        values: &[None, Some("strip"), Some("raw")],
+        key: FOR_RECONSTRUCTION,
+        env: beer::SETTING,
+        words: &["title", "strip", "raw", beer::WORD],
+        values: &[None, Some("strip"), Some("raw"), Some(beer::WORD)],
         card: Card::Nvidia,
     },
+    opt_in(GRAIN_FILTER, beer::AVERAGE, Card::Nvidia),
     Switch {
         key: "rr_model",
         env: "COROQ_RR_PRESET",
@@ -158,7 +183,9 @@ pub(super) const SWITCHES: [Switch; 76] = [
         card: Card::Any,
     },
     opt_in("gi_ultra", "COROQ_RT_GI_ULTRA", Card::Any),
+    opt_in("gi_hold", "COROQ_GI_HOLD", Card::Any),
     opt_in("full_reflections", "COROQ_RT_SPECULAR_FULL", Card::Any),
+    opt_in("sun_shadow_full", "COROQ_SUN_SHADOW_FULL", Card::Any),
     opt_in("rt_experimental", "COROQ_RT_EXPERIMENTAL", Card::Any),
     Switch {
         key: "rt_probes",
@@ -325,6 +352,20 @@ pub(super) const SWITCHES: [Switch; 76] = [
     kept_on("mouse_raw_reclaim", "COROQ_MOUSE_RAW_RECLAIM", Card::Any),
     kept_on("vehicle_right_click", "COROQ_VEHICLE_RIGHT_CLICK_FREE", Card::Any),
     kept_on("cutscene_bars", "COROQ_CUTSCENE_BARS", Card::Any),
+    Switch {
+        key: LIGHTER_DLSS,
+        env: "COROQ_DLSS_INT8",
+        words: &["off", "precision", "performance"],
+        values: &[None, Some("precision"), Some("performance")],
+        card: Card::Rtx20And30,
+    },
+    Switch {
+        key: UNLOCKER_VERSION,
+        env: unlocker::RELEASE_SWITCH,
+        words: &["auto", unlocker::RELEASES[0], unlocker::RELEASES[1], unlocker::OWN],
+        values: &[None, Some(unlocker::RELEASES[0]), Some(unlocker::RELEASES[1]), Some(unlocker::OWN)],
+        card: Card::Rtx,
+    },
 ];
 
 pub(super) const COUNT: usize = SWITCHES.len();
@@ -359,7 +400,7 @@ pub(super) fn of(key: &str) -> Option<usize> {
 }
 
 pub(super) fn live(key: &str) -> bool {
-    key.starts_with("dlss_nr") && of(key).is_some()
+    (key.starts_with("dlss_nr") || matches!(key, LIGHTER_DLSS | EXTRA_IMAGE | EXTRA_IMAGE_STEPS | GRAIN_FILTER)) && of(key).is_some()
 }
 
 fn word_of(sw: &Switch, v: &Value) -> Option<usize> {
@@ -373,6 +414,53 @@ pub(super) fn picks_of(fields: &Map<String, Value>) -> Picks {
         picks[at] = fields.get(sw.key).and_then(|v| word_of(sw, v)).unwrap_or(0) as u8;
     }
     picks
+}
+
+fn said_by(sw: &Switch, variable: &str) -> Option<usize> {
+    let said = variable.trim().to_ascii_lowercase();
+    let word = |word: &str| sw.words.iter().position(|w| w.trim_end_matches('%') == word);
+    let value = sw.values.iter().position(|value| value.is_some_and(|value| value == said));
+    value.or_else(|| word(&said)).or_else(|| match said.as_str() {
+        "1" | "true" | "yes" => word("on"),
+        "0" | "false" | "no" => word("off"),
+        _ => None,
+    })
+}
+
+fn by_hand(sw: &Switch, var: impl Fn(&str) -> Option<String>) -> Option<(&'static str, String)> {
+    let release = || Some((unlocker::SWITCH, unlocker::release_named(&var(unlocker::SWITCH)?)?.to_owned()));
+    let raw_rays = || {
+        let on = beer::by_hand(var(beer::SWITCH).as_deref())?;
+        let other = || var(sw.env).is_some_and(|word| !word.trim().is_empty() && !word.trim().eq_ignore_ascii_case(beer::WORD));
+        (on || !other()).then(|| (beer::SWITCH, if on { beer::WORD } else { sw.words[0] }.to_owned()))
+    };
+    let named = match sw.key {
+        UNLOCKER_VERSION => release(),
+        FOR_RECONSTRUCTION => raw_rays(),
+        GRAIN_FILTER => {
+            let on = beer::by_hand(var(sw.env).as_deref());
+            on.map(|on| (sw.env, ON_OFF[usize::from(on)].to_owned()))
+        }
+        _ => None,
+    };
+    named.or_else(|| Some((sw.env, var(sw.env)?))).filter(|(_, value)| !value.trim().is_empty())
+}
+
+fn set_by_hand(mut picks: Picks, forced: impl Fn(usize) -> bool, var: impl Fn(&str) -> Option<String>) -> Picks {
+    for (at, sw) in SWITCHES.iter().enumerate().filter(|&(at, _)| forced(at)) {
+        if let Some(k) = by_hand(sw, &var).and_then(|(_, value)| said_by(sw, &value)) {
+            picks[at] = k as u8;
+        }
+    }
+    picks
+}
+
+fn variable(env: &str) -> Option<String> {
+    std::env::var(env).ok()
+}
+
+pub(super) fn in_effect(fields: &Map<String, Value>) -> Picks {
+    set_by_hand(picks_of(fields), forced, variable)
 }
 
 pub(super) fn take(fields: &mut Map<String, Value>, mut refused: impl FnMut(&str, &Value)) {
@@ -393,7 +481,7 @@ pub(super) fn field(at: usize, k: usize) -> Option<(&'static str, Value)> {
 }
 
 struct Start {
-    forced: [bool; COUNT],
+    forced: [Option<&'static str>; COUNT],
     picks: Picks,
 }
 
@@ -403,18 +491,30 @@ fn is_set(env: &str) -> bool {
     std::env::var_os(env).is_some_and(|v| !v.to_string_lossy().trim().is_empty())
 }
 
+fn given_by(picks: &Picks, set: impl Fn(&str) -> bool) -> Vec<(&'static str, &'static str)> {
+    let told_at_the_start = |at: usize| match SWITCHES[at].key {
+        EXTRA_IMAGE => !turned_off(picks, at),
+        key => matches!(key, EXTRA_IMAGE_STEPS | GRAIN_FILTER),
+    };
+    let decided = |sw: &Switch| set(sw.env) || sw.key == FOR_RECONSTRUCTION && set(beer::SWITCH);
+    let here = SWITCHES.iter().enumerate().filter(|&(at, sw)| !decided(sw) && !told_at_the_start(at));
+    here.filter_map(|(at, sw)| Some((sw.env, (*sw.values.get(usize::from(picks[at]))?)?))).collect()
+}
+
 pub fn export() {
     START.get_or_init(|| {
-        let picks = super::graphics::read_fields().map(|f| picks_of(&f)).unwrap_or_default();
-        let mut forced = [false; COUNT];
-        for (at, sw) in SWITCHES.iter().enumerate() {
-            forced[at] = is_set(sw.env);
-            if forced[at] {
-                continue;
-            }
-            if let Some(Some(value)) = sw.values.get(usize::from(picks[at])) {
-                unsafe { std::env::set_var(sw.env, value) };
-            }
+        let fields = super::graphics::read_fields();
+        let picks = fields.as_ref().map(picks_of).unwrap_or_default();
+        middle_image::starts_with(super::graphics::extra_frames_at_start(fields.as_ref()));
+        let forced = std::array::from_fn(|at| by_hand(&SWITCHES[at], variable).map(|(env, _)| env));
+        for (env, value) in given_by(&picks, is_set) {
+            unsafe { std::env::set_var(env, value) };
+        }
+        if let Some(steps) = extra_image_steps(&picks, |at| forced[at].is_some()) {
+            middle_image::leaves_at_least(steps);
+        }
+        if let Some(on) = grain_filter(&picks, |at| forced[at].is_some()) {
+            beer::average(on);
         }
         Start { forced, picks }
     });
@@ -427,9 +527,49 @@ fn taken() -> std::sync::MutexGuard<'static, Option<Picks>> {
 }
 
 pub(super) fn adopt(fields: &Map<String, Value>) {
-    let picks = picks_of(fields);
+    let picks = in_effect(fields);
     *taken() = Some(picks);
-    nr::choose(neural_rendering(&picks, forced, |env| std::env::var(env).ok()));
+    nr::choose(neural_rendering(&picks, forced, variable));
+    if let Some(choice) = lighter_dlss(&picks, forced) {
+        int8::choose(choice);
+    }
+    if let Some(to) = extra_image(&picks, forced) {
+        middle_image::turn(to);
+    }
+    if let Some(steps) = extra_image_steps(&picks, forced) {
+        middle_image::leaves_at_least(steps);
+    }
+    if let Some(on) = grain_filter(&picks, forced) {
+        beer::average(on);
+    }
+}
+
+fn grain_filter(picks: &Picks, forced: impl Fn(usize) -> bool) -> Option<bool> {
+    let at = of(GRAIN_FILTER).filter(|&at| !forced(at))?;
+    Some(!turned_off(picks, at))
+}
+
+fn extra_image(picks: &Picks, forced: impl Fn(usize) -> bool) -> Option<Player> {
+    let at = of(EXTRA_IMAGE).filter(|&at| !forced(at))?;
+    Some(match SWITCHES[at].words[usize::from(picks[at])] {
+        "off" => Player::Never,
+        "on" => Player::Always,
+        _ => Player::Auto,
+    })
+}
+
+fn extra_image_steps(picks: &Picks, forced: impl Fn(usize) -> bool) -> Option<u32> {
+    let at = of(EXTRA_IMAGE_STEPS).filter(|&at| !forced(at))?;
+    SWITCHES[at].words[usize::from(picks[at])].parse().ok()
+}
+
+fn turned_off(picks: &Picks, at: usize) -> bool {
+    SWITCHES[at].words[usize::from(picks[at])] == "off"
+}
+
+fn lighter_dlss(picks: &Picks, forced: impl Fn(usize) -> bool) -> Option<int8::Choice> {
+    let at = of(LIGHTER_DLSS).filter(|&at| !forced(at))?;
+    int8::Choice::of_word(SWITCHES[at].words[usize::from(picks[at])])
 }
 
 fn neural_rendering(
@@ -444,10 +584,11 @@ fn neural_rendering(
 }
 
 pub(super) fn in_force(mut start: Picks) -> Picks {
-    if let Some(taken) = *taken() {
-        for (at, _) in SWITCHES.iter().enumerate().filter(|(_, sw)| live(sw.key)) {
-            start[at] = taken[at];
-        }
+    let Some(taken) = *taken() else { return start };
+    let at_once = super::menu::model::acts_at_once();
+    let goes_off = |at: usize, key: &str| key == EXTRA_IMAGE && turned_off(&taken, at);
+    for (at, _) in SWITCHES.iter().enumerate().filter(|(at, sw)| at_once(sw.key) || goes_off(*at, sw.key)) {
+        start[at] = taken[at];
     }
     start
 }
@@ -458,8 +599,8 @@ pub fn report() {
     let mut kept = Vec::new();
     for (at, sw) in SWITCHES.iter().enumerate() {
         let k = usize::from(start.picks[at]);
-        if start.forced[at] {
-            kept.push(sw.env);
+        if let Some(by) = start.forced[at] {
+            kept.push(by);
         } else if k != 0 {
             taken.push(format!("{}={}", sw.key, sw.words[k]));
         }
@@ -469,10 +610,15 @@ pub fn report() {
         set_by_variable = %if kept.is_empty() { "none".to_owned() } else { kept.join(", ") },
         "graphics: the engine switches of graphics.json taken at the start"
     );
+    middle_image::by_gain();
+}
+
+pub(super) fn forced_by(at: usize) -> Option<&'static str> {
+    START.get().map_or_else(|| by_hand(SWITCHES.get(at)?, variable).map(|(env, _)| env), |start| start.forced[at])
 }
 
 pub(super) fn forced(at: usize) -> bool {
-    START.get().map_or_else(|| SWITCHES.get(at).is_some_and(|sw| is_set(sw.env)), |s| s.forced[at])
+    forced_by(at).is_some()
 }
 
 #[cfg(test)]

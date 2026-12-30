@@ -4,11 +4,22 @@
 
 Tout ce que le lanceur mesure est dans l'onglet **Performances** de la page d'un jeu : les chiffres du jeu en cours, le benchmark et ses mesures, deux mesures côte à côte, et les parties passées.
 
-**Sur cette page :** [En direct](#en-direct) · [Le benchmark](#le-benchmark) · [Lancer une mesure](#lancer-une-mesure) · [Pendant la mesure](#pendant-la-mesure) · [Mesures](#mesures) · [Une mesure](#une-mesure) · [Régularité des images](#régularité-des-images) · [Comparer deux mesures](#comparer-deux-mesures) · [Comparer des paramètres](#comparer-des-paramètres) · [Captures d'écran](#captures-d-écran) · [Parties](#parties) · [Vos résultats restent sur ce PC](#vos-résultats-restent-sur-ce-pc) · [Quand une mesure s'arrête](#quand-une-mesure-s-arrête)
+**Sur cette page :** [Performance en un coup d’œil](#performance-en-un-coup-dœil) · [En direct](#en-direct) · [Le benchmark](#le-benchmark) · [Lancer une mesure](#lancer-une-mesure) · [Pendant la mesure](#pendant-la-mesure) · [Mesures](#mesures) · [Une mesure](#une-mesure) · [Régularité des images](#régularité-des-images) · [Comparer deux mesures](#comparer-deux-mesures) · [Comparer des paramètres](#comparer-des-paramètres) · [Captures d'écran](#captures-d-écran) · [Parties](#parties) · [Vos résultats restent sur ce PC](#vos-résultats-restent-sur-ce-pc) · [Quand une mesure s'arrête](#quand-une-mesure-s-arrête)
+
+## Performance en un coup d’œil
+
+En haut de l’onglet **Performances**, **Performance en un coup d’œil** résume les choix actuels avant toute mesure :
+
+- **Génération d’images** — activée ou désactivée, avec son générateur et son multiplicateur.
+- **Voie active** — comment les images générées atteignent l’affichage (par exemple NGX direct, FSR, XeSS ou désactivée) ; une voie non officielle est nommée comme telle.
+- **Mémoire vidéo** — le budget et le total de la carte que le panneau peut établir, avec l’estimation pour les réglages actuels.
+- **Dernière observation** — la plus forte utilisation de mémoire vidéo vue lors de la dernière session, lorsqu’elle a été enregistrée ; sinon le panneau dit qu’aucune observation n’existe encore.
+
+L’indication en dessous précise que le panneau vient des réglages actuels et des capacités de la dernière session, et qu’il change avec la carte ou les réglages. Si la carte est inconnue ou qu’un chiffre manque, le panneau le dit au lieu d’afficher une valeur. Le panneau reste en haut de chaque vue de Performances.
 
 ## En direct
 
-**En direct** passe en premier quand le jeu tourne, et n'existe qu'à ce moment-là. Il montre dans la fenêtre du lanceur les chiffres du panneau en jeu, pour un second écran : les FPS, le graphique des temps par image sur la dernière minute ou les dix dernières, et ce que font le processeur, la carte graphique et leur mémoire. Ce qui limite les FPS est en orange. Les 1 % et 0,1 % low portent sur les mille dernières images, dix secondes au moins.
+**En direct** passe en premier quand le jeu tourne, et n'existe qu'à ce moment-là. Il montre dans la fenêtre du lanceur les chiffres du panneau en jeu, pour un second écran : les FPS, la latence, le graphique des temps par image sur la dernière minute ou les dix dernières, et ce que font le processeur, la carte graphique et leur mémoire. Ce qui limite les FPS est en orange. Les 1 % et 0,1 % low portent sur les mille dernières images, dix secondes au moins.
 
 Le panneau en jeu n'a pas besoin d'être affiché. Le jeu n'envoie ces chiffres que lorsque cette vue est à l'écran : rien n'est calculé quand l'onglet est caché ou la fenêtre réduite. Pendant un benchmark, la carte de la mesure la remplace. Un jeu lancé avant une mise à jour de Indica peut ne pas envoyer ses chiffres : la vue le dit alors, et F9 les affiche dans le jeu.
 
@@ -35,10 +46,10 @@ La durée vient des mesures précédentes de ce PC dès qu'il en a. Une ligne av
 | Paramètres | Ce que la mesure utilise |
 | --- | --- |
 | **Les vôtres** | les paramètres du jeu tels que vous les avez faits |
-| **Test GPU** | les mêmes sur chaque PC : 4K native, ray tracing là où la carte le permet, ni mise à l'échelle ni limite de FPS |
-| **Test CPU** | les mêmes sur chaque PC : 1280 × 720, mise à l'échelle en Performance (DLSS sur une carte RTX, FSR sinon), ray tracing désactivé, sans limite de FPS |
+| **Test GPU** | 4K native, calculée et affichée en 3840 × 2160, ray tracing là où la carte le permet, ni mise à l'échelle ni limite de FPS |
+| **Test CPU** | 1280 × 720, mise à l'échelle en Performance (DLSS sur une carte RTX, FSR sinon), ray tracing désactivé, sans limite de FPS |
 
-**Test GPU** et **Test CPU** tournent en Series X, sans génération d'images, Reflex coupé, sur une copie de vos paramètres : les vôtres reviennent à la partie suivante. Si le jeu est en Series S, ses shaders de Series X doivent être prêts aussi : le launcher le dit avant la mesure.
+**Test GPU** et **Test CPU** tournent en Series X, sans génération d'images, images rendues en plus ni Ray Reconstruction, Reflex coupé, avec des paramètres à eux : les vôtres reviennent à la partie suivante. Ce qui n'est pas nommé ici est aux valeurs par défaut de Indica, quoi que vous ayez choisi ; seuls la langue, le son et l'écran restent les vôtres. Trois choses dépendent encore de la carte : le ray tracing, la mise à l'échelle du test CPU et la mémoire de streaming, que le launcher choisit pour la carte. Si le jeu est en Series S, ses shaders de Series X doivent être prêts aussi : le launcher le dit avant la mesure.
 
 ## Pendant la mesure
 
@@ -54,7 +65,7 @@ La durée vient des mesures précédentes de ce PC dès qu'il en a. Une ligne av
 
 **Mesures** liste celles de ce PC, la plus récente en premier, avec le graphique de celles qui ont les paramètres de la dernière.
 
-- Les mesures d'un même jour, aux mêmes paramètres, avec la même carte et le même pilote, sont groupées, avec leur moyenne et leur écart. Un signe ambre marque un groupe dont les mesures sont trop différentes pour que la moyenne soit fiable.
+- Les mesures d'un même jour, aux mêmes paramètres, avec la même version, la même carte et le même pilote, sont groupées, avec leur moyenne et leur écart. Un signe ambre marque un groupe dont les mesures sont trop différentes pour que la moyenne soit fiable.
 - Une série, une comparaison de paramètres et les balayages de la [ligne de commande](cli.fr.md) et des agents IA sont aussi des groupes. Cliquez sur le titre d'un groupe pour l'ouvrir.
 - Cochez deux mesures, puis **Comparer les deux**.
 - Les mesures interrompues restent cachées jusqu'à **Afficher les interrompues**.
@@ -64,19 +75,21 @@ La durée vient des mesures précédentes de ce PC dès qu'il en a. Une ligne av
 
 | Chiffre | Sens |
 | --- | --- |
-| **FPS rendus** | les images calculées par le jeu lui-même, par seconde |
+| **FPS rendus** | les images rendues par seconde : celles du jeu et celles de [Indica Flow](f10-graphics.fr.md) |
 | **FPS affichés** | avec la génération d'images, les images montrées par seconde |
-| **Régularité des images** | avec la génération d'images, si elles arrivent à intervalles égaux, [plus bas](#régularité-des-images) |
-| **1 % low**, **0,1 % low** | la fréquence des images les plus lentes |
+| **Régularité des images** | avec la génération d'images ou Indica Flow, si les images arrivent à intervalles égaux, [plus bas](#régularité-des-images) |
+| **1 % low**, **0,1 % low** | la fréquence des images rendues les plus lentes, celles de Indica Flow comprises |
 | **Images de plus de 100 ms** | les saccades que l'on voit, avec la plus longue |
 
-Sous **FPS rendus**, l'écart avec la mesure précédente aux mêmes paramètres, avec la même carte et le même pilote, ou « comme la précédente » quand il est plus petit que l'écart entre deux mesures identiques (1 % après un tour de chauffe, 3 % sans lui).
+Avec Indica Flow, la carte graphique redessine la scène du jeu, un demi-pas plus loin ; elle n'invente pas une image à partir de deux autres, comme la génération d'images. Le jeu garde son propre rythme : 80 FPS dont 40 par Indica Flow, c'est un jeu qui tourne à 40. **Indica Flow dans F9**, dans les paramètres du [panneau](f10-overlay.fr.md), montre sa part ici aussi : sous le chiffre, dans la liste, dans Comparer et dans le résumé copié. L'export et les fichiers de résultats la donnent toujours.
+
+Sous **FPS rendus**, l'écart avec la mesure précédente aux mêmes paramètres, avec la même version, la même carte et le même pilote, ou « comme la précédente » quand il est plus petit que l'écart entre deux mesures identiques (1 % après un tour de chauffe, 3 % sans lui).
 
 **Temps par image** montre chaque zone, avec ses FPS et ce qui les limitait : la carte graphique, le processeur, la VRAM, la mémoire vive (RAM) ou la limite de FPS. Pointez la courbe pour la lire. **Paramètres** et **Conditions** disent avec quoi la mesure a été faite : parcours, version, pilote, fréquence du GPU, pic de mémoire vidéo, autres programmes, mode d'alimentation. La fréquence du GPU ne se lit que sur les cartes NVIDIA ; ce qui ne se lit pas est laissé de côté.
 
 Une ligne avertit quand les shaders n'étaient pas prêts, quand certains ont été compilés pendant la mesure, ou quand le pilote ou d'autres programmes étaient occupés : refaites-la.
 
-Le p95 et le p99 des temps par image sont dans le résumé copié et dans l'export.
+Le p95 et le p99 des temps par image sont dans le résumé copié et dans l'export. Quand Indica Flow a tourné, l'export donne les deux : `fps_mean` pour les images du jeu, `rendered_fps` pour toutes.
 
 **Copier le résumé** et **Ouvrir le dossier de la mesure** sont dans le menu de la mesure. La note est sous la mesure et se change à tout moment ; une série ou une comparaison a une seule note pour toutes ses mesures.
 
@@ -96,7 +109,9 @@ Le plus petit et le plus grand de ces intervalles sont sous le chiffre.
 
 ## Comparer deux mesures
 
-**Comparer** met deux mesures complètes côte à côte, A et B, avec l'écart de chaque chiffre, en points pour la régularité : en vert ou en rouge quand il est réel, en gris quand il est plus petit que l'écart entre deux mesures identiques. Dessous, ce qui change (paramètres, pilote, version, note), puis chaque zone.
+**Comparer** met deux mesures complètes côte à côte, A et B, avec l'écart de chaque chiffre, en points pour la régularité : en vert ou en rouge quand il est réel, en gris quand il est plus petit que l'écart entre deux mesures identiques. Dessous, ce qui change (paramètres, résolution vraiment calculée, pilote, version, note), puis chaque zone. Quand Indica Flow ne tournait que dans l'une des deux, il est parmi ce qui change ; avec **Indica Flow dans F9**, une ligne dit laquelle.
+
+Une mesure faite par une version qui ne notait pas tous les paramètres n'est jamais dite aux mêmes paramètres qu'une autre : Comparer dit qu'une partie est inconnue, et elle n'est pas groupée.
 
 Quand les deux mesures ont des captures d'écran des mêmes endroits, elles suivent par paires. **Comparer à l'aveugle** en montre deux, à gauche et à droite dans un ordre tiré au sort, et demande laquelle vous préférez ; les paramètres s'affichent après la réponse. Les votes sont gardés avec les deux mesures, et Comparer les compte.
 
@@ -106,14 +121,14 @@ Quand les deux mesures ont des captures d'écran des mêmes endroits, elles suiv
 2. Pour chacune, choisissez la mise à l'échelle, la génération d'images, le ray tracing et la résolution de sortie.
 3. **Zones** : **2 zones**, assez pour départager des paramètres, ou toutes.
 4. **Lancer la comparaison**. Le lanceur relance le jeu pour chaque configuration.
-5. Le résultat les classe sur les images rendues par le jeu ; les images affichées avec la génération sont à côté.
+5. Le résultat les classe sur les images rendues ; les images affichées avec la génération sont à côté, et celles de Indica Flow avec **Indica Flow dans F9**.
 6. **Appliquer** écrit une configuration dans les paramètres du jeu. D'ici là, les vôtres ne changent pas.
 
 ## Captures d'écran
 
 Au premier passage mesuré de chaque zone, le moteur prend une capture au quart du vol (midi) et aux trois quarts (nuit) : au même endroit sur chaque PC et dans chaque version. Un clic l'agrandit ; **Ouvrir dans la visionneuse** la passe à Windows.
 
-Elles restent dans le dossier de la mesure (`shots\`), ne partent jamais dans un rapport, et le lanceur ne les efface jamais.
+Elles restent dans le dossier de la mesure (`shots\`), et ne partent jamais dans un rapport. Au-delà de 100 mesures ou de 2 Go, le lanceur efface à son démarrage les plus anciennes, captures comprises, jamais une mesure des sept derniers jours : copiez le dossier de celle que vous voulez garder.
 
 ## Parties
 

@@ -11,6 +11,7 @@ use std::os::windows::io::FromRawHandle;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
 
+use coroq_base::disk_stands::{self, Place};
 use coroq_formats::bcpack::{self, Tables};
 use coroq_gpu::diag::lock_waits::{self, Lock};
 use coroq_gpu::diag::turns::Turns;
@@ -2840,6 +2841,7 @@ fn read_from(request: &Request, out: &mut [u8]) -> Result<(), HRESULT> {
         out.copy_from_slice(unsafe { std::slice::from_raw_parts(request.source.cast(), out.len()) });
         return Ok(());
     }
+    disk_stands::here(Place::Reads);
     let entry = &unsafe { &*request.source.cast::<Instance<File>>() }.state;
     let result = match entry.back.file() {
         Some(file) => read_exact_at(file.for_this_thread(), out, request.offset),

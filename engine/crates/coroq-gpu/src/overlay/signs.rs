@@ -117,7 +117,7 @@ fn covered() -> bool {
 }
 
 fn wanted() -> Option<Sign> {
-    if covered() { None } else { Asked::now().first(super::corner_shown()) }
+    if covered() { None } else { Asked::now().first(super::panel_tells()) }
 }
 
 static LIMIT_ON: AtomicBool = AtomicBool::new(false);
@@ -380,6 +380,16 @@ mod tests {
         let limit = Asked { limit: Some("Limited by the processor".to_owned()), ..Asked::default() };
         assert_eq!(limit.first(true), None);
         assert_eq!(Asked { world: Some(3), ..Asked::default() }.first(true), Some(Sign::World(3)));
+    }
+
+    #[test]
+    fn what_the_rate_alone_leaves_out_is_said_beside_it() {
+        let shaders = || Asked { shaders: Some(128), ..Asked::default() };
+        let limit = || Asked { limit: Some("Limited by the processor".to_owned()), ..Asked::default() };
+        for (advanced, rate_alone, said) in [(false, true, true), (true, true, false), (false, false, false), (true, false, false)] {
+            let tells = super::super::tells_more_than_the_rate(advanced, rate_alone);
+            assert_eq!([shaders(), limit()].map(|asked| asked.first(tells).is_some()), [said; 2], "{advanced} {rate_alone}");
+        }
     }
 
     fn play(stage: &mut Stage, from: Instant, steps: std::ops::Range<u64>, wanted: Option<Sign>) -> Vec<(Option<Sign>, f32)> {

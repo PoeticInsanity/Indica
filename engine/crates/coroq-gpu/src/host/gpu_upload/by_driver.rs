@@ -19,7 +19,9 @@ mod window;
 
 const SWITCH: &str = "COROQ_HEAP_BY_DRIVER";
 
-const HEAP: u64 = (182 << 20) + crate::memory::shadow::BELOW;
+const HEAP: u64 = (196 << 20) + crate::memory::shadow::BELOW;
+
+const UNUSED_MOST: u64 = 8 << 20;
 
 const SPARED: u64 = 8 << 20;
 
@@ -246,14 +248,25 @@ pub(super) fn told() -> (&'static str, String) {
 
 pub(crate) fn heap(device: &ID3D12Device, bytes: u64) -> Option<ID3D12Heap> {
     let way = way()?;
-    if let Some(first) = kept().take().filter(|first| first.bytes >= bytes) {
-        return Some(first.heap);
+    let first = kept().take().filter(|first| first.bytes >= bytes);
+    let fits = |first: &Kept| way == Way::Window || first.bytes - bytes <= UNUSED_MOST;
+    if first.as_ref().is_some_and(fits) {
+        return first.map(|first| first.heap);
     }
-    on_the_card(&*driver_of(device)?, way, bytes)
-        .inspect_err(|why| {
-            tracing::warn!("the title's graphics heap: no {} MB more by {}: {why}", bytes >> 20, way.name())
-        })
-        .ok()
+    match on_the_card(&*driver_of(device)?, way, bytes) {
+        Ok(heap) => Some(heap),
+        Err(why) => {
+            let mb = bytes >> 20;
+            match &first {
+                Some(first) => tracing::info!(
+                    "the title's graphics heap: {mb} MB asked, the first one of {} MB serves as it is: {why}",
+                    first.bytes >> 20
+                ),
+                None => tracing::warn!("the title's graphics heap: no {mb} MB more by {}: {why}", way.name()),
+            }
+            first.map(|first| first.heap)
+        }
+    }
 }
 
 pub(crate) fn let_go() {

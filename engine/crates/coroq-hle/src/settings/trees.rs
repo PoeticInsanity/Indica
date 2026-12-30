@@ -186,6 +186,6 @@ mod tests {
     fn a_tree_quality_whose_levels_reach_farther_does_not_wait_for_the_world() {
         assert!(late_with(QUALITY, false) && !late_with(QUALITY, true));
         assert!(late_with(TESSELLATION, false) && late_with(TESSELLATION, true));
-        assert!(!late_with("imposter_quality", false));
+        assert!(!late_with("imposter_detail", false));
     }
 }

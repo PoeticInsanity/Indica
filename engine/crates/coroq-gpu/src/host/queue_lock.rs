@@ -1,20 +1,23 @@
 pub(crate) mod graphics;
 
 use std::cell::Cell;
-use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering::Relaxed};
 use std::sync::{Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant};
+
+use crate::diag::{long_present, long_send};
 
 const PATIENCE: Duration = Duration::from_millis(250);
 
 struct Gate {
     held: Mutex<bool>,
     freed: Condvar,
+    holder: AtomicU32,
 }
 
 impl Gate {
     const fn new() -> Gate {
-        Gate { held: Mutex::new(false), freed: Condvar::new() }
+        Gate { held: Mutex::new(false), freed: Condvar::new(), holder: AtomicU32::new(0) }
     }
 }
 
@@ -82,6 +85,8 @@ impl Turn {
         let started = Instant::now();
         let mut held = gate.held.lock().unwrap_or_else(|e| e.into_inner());
         let mut waited = false;
+        let _part = held.then(|| long_present::inside(long_present::Part::QueueTurn));
+        let _long = held.then(|| long_send::behind(long_send::Call::EveryTurn, gate.holder.load(Relaxed)));
         while *held {
             waited = true;
             let left = PATIENCE.saturating_sub(started.elapsed());
@@ -94,6 +99,7 @@ impl Turn {
             held = gate.freed.wait_timeout(held, left).unwrap_or_else(|e| e.into_inner()).0;
         }
         *held = true;
+        gate.holder.store(long_send::this_thread(), Relaxed);
         if waited {
             WAITED.fetch_add(1, Relaxed);
             WAITED_NS.fetch_add(started.elapsed().as_nanos() as u64, Relaxed);

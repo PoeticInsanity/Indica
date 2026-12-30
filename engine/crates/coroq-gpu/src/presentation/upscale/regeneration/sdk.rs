@@ -214,3 +214,19 @@ pub(super) fn evaluate(
     };
     dispatch(&d.header)
 }
+
+#[cfg(test)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Told {
+    pub frame: u32,
+    pub begins_anew: bool,
+    pub camera_delta: [f32; 3],
+    pub view: [[f32; 4]; 4],
+}
+
+#[cfg(test)]
+pub(super) fn told(header: &Header) -> Told {
+    assert_eq!(header.kind, EFFECT | 0x41);
+    let of = unsafe { &*std::ptr::from_ref(header).cast::<Dispatch>() };
+    Told { frame: of.frame, begins_anew: of.flags & RESET != 0, camera_delta: of.camera_delta, view: of.view }
+}

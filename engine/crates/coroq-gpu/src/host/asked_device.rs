@@ -84,7 +84,7 @@ mod tests {
     use std::process::Command;
 
     use windows::Win32::Graphics::Direct3D::D3D_FEATURE_LEVEL_12_0;
-    use windows::Win32::Graphics::Direct3D12::{D3D12CreateDevice, ID3D12Device, ID3D12Device5, ID3D12DeviceRemovedExtendedData2};
+    use windows::Win32::Graphics::Direct3D12::*;
     use windows::core::Interface;
 
     use super::super::adapter;
@@ -194,6 +194,87 @@ mod tests {
         println!("{told}");
         assert_eq!(state.is_some(), host.device.cast::<ID3D12DeviceRemovedExtendedData2>().is_ok());
         assert_eq!(told.contains("Windows says of the card: "), state.is_some(), "{told}");
+    }
+
+    #[test]
+    fn a_lost_card_says_first_where_it_stopped() {
+        if !alone("a_lost_card_says_first_where_it_stopped", &[(WARP, "1"), (DRED, "0"), ("COROQ_NAME_OBJECTS", "1")]) {
+            return;
+        }
+        let host = crate::host::host().expect("the software card");
+        let commands = [D3D12_AUTO_BREADCRUMB_OP_RESOURCEBARRIER, D3D12_AUTO_BREADCRUMB_OP_DISPATCH, D3D12_AUTO_BREADCRUMB_OP_RESOURCEBARRIER];
+        let left = [(3u32, Some(&host.queues[0])), (0, Some(&host.copy_queue)), (1, Some(&host.queues[0])), (0, None)];
+        let mut nodes: Vec<D3D12_AUTO_BREADCRUMB_NODE> = left
+            .iter()
+            .map(|(done, queue)| D3D12_AUTO_BREADCRUMB_NODE {
+                pCommandQueue: std::mem::ManuallyDrop::new(queue.cloned()),
+                BreadcrumbCount: commands.len() as u32,
+                pLastBreadcrumbValue: done,
+                pCommandHistory: commands.as_ptr(),
+                ..Default::default()
+            })
+            .collect();
+        for n in 1..nodes.len() {
+            nodes[n - 1].pNext = &raw const nodes[n];
+        }
+        let (_lease, small) = host.open_small_list(false).expect("a list of ours");
+        crate::diag::card_time::open_engine_list_timing(&small, false, "layer: a list of the test");
+        let mut name = [0u16; 64];
+        let mut bytes = size_of_val(&name) as u32;
+        unsafe { small.GetPrivateData(&windows::Win32::Graphics::Direct3D::WKPDID_D3DDebugObjectNameW, &mut bytes, Some(name.as_mut_ptr().cast())) }
+            .expect("its name");
+        nodes[1].pCommandListDebugNameW = windows::core::PCWSTR(name.as_ptr());
+        let mut sections = Vec::new();
+        let told = unsafe { host.lists_left(nodes.as_ptr(), &[], None, &mut sections, None, None) };
+        let [barrier, dispatch, _] = commands.map(|op| op.0);
+        let counted = "breadcrumbs of 4 lists: 1 stopped part way (1 on the graphics queue), \
+                       2 not begun (1 on the copy queue, 1 on no queue), 1 done";
+        let stopped = format!(
+            "a list stopped at command 1 of 3 (op {dispatch}) on the graphics queue, \
+             commands 1..2 between its barriers:; command 1 (op {dispatch}): no marker"
+        );
+        let [copy, none] = ["the copy queue", "no queue"].map(|queue| format!("a list not begun, of 3 commands (op {barrier} first), on {queue}"));
+        let copy = format!("{copy}, \"layer: a list of the test\"");
+        assert_eq!(told, format!("; {counted}; {stopped}; {copy}; {none}"));
+        let by_queue = [("the graphics queue", " 3/3, 1/3"), ("the copy queue", " 0/3"), ("no queue", " 0/3")];
+        let by_queue = by_queue.map(|(queue, lists)| format!("breadcrumbs on {queue}, commands done of each list:{lists}"));
+        assert_eq!(sections, [vec![counted.to_owned(), stopped, copy, none], by_queue.to_vec()].concat());
+        nodes.iter_mut().for_each(|node| unsafe { std::mem::ManuallyDrop::drop(&mut node.pCommandQueue) });
+    }
+
+    #[test]
+    fn a_stopped_list_has_its_names_without_the_flights() {
+        if !alone("a_stopped_list_has_its_names_without_the_flights", &[(WARP, "1"), (DRED, "1")]) {
+            return;
+        }
+        let host = crate::host::host().expect("the software card");
+        let [marker, work] = [D3D12_AUTO_BREADCRUMB_OP_SETMARKER, D3D12_AUTO_BREADCRUMB_OP_DISPATCH];
+        let commands = [marker, work, D3D12_AUTO_BREADCRUMB_OP_RESOURCEBARRIER, marker, work];
+        let list = host.new_list().expect("a list");
+        let native: ID3D12GraphicsCommandList = list.list.direct_list().cast().expect("its commands");
+        let done = 4;
+        let mut node = D3D12_AUTO_BREADCRUMB_NODE {
+            pCommandList: std::mem::ManuallyDrop::new(Some(native)),
+            BreadcrumbCount: commands.len() as u32,
+            pLastBreadcrumbValue: &raw const done,
+            pCommandHistory: commands.as_ptr(),
+            ..Default::default()
+        };
+        let told = |node: &D3D12_AUTO_BREADCRUMB_NODE| {
+            let mut sections = Vec::new();
+            unsafe { host.lists_left(node, &[], None, &mut sections, None, None) };
+            sections.swap_remove(1)
+        };
+        let of = |what: &str, name: &str| {
+            format!("a list stopped at command 4 of 5 (op {0}) on no queue{what}, commands 3..5 between its barriers:; command 4 (op {0}): {name}", work.0)
+        };
+        list.note_mesh(|| "the first".to_owned(), None);
+        assert_eq!(told(&node), of(", 1 names noted for its 2 markers: none told", "no marker"));
+        list.note_mesh(|| "the second".to_owned(), None);
+        assert_eq!(told(&node), of("", "the second"));
+        drop(list);
+        assert_eq!(told(&node), of("", "no marker"));
+        unsafe { std::mem::ManuallyDrop::drop(&mut node.pCommandList) };
     }
 
     fn loaded_from() -> String {

@@ -1,11 +1,19 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
-use std::sync::{Mutex, OnceLock};
+use std::collections::{BTreeMap, VecDeque};
+use std::sync::{Mutex, MutexGuard, OnceLock};
 
 use super::late;
+
+mod awaited;
+#[cfg(test)]
+mod tests;
+
+pub(super) use awaited::Awaited;
+
+const FOLLOWED: usize = 1 << 13;
+const LOOKS_IN_VAIN: u32 = 1 << 12;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) struct Key {
@@ -30,6 +38,7 @@ struct Trace {
     draw_frame: Option<u64>,
     presented: Option<u64>,
     present_frame: Option<u64>,
+    in_vain: u32,
 }
 
 impl Trace {
@@ -50,16 +59,41 @@ impl Trace {
             draw_frame: None,
             presented: None,
             present_frame: None,
+            in_vain: 0,
         }
+    }
+
+    fn waits_for_a_draw(&self) -> bool {
+        self.resident.is_some() && self.drawn.is_none()
     }
 }
 
-#[derive(Default)]
+fn of(handle: u64) -> std::ops::RangeInclusive<Key> {
+    Key { handle, change: 0 }..=Key { handle, change: u64::MAX }
+}
+
+struct Look {
+    first_draw: Option<Trace>,
+    waits: bool,
+}
+
 struct Registry {
     traces: BTreeMap<Key, Trace>,
+    asked: VecDeque<Key>,
+    drawn: Vec<(u64, Key)>,
+    left_out: u64,
 }
 
 impl Registry {
+    const fn new() -> Self {
+        Registry {
+            traces: BTreeMap::new(),
+            asked: VecDeque::new(),
+            drawn: Vec::new(),
+            left_out: 0,
+        }
+    }
+
     fn request(
         &mut self,
         key: Key,
@@ -73,7 +107,25 @@ impl Registry {
         }
         let trace = Trace::new(key, texinfo, content, first, at);
         self.traces.insert(key, trace.clone());
+        self.asked.push_back(key);
+        if self.asked.len() > FOLLOWED
+            && let Some(oldest) = self.asked.pop_front()
+        {
+            self.leaves_out(oldest);
+        }
         Some(trace)
+    }
+
+    fn leaves_out(&mut self, key: Key) {
+        if self.traces.remove(&key).is_some() {
+            self.left_out += 1;
+            if self.left_out.is_power_of_two() {
+                tracing::info!(
+                    left_out = self.left_out,
+                    "mip timing: levels no longer followed, for they were not drawn among the last {FOLLOWED} asked for"
+                );
+            }
+        }
     }
 
     fn read_begin(&mut self, key: Key, at: u64) -> Option<Trace> {
@@ -105,61 +157,133 @@ impl Registry {
         Some(trace.clone())
     }
 
-    fn drawn(&mut self, handle: u64, shown_first: u32, frame: u64, at: u64) -> Option<Trace> {
-        let key = self
+    fn replaced_by(&mut self, key: Key) -> Vec<Trace> {
+        let older: Vec<Key> = self
             .traces
-            .iter()
-            .filter(|(key, trace)| {
-                key.handle == handle
-                    && trace.first == shown_first
-                    && trace.resident.is_some()
-                    && trace.drawn.is_none()
-            })
-            .max_by_key(|(key, _)| key.change)
-            .map(|(key, _)| *key)?;
-        let trace = self.traces.get_mut(&key)?;
-        trace.drawn = Some(at);
-        trace.draw_frame = Some(frame);
-        Some(trace.clone())
-    }
-
-    fn presented(&mut self, frame: u64, at: u64) -> Vec<Trace> {
-        let keys: Vec<Key> = self
-            .traces
-            .iter()
-            .filter(|(_, trace)| trace.draw_frame.is_some_and(|drawn| drawn <= frame))
-            .map(|(key, _)| *key)
+            .range(of(key.handle))
+            .filter(|(older, trace)| older.change < key.change && trace.waits_for_a_draw())
+            .map(|(older, _)| *older)
             .collect();
-        keys.into_iter()
-            .filter_map(|key| {
-                let mut trace = self.traces.remove(&key)?;
-                trace.presented = Some(at);
-                trace.present_frame = Some(frame);
-                Some(trace)
-            })
+        older
+            .into_iter()
+            .filter_map(|older| self.traces.remove(&older))
             .collect()
     }
 
+    fn drawn(&mut self, handle: u64, shown_first: u32, frame: u64, at: u64) -> Look {
+        let mut look = Look {
+            first_draw: None,
+            waits: false,
+        };
+        let mut given_up = None;
+        for (key, trace) in self.traces.range_mut(of(handle)).rev() {
+            looked_at();
+            if !trace.waits_for_a_draw() {
+                continue;
+            }
+            if look.first_draw.is_none() && trace.first == shown_first {
+                trace.drawn = Some(at);
+                trace.draw_frame = Some(frame);
+                self.drawn.push((frame, *key));
+                look.first_draw = Some(trace.clone());
+                continue;
+            }
+            trace.in_vain += 1;
+            if trace.in_vain >= LOOKS_IN_VAIN {
+                given_up = Some(*key);
+            } else {
+                look.waits = true;
+            }
+        }
+        if let Some(key) = given_up {
+            self.leaves_out(key);
+        }
+        look
+    }
+
+    fn presented(&mut self, frame: u64, at: u64) -> Vec<Trace> {
+        let traces = &mut self.traces;
+        let mut shown = Vec::new();
+        self.drawn.retain(|&(drawn, key)| {
+            if drawn > frame {
+                return true;
+            }
+            if let Some(mut trace) = traces.remove(&key) {
+                trace.presented = Some(at);
+                trace.present_frame = Some(frame);
+                shown.push(trace);
+            }
+            false
+        });
+        shown
+    }
+
     fn release(&mut self, handle: u64) -> Vec<Trace> {
-        let keys: Vec<Key> = self
-            .traces
-            .keys()
-            .filter(|key| key.handle == handle)
-            .copied()
-            .collect();
+        let keys: Vec<Key> = self.traces.range(of(handle)).map(|(key, _)| *key).collect();
         keys.into_iter()
             .filter_map(|key| self.traces.remove(&key))
             .collect()
     }
 }
 
-static REGISTRY: Mutex<Registry> = Mutex::new(Registry {
-    traces: BTreeMap::new(),
-});
-static ACTIVE: AtomicU64 = AtomicU64::new(0);
+#[cfg(test)]
+thread_local! {
+    static LOOKED_AT: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    static LOCKED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
 
-pub(crate) fn active() -> bool {
-    ACTIVE.load(Relaxed) != 0 || late::active()
+#[inline]
+fn looked_at() {
+    #[cfg(test)]
+    LOOKED_AT.set(LOOKED_AT.get() + 1);
+}
+
+struct Traces {
+    awaited: Awaited,
+    registry: Mutex<Registry>,
+}
+
+impl Traces {
+    const fn new() -> Self {
+        Traces {
+            awaited: Awaited::new(),
+            registry: Mutex::new(Registry::new()),
+        }
+    }
+
+    fn lock(&self) -> MutexGuard<'_, Registry> {
+        #[cfg(test)]
+        LOCKED.set(LOCKED.get() + 1);
+        self.registry.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn resident(&self, key: Key, at: u64, submission: u64, in_pc: bool) -> (Option<Trace>, Vec<Trace>) {
+        let mut registry = self.lock();
+        let Some(trace) = registry.resident(key, at, submission, in_pc) else {
+            return (None, Vec::new());
+        };
+        self.awaited.set(key.handle);
+        (Some(trace), registry.replaced_by(key))
+    }
+
+    fn drawn(&self, handle: u64, shown_first: u32, frame: u64, at: u64) -> Option<Trace> {
+        if !self.awaited.has(handle) {
+            return None;
+        }
+        let mut registry = self.lock();
+        let look = registry.drawn(handle, shown_first, frame, at);
+        if !look.waits {
+            self.awaited.clear(handle);
+        }
+        look.first_draw
+    }
+}
+
+static TRACES: Traces = Traces::new();
+
+#[inline]
+pub(crate) fn awaits_a_draw(handle: u64) -> bool {
+    TRACES.awaited.has(handle) || late::awaits_a_draw(handle)
 }
 
 pub(super) fn wanted(value: Option<&str>) -> bool {
@@ -252,15 +376,10 @@ pub(crate) fn requested(
         return;
     }
     let at = now();
-    let trace = REGISTRY.lock().unwrap_or_else(|e| e.into_inner()).request(
-        Key { handle, change },
-        texinfo,
-        content,
-        first,
-        at,
-    );
+    let trace = TRACES
+        .lock()
+        .request(Key { handle, change }, texinfo, content, first, at);
     if let Some(trace) = trace {
-        ACTIVE.fetch_add(1, Relaxed);
         say("request", &trace);
     }
 }
@@ -274,10 +393,7 @@ pub(crate) fn read_begin(handle: u64, change: u64) {
     if !enabled() {
         return;
     }
-    let trace = REGISTRY
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .read_begin(Key { handle, change }, at);
+    let trace = TRACES.lock().read_begin(Key { handle, change }, at);
     if let Some(trace) = trace {
         say("read begin", &trace);
     }
@@ -292,10 +408,7 @@ pub(crate) fn read_end(handle: u64, change: u64) {
     if !enabled() {
         return;
     }
-    let trace = REGISTRY
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .read_end(Key { handle, change }, at);
+    let trace = TRACES.lock().read_end(Key { handle, change }, at);
     if let Some(trace) = trace {
         say("read end", &trace);
     }
@@ -322,12 +435,10 @@ pub(crate) fn resident(
     }
     let in_pc = memory();
     let at = now();
-    let trace = REGISTRY.lock().unwrap_or_else(|e| e.into_inner()).resident(
-        Key { handle, change },
-        at,
-        submission,
-        in_pc,
-    );
+    let (trace, replaced) = TRACES.resident(Key { handle, change }, at, submission, in_pc);
+    for trace in replaced {
+        say("replaced before a draw", &trace);
+    }
     if let Some(trace) = trace {
         say("resident", &trace);
     }
@@ -342,12 +453,7 @@ pub(crate) fn drawn(handle: u64, shown_first: u32, frame: u64, object: usize) {
     if !enabled() {
         return;
     }
-    let trace =
-        REGISTRY
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .drawn(handle, shown_first, frame, at);
-    if let Some(trace) = trace {
+    if let Some(trace) = TRACES.drawn(handle, shown_first, frame, at) {
         say("first draw", &trace);
     }
 }
@@ -361,11 +467,7 @@ pub(crate) fn presented(frame: u64) {
     if !enabled() {
         return;
     }
-    let traces = REGISTRY
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .presented(frame, at);
-    ACTIVE.fetch_sub(traces.len() as u64, Relaxed);
+    let traces = TRACES.lock().presented(frame, at);
     for trace in traces {
         say("first present", &trace);
     }
@@ -376,11 +478,7 @@ pub(crate) fn released(handle: u64) {
     if !enabled() {
         return;
     }
-    let traces = REGISTRY
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .release(handle);
-    ACTIVE.fetch_sub(traces.len() as u64, Relaxed);
+    let traces = TRACES.lock().release(handle);
     for trace in traces {
         say("incomplete at release", &trace);
     }

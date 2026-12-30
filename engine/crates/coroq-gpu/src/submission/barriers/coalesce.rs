@@ -12,10 +12,11 @@ use windows::core::Interface;
 
 use super::{
     ACCESS_COMMON, ACCESS_COPY_SOURCE, ACCESS_INDIRECT_ARGUMENT, ACCESS_NO_ACCESS, ACCESS_SHADER_RESOURCE,
-    ALL_SUBRESOURCES, ENTRY_LIMIT, GlobalBarrier, LAYOUT_COPY_SOURCE, LAYOUT_DEPTH_STENCIL_READ,
-    LAYOUT_DIRECT_GENERIC_READ, LAYOUT_GENERIC_READ, LAYOUT_RESOLVE_SOURCE, LAYOUT_SHADER_RESOURCE,
-    LAYOUT_SHADING_RATE_SOURCE, LAYOUT_UNDEFINED, ORDER_ALL, SYNC_ALL, SYNC_ALL_SHADING, SYNC_COMPUTE_SHADING,
-    SYNC_DEPTH_STENCIL, SYNC_NONE, SYNC_SPLIT, SYNC_VERTEX_SHADING, TextureBarrier, compute_side,
+    ALL_SUBRESOURCES, ENTRY_LIMIT, GlobalBarrier, LAYOUT_COMPUTE_GENERIC_READ, LAYOUT_COMPUTE_SHADER_RESOURCE,
+    LAYOUT_COPY_SOURCE, LAYOUT_DEPTH_STENCIL_READ, LAYOUT_DIRECT_GENERIC_READ, LAYOUT_DIRECT_SHADER_RESOURCE,
+    LAYOUT_GENERIC_READ, LAYOUT_RESOLVE_SOURCE, LAYOUT_SHADER_RESOURCE, LAYOUT_SHADING_RATE_SOURCE, LAYOUT_UNDEFINED,
+    ORDER_ALL, SYNC_ALL, SYNC_ALL_SHADING, SYNC_COMPUTE_SHADING, SYNC_DEPTH_STENCIL, SYNC_NONE, SYNC_SPLIT,
+    SYNC_VERTEX_SHADING, TextureBarrier, card_copy, compute_side,
 };
 use crate::host::vendor_profile::{self, Lever};
 
@@ -30,10 +31,7 @@ const ACCESS_INDEX_BUFFER: u32 = 0x4;
 const ACCESS_DEPTH_STENCIL_READ: u32 = 0x40;
 const ACCESS_RESOLVE_SOURCE: u32 = 0x2000;
 const ACCESS_SHADING_RATE_SOURCE: u32 = 0x1_0000;
-const LAYOUT_DIRECT_SHADER_RESOURCE: u32 = 21;
 const LAYOUT_DIRECT_COPY_SOURCE: u32 = 22;
-const LAYOUT_COMPUTE_GENERIC_READ: u32 = 25;
-const LAYOUT_COMPUTE_SHADER_RESOURCE: u32 = 27;
 const LAYOUT_COMPUTE_COPY_SOURCE: u32 = 28;
 
 fn lever_on(lever: Lever) -> bool {
@@ -301,9 +299,27 @@ pub(crate) fn record_ordered(
     textures: &[TextureBarrier],
     prefix: usize,
 ) {
+    record_with_buffers(list, globals, textures, prefix, &[]);
+}
+
+fn record_with_buffers(
+    list: &ID3D12GraphicsCommandList7,
+    globals: &[GlobalBarrier],
+    textures: &[TextureBarrier],
+    prefix: usize,
+    buffers: &[card_copy::BufferBarrier],
+) {
     let cleaned = if compute_side::on_compute(list) { compute_side::cleaned(globals, textures) } else { None };
     let (globals, textures) = cleaned.as_ref().map_or((globals, textures), |c| (&c.globals, &c.textures));
-    record_ordered_with(globals, textures, prefix, textures.len() > 1 && runs_on(), |groups| unsafe { list.Barrier(groups) });
+    record_ordered_with(globals, textures, prefix, textures.len() > 1 && runs_on(), |groups| {
+        if buffers.is_empty() {
+            return unsafe { list.Barrier(groups) };
+        }
+        let mut all = [D3D12_BARRIER_GROUP::default(); 4];
+        all[..groups.len()].copy_from_slice(groups);
+        all[groups.len()] = card_copy::group(buffers);
+        unsafe { list.Barrier(&all[..=groups.len()]) };
+    });
 }
 
 fn record_ordered_with(
@@ -365,6 +381,15 @@ fn subresources_overlap(a: [u32; 6], b: [u32; 6]) -> bool {
     }
     let valid = |r: [u32; 6]| [0, 2, 4].into_iter().all(|i| r[i + 1] != 0 && r[i].checked_add(r[i + 1]).is_some());
     !valid(a) || !valid(b) || [0, 2, 4].into_iter().all(|i| a[i] < b[i] + b[i + 1] && b[i] < a[i] + a[i + 1])
+}
+
+pub(crate) fn overlap(a: &TextureBarrier, b: &TextureBarrier) -> bool {
+    a.resource == b.resource && subresources_overlap(a.sub, b.sub)
+}
+
+pub(crate) fn can_move(globals: &[GlobalBarrier], textures: &[TextureBarrier]) -> bool {
+    globals.iter().all(|g| !has_split(*g) && !g.sync.contains(&SYNC_NONE) && !g.access.contains(&ACCESS_NO_ACCESS))
+        && textures.iter().all(|t| !texture_boundary(t) && !t.sync.contains(&SYNC_NONE))
 }
 
 fn ordering_boundary(globals: &[GlobalBarrier], textures: &[TextureBarrier]) -> bool {
@@ -583,8 +608,18 @@ impl Held {
         self.batch.is_empty()
     }
 
+    pub(crate) fn parts(&self) -> (&[GlobalBarrier], &[TextureBarrier]) {
+        (&self.batch.globals, &self.batch.textures)
+    }
+
     pub(crate) fn record(&self, list: &ID3D12GraphicsCommandList7) {
         self.batch.record(list);
+    }
+
+    pub(crate) fn record_and_give_back(&self, list: &ID3D12GraphicsCommandList7, written: &[card_copy::BufferBarrier]) {
+        let Batch { globals, textures, prefix } = &self.batch;
+        crate::diag::card_time::waited(list, || super::stages::waits(globals, textures));
+        record_with_buffers(list, globals, textures, *prefix, written);
     }
 
     pub(crate) fn clear(&mut self) {
@@ -669,8 +704,8 @@ pub(crate) mod tally {
 #[cfg(test)]
 mod tests {
     use super::super::{
-        ACCESS_COPY_DEST, ACCESS_UNORDERED_ACCESS, LAYOUT_COMMON, LAYOUT_COPY_DEST, LAYOUT_UNORDERED_ACCESS, SYNC_COPY,
-        SYNC_EXECUTE_INDIRECT, WHOLE,
+        ACCESS_COPY_DEST, ACCESS_UNORDERED_ACCESS, DISPATCH_TO_DISPATCH, LAYOUT_COMMON, LAYOUT_COPY_DEST,
+        LAYOUT_DIRECT_COMMON, LAYOUT_RENDER_TARGET, LAYOUT_UNORDERED_ACCESS, SYNC_COPY, SYNC_EXECUTE_INDIRECT, WHOLE,
     };
     use super::*;
 
@@ -1228,6 +1263,86 @@ mod tests {
         batch.prefix = 0;
         assert!(batch.try_merge_repeats(&[], &[a], true));
         assert_eq!(batch.textures.len(), 1);
+    }
+
+    #[test]
+    fn a_wait_that_stands_for_several_covers_each_of_them() {
+        const ACCESS_RENDER_TARGET: u32 = 0x8;
+        let wait = |sync, access| GlobalBarrier { sync, access };
+        let some = [
+            DISPATCH_TO_DISPATCH,
+            wait([SYNC_COMPUTE_SHADING; 2], [ACCESS_UNORDERED_ACCESS, ACCESS_SHADER_RESOURCE]),
+            wait([SYNC_COMPUTE_SHADING, SYNC_PIXEL_SHADING], [ACCESS_UNORDERED_ACCESS, ACCESS_SHADER_RESOURCE]),
+            wait([SYNC_RENDER_TARGET, SYNC_ALL_SHADING], [ACCESS_RENDER_TARGET, ACCESS_SHADER_RESOURCE]),
+            wait([SYNC_DEPTH_STENCIL, SYNC_ALL_SHADING], [ACCESS_DEPTH_STENCIL_WRITE, ACCESS_SHADER_RESOURCE]),
+            wait([SYNC_COPY, SYNC_INDEX_INPUT], [ACCESS_COPY_DEST, ACCESS_INDEX_BUFFER]),
+            wait([SYNC_ALL_SHADING, SYNC_COPY], [ACCESS_COMMON; 2]),
+            ORDER_ALL,
+        ];
+        let covers = |all: GlobalBarrier, one: GlobalBarrier| {
+            (0..2).all(|k| {
+                (all.sync[k] & SYNC_ALL != 0 || all.sync[k] & one.sync[k] == one.sync[k])
+                    && (all.access[k] == ACCESS_COMMON
+                        || one.access[k] != ACCESS_COMMON && all.access[k] & one.access[k] == one.access[k])
+            })
+        };
+        for n in 0..some.len().pow(3) {
+            let [a, b, c] = [n % some.len(), n / some.len() % some.len(), n / some.len().pow(2)].map(|n| some[n]);
+            let all = a.joined(b).joined(c);
+            assert!([a, b, c].into_iter().all(|one| covers(all, one)) && all.legal_as_global(), "{a:?} {b:?} {c:?}: {all:?}");
+        }
+        assert_eq!(DISPATCH_TO_DISPATCH.joined(DISPATCH_TO_DISPATCH), DISPATCH_TO_DISPATCH);
+    }
+
+    #[test]
+    fn a_change_of_layout_that_moves_waits_for_the_dispatches_on_both_sides() {
+        let change = |sync, access, layout| TextureBarrier { sync, access, layout, ..transition(0, 0) };
+        let to_copies = change(
+            [SYNC_PIXEL_SHADING, SYNC_COPY],
+            [ACCESS_UNORDERED_ACCESS, ACCESS_COPY_SOURCE],
+            [LAYOUT_UNORDERED_ACCESS, LAYOUT_GENERIC_READ],
+        )
+        .beside_dispatches();
+        assert_eq!(to_copies.sync, [SYNC_PIXEL_SHADING | SYNC_COMPUTE_SHADING, SYNC_COPY | SYNC_COMPUTE_SHADING]);
+        assert_eq!(to_copies.access, [ACCESS_UNORDERED_ACCESS, ACCESS_COPY_SOURCE | ACCESS_SHADER_RESOURCE]);
+        assert_eq!(to_copies.layout, [LAYOUT_UNORDERED_ACCESS, LAYOUT_GENERIC_READ]);
+        let anything =
+            change([SYNC_ALL, SYNC_COPY], [ACCESS_COMMON, ACCESS_COPY_DEST], [LAYOUT_RENDER_TARGET, LAYOUT_DIRECT_COMMON])
+                .beside_dispatches();
+        assert_eq!(anything.sync, [SYNC_ALL, SYNC_COPY | SYNC_COMPUTE_SHADING]);
+        assert_eq!(anything.access, [ACCESS_COMMON, ACCESS_COPY_DEST | ACCESS_UNORDERED_ACCESS | ACCESS_SHADER_RESOURCE]);
+        const ACCESS_RENDER_TARGET: u32 = 0x8;
+        let drawn = change(
+            [SYNC_RENDER_TARGET, SYNC_PIXEL_SHADING],
+            [ACCESS_RENDER_TARGET, ACCESS_SHADER_RESOURCE],
+            [LAYOUT_RENDER_TARGET, LAYOUT_DIRECT_SHADER_RESOURCE],
+        )
+        .beside_dispatches();
+        assert_eq!(drawn.sync, [SYNC_RENDER_TARGET, SYNC_PIXEL_SHADING | SYNC_COMPUTE_SHADING]);
+        assert_eq!(drawn.access, [ACCESS_RENDER_TARGET, ACCESS_SHADER_RESOURCE]);
+    }
+
+    #[test]
+    fn a_barrier_with_a_side_beyond_the_list_does_not_move() {
+        let wait = |sync, access| GlobalBarrier { sync, access };
+        let stays = transition(0, 0);
+        assert!(can_move(&[ORDER_ALL, DISPATCH_TO_DISPATCH], &[stays]));
+        for global in [
+            wait([SYNC_NONE, SYNC_COMPUTE_SHADING], [ACCESS_NO_ACCESS, ACCESS_SHADER_RESOURCE]),
+            wait([SYNC_COMPUTE_SHADING, SYNC_SPLIT], [ACCESS_UNORDERED_ACCESS, ACCESS_SHADER_RESOURCE]),
+            wait([SYNC_COMPUTE_SHADING; 2], [ACCESS_UNORDERED_ACCESS, ACCESS_NO_ACCESS]),
+        ] {
+            assert!(!can_move(&[DISPATCH_TO_DISPATCH, global], &[]), "{global:?}");
+        }
+        for texture in [
+            TextureBarrier { sync: [SYNC_NONE, SYNC_COMPUTE_SHADING], ..stays },
+            TextureBarrier { access: [ACCESS_NO_ACCESS, ACCESS_SHADER_RESOURCE], ..stays },
+            TextureBarrier { layout: [LAYOUT_UNDEFINED, 21], ..stays },
+            TextureBarrier { sync: [SYNC_SPLIT, SYNC_COMPUTE_SHADING], ..stays },
+            TextureBarrier { flags: 1, ..stays },
+        ] {
+            assert!(!can_move(&[], &[stays, texture]));
+        }
     }
 
     #[test]

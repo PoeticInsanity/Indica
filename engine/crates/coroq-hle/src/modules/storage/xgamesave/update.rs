@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 use super::{
     AsyncBlock, Container, E_GS_OUT_OF_LOCAL_STORAGE, E_GS_QUOTA_EXCEEDED, E_GS_UPDATE_TOO_BIG,
     E_INVALIDARG, HRESULT, MANIFEST, NO_ACCESS, PER_USER_LIMIT, S_OK, This, calls, current, get,
-    give, held, local, manifest, put, take, text, used_bytes, xasync,
+    give, held, local, manifest, put, shelf, slow, take, text, used_bytes, waits, xasync,
 };
 
 use super::{Failure, failure, failure::Phase as FailurePhase};
@@ -88,10 +88,10 @@ fn saved(container: &str, attempt: &mut Attempt) {
 
 pub(super) struct Update {
     watch: Option<Watch>,
-    name: String,
-    dir: PathBuf,
-    display: Option<String>,
-    changes: Vec<(String, Option<Vec<u8>>)>,
+    pub(super) name: String,
+    pub(super) dir: PathBuf,
+    pub(super) display: Option<String>,
+    pub(super) changes: Vec<(String, Option<Vec<u8>>)>,
     _open: Open,
 }
 
@@ -265,6 +265,17 @@ fn no_room(written: u64, replaced: u64, used: u64, free: u64) -> Option<HRESULT>
     }
 }
 
+#[cfg(test)]
+impl Update {
+    pub(super) fn of_test(dir: &Path, name: &str, changes: Vec<(String, Option<Vec<u8>>)>) -> Self {
+        Self { watch: None, name: name.to_owned(), dir: dir.to_owned(), display: None, changes, _open: Open::on(dir) }
+    }
+
+    pub(super) fn written_now(&self) -> Result<(), Failure> {
+        self.submit(&mut Attempt::default())
+    }
+}
+
 impl Update {
     fn submit(&self, attempt: &mut Attempt) -> Result<(), Failure> {
         let _saves = super::lock_storage();
@@ -311,7 +322,7 @@ impl Update {
             changed.map(|(_, size)| size).sum()
         });
         let root = self.dir.parent().unwrap_or(&self.dir);
-        let free = local::host_free_bytes(root);
+        let free = shelf::free_bytes(root);
         let used = used_bytes(root);
         if let Some(hr) = no_room(written as u64, replaced, used, free) {
             return Err(Failure::refusal(FailurePhase::Capacity, hr));
@@ -345,6 +356,7 @@ pub(super) extern "system" fn create_update(
     let Some(c) = get(container) else {
         return E_INVALIDARG;
     };
+    slow::begins();
     let hr = put(
         out,
         give(Update {
@@ -419,29 +431,42 @@ pub(super) extern "system" fn submit_update_async(
     update: *const Update,
     block: *mut AsyncBlock,
 ) -> HRESULT {
+    let _asked = waits::Asked::call("XGameSaveSubmitUpdateAsync");
     let started = failure::start();
     if let Some(update) = get(update) {
         calls::say("send update", &update.name, S_OK, || {
-            update.changes.iter().map(|(n, d)| (n.clone(), d.as_ref().map_or(0, Vec::len))).collect()
+            let blob = |(name, data): &(String, Option<Vec<u8>>)| match data {
+                Some(data) => calls::Blob::whole(name, data),
+                None => calls::Blob::sized(name, 0),
+            };
+            update.changes.iter().map(blob).collect()
         });
     }
+    slow::begins();
     if background::enabled() && let Some(update) = get(update) {
         if let Some(result) = background::enqueue(update, block) {
             return result;
         }
-        background::drain();
     }
     let mut attempt = Attempt::default();
     let hr = match get(update) {
         Some(update) => {
+            let turn = shelf::turn();
+            if background::enabled() {
+                background::drain();
+            }
+            shelf::sent(update);
             attempt = Attempt::begin(update.watch.as_ref());
-            match update.submit(&mut attempt) {
+            let hr = match update.submit(&mut attempt) {
                 Ok(()) => {
                     saved(&update.name, &mut attempt);
                     S_OK
                 }
                 Err(error) => error.report(started),
-            }
+            };
+            shelf::written(&update.dir, &update.name, hr == S_OK);
+            drop(turn);
+            hr
         }
         None => Failure::refusal(FailurePhase::Submit, E_INVALIDARG).report(started),
     };

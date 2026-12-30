@@ -48,7 +48,8 @@ internal static class CliPlanner {
         string text = MatrixText(r,home,out error,out reason);
         if (error != null) return null;
         if (text == null && r.Sweep != null) {
-            var s = GameMenu.Find(r.Sweep);
+            var s = GameMenu.Swept(r.Sweep);
+            if (s.Switch) { error = "--sweep " + s.Key + ": played only by a command typed by a person, without --dry-run"; return null; }
             text = s.Key + "=" + String.Join(",",(r.Values ?? s.Choices).Where(v => v != "default"));
         }
         if (text == null && r.Sets.Count == 0) return new CliMatrix.Spec();
@@ -178,12 +179,22 @@ internal static class AgentGate {
             if (!Diagnostics.Unavailable(e)) throw;
             return Audit(r,home,args,null,Cli.Fail(Cli.Refused,"job_store_unavailable","cannot reserve the job"));
         }
-        string answer = AgentPolicy.Consent(ask);
-        if (answer != "granted") return Audit(r,home,args,answer,AgentPolicy.Refuse(answer,ask.Seconds));
+        string answer;
+        if (LocalBenchmark.Active) {
+            if (!r.Agent || r.Command != "bench" || r.Game != "Grand Theft Auto VI" || r.Zones == null
+                || !r.Zones.SequenceEqual(new[]{2,6}) || r.Profile != null || r.Matrixed || r.Sweep != null)
+                return Audit(r,home,args,null,Cli.Fail(Cli.Refused,null,"unexpected local benchmark plan"));
+            // The local executable only constructs its own fixed benchmark.
+            // Never record a dialog grant that did not happen.
+            answer = "local-benchmark";
+        } else {
+            answer = AgentPolicy.Consent(ask);
+            if (answer != "granted") return Audit(r,home,args,answer,AgentPolicy.Refuse(answer,ask.Seconds));
+        }
         r.ApprovedSettings = seal;
         Allowed = ask.Allowed; watch = System.Diagnostics.Stopwatch.StartNew();
         Cli.Say("job",new Dictionary<string,object> { {"job_id",Job}, {"origin","agent"} },"job " + Job);
-        AgentStore.Audit(home,"agent",r.Command + (r.Sub != null ? " " + r.Sub : ""),AgentStore.ArgsOf(r),"granted",Cli.Ok,(DateTime.UtcNow - Started).TotalSeconds,Job);
+        AgentStore.Audit(home,"agent",r.Command + (r.Sub != null ? " " + r.Sub : ""),AgentStore.ArgsOf(r),answer,Cli.Ok,(DateTime.UtcNow - Started).TotalSeconds,Job);
         if (holder != null && (string)holder.Get("kind") == "window") WindowPage = holder.Get("page") as string ?? "library";
         return Cli.Ok;
     }
@@ -218,6 +229,25 @@ internal static class AgentGate {
         if (g != null) r.Game = title;
         return g;
     }
+    internal static string Kept(Cli.Request r,string home,GameEntry g,Preferences prefs) {
+        string reason;
+        var run = r.Resume != null ? AgentStore.Resolve(home,r.Resume,out reason) : null;
+        var doc = run != null ? Confined.ReadJson(home,Path.Combine(run.Folder,CliResults.MatrixFile),AgentStore.MostResults) : null;
+        if (doc == null) return null;
+        string route = doc.Get("route") as string, flown = Benchmark.Current.Name;
+        if (route != null && route != flown) return "the matrix was flown on the route " + route + ", not " + flown + ": set " + Benchmark.RouteVariable + "=" + route + " to go on with it";
+        string console = doc.Get("console") as string, now = r.Console ?? g.console ?? prefs.console ?? "series-x";
+        if ((console == "series-x" || console == "series-s") && console != now) {
+            if (r.Console != null) return "the matrix ran on " + console + ", not " + now + ": leave --console out to go on with it";
+            r.Console = console;
+        }
+        var kept = doc.Get("zones") as System.Collections.ArrayList;
+        if (kept == null || kept.Count == 0 || !kept.Cast<object>().All(z => z is int && (int)z >= 1 && (int)z <= Benchmark.Current.Zones.Length)) return null;
+        var zones = kept.Cast<int>().ToArray();
+        if ((r.Zones != null || r.AllZones) && !CliBench.ZonesOf(r,Benchmark.Current.Zones.Length).SequenceEqual(zones)) return "the matrix flew the zones " + String.Join(",",zones) + ": leave --zones out to go on with it";
+        r.Zones = zones;
+        return null;
+    }
     internal static CliMatrix.Plan Preplan(Cli.Request r,string home,Preferences prefs,GameEntry g,bool agent,out int code,out string reason,out string error) {
         code = Cli.Ok; reason = null; error = null;
         if (r.Resume != null) {
@@ -225,6 +255,8 @@ internal static class AgentGate {
             var doc = run != null ? Confined.ReadJson(home,Path.Combine(run.Folder,CliResults.MatrixFile),AgentStore.MostResults) : null;
             var plan = doc != null ? CliMatrix.FromJson(doc) : null;
             if (plan == null) { code = Cli.NoGame; reason = "not_found"; error = "no matrix to resume: " + r.Resume; return null; }
+            error = Kept(r,home,g,prefs);
+            if (error != null) { code = Cli.Refused; reason = "not_comparable"; return null; }
             var done = Done(doc);
             plan.Games = plan.Games.Where(x => !done.Contains(x.Index)).ToList();
             var b = agent ? Bounds : new AgentPolicy.Settings();

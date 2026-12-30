@@ -15,7 +15,7 @@ internal static class Presets {
     static readonly Dictionary<string,string[]> Machine = new Dictionary<string,string[]> {
         {"display",new[]{"monitor","monitor_id"}}, {"audio",new[]{"device","device_name"}} };
     internal static readonly Dictionary<string,string[]> ThisScreen = new Dictionary<string,string[]> {
-        {"display",new[]{"hdr","hdr_peak","hdr_paper_white","hdr_black","refresh"}},
+        {"display",new[]{"color_filter","hdr","hdr_look","hdr_peak","hdr_paper_white","hdr_black","refresh"}},
         {"title_settings",new[]{"gamma","hdr_peak_brightness","hdr_black_level","hdr_brightness"}} };
 
     internal static bool Portable(string key) {
@@ -78,7 +78,7 @@ internal static class Presets {
     static readonly Dictionary<string,Func<object,bool>> DisplayFields = new Dictionary<string,Func<object,bool>> {
         {"mode",Word(GraphicsSettings.DisplayModes)}, {"width",IntRange(320,16384)}, {"height",IntRange(320,16384)},
         {"tearing",v => v is bool}, {"refresh",NumRange(1,1000)}, {"shape",Word(OutputShapes.Shapes)}, {"lines",IntRange(720,2160)}, {"wide_ui",Word(OutputShapes.WideUis)}, {"aspect",Word(GraphicsSettings.Aspects)},
-        {"hdr",Word(GraphicsSettings.HdrModes)}, {"hdr_peak",IntInOrNull(GraphicsSettings.HdrPeaks)},
+        {"color_filter",IntInOrNull(GraphicsSettings.ColorFilters)}, {"hdr",Word(GraphicsSettings.HdrModes)}, {"hdr_look",Word(GraphicsSettings.HdrLooks)}, {"hdr_peak",IntInOrNull(GraphicsSettings.HdrPeaks)},
         {"hdr_paper_white",IntInOrNull(GraphicsSettings.HdrPaperWhites)}, {"hdr_black",IntInOrNull(GraphicsSettings.HdrBlacks)} };
     static readonly Dictionary<string,Func<object,bool>> AudioFields = new Dictionary<string,Func<object,bool>> {
         {"channels",Word(GraphicsSettings.AudioChannels)}, {"volume",IntRange(0,100)}, {"mute_unfocused",v => v is bool}, {"latency",Word(GraphicsSettings.AudioLatencies)} };
@@ -123,7 +123,7 @@ internal static class Presets {
     internal static Dictionary<string,object> Shared(Dictionary<string,object> settings) {
         var shared = new Dictionary<string,object>();
         foreach (var pair in settings ?? new Dictionary<string,object>()) {
-            if (pair.Key == OfThisPc) continue;
+            if (pair.Key == OfThisPc || !MenuMap.Shown(pair.Key)) continue;
             object value = pair.Value;
             var inner = value as Dictionary<string,object>;
             if (inner != null && (pair.Key == "display" || pair.Key == "audio" || pair.Key == "title_settings")) {
@@ -202,9 +202,11 @@ internal static class Presets {
         if (doc.TryGetValue("graphics_version",out of)) { if (!(of is int) || (int)of < 1) throw new Problem("presetBadFormat"); graphics = (int)of; }
         if (graphics > GraphicsSettings.Version) throw new Problem("presetNewer");
         if (!doc.TryGetValue("settings",out settings) || !(settings is Dictionary<string,object>)) throw new Problem("presetBadFormat");
-        var refused = Refused((Dictionary<string,object>)settings);
+        var held = MenuMap.PresetIntoPlace((Dictionary<string,object>)settings);
+        var refused = Refused(held);
         if (refused.HasValue) throw new Problem(refused.Value.Key,refused.Value.Value);
-        return new Preset { Name = Clean((string)name), Of = graphics, Hardware = CleanHardware(hardware as string), Settings = (Dictionary<string,object>)settings };
+        foreach (string key in held.Keys.Where(k => !MenuMap.Shown(k)).ToList()) held.Remove(key);
+        return new Preset { Name = Clean((string)name), Of = graphics, Hardware = CleanHardware(hardware as string), Settings = held };
     }
     internal sealed class Preset {
         internal string Name, File, Hardware;
@@ -232,7 +234,7 @@ internal static class Presets {
                 object format, name, settings, of, saved, hardware;
                 if (doc == null || !doc.TryGetValue("format",out format) || !object.Equals(format,Format)) continue;
                 if (!doc.TryGetValue("name",out name) || Clean(name as string) == null || !doc.TryGetValue("settings",out settings) || !(settings is Dictionary<string,object>)) continue;
-                var p = new Preset { Name = Clean((string)name), File = file, Settings = (Dictionary<string,object>)settings };
+                var p = new Preset { Name = Clean((string)name), File = file, Settings = MenuMap.PresetIntoPlace((Dictionary<string,object>)settings) };
                 if (doc.TryGetValue("hardware",out hardware) && hardware is string) p.Hardware = CleanHardware((string)hardware);
                 if (doc.TryGetValue("graphics_version",out of) && of is int) p.Of = (int)of;
                 DateTime when;
@@ -300,7 +302,7 @@ internal static class Presets {
         next["format"] = GraphicsSettings.Format;
         if (!next.ContainsKey("version")) next["version"] = GraphicsSettings.Version;
         next["updated_by"] = "launcher"; next["updated_at"] = now.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'",CultureInfo.InvariantCulture);
-        return next;
+        return GraphicsSettings.BoxLeft(next,false);
     }
     static Dictionary<string,object> Merged(Dictionary<string,object> current,Preset p,DateTime now) {
         var next = (Dictionary<string,object>)Overlay(current,new Dictionary<string,object>());
@@ -340,7 +342,7 @@ internal static class Presets {
         if (p.Of > GraphicsSettings.Version) throw new Problem("presetNewer");
         var current = GraphicsSettings.LoadFile(path);
         current.NeedWritable(path);
-        return current.Exists ? Files.Json.Deserialize<Dictionary<string,object>>(System.IO.File.ReadAllText(path)) : null;
+        return current.Exists ? MenuMap.IntoPlace(Files.Json.Deserialize<Dictionary<string,object>>(System.IO.File.ReadAllText(path))) : null;
     }
     static void Write(string path,Dictionary<string,object> settings) {
         try { Files.WriteAtomic(path,Files.Json.Serialize(settings)); }

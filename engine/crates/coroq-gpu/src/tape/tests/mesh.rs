@@ -89,6 +89,15 @@ pub(super) fn mesh_program() -> Vec<u8> {
     program::container(&[stage], &[], &[POSITION_ELEMENT, VARIED])
 }
 
+pub(super) fn drawing_pipeline(pixel: &[u8]) -> This {
+    const STAGE: u64 = 24;
+    pipeline(&[], [(STAGE, &mesh_program()), (2, pixel)], false)
+}
+
+pub(super) fn one_drawn(list: This) {
+    listed(list, DISPATCH, [1, 1, 1]);
+}
+
 pub(super) struct Meshes {
     drawing: This,
     asked: This,
@@ -96,8 +105,7 @@ pub(super) struct Meshes {
 
 impl Meshes {
     pub(super) fn new(pixel: &[u8]) -> Meshes {
-        const STAGE: u64 = 24;
-        Meshes { drawing: pipeline(&[], [(STAGE, &mesh_program()), (2, pixel)], false), asked: command_signature(DISPATCH_MESH, 3) }
+        Meshes { drawing: drawing_pipeline(pixel), asked: command_signature(DISPATCH_MESH, 3) }
     }
 
     pub(super) fn begun(&self, list: This, moved: [f32; 2], meshlets: u64) {
@@ -117,7 +125,7 @@ impl Meshes {
     pub(super) fn drawn(&self, list: This, asked: [[u64; 2]; 2]) {
         let band = |from: u32, to: u32| call(list, 22, [1, at(&[0, from, SIDE, to])]);
         band(SIDE / 4 * 3, SIDE / 8 * 7);
-        listed(list, DISPATCH, [1, 1, 1]);
+        one_drawn(list);
         band(SIDE / 8 * 7, SIDE);
         self.as_the_card_says(list, asked);
     }

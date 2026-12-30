@@ -18,14 +18,13 @@ fn handles_released_together_leave_as_one_at_a_time() {
         handle_shows(*handle, key, 0, shape.clone(), hosted.clone());
         handle_shows(*handle, key, 0, shape.clone(), Hosted::unallocated_handle());
         with_tracker(|r| {
-            r.by_handle.insert(*slot, SlotView { address: *handle, key, view: [0; 10] });
-            r.by_address.entry(*handle).or_default().push((*slot, hosted.clone()));
+            r.shows(*slot, SlotView { address: *handle, hosted: hosted.clone(), key, view: [0; 10] });
         });
     }
     let shown = |(handle, slot, hosted): &(u64, u64, Arc<Hosted>)| {
         with_tracker(|r| {
             let unbound = with_drain_work(|q| q.unbind.iter().filter(|(s, h)| s == slot && Arc::ptr_eq(h, hosted)).count());
-            let lingers = r.lingering.get(slot).is_some_and(|(s, h)| s.address == *handle && Arc::ptr_eq(h, hosted));
+            let lingers = r.lingering.get(slot).is_some_and(|s| s.address == *handle && Arc::ptr_eq(&s.hosted, hosted));
             let here = [
                 r.entries.contains_key(handle),
                 r.waiting.contains_key(handle),
@@ -59,8 +58,10 @@ fn only_the_slots_that_show_an_older_texture_are_made_again() {
     let [older, now] = [(); 2].map(|()| Hosted::unallocated_handle());
     let slots: Vec<u64> = (0..6).map(|i| 0x1000 + 32 * i).collect();
     with_tracker(|r| {
-        let shown = slots.iter().map(|&slot| (slot, if slot & 32 == 0 { older.clone() } else { now.clone() }));
-        r.by_address.insert(handle, shown.collect());
+        for &slot in &slots {
+            let hosted = if slot & 32 == 0 { older.clone() } else { now.clone() };
+            r.shows(slot, SlotView { address: handle, hosted, key, view: [0; 10] });
+        }
     });
     assert_eq!(slots_to_remake(handle), slots, "the registry has no texture there");
     handle_shows(handle, key, 0, shape, now);

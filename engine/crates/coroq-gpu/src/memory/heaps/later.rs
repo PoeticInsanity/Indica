@@ -2,12 +2,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use std::cell::Cell;
+use std::ffi::c_void;
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use std::sync::{Mutex, OnceLock};
 
-use windows::Win32::Foundation::HANDLE;
+use windows::Win32::Foundation::{E_NOTIMPL, HANDLE, S_OK};
 use windows::Win32::Graphics::Direct3D12::*;
-use windows::core::Interface;
+use windows::core::{HRESULT, Interface};
+
+use crate::diag::turns::Turns;
 
 pub(super) fn on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
@@ -31,14 +34,34 @@ fn asked(value: Option<&str>) -> bool {
     value.is_some_and(|v| v.trim() == "1")
 }
 
+pub(super) const APART_SWITCH: &str = "COROQ_HEAPS_APART";
+static APART_TURNS: Turns = Turns::of(APART_SWITCH);
+
+pub(crate) fn apart_asked() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = super::demand::switch_on(std::env::var(APART_SWITCH).ok().as_deref());
+        tracing::info!(
+            on,
+            "heaps: {} ({APART_SWITCH}: on unless 0)",
+            if on {
+                "the memory of a new one is asked for apart from the card's work, and only the thread that makes it waits"
+            } else {
+                "Windows gives the memory of a new one inside the call that makes it"
+            }
+        );
+        on
+    })
+}
+
 fn textures_too() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
-        let on = std::env::var("COROQ_TEXTURES_READY_LATER").ok().is_none_or(|v| v.trim() != "0");
+        let on = asked(std::env::var("COROQ_TEXTURES_READY_LATER").ok().as_deref());
         tracing::info!(
             on,
             "upscaler: at a change of mode the threads that make the title's new targets {}, and NVIDIA's new parts wait for \
-             theirs {} (COROQ_TEXTURES_READY_LATER: on unless 0)",
+             theirs {} (COROQ_TEXTURES_READY_LATER: off unless 1)",
             if on {
                 "do not wait for their memory, the card's queues do before the first work that can use it"
             } else {
@@ -107,10 +130,16 @@ impl Line {
 
 static LINE: OnceLock<Option<Line>> = OnceLock::new();
 static MADE: AtomicU64 = AtomicU64::new(0);
+static APART: AtomicU64 = AtomicU64::new(0);
 static TARGETS: AtomicU64 = AtomicU64::new(0);
 
 fn line(device: &ID3D12Device) -> Option<&'static Line> {
     LINE.get_or_init(|| Line::new(device)).as_ref()
+}
+
+fn line_apart(device: &ID3D12Device) -> Option<&'static Line> {
+    static APART_LINE: OnceLock<Option<Line>> = OnceLock::new();
+    APART_LINE.get_or_init(|| Line::new(device)).as_ref()
 }
 
 pub(super) fn heap(device: &ID3D12Device, desc: &D3D12_HEAP_DESC) -> Option<ID3D12Heap> {
@@ -121,6 +150,33 @@ pub(super) fn heap(device: &ID3D12Device, desc: &D3D12_HEAP_DESC) -> Option<ID3D
     let heap = line(device)?.make(desc, |fence, value| host.wait_for_memory(fence, value))?;
     MADE.fetch_add(1, Relaxed);
     Some(heap)
+}
+
+pub(super) fn made_apart(device: &ID3D12Device, desc: &D3D12_HEAP_DESC) -> Option<ID3D12Heap> {
+    line_apart(device)?.make(desc, |_, _| false)
+}
+
+pub(crate) fn apart(device: &ID3D12Device, desc: &D3D12_HEAP_DESC) -> Option<ID3D12Heap> {
+    if !apart_asked() || !APART_TURNS.on() {
+        return None;
+    }
+    crate::host::made().filter(|h| h.device == *device)?;
+    let heap = made_apart(device, desc)?;
+    APART.fetch_add(1, Relaxed);
+    Some(heap)
+}
+
+pub(crate) extern "C" fn for_the_allocator(
+    device: *mut c_void,
+    desc: *const D3D12_HEAP_DESC,
+    heap: *mut *mut c_void,
+) -> HRESULT {
+    unsafe {
+        let asked = ID3D12Device::from_raw_borrowed(&device).zip(desc.as_ref());
+        let Some(made) = asked.and_then(|(device, desc)| apart(device, desc)) else { return E_NOTIMPL };
+        heap.write(made.into_raw());
+    }
+    S_OK
 }
 
 pub(crate) fn target(
@@ -178,8 +234,8 @@ pub(super) fn wait(queue: &ID3D12CommandQueue) -> bool {
     LINE.get().and_then(Option::as_ref).is_none_or(|line| line.wait(queue))
 }
 
-pub(super) fn made_since() -> u64 {
-    MADE.swap(0, Relaxed)
+pub(super) fn made_since() -> [u64; 2] {
+    [&MADE, &APART].map(|n| n.swap(0, Relaxed))
 }
 
 #[cfg(test)]
@@ -189,7 +245,7 @@ mod tests {
     use super::super::costs::{buffer_desc, device};
     use super::*;
     use crate::memory::alias_pool::tiles::tests::{Card, every_word};
-    use crate::submission::draw::title_for_test::{in_a_process_of_its_own, is_the_child};
+    use crate::submission::draw::title_for_test::{in_a_process_of_its_own, in_a_process_with, is_the_child};
     use crate::submission::frame::begun_for_test;
 
     const HEAP: u64 = 256 << 10;
@@ -227,7 +283,7 @@ mod tests {
         made.expect("a buffer in it")
     }
 
-    fn heaps_hold_what_the_card_writes(card: bool, rounds: usize) {
+    fn heaps_hold_what_the_card_writes(card: bool, rounds: usize, apart: bool) {
         let device: ID3D12Device = device(card).cast().expect("a device");
         let line = Line::new(&device).expect("a line");
         let copy = D3D12_COMMAND_LIST_TYPE_COPY;
@@ -238,10 +294,11 @@ mod tests {
             let queue: ID3D12CommandQueue =
                 device.CreateCommandQueue(&D3D12_COMMAND_QUEUE_DESC { Type: copy, ..Default::default() }).expect("a queue");
             let fence: ID3D12Fence = device.CreateFence(0, D3D12_FENCE_FLAG_NONE).expect("a fence");
-            let make = || line.make(&desc(), |fence, value| queue.Wait(fence, value).is_ok());
+            let make = || line.make(&desc(), |fence, value| !apart && queue.Wait(fence, value).is_ok());
             let mut kept = Vec::new();
             for _ in 0..rounds {
                 let heap = make().expect("a heap made ready later");
+                assert!(!apart || !line.behind(), "its memory is there when it is given");
                 drop(make().expect("a heap let go at once"));
                 let whole = whole(&device, &heap);
                 let allocator: ID3D12CommandAllocator = device.CreateCommandAllocator(copy).expect("an allocator");
@@ -366,10 +423,27 @@ mod tests {
     }
 
     #[test]
+    fn unless_asked_otherwise_who_makes_a_target_or_a_part_waits_for_its_memory() {
+        if !is_the_child() {
+            let name = "unless_asked_otherwise_who_makes_a_target_or_a_part_waits_for_its_memory";
+            return in_a_process_of_its_own(module_path!(), name, true);
+        }
+        unsafe { std::env::remove_var("COROQ_TEXTURES_READY_LATER") };
+        crate::host::install_warp();
+        let host = crate::host::host().expect("a device");
+        begun_for_test(9);
+        crate::presentation::upscale::dlss::resetting();
+        assert!(super::target(host, |flags| target(&host.device, flags)).is_none(), "no queue of the card waits for a target");
+        assert!(parts(|| part(host, |flags| target(&host.device, flags))).is_none(), "nor is a part's memory left for the end");
+        assert_eq!((targets_since(), still_asked()), (0, false));
+    }
+
+    #[test]
     fn the_hosts_queues_wait_for_the_targets_a_change_of_mode_makes() {
         if !is_the_child() {
             return in_a_process_of_its_own(module_path!(), "the_hosts_queues_wait_for_the_targets_a_change_of_mode_makes", true);
         }
+        unsafe { std::env::set_var("COROQ_TEXTURES_READY_LATER", "1") };
         crate::host::install_warp();
         let host = crate::host::host().expect("a device");
         let card = Card::new(host);
@@ -391,6 +465,7 @@ mod tests {
         if !is_the_child() {
             return in_a_process_of_its_own(module_path!(), "who_makes_a_part_waits_once_for_all_its_memory", true);
         }
+        unsafe { std::env::set_var("COROQ_TEXTURES_READY_LATER", "1") };
         crate::host::install_warp();
         let host = crate::host::host().expect("a device");
         let one = || part(host, |flags| target(&host.device, flags));
@@ -403,6 +478,27 @@ mod tests {
     }
 
     #[test]
+    fn a_heap_is_asked_for_apart_and_given_with_its_memory_unless_the_switch_says_no() {
+        const NAME: &str = "a_heap_is_asked_for_apart_and_given_with_its_memory_unless_the_switch_says_no";
+        if !is_the_child() {
+            in_a_process_with(module_path!(), NAME, true, &[(APART_SWITCH, "0")]);
+            return in_a_process_of_its_own(module_path!(), NAME, true);
+        }
+        crate::host::install_warp();
+        let host = crate::host::host().expect("a device");
+        made_since();
+        let on = apart_asked();
+        assert_eq!(on, std::env::var(APART_SWITCH).is_err(), "on unless the switch says no");
+        assert_eq!(apart(&host.device, &desc()).is_some(), on);
+        let mut heap = std::ptr::null_mut();
+        let told = for_the_allocator(host.device.as_raw(), &desc(), &mut heap);
+        assert_eq!((told, heap.is_null()), if on { (S_OK, false) } else { (E_NOTIMPL, true) });
+        drop((!heap.is_null()).then(|| unsafe { ID3D12Heap::from_raw(heap) }));
+        assert!(!still_asked(), "its memory is there");
+        assert_eq!(made_since(), [0, 2 * u64::from(on)]);
+    }
+
+    #[test]
     #[ignore = "runs on the card of this PC"]
     fn a_target_made_ready_later_holds_what_this_pcs_card_writes_in_it() {
         targets_hold_what_the_card_writes(true, 400);
@@ -412,12 +508,16 @@ mod tests {
     fn a_heap_made_ready_later_holds_what_the_card_writes_in_it() {
         assert!(asked(Some(" 1 ")) && !asked(None) && !asked(Some("0")));
         let _one = crate::host::software_device_alone();
-        heaps_hold_what_the_card_writes(false, 24);
+        for apart in [false, true] {
+            heaps_hold_what_the_card_writes(false, 24, apart);
+        }
     }
 
     #[test]
     #[ignore = "runs on the card of this PC"]
     fn a_heap_made_ready_later_holds_what_this_pcs_card_writes_in_it() {
-        heaps_hold_what_the_card_writes(true, 400);
+        for apart in [false, true] {
+            heaps_hold_what_the_card_writes(true, 400, apart);
+        }
     }
 }

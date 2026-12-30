@@ -13,8 +13,9 @@ internal sealed partial class Shell {
     static readonly string[] SettingStates = { "game-settings-open","game-settings-shadows","game-settings-memory","game-settings-keys","game-settings-steering","game-settings-presets","game-settings-custom",
         "game-settings-undo","game-settings-changed","game-settings-waiting","game-settings-search","game-settings-search-none","game-settings-search-hidden","game-settings-amd","game-settings-fsr4","game-settings-fsr4-version","game-settings-intel","game-settings-rtx30","game-settings-small",
         "game-settings-nodxr","game-settings-newer","game-settings-warned","game-settings-binding","game-settings-save","game-settings-help","game-settings-size","game-settings-list",
-        "game-settings-dlss5","game-settings-dlss5-missing","game-settings-dlss5-rtx40","game-settings-dlss5-version" };
-    const string SettingShotPrefix = "game-settings-", NeuralShot = "dlss5", Fsr4Shot = "fsr4";
+        "game-settings-dlss5","game-settings-dlss5-missing","game-settings-dlss5-rtx40","game-settings-dlss5-version",
+        "game-settings-flow","game-settings-flow-waiting" };
+    const string SettingShotPrefix = "game-settings-", NeuralShot = "dlss5", Fsr4Shot = "fsr4", FlowShot = "flow";
 
     partial void SettingShots(List<string> names) {
         names.AddRange(MenuMap.Pages.Select(p => SettingShotPrefix + p.Id));
@@ -50,9 +51,11 @@ internal sealed partial class Shell {
         if (which == "newer") demoGraphics = GraphicsSettings.FromText("{\"format\":\"coroq-graphics\",\"version\":99}");
         if (which.StartsWith(NeuralShot,StringComparison.Ordinal)) {
             DemoCard(which == "dlss5-rtx40" ? "NVIDIA GeForce RTX 4080" : "NVIDIA GeForce RTX 5080",0x10de,16);
-            demoGraphics.SetSwitch("dlss_nr",which == "dlss5-rtx40" ? "off" : "on"); EngineFolderProbe = @"D:\Indica\native";
+            demoGraphics.SetSwitch("dlss_nr",which == "dlss5-rtx40" ? "off" : "on"); EngineFolderProbe = @"C:\Indica\native";
             NvidiaFiles.Imposed[NvidiaFiles.NeuralRendering] = which == NeuralShot ? NvidiaFiles.State.Verified : which == "dlss5-missing" ? NvidiaFiles.State.Missing : NvidiaFiles.State.OtherVersion;
         }
+        if (which.StartsWith(FlowShot,StringComparison.Ordinal)) demoGraphics.FrameGeneration = "off";
+        if (which == FlowShot + "-waiting") { demoGraphics.SetSwitch(SwitchKeys.MiddleImage,"off"); GameState("game-running",current); launchedNext = NextLaunch.Of(CurrentGraphics(),OverlayText()); }
         if (which == "warned") { hardware.gpus[0].budget = 11293L << 20; demoGraphics.VramLimit = 14336; }
         if (which == "waiting") { GameState("game-running",current); launchedNext = NextLaunch.Of(CurrentGraphics(),OverlayText()); }
         var open = which == "open" || which.StartsWith(NeuralShot,StringComparison.Ordinal) ? "advanced_upscaling" : which == "shadows" ? "shadows" : which == "memory" ? "memory" : which == "keys" || which == "binding" ? "keys" : which == "steering" ? "steering" : null;
@@ -85,6 +88,8 @@ internal sealed partial class Shell {
             case "small": OpenSettingPage("graphics"); break;
             case Fsr4Shot: OpenSettingPage("graphics"); PickSetting("upscaler"); break;
             case Fsr4Shot + "-version": OpenSettingPage("graphics"); PickSetting(Fsr4Fallback.Field); break;
+            case FlowShot: OpenSettingPage("graphics"); PickSetting(SwitchKeys.MiddleImage); ScrollToShow(pane.Rows["reflex"].View.Host); break;
+            case FlowShot + "-waiting": OpenSettingPage("graphics"); ChangeShown(SwitchKeys.MiddleImage,1); PickSetting(SwitchKeys.MiddleImage); ScrollToShow(pane.Rows["reflex"].View.Host); break;
             case NeuralShot: case "dlss5-missing": case "dlss5-rtx40": case "dlss5-version": PickSetting("dlss_nr"); ScrollToShow(pane.Rows["dlss_nr"].View.Host); break;
         }
         root.Measure(WindowSize); root.Arrange(new Rect(WindowSize)); root.UpdateLayout();

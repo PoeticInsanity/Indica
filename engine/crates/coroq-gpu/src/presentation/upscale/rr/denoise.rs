@@ -115,10 +115,10 @@ pub(crate) fn evaluated(wanted: bool, reconstructed: Option<bool>, stale: bool) 
     let mut runs = RUNS.lock().unwrap_or_else(|e| e.into_inner());
     let was = runs.denoising;
     let answer = Answer::of(reconstructed, stale);
-    let stripped = || rr_rt_blend() != RrRtBlend::Off;
+    let stripped = || super::beer::armed() || rr_rt_blend() != RrRtBlend::Off;
     let now = runs.evaluated(answer.tolerated(answer != Answer::Fresh && stripped() && early()));
     DENOISING.store(now, Relaxed);
-    if was != now {
+    if was != now && !super::beer::armed() {
         if now {
             tracing::info!(
                 frames = runs.reconstructions,
@@ -197,5 +197,19 @@ mod tests {
         }
         assert!(!runs.evaluated(Answer::of(false, false).tolerated(true)), "the title filters the frames after a refusal");
         assert!(early_by(None) && early_by(Some("1")) && !early_by(Some("0")) && !early_by(Some(" OFF ")));
+    }
+
+    #[test]
+    fn beer_rests_from_the_first_answer_of_super_resolution_until_reconstruction_has_settled_again() {
+        let mut runs = Runs::new();
+        let goes_on = |runs: &mut Runs, answer: Answer| runs.evaluated(answer.tolerated(answer != Answer::Fresh));
+        assert!(goes_on(&mut runs, Answer::Fresh), "with the first image Ray Reconstruction gives");
+        assert!(!goes_on(&mut runs, Answer::Super));
+        for _ in 1..STRIPPED_AFTER_RECONSTRUCTIONS {
+            assert!(!goes_on(&mut runs, Answer::Fresh));
+        }
+        assert!(goes_on(&mut runs, Answer::Fresh));
+        let stale: Vec<bool> = (0..STALE_MOST).map(|_| goes_on(&mut runs, Answer::Stale)).collect();
+        assert_eq!(stale, [true, true, false, false, false, false, false, false], "before it hands over");
     }
 }

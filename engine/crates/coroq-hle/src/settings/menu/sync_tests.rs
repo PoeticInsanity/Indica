@@ -1,5 +1,9 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
+// IndicaFX and CandyBody integration adapted from Candy v1.5.1 source stand
+// be98f993ba31daf14b76654d35b8aee0ebde0852 (archive SHA-256
+// 82321c38155c4743efe7db6423adbe64db52c33305745cf5e59459c7e6652936). Candy credits its
+// Candy-LARP build, larp-more-better v0.8.1 and Beer by Foxhound via larp-more-better.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -101,6 +105,11 @@ fn scenes() -> Vec<Scene> {
             Tier::Rtx50,
             json!({ "frame_generation": "2x", "frame_generation_multiplier": 2, "frame_generator": "xess", "frame_warp": true }),
         ),
+        scene(
+            "rtx50 xess four pictures",
+            Tier::Rtx50,
+            json!({ "frame_generation": "4x", "frame_generation_multiplier": 4, "frame_generator": "xess", "xefg_mfg": true, "mfg_unlocker": false }),
+        ),
         scene("rtx50 upscaler off", Tier::Rtx50, json!({ "upscaler": "off" })),
         scene("rtx50 fsr", Tier::Rtx50, json!({ "upscaler": "fsr" })),
         scene("rtx50 xess", Tier::Rtx50, json!({ "upscaler": "xess" })),
@@ -109,19 +118,24 @@ fn scenes() -> Vec<Scene> {
         scene("rtx50 frame warp", Tier::Rtx50, json!({ "frame_warp": true })),
         scene("rtx50 first person", Tier::Rtx50, json!({ "first_person": true })),
         scene("rtx50 dlss 5", Tier::Rtx50, json!({ "dlss_nr": "on" })),
+        scene("rtx50 ray reconstruction", Tier::Rtx50, json!({ "dlss_rr": true })),
+        scene("rtx50 a ray for every pixel", Tier::Rtx50, json!({ "dlss_rr": true, "rr_reflections": "sharp" })),
         scene("rtx50 16:9", Tier::Rtx50, json!({ "display": { "shape": "16:9" } })),
         scene("rtx50 window", Tier::Rtx50, json!({ "display": { "mode": "windowed" } })),
         scene("rtx50 no motion blur", Tier::Rtx50, json!({ "title_settings": { "motion_blur": "off" } })),
         scene("rtx50 series s", Tier::Rtx50, json!({ "console_request": "series-s" })),
         scene("rtx40", Tier::Rtx40, json!({})),
         scene("rtx40 dlss 5", Tier::Rtx40, json!({ "dlss_nr": "on" })),
+        scene("rtx40 unlock on", Tier::Rtx40, json!({ "mfg_unlocker": true })),
         scene("rtx30", Tier::Rtx30, json!({})),
+        scene("rtx30 route off", Tier::Rtx30, json!({ "dlss_fg_rtx2030": false })),
         scene(
             "rtx30 frame warp",
             Tier::Rtx30,
             json!({ "frame_generation": "2x", "frame_generation_multiplier": 2, "frame_warp": true }),
         ),
         scene("rtx20", Tier::Rtx20, json!({})),
+        scene("rtx20 fsr", Tier::Rtx20, json!({ "upscaler": "fsr" })),
         scene("gtx", Tier::OtherNvidia, json!({ "upscaler": "fsr" })),
         scene("amd", Tier::Amd, json!({ "upscaler": "fsr" })),
         scene("amd xess", Tier::Amd, json!({ "upscaler": "xess" })),
@@ -130,6 +144,19 @@ fn scenes() -> Vec<Scene> {
         scene("amd left alone", Tier::Amd, json!({ "upscaler": "auto", "dlss_mode": "" })),
         scene("intel left alone", Tier::Intel, json!({ "upscaler": "auto", "dlss_mode": "", "ray_tracing_mode": "off" })),
         scene("amd generation", Tier::Amd, json!({ "upscaler": "auto", "frame_generation": "2x", "frame_generation_multiplier": 2 })),
+        scene(
+            "amd xess generation",
+            Tier::Amd,
+            json!({ "upscaler": "fsr", "frame_generation": "2x", "frame_generation_multiplier": 2, "frame_generator": "xess" }),
+        ),
+        scene(
+            "amd xess three pictures",
+            Tier::Amd,
+            json!({
+                "upscaler": "fsr", "frame_generation": "3x", "frame_generation_multiplier": 3, "frame_generator": "xess", "xefg_mfg": true,
+                "mfg_unlocker": false,
+            }),
+        ),
         scene("intel generation", Tier::Intel, json!({ "upscaler": "auto", "frame_generation": "2x", "frame_generation_multiplier": 2 })),
         scene(
             "intel frame warp",
@@ -140,7 +167,8 @@ fn scenes() -> Vec<Scene> {
     ];
     all.push(Scene {
         panel: "[overlay]\nview = \"advanced\"\nsimple_close = true\n[mouse]\nenabled = true\nvehicle_camera = \"free\"\n\
-                car_camera = \"console\"\n[dlc]\nenabled = false\n",
+                car_camera = \"console\"\n[dualsense]\nadaptive_triggers = false\n\
+                light_bar = false\nspeaker = \"both\"\n[dlc]\nenabled = false\n",
         ..scene("rtx50 panel", Tier::Rtx50, json!({}))
     });
     let own_wait = [
@@ -155,6 +183,18 @@ fn scenes() -> Vec<Scene> {
         scene("rtx50 truekeys set aside", Tier::Rtx50, json!({ "truekeys": "coroq" })),
     ];
     all.extend(truekeys.map(|scene| Scene { truekeys: true, ..scene }));
+    let extra_image = [
+        ("rtx50 extra image", json!({ "middle_image": "on" })),
+        ("rtx50 extra image off", json!({ "middle_image": "off" })),
+        ("rtx50 extra image, 30 of the game's", json!({ "middle_image_steps": "30" })),
+        ("rtx50 extra image and xess", json!({ "middle_image": "on", "upscaler": "xess" })),
+        ("rtx50 extra image and fsr", json!({ "middle_image": "on", "upscaler": "fsr" })),
+        ("rtx50 extra image and generation", json!({ "middle_image": "on", "frame_generation": "2x", "frame_generation_multiplier": 2 })),
+        ("rtx50 extra image and dlss 5", json!({ "middle_image": "on", "dlss_nr": "on" })),
+        ("rtx50 extra image at 60", json!({ "middle_image": "on", "frame_rate_cap": 60 })),
+    ];
+    all.extend(extra_image.map(|(name, graphics)| scene(name, Tier::Rtx50, graphics)));
+    all.push(Scene { panel: "[keys]\nlayout = \"pc\"\n", ..scene("rtx50 pc standard keys", Tier::Rtx50, json!({})) });
     all
 }
 
@@ -267,7 +307,7 @@ fn named(s: &State, id: &str, item: Item) -> String {
     }
 }
 
-fn all_rows(s: &State) -> Vec<(String, Item)> {
+pub(super) fn all_rows(s: &State) -> Vec<(String, Item)> {
     let mut all: Vec<(String, Item)> = Vec::new();
     for id in table().groups.iter().flat_map(|group| &group.rows) {
         let mut items = Vec::new();
@@ -278,6 +318,8 @@ fn all_rows(s: &State) -> Vec<(String, Item)> {
             }
         }
     }
+    // The Candy controls are this build's own: the launcher has no rows for them.
+    all.retain(|(_, item)| !matches!(item, Item::BodyWho | Item::BodyReset | Item::Body(_) | Item::Fx(_)));
     all
 }
 
@@ -402,10 +444,25 @@ impl Bench {
         self.wrong.push(format!("{id}: {asked:?} {how}, {shown:?} shown"));
     }
 
-    fn elsewhere(&self, item: Item, k: usize) -> Option<usize> {
+    fn elsewhere(&mut self, item: Item, k: usize) -> Option<usize> {
+        if self.now(item) != Some(k) {
+            return None;
+        }
         let count = names(&self.s, item).map_or(0, |names| names.len());
         let free = |&other: &usize| other != k && model::choice_reason(&self.s, item, other).is_none();
-        (0..count).find(free).filter(|_| self.now(item) == Some(k))
+        let others: Vec<usize> = (0..count).filter(free).collect();
+        others.into_iter().find(|&other| !self.greyed_by(item, other))
+    }
+
+    fn greyed_by(&mut self, item: Item, k: usize) -> bool {
+        let rules = item.id(&self.s).and_then(|id| table().apart.get(id));
+        if !rules.is_some_and(|rules| rules.iter().any(|rule| rule.only.is_some())) {
+            return false;
+        }
+        let taken = pick::choose(&mut self.s, item, k) && pick::commit(&mut self.s, "the test");
+        let greyed = taken && model::reason(&self.s, item).is_some();
+        self.back();
+        greyed
     }
 
     fn tried(&mut self, id: &str, item: Item, k: usize) -> Value {
@@ -606,6 +663,42 @@ fn every_row_of_every_scene_is_the_one_both_programs_know() {
             differs.map_or("", |(_, known)| known),
         );
     }
+}
+
+#[test]
+#[ignore = "alone in its process: started by the test of the key of DLSS 5"]
+fn dlss_5_by_its_key() {
+    if home().is_none() {
+        return;
+    }
+    let mut bench = Bench::new();
+    let mut presses_while = |card, graphics, standing: fn() -> nr::Standing, count: usize| -> Vec<(Option<String>, Option<Value>)> {
+        bench.put(&scene("the key", card, graphics));
+        (0..count).map(|_| (turn_dlss5(&mut bench.s, standing), graphics_now().remove("dlss_nr"))).collect()
+    };
+    let mut presses = |card, graphics, count| presses_while(card, graphics, || nr::Standing::NoGuides, count);
+    let said = |text: &str, word: Option<&str>| (Some(text.to_owned()), word.map(|word| json!(word)));
+    let first = presses(Tier::Rtx50, json!({}), 3);
+    assert_eq!(first, [said("DLSS 5: Auto", Some("auto")), said("DLSS 5: Off", None), said("DLSS 5: Auto", Some("auto"))]);
+    let kept = presses(Tier::Rtx50, json!({ "dlss_nr": "on" }), 2);
+    assert_eq!(kept, [said("DLSS 5: Off", None), said("DLSS 5: On", Some("on"))], "the mode it had comes back");
+    let waits = presses(Tier::Rtx40, json!({}), 1);
+    assert_eq!(waits, [said("DLSS 5: On. Applies at the next launch.", Some("on"))]);
+    for card in [Tier::Rtx30, Tier::Amd, Tier::Intel] {
+        assert_eq!(presses(card, json!({}), 1), [said(&tr("bind.Dlss5.why"), None)], "{card:?}");
+    }
+    let unfed = said("DLSS 5: On. Waiting: needs DLSS, FSR or XeSS.", Some("on"));
+    let without = presses_while(Tier::Rtx50, json!({ "upscaler": "off" }), nr::standing, 3);
+    assert_eq!(without, [unfed.clone(), said("DLSS 5: Off", None), unfed], "what the renderer says right after each press");
+    let old = presses_while(Tier::Rtx50, json!({}), || nr::Standing::OldDriver, 1);
+    assert_eq!(old, [said("DLSS 5: On. The graphics driver is too old. Update it, then restart the game.", Some("on"))]);
+    let both = presses_while(Tier::Rtx40, json!({}), || nr::Standing::NoUpscaler, 1);
+    assert_eq!(both, [said("DLSS 5: On. Applies at the next launch. Waiting: needs DLSS, FSR or XeSS.", Some("on"))]);
+}
+
+#[test]
+fn the_key_of_dlss_5_turns_its_row_and_says_so() {
+    let _ = fs::remove_dir_all(alone("sync_tests::dlss_5_by_its_key", &[CARD]));
 }
 
 fn with(fields: &mut Map<String, Value>, wrote: &Value) {

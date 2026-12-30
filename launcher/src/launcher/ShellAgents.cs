@@ -39,7 +39,8 @@ internal sealed partial class Shell {
         string where = AgentGate.WindowPage ?? (agentReopen ? "library" : null);
         if (where != null && CliBenchProbe == null && !Product.TestHeadless) {
             try {
-                string exe = System.Diagnostics.Process.GetCurrentProcess().MainModule.FileName;
+                string exe = LocalBenchmark.Active ? Path.Combine(Product.Base,"coroq-desktop.exe")
+                    : System.Diagnostics.Process.GetCurrentProcess().MainModule.FileName;
                 int pid = System.Diagnostics.Process.GetCurrentProcess().Id;
                 using (System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe,"--after-agent " + where + " " + pid) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(exe) })) {}
             } catch (Exception e) { if (!(e is System.ComponentModel.Win32Exception || e is InvalidOperationException)) throw; }

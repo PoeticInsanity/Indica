@@ -1,5 +1,9 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
+// IndicaFX and CandyBody integration adapted from Candy v1.5.1 source stand
+// be98f993ba31daf14b76654d35b8aee0ebde0852 (archive SHA-256
+// 82321c38155c4743efe7db6423adbe64db52c33305745cf5e59459c7e6652936). Candy credits its
+// Candy-LARP build, larp-more-better v0.8.1 and Beer by Foxhound via larp-more-better.
 
 use super::choices::{self, Entry};
 use super::{
@@ -8,14 +12,15 @@ use super::{
 use crate::framewarp;
 use crate::modules::input::gameinput::{Charge, Link, PadStatus, pad_status, truekeys};
 use crate::modules::media::audio_start;
-use crate::settings::switches::SWITCHES;
+use crate::settings::switches::{self, EXTRA_IMAGE, FOR_RECONSTRUCTION, GRAIN_FILTER, LIGHTER_DLSS, SWITCHES, UNLOCKER_VERSION};
 use crate::settings::{Opt, State, lang, output_unchosen, retail_caps};
 use coroq_game::settings::Target;
 use coroq_gpu::device::console::{self, Console};
 use coroq_gpu::memory::card_budget::{self, small_profile};
-use coroq_gpu::overlay::adapter;
+use coroq_gpu::overlay::{ExtraImage, Named, adapter, menu::Timing};
 use coroq_gpu::presentation::{
     antilag,
+    color_filter::{self, Held},
     display::{self, Output, Shape, WideUi},
     framegen::{
         automatic, dlssfg,
@@ -24,13 +29,14 @@ use coroq_gpu::presentation::{
     },
     hdr,
     low_latency::Row,
+    middle_image::{self, GivesWay, Stopped},
     reflex,
     upscale::{
         dlss,
         ffx::{FSR4_NOT_OFFERED, FSR4_REFUSED, Fsr4},
-        fsr, nr,
+        fsr, int8, nr,
         regeneration::{self, KeptOut},
-        rr::{self, Reason as RrReason},
+        rr::{self, Reason as RrReason, beer},
     },
 };
 use coroq_gpu::raytracing::structures::{Standing, standing};
@@ -47,7 +53,11 @@ pub(in crate::settings::menu) fn facts(s: &State, item: Item) -> Vec<String> {
                 upscaler(s, &mut said);
                 said.extend(without_dlss(s, i));
             }
-            Target::UpscalerScale | Target::RenderScale => said.extend(held()),
+            Target::UpscalerScale => {
+                said.extend(advised_mode(s, i));
+                said.extend(held());
+            }
+            Target::RenderScale => said.extend(held()),
             Target::TextureDetail => said.extend(small_card(small_profile::lowering())),
             Target::Reflex if reflex::xell_takes_over_with_xess() => said.push(tr("menu.xell.with_xess")),
             Target::Reflex if card::reflex_held_on(s) => said.push(tr("menu.reflex.with_fg")),
@@ -73,7 +83,12 @@ pub(in crate::settings::menu) fn facts(s: &State, item: Item) -> Vec<String> {
         }
         Item::Console => said.extend(card::under_ten_gb().then(|| tr("panel.help.console_small_card"))),
         Item::Vram => said.extend(budget()),
+        Item::Body(at) => said.extend(crate::body_shape::status(s.menu.body_who, usize::from(at)).map(tr)),
+        Item::Fx(0) => said.extend(crate::candyfx::status().map(tr)),
         Item::Shape => said.push(shape(s, display::next_shape())),
+        Item::ColorFilter => {
+            said.extend((color_filter::held() == Some(Held::Interface)).then(|| tr("menu.color_filter.interface")));
+        }
         Item::Hdr => screen(display::output_space(), hdr::screen_hdr(), hdr::output_refused(), &mut said),
         Item::RayTracing => {
             let running = standing();
@@ -110,9 +125,31 @@ pub(in crate::settings::menu) fn facts(s: &State, item: Item) -> Vec<String> {
             let unofficial = nr::unofficial().unwrap_or_else(|| card::tier() == Some(Tier::Rtx40));
             said.extend(unofficial.then(|| tr("menu.sw.dlss_nr.rtx40")));
         }
+        Item::Switch(at) if SWITCHES[usize::from(at)].key == LIGHTER_DLSS => said.extend(lighter(&int8::state()).map(tr)),
+        Item::Switch(at) if SWITCHES[usize::from(at)].key == UNLOCKER_VERSION => {
+            let picked = SWITCHES[usize::from(at)].words[usize::from(super::launch(s).switches[usize::from(at)])];
+            said.extend(card::release_given_up().filter(|_| picked == "auto").map(|release| match release {
+                unlocker::OWN => tr("menu.sw.mfg_unlocker_version.own.given_up"),
+                _ => tell("menu.sw.mfg_unlocker_version.given_up", &[release]),
+            }));
+            let own = card::own_unlocker().filter(|_| picked == unlocker::OWN);
+            let aside = own.is_some() && card::streamline_presents_instead();
+            said.extend(own.map(|file| tell("menu.sw.mfg_unlocker_version.own.note", &[&file])));
+            said.extend(aside.then(|| tell("menu.sw.mfg_unlocker_version.own.streamline", &[unlocker::STREAMLINE_SWITCH])));
+        }
         Item::Switch(at) if SWITCHES[usize::from(at)].key == "fsr_version" => said.extend(fsr4_advice(&fsr::fsr4())),
         Item::Switch(at) if SWITCHES[usize::from(at)].key == "truekeys" => {
             said.extend(truekeys::silent().then(|| tr("menu.sw.truekeys.silent")));
+        }
+        Item::Switch(at) if SWITCHES[usize::from(at)].key == FOR_RECONSTRUCTION && super::waits(s, item) == Timing::None => {
+            said.extend(raw_rays(beer::standing(), super::reason(s, item).is_none()).map(tr));
+        }
+        Item::Switch(at) if SWITCHES[usize::from(at)].key == GRAIN_FILTER => {
+            let on = super::launch(s).switches[usize::from(at)] != 0;
+            said.extend(grain_filter(beer::standing(), on).map(tr));
+        }
+        Item::Switch(at) if SWITCHES[usize::from(at)].key == EXTRA_IMAGE && super::reason(s, item).is_none() => {
+            said.extend(stopped_here(extra_image_word(s, usize::from(at))).map(|(key, named)| naming(key, named)));
         }
         _ => {}
     }
@@ -178,6 +215,102 @@ fn upscaler(s: &State, said: &mut Vec<String>) {
     }
 }
 
+fn extra_image_word(s: &State, at: usize) -> &'static str {
+    SWITCHES[at].words[usize::from(super::launch(s).switches[at])]
+}
+
+fn naming(key: &str, named: Option<Named>) -> String {
+    named.map_or_else(|| tr(key), |named| tell(key, &[&named.said(tr)]))
+}
+
+fn stopped_here(word: &str) -> Option<(&'static str, Option<Named>)> {
+    let ready = !card::extra_image_waits();
+    let why = match ready {
+        true if card::preview() => middle_image::stopped(),
+        true => middle_image::why_none(),
+        false => middle_image::kept_out(),
+    };
+    let lost_twice = middle_image::left_out_after_losses();
+    why.filter(|_| word == "auto" || word == "on" && (ready || lost_twice)).map(|by| (kept_away(by, ready, lost_twice), named(by)))
+}
+
+pub(in crate::settings::menu) fn extra_image(s: &State) -> ExtraImage {
+    let Some(at) = switches::of(EXTRA_IMAGE) else { return ExtraImage::Off };
+    let item = Item::Switch(at as u8);
+    let forced = choices::switch_forced(at).is_some();
+    let word = if forced { "on" } else { extra_image_word(s, at) };
+    if word == "off" || forced && card::extra_image_waits() {
+        return ExtraImage::Off;
+    }
+    if let Some((why, named)) = visible::apart(s, item).map(|why| (why, None)).or_else(|| stopped_here(word)) {
+        return ExtraImage::Stopped(why, named);
+    }
+    match card::extra_image_waits() {
+        true if super::waits(s, item) == Timing::Launch => ExtraImage::Stopped("menu.when.launch", None),
+        true => ExtraImage::Off,
+        false => ExtraImage::Open,
+    }
+}
+
+fn named(by: Stopped) -> Option<Named> {
+    match by {
+        Stopped::ScreenTooSlow(hz) => Some(Named::Number(hz)),
+        Stopped::HeldAtStart(by) => Some(Named::Row(row_of(by))),
+        _ => None,
+    }
+}
+
+fn row_of(by: GivesWay) -> &'static str {
+    match by {
+        GivesWay::Upscaler => "panel.upscaler",
+        GivesWay::Neural => "menu.sw.dlss_nr",
+        GivesWay::Reconstruction => "menu.dlss_rr",
+        GivesWay::Regeneration => "menu.fsr_rr",
+        GivesWay::FrameWarp => "menu.frame_warp",
+        GivesWay::Generation => "panel.frame_generation",
+    }
+}
+
+fn kept_away(by: Stopped, ready: bool, lost_twice: bool) -> &'static str {
+    match by {
+        Stopped::CardLost if lost_twice => "menu.sw.middle_image.why.lost",
+        Stopped::CardLost => "menu.sw.middle_image.state.after_loss",
+        Stopped::NextStart => "menu.sw.middle_image.state.next_start",
+        Stopped::HeldAtStart(_) => "menu.sw.middle_image.state.held_at_start",
+        Stopped::OtherCardsScreen => "menu.sw.middle_image.state.screen",
+        Stopped::QueueLimited => "menu.sw.middle_image.state.queue",
+        Stopped::RaysNotTried => "menu.sw.middle_image.state.rays",
+        Stopped::RaysNeedMemory => "menu.sw.middle_image.state.rays_memory",
+        Stopped::SurfacesShared => "menu.sw.middle_image.state.shared",
+        Stopped::SettingsFillTheCard => "menu.sw.middle_image.state.settings",
+        Stopped::CardShort if ready => "menu.sw.middle_image.state.card",
+        Stopped::CardShort => "menu.sw.middle_image.state.memory",
+        Stopped::TooFewSteps => "menu.sw.middle_image.state.steps",
+        Stopped::ScreenFed => "menu.sw.middle_image.state.screen_fed",
+        Stopped::LimitFed => "menu.sw.middle_image.state.limit_fed",
+        Stopped::LimitTooLow => "menu.sw.middle_image.state.limit_low",
+        Stopped::LimitTooLowAlone => "menu.sw.middle_image.state.limit_low_alone",
+        Stopped::NoneDrawn => "menu.sw.middle_image.state.none_drawn",
+        Stopped::NotTakenByWindows => "menu.sw.middle_image.state.windows",
+        Stopped::NotTakenByTheCard => "menu.sw.middle_image.state.not_taken",
+        Stopped::CardLate => "menu.sw.middle_image.state.card_late",
+        Stopped::NoRoom => "menu.sw.middle_image.state.room",
+        Stopped::GenerationHeld => "menu.sw.middle_image.state.generation_held",
+        Stopped::BesideGeneration => "menu.sw.middle_image.state.generation",
+        Stopped::WhileInTheSettings => "menu.sw.middle_image.state.settings_open",
+        Stopped::BesideNeural => "menu.sw.middle_image.state.neural",
+        Stopped::BesideFrameWarp => "fg.why.frame_warp",
+        Stopped::Later => "menu.sw.middle_image.state.later",
+        Stopped::ScreenTooSlow(_) => "menu.sw.middle_image.state.vsync",
+        Stopped::Unseen => "menu.sw.middle_image.state.unseen",
+        Stopped::VirtualScreen => "menu.sw.middle_image.state.virtual_screen",
+        Stopped::NoWorld => "menu.sw.middle_image.state.no_world",
+        Stopped::Upscaled => "menu.sw.middle_image.why.upscaler",
+        Stopped::UpscaledOnce => "menu.sw.middle_image.state.upscaler_once",
+        Stopped::Fsr4 => "menu.sw.middle_image.why.fsr4",
+    }
+}
+
 fn without_dlss(s: &State, i: usize) -> Option<String> {
     if super::reason(s, Item::Setting(i)).is_some() {
         return None;
@@ -221,6 +354,14 @@ fn title_aa_for(replaced: u32, console: Console) -> String {
     if replaced == dlss::DLSS { tell("upscaler.status.title_aa", &["DLAA"]) } else { tr("upscaler.status.title_aa_native") }
 }
 
+fn advised_mode(s: &State, i: usize) -> Option<String> {
+    let o = &s.opts[i];
+    if wanted(s, i).is_some() || o.env.is_some() || !crate::settings::advised::mode_given() {
+        return None;
+    }
+    Some(tell("menu.mode.advised", &[&choices::name(s, i, Entry::Choice(choices::own(o)?))]))
+}
+
 fn held() -> Option<String> {
     let ([w, h], most) = dlss::standing()?.held?;
     Some(tell("upscaler.status.held", &[&size_words([w as u32, h as u32]), &format!("{:.0}", most * 100.)]))
@@ -228,7 +369,7 @@ fn held() -> Option<String> {
 
 fn small_card(step: Option<u8>) -> Option<String> {
     let step = format!("{}/{}", step?, small_profile::most());
-    Some(tell("texture.status.small_profile", &[&step, &tr("choice.full")]))
+    Some(tell("texture.status.small_profile", &[&step]))
 }
 
 fn anti_lag() -> Vec<String> {
@@ -246,6 +387,60 @@ fn neural_key(now: nr::Standing) -> Option<String> {
         nr::Standing::OldDriver => Some("fg.why.driver_too_old".to_owned()),
         _ => Some(format!("menu.sw.dlss_nr.state.{}", now.word())),
     }
+}
+
+fn neural_lasts(now: nr::Standing, switching: bool) -> bool {
+    match now {
+        nr::Standing::NoUpscaler => !switching,
+        nr::Standing::Ended
+        | nr::Standing::NoRuntime
+        | nr::Standing::Unsigned
+        | nr::Standing::OtherFile
+        | nr::Standing::OldDriver
+        | nr::Standing::NotForDriver => true,
+        nr::Standing::Off
+        | nr::Standing::Active
+        | nr::Standing::Paused
+        | nr::Standing::Shared
+        | nr::Standing::Slowed
+        | nr::Standing::NoRoom
+        | nr::Standing::NotRead
+        | nr::Standing::NoGuides
+        | nr::Standing::Preparing
+        | nr::Standing::NextStart => false,
+    }
+}
+
+pub(in crate::settings::menu) fn neural_kept_off(now: nr::Standing) -> Option<String> {
+    let switching = dlss::standing().is_some_and(|upscaler| upscaler.waits == Some(true));
+    neural_key(now).filter(|_| neural_lasts(now, switching)).map(|key| tr(&key))
+}
+
+fn lighter(now: &int8::State) -> Option<&'static str> {
+    match now {
+        int8::State::NothingToLighten => Some("menu.sw.dlss_int8.unused"),
+        int8::State::SetAside => Some("menu.sw.dlss_int8.stopped"),
+        int8::State::Refused(_) => Some("menu.sw.dlss_int8.refused"),
+        int8::State::NotOffered
+        | int8::State::Off
+        | int8::State::NextStart
+        | int8::State::Preparing
+        | int8::State::On => None,
+    }
+}
+
+fn raw_rays(now: beer::Standing, free: bool) -> Option<&'static str> {
+    match now {
+        beer::Standing::Draws => Some("menu.dlss_rr.running"),
+        beer::Standing::Refused => Some("menu.sw.dlss_nr.state.ended"),
+        beer::Standing::NotInThisRun => free.then_some("menu.sw.rr_reflections.not_this_run"),
+        beer::Standing::NotAsked | beer::Standing::Rests => None,
+    }
+}
+
+fn grain_filter(now: beer::Standing, on: bool) -> Option<&'static str> {
+    let acts = matches!(now, beer::Standing::Draws | beer::Standing::Rests);
+    (on && !acts).then_some("menu.sw.rr_grain_filter.unused")
 }
 
 fn neural(said: &mut Vec<String>) {
@@ -310,6 +505,9 @@ fn suspended(reason: Option<automatic::Reason>, base: Option<f64>) -> String {
 }
 
 fn generation(s: &State, i: usize, said: &mut Vec<String>) {
+    if card::generation_paused() {
+        return said.push(tr("menu.fg_lost"));
+    }
     let o = &s.opts[i];
     let now = automatic::report();
     if now.state == automatic::State::Suspended {
@@ -344,6 +542,7 @@ fn applied_words(a: &dlssfg::Applied) -> String {
         Some(Shortfall::Refused) => {
             said.push(tell("fg.truth.refused", &[name, &format!("\u{d7}{}", a.asked.min(a.most) + 1)]));
         }
+        Some(Shortfall::Shared) => said.push(tell("fg.truth.shared", &[&format!("\u{d7}{}", a.asked.min(a.most) + 1)])),
         Some(Shortfall::Fewer) => said.push(tell("fg.truth.fewer", &[name])),
         None => {}
     }
@@ -353,12 +552,13 @@ fn applied_words(a: &dlssfg::Applied) -> String {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Shortfall {
     Refused,
+    Shared,
     Fewer,
 }
 
 fn shortfall(a: &dlssfg::Applied) -> Option<Shortfall> {
     if a.set < a.asked.min(a.most) {
-        return Some(Shortfall::Refused);
+        return Some(if a.fewer { Shortfall::Shared } else { Shortfall::Refused });
     }
     a.confirmed.filter(|&c| c + 0.5 < a.set as f32).map(|_| Shortfall::Fewer)
 }
@@ -396,7 +596,7 @@ fn rt_off_note(on: bool, running: Standing, note: Option<&str>) -> bool {
 
 pub(super) fn reconstruction_key(reason: RrReason) -> Option<&'static str> {
     Some(match reason {
-        RrReason::On | RrReason::Waiting | RrReason::OffByPlayer | RrReason::OffByEnv => return None,
+        RrReason::On | RrReason::Waiting | RrReason::OffByPlayer | RrReason::OffByEnv | RrReason::NotAsked => return None,
         RrReason::NoDlss => "menu.dlss_rr.why.no_dlss",
         RrReason::DriverOld => "menu.dlss_rr.why.driver_old",
         RrReason::ModelMissing => "menu.dlss_rr.why.model_missing",
@@ -418,6 +618,7 @@ fn reconstruction(s: &State) -> Option<String> {
             _ if super::launch(s).rt_off => "menu.dlss_rr.why.rt_off",
             Some(KeptOut::UntilNextStart) => "menu.fsr_rr.next_start",
             Some(KeptOut::SharedMemory) => "menu.fsr_rr.shared",
+            Some(KeptOut::SmallCard) => "menu.fsr_rr.small_card",
             None if regeneration::running() => "menu.fsr_rr.running",
             None => "menu.fsr_rr.inactive",
         };
@@ -547,13 +748,17 @@ mod tests {
     use super::*;
 
     fn applied(asked: u32, set: u32, most: u32, confirmed: Option<f32>) -> dlssfg::Applied {
-        dlssfg::Applied { generator: dlssfg::Generator::Dlss, asked, set, most, confirmed }
+        dlssfg::Applied { generator: dlssfg::Generator::Dlss, asked, set, most, fewer: false, confirmed }
     }
 
     #[test]
     fn a_shortfall_is_told_apart_from_a_card_that_takes_no_more() {
         assert_eq!(shortfall(&applied(3, 3, 3, Some(3.))), None);
         assert_eq!(shortfall(&applied(3, 1, 3, None)), Some(Shortfall::Refused));
+        let shared = dlssfg::Applied { fewer: true, ..applied(5, 2, 5, None) };
+        assert_eq!(shortfall(&shared), Some(Shortfall::Shared));
+        let said = applied_words(&shared);
+        assert!(["\u{d7}3", "\u{d7}6", "Indica Flow"].iter().all(|word| said.contains(word)), "{said}");
         assert_eq!(shortfall(&applied(5, 3, 3, None)), None);
         assert_eq!(shortfall(&applied(3, 3, 3, Some(1.2))), Some(Shortfall::Fewer));
     }
@@ -588,6 +793,50 @@ mod tests {
     }
 
     #[test]
+    fn a_ray_for_every_point_says_whether_it_draws_and_what_it_waits_for() {
+        use crate::settings::{lang::Lang, locale};
+        use beer::Standing::{Draws, NotAsked, NotInThisRun, Refused, Rests};
+        assert_eq!([NotAsked, Rests].map(|now| raw_rays(now, true)), [None; 2], "the row of Ray Reconstruction says why");
+        assert_eq!(raw_rays(NotInThisRun, false), None, "the row already says what it needs");
+        let said = [Draws, NotInThisRun, Refused].map(|now| raw_rays(now, true).unwrap());
+        for lang in Lang::ALL {
+            for key in said {
+                assert!(locale::get(lang, key).is_some_and(|said| !said.is_empty()), "{key} in {}", lang.code());
+            }
+        }
+    }
+
+    #[test]
+    fn the_grain_filter_says_that_it_does_nothing_while_no_ray_for_every_point_is_drawn() {
+        use crate::settings::{lang::Lang, locale};
+        use beer::Standing::{Draws, NotAsked, NotInThisRun, Refused, Rests};
+        assert_eq!([Draws, Rests].map(|now| grain_filter(now, true)), [None; 2]);
+        for now in [NotAsked, NotInThisRun, Refused] {
+            assert_eq!(grain_filter(now, false), None, "{now:?}: turned off, it has nothing to say");
+            let key = grain_filter(now, true).unwrap();
+            for lang in Lang::ALL {
+                let sharp = locale::text(lang, "menu.sw.rr_reflections.sharp");
+                assert!(locale::get(lang, key).is_some_and(|said| said.contains(sharp)), "{key} in {}", lang.code());
+            }
+        }
+    }
+
+    #[test]
+    fn the_lighter_dlss_says_why_it_does_nothing_in_every_language() {
+        use crate::settings::{lang::Lang, locale};
+        use int8::State::*;
+        for now in [NotOffered, Off, NextStart, Preparing, On] {
+            assert_eq!(lighter(&now), None, "{now:?}");
+        }
+        for now in [NothingToLighten, SetAside, Refused("the driver".to_owned())] {
+            let key = lighter(&now).unwrap();
+            for lang in Lang::ALL {
+                assert!(locale::get(lang, key).is_some_and(|said| !said.is_empty()), "{key} in {}", lang.code());
+            }
+        }
+    }
+
+    #[test]
     fn dlss_5_says_where_it_stands_in_every_language() {
         use crate::settings::{lang::Lang, locale};
         use nr::Standing::*;
@@ -605,9 +854,23 @@ mod tests {
     }
 
     #[test]
+    fn the_key_of_dlss_5_gives_only_the_reasons_that_last() {
+        use nr::Standing::*;
+        for now in [NoUpscaler, Ended, NoRuntime, Unsigned, OtherFile, OldDriver, NotForDriver] {
+            assert!(neural_lasts(now, false), "{now:?}");
+            assert_eq!(neural_kept_off(now), neural_key(now).map(|key| tr(&key)), "{now:?}");
+        }
+        for now in [Off, Active, Paused, Shared, Slowed, NoRoom, NotRead, NoGuides, Preparing, NextStart] {
+            assert_eq!(neural_kept_off(now), None, "{now:?} may pass by itself just after a press");
+        }
+        assert!(!neural_lasts(NoUpscaler, true), "an upscaler is about to take over");
+        assert!(neural_lasts(NoRuntime, true));
+    }
+
+    #[test]
     fn a_small_card_says_its_step_and_only_then() {
         assert_eq!(small_card(None), None);
-        assert!(small_card(Some(1)).is_some_and(|said| said.contains("1/")));
+        assert!(small_card(Some(1)).is_some_and(|said| said.contains("1/") && !said.contains(['{', '}'])));
     }
 
     #[test]
@@ -616,6 +879,32 @@ mod tests {
         assert!(!rt_off_note(true, Standing::On, None));
         assert!(rt_off_note(true, Standing::SetupFailed, None));
         assert!(!rt_off_note(false, Standing::On, Some("0")));
+    }
+
+    #[test]
+    fn all_that_keeps_the_extra_image_away_is_said_in_every_language() {
+        use crate::settings::{lang::Lang, locale};
+        use Stopped::*;
+        let all = [
+            NextStart, CardLost, OtherCardsScreen, QueueLimited, RaysNotTried, RaysNeedMemory, SurfacesShared, SettingsFillTheCard, CardShort,
+            TooFewSteps, ScreenFed, NoneDrawn, NotTakenByWindows, NotTakenByTheCard, CardLate, NoRoom, GenerationHeld, BesideGeneration,
+            WhileInTheSettings, BesideNeural, BesideFrameWarp, Later, Fsr4, LimitFed, ScreenTooSlow(58), Unseen, VirtualScreen, NoWorld, Upscaled,
+            HeldAtStart(GivesWay::Neural), LimitTooLow, LimitTooLowAlone, UpscaledOnce,
+        ];
+        let mut keys = Vec::new();
+        for (ready, lost_twice) in [(true, false), (false, false), (false, true)] {
+            keys.extend(all.map(|by| kept_away(by, ready, lost_twice)));
+        }
+        keys.sort_unstable();
+        keys.dedup();
+        assert_eq!(keys.len(), all.len() + 2, "a start with too little memory, one lost card and two");
+        use GivesWay::*;
+        keys.extend([Upscaler, Neural, Reconstruction, Regeneration, FrameWarp, Generation].map(row_of));
+        for key in keys {
+            for lang in Lang::ALL {
+                assert!(locale::get(lang, key).is_some_and(|said| !said.is_empty()), "{key} in {}", lang.code());
+            }
+        }
     }
 
     #[test]

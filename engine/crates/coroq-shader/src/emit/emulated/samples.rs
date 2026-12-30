@@ -22,6 +22,7 @@ pub struct Meshes {
     pub quads: bool,
     pub shared: bool,
     pub voted: bool,
+    pub in_parts: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -138,6 +139,20 @@ impl Make {
         self.at = inside;
         then(self);
         self.s.m.terminate(self.at, Term::Br(after));
+        self.at = after;
+    }
+
+    fn turns(&mut self, turns: V, each: impl FnOnce(&mut Self, V)) {
+        let (enter, head, after) = (self.at, self.s.m.new_block(), self.s.m.new_block());
+        let (word, zero) = (self.s.t.i32, self.int(0));
+        self.s.m.terminate(enter, Term::Br(head));
+        self.at = head;
+        let turn = self.s.m.phi(head, word);
+        each(self, turn);
+        let next = self.by(Bin::Add, turn, 1);
+        let more = self.cmp(pred::IULT, next, turns);
+        self.s.m.terminate(self.at, Term::CondBr(more, head, after));
+        self.s.m.set_phi(turn, vec![(zero, enter), (next, self.at)]);
         self.at = after;
     }
 
@@ -383,6 +398,10 @@ pub(super) fn by_itself(stage: HwStage, dxil: Vec<u8>) -> HostShader {
 }
 
 pub fn mesh(p: Meshes) -> HostShader {
+    mesh_told(p, None)
+}
+
+pub(super) fn mesh_told(p: Meshes, known: Option<[u32; 3]>) -> HostShader {
     let mut k = Make::new(false);
     k.s.threads = Some([p.threads, 1, 1]);
     k.s.mesh = Some(Mesh { max_vertices: p.vertices, max_primitives: p.primitives, topology: 2 });
@@ -395,7 +414,8 @@ pub fn mesh(p: Meshes) -> HostShader {
     let (word, row) = (k.s.t.i32, k.s.t.cbuf_ret);
     let zero = k.int(0);
     let constants = k.s.op(k.at, "cbufferLoadLegacy.i32", Attr::ReadOnly, row, 59, &[handle, zero]);
-    let [salt, rejected, columns] = [0, 1, 2].map(|n| k.s.m.extract(k.at, constants, n));
+    let read = [0, 1, 2].map(|n| k.s.m.extract(k.at, constants, n));
+    let [salt, rejected, columns] = known.map_or(read, |all| all.map(|n| k.int(n)));
     let thread = k.s.op(k.at, "flattenedThreadIdInGroup.i32", Attr::ReadNone, word, 96, &[]);
     let group = k.s.op(k.at, "groupId.i32", Attr::ReadNone, word, 94, &[zero]);
     let of_group = k.bin(Bin::Xor, group, salt);
@@ -501,6 +521,33 @@ fn vertex(k: &mut Make, p: Meshes, thread: V, own: V, of_group: V, columns: V) {
             k.output(CLIP, col as u8, v, thread, false);
         }
     }
+    if p.in_parts {
+        again_in_parts(k, thread, noise);
+    }
+}
+
+fn again_in_parts(k: &mut Make, thread: V, noise: V) {
+    let zero = k.int(0);
+    let turns = k.by(Bin::And, thread, 3);
+    let turns = k.by(Bin::Add, turns, 1);
+    k.turns(turns, |k, turn| {
+        let v = k.bin(Bin::Add, noise, turn);
+        let v = k.mix(v);
+        let odd = k.by(Bin::And, v, 1);
+        let odd = k.cmp(pred::NE, odd, zero);
+        k.output(FLAT, 0, v, thread, false);
+        k.under(odd, |k| {
+            let v = k.part(v, 8, 7);
+            let v = k.scaled(v, 1.0 / 127.0, 0.0);
+            k.output(COLOUR, 1, v, thread, false);
+        });
+    });
+    let some = k.by(Bin::And, noise, 1 << 20);
+    let some = k.cmp(pred::NE, some, zero);
+    k.under(some, |k| {
+        let v = k.by(Bin::Xor, noise, 0x5555);
+        k.output(FLAT, 1, v, thread, false);
+    });
 }
 
 fn primitive(k: &mut Make, p: Meshes, (thread, group): (V, V), of_group: V, (vertices, rejected, columns): (V, V, V)) {

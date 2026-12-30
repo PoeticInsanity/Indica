@@ -199,7 +199,7 @@ fn not_first(e: &windows::core::Error) {
 
 impl PresentQueue {
     pub(super) fn note_wait(&self, fence: &ID3D12Fence, value: u64) {
-        if asked() == Asked::Behind {
+        if asked() == Asked::Behind || crate::host::stuck::on() {
             self.unmet_waits().push((fence.clone(), value));
         }
     }
@@ -208,6 +208,10 @@ impl PresentQueue {
         let mut waits = self.waits.lock().unwrap_or_else(|e| e.into_inner());
         waits.retain(|(fence, value)| unsafe { fence.GetCompletedValue() } < *value);
         waits
+    }
+
+    pub(in crate::host) fn waits_now(&self) -> Vec<(ID3D12Fence, u64)> {
+        self.unmet_waits().clone()
     }
 
     pub(crate) fn goes_first(&self) {

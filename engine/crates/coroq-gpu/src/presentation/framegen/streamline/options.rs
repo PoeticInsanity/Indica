@@ -1,3 +1,6 @@
+// Copyright (C) 2026 the Coroq contributors.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 use super::{Generation, abi, api_error};
 use std::sync::LazyLock;
 

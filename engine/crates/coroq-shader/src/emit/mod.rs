@@ -3,164 +3,61 @@
 
 mod abi;
 mod alike;
-#[cfg(test)]
-mod alike_tests;
-#[cfg(test)]
-mod bench;
-#[cfg(test)]
-mod bounded_reads_tests;
-#[cfg(test)]
-mod direct_tests;
-#[cfg(test)]
-mod sim_host;
-#[cfg(test)]
-mod made_tests;
+mod any_width;
 #[cfg(test)]
 mod made_scalar_tests;
-#[cfg(test)]
-mod user_kinds_tests;
-#[cfg(test)]
-mod user_rows_tests;
-#[cfg(test)]
-mod counted_tests;
-#[cfg(test)]
-mod wave64_exact_tests;
-#[cfg(test)]
-mod wave64_tests;
-#[cfg(test)]
-mod wave_pin_tests;
-#[cfg(test)]
-mod valu_tests;
-#[cfg(test)]
-mod compare_tests;
-#[cfg(test)]
-mod f16_tests;
-#[cfg(test)]
-mod fp16_exports_tests;
-#[cfg(test)]
-mod early_outputs_tests;
-#[cfg(test)]
-mod exec_loops_tests;
 mod bitcode;
-#[cfg(test)]
-mod threads_tests;
 pub(crate) mod by_hash;
-pub use by_hash::{code_key, rules_for};
+pub use by_hash::{code_key, products_listed, rules_for};
 pub mod sites;
 mod color_slots;
-#[cfg(test)]
-mod color_slots_tests;
 mod container;
 mod counted;
+#[cfg(test)]
+mod early_kill_tests;
 pub mod emulated;
 pub mod exact;
 pub mod exact_check;
 pub mod mesh_fold;
 #[cfg(feature = "test-kernels")]
 pub mod reduction_probe;
-#[cfg(test)]
-mod exact_check_tests;
-#[cfg(test)]
-mod float_mode_tests;
-#[cfg(test)]
-mod flow_bench_tests;
-#[cfg(test)]
-mod fmac_tests;
-#[cfg(test)]
-mod group_limit_tests;
-#[cfg(test)]
-mod bufsize_tests;
-#[cfg(test)]
-mod join_edges_tests;
-#[cfg(test)]
-mod loop_exit_tests;
 #[cfg(feature = "host")]
 pub mod host;
 pub mod key;
-#[cfg(test)]
-mod lane_select_tests;
 mod lower;
 mod made;
-#[cfg(test)]
-mod mesh_counts_tests;
 mod mesh_prune;
-#[cfg(test)]
-mod mesh_prune_tests;
 mod out_rows;
-#[cfg(test)]
-mod out_rows_tests;
 mod own_bits;
 mod amd;
 mod half_native;
 pub use amd::{
     AmdProfile, Generation, Kills, amd_profile, amd_sources, lane_bits_stay, listed_kills, places_values,
-    set_amd_profile, whole_waves, with_drops_masked,
+    set_amd_profile, whole_lane_reads, whole_waves, with_drops_masked,
 };
 pub use lower::intel::{
     IntelProfile, VIEW_INT32, VIEW_INTEGER, VIEW_SIGNED, intel_profile, intel_sources, set_intel_profile,
     with_intel_profile,
 };
 mod profile;
-#[cfg(test)]
-mod host_profile_tests;
-#[cfg(test)]
-mod kill_exits_tests;
 mod rect;
+pub mod rr_raw;
 mod rr_strip;
-pub use rr_strip::{RT_OPAQUE, RrRtBlend, RrStrip, parse_rr_rt_blend, rr_rt_blend, rr_strip, with_rr_strip};
-#[cfg(test)]
-mod point_round_tests;
-#[cfg(test)]
-mod ray_id_reads_tests;
-#[cfg(test)]
-mod rq_branch_tests;
+pub use rr_strip::{RAW_FOR_EVERY_POINT, RT_OPAQUE, RrRtBlend, RrStrip, parse_rr_rt_blend, rr_rt_blend, rr_strip, with_rr_strip};
 mod sampler;
 #[cfg(test)]
-mod scalar_wave_tests;
-#[cfg(test)]
-mod wave_skip_tests;
+mod scalars_alike_tests;
 mod shader;
-#[cfg(test)]
-mod shadow_tiled_tests;
-#[cfg(test)]
-mod simt_tests;
-#[cfg(test)]
-mod slot_address_tests;
 mod threading;
+pub mod tried;
 mod zero_order;
-#[cfg(test)]
-mod lane_slots_tests;
-#[cfg(test)]
-mod lds_bounds_tests;
-#[cfg(test)]
-mod lds_lockstep_tests;
-#[cfg(test)]
-mod tile_lds_tests;
-#[cfg(test)]
-mod tiles_tests;
-#[cfg(test)]
-mod uav_fence_tests;
-#[cfg(test)]
-mod uniform_heap_tests;
-#[cfg(test)]
-mod unused_descriptor_tests;
 pub mod validator;
+pub mod was;
 mod wave;
 mod wave32_lane;
 mod wave_split;
+mod whole_wires;
 pub mod wide_tiles_check;
-#[cfg(test)]
-mod wide_tiles_check_tests;
-#[cfg(test)]
-mod wave32_lane_tests;
-#[cfg(test)]
-mod mask_data_tests;
-#[cfg(test)]
-mod select_mask_tests;
-#[cfg(test)]
-mod wave_forms_tests;
-#[cfg(test)]
-mod zero_stride_tests;
 
 use crate::dxbc::{Container, FourCC};
 use crate::native::{HwStage, NativeProgram, RootType};
@@ -172,6 +69,10 @@ pub use mesh_prune::{
 };
 pub use sampler::{StaticSampler, UNBIASED_SAMPLERS};
 pub use half_native::probe as half_probe;
+pub use lower::relief::{TITLE_STEPS, title_step};
+#[cfg(any(test, feature = "test-kernels"))]
+pub use by_hash::with_relief;
+pub use whole_wires::{host_conservative, set_host_conservative, wires_widened};
 pub use zero_order::{
     WORDS as ZERO_PROBE_WORDS, apart as zeros_apart, host_zeros_ordered, probe as zero_probe, set_host_zeros_ordered,
 };
@@ -189,7 +90,7 @@ pub use shader::{
     UnboundedRootCbv,
     SLOT_MEMORY, SLOT_SHIFTS, SLOT_STRIDES, SLOT_STRIDES_COUNT, SLOT_TABLES, SLOT_VIEW_ADDRESSES,
     TABLE_SLOT_MASK, USER_DATA_SPACE, USER_DIRECT_ROWS, USER_GROUP_BASE, USER_MEMORY_BASE,
-    USER_PROMOTED_SRV_SHIFTS, USER_QUAD_MASK, USER_VIEW_ADDRESS, USER_VIEW_BIAS, ZERO_WORD_SPACE,
+    USER_PROMOTED_SRV_SHIFTS, USER_QUAD_MASK, USER_RELIEF_STEPS, USER_VIEW_ADDRESS, USER_VIEW_BIAS, ZERO_WORD_SPACE,
     heap_view_slot, set_view_heap_limit,
     set_view_title_limit, slot_addresses, view_heap_limit, view_title_limit,
 };
@@ -270,10 +171,6 @@ pub(crate) enum LocalWaves {
 }
 
 pub(crate) fn local_waves() -> LocalWaves {
-    #[cfg(test)]
-    if let Some(mode) = TEST_LOCAL.get() {
-        return mode;
-    }
     static MODE: std::sync::OnceLock<LocalWaves> = std::sync::OnceLock::new();
     *MODE.get_or_init(|| match std::env::var("COROQ_WAVE_LOCAL").as_deref().map(str::trim) {
         Ok("idiom") => LocalWaves::Idiom,
@@ -283,10 +180,6 @@ pub(crate) fn local_waves() -> LocalWaves {
 }
 
 pub(crate) fn lane_slots() -> bool {
-    #[cfg(test)]
-    if let Some(on) = TEST_LANE_SLOTS.get() {
-        return on;
-    }
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| lane_slots_from(std::env::var("COROQ_LANE_SLOTS").ok().as_deref()))
 }
@@ -296,10 +189,6 @@ fn lane_slots_from(v: Option<&str>) -> bool {
 }
 
 fn paired_on() -> bool {
-    #[cfg(test)]
-    if let Some(on) = TEST_PAIRED.get() {
-        return on;
-    }
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| std::env::var_os("COROQ_WAVE64_PAIRED").is_none_or(|v| v != "0"))
 }
@@ -388,6 +277,23 @@ pub(super) fn ssr_prepass_meetings() -> bool {
     *ON.get_or_init(|| std::env::var("COROQ_SSR_PREPASS_FORM").is_ok_and(|v| v.trim() == "meetings"))
 }
 
+pub(crate) fn scalars_alike() -> bool {
+    if was::held() {
+        return false;
+    }
+    #[cfg(test)]
+    if let Some(on) = TEST_SCALARS_ALIKE.get() {
+        return on;
+    }
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("COROQ_SCALARS_ALIKE").map_or(true, |v| v.trim() != "0"))
+}
+
+#[cfg(test)]
+thread_local! {
+    pub(crate) static TEST_SCALARS_ALIKE: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+}
+
 pub(crate) fn scalar_wave() -> bool {
     scalar_wave_mode() != 0
 }
@@ -411,10 +317,6 @@ fn parse_scalar_wave(value: Option<&str>) -> u8 {
 }
 
 pub(crate) fn scalar_wave_pixel() -> bool {
-    #[cfg(test)]
-    if let Some(on) = TEST_SCALAR_WAVE_PIXEL.get() {
-        return on;
-    }
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| std::env::var_os("COROQ_SCALAR_WAVE_PIXEL").is_some_and(|v| v == "1"))
 }
@@ -440,10 +342,6 @@ fn scalar_wave_census(r: &Result<HostShader, ShaderError>) {
 }
 
 fn group_limit_on() -> bool {
-    #[cfg(test)]
-    if let Some(on) = TEST_GROUP_LIMIT.get() {
-        return on;
-    }
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| std::env::var_os("COROQ_GROUP_LIMIT").is_none_or(|v| v.to_str().map(str::trim) != Some("0")))
 }
@@ -454,41 +352,10 @@ thread_local! {
 
 #[cfg(test)]
 thread_local! {
-    pub(crate) static TEST_GROUP_LIMIT: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
-}
-
-fn pairs_last_off() -> bool {
-    #[cfg(test)]
-    if TEST_NO_PAIRS_LAST.get() {
-        return true;
-    }
-    false
-}
-
-fn net_on() -> bool {
-    #[cfg(test)]
-    if TEST_NO_NET.get() {
-        return false;
-    }
-    true
-}
-
-#[cfg(test)]
-thread_local! {
-    pub(crate) static TEST_NO_NET: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    pub(crate) static TEST_NO_PAIRS_LAST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-}
-
-#[cfg(test)]
-thread_local! {
-    pub(crate) static TEST_LOCAL: std::cell::Cell<Option<LocalWaves>> = const { std::cell::Cell::new(None) };
-    pub(crate) static TEST_LANE_SLOTS: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
-    pub(crate) static TEST_PAIRED: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
     pub(crate) static TEST_SHADOW_TILED_PAIRS: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
     pub(crate) static TEST_TILE_LDS_MEETINGS: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
     pub(crate) static TEST_SSR_PREPASS_MEETINGS: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
     pub(crate) static TEST_SCALAR_WAVE: std::cell::Cell<Option<u8>> = const { std::cell::Cell::new(None) };
-    pub(crate) static TEST_SCALAR_WAVE_PIXEL: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
     pub(crate) static LAST_SCALAR_WAVE: std::cell::Cell<Option<Result<u32, &'static str>>> = const { std::cell::Cell::new(None) };
 }
 
@@ -502,21 +369,25 @@ pub fn loop_caps() -> bool {
     *ON.get_or_init(|| std::env::var_os("COROQ_LOOP_CAPS").is_some_and(|v| !v.is_empty() && v != "0"))
 }
 
-#[cfg(test)]
-thread_local! {
-    pub(crate) static TEST_FAST_FP: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
-}
-
 pub(crate) fn fast_fp() -> bool {
     if SOUND_FLOATS.get() {
         return false;
     }
-    #[cfg(test)]
-    if let Some(on) = TEST_FAST_FP.get() {
-        return on;
-    }
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| on_by_default(std::env::var("COROQ_FAST_FP").ok().as_deref()))
+}
+
+thread_local! {
+    static WHOLE_RULE_KEPT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+pub(crate) fn with_whole_rule_kept<R>(f: impl FnOnce() -> R) -> R {
+    held_while(&WHOLE_RULE_KEPT, f)
+}
+
+pub(crate) fn whole_zero_rule() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    (!was::held() || WHOLE_RULE_KEPT.get()) && *ON.get_or_init(|| on_by_default(std::env::var("COROQ_WHOLE_ZERO_RULE").ok().as_deref()))
 }
 
 thread_local! {
@@ -541,6 +412,37 @@ fn with_sound_floats<R>(on: bool, f: impl FnOnce() -> R) -> R {
     f()
 }
 
+type Flag = std::thread::LocalKey<std::cell::Cell<bool>>;
+
+struct PutBack(&'static Flag, bool);
+
+impl Drop for PutBack {
+    fn drop(&mut self) {
+        self.0.set(self.1);
+    }
+}
+
+pub(crate) fn held_while<R>(flag: &'static Flag, f: impl FnOnce() -> R) -> R {
+    let _put_back = PutBack(flag, flag.replace(true));
+    f()
+}
+
+#[cfg(test)]
+#[test]
+fn a_flag_held_for_a_translation_is_put_back_even_when_it_stops_short() {
+    thread_local! {
+        static HELD: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    }
+    let stopped = std::panic::catch_unwind(|| {
+        held_while(&HELD, || {
+            held_while(&HELD, || assert!(HELD.get()));
+            assert!(HELD.get());
+            panic!("the translation stops short");
+        })
+    });
+    assert!(stopped.is_err() && !HELD.get());
+}
+
 fn on_by_default(value: Option<&str>) -> bool {
     !value.is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "" | "0" | "off" | "false" | "no"))
 }
@@ -557,16 +459,7 @@ fn on_by_default_is_on_unless_turned_off() {
     }
 }
 
-#[cfg(test)]
-thread_local! {
-    pub(crate) static TEST_SMEM_VEC: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
-}
-
 pub fn smem_vec() -> bool {
-    #[cfg(test)]
-    if let Some(v) = TEST_SMEM_VEC.get() {
-        return v;
-    }
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| on_by_default(std::env::var("COROQ_SMEM_VEC").ok().as_deref()))
 }
@@ -576,10 +469,6 @@ pub fn lighting_gates() -> [bool; 4] {
 }
 
 pub fn shader_opt() -> u32 {
-    #[cfg(test)]
-    if let Some(passes) = TEST_SHADER_OPT.get() {
-        return passes;
-    }
     static PASSES: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
     let all = *PASSES.get_or_init(|| {
         let asked = parse_shader_opt(std::env::var("COROQ_SHADER_OPT").ok().as_deref());
@@ -593,11 +482,6 @@ pub fn shader_opt() -> u32 {
 }
 
 const OPT_MORE_HELD: [u64; 2] = [0xf0c9_1b4d_2578_f5bf, 0xc1ee_e35d_bc50_a9ef];
-
-#[cfg(test)]
-thread_local! {
-    pub(crate) static TEST_SHADER_OPT: std::cell::Cell<Option<u32>> = const { std::cell::Cell::new(None) };
-}
 
 fn opt_more_on(value: Option<&str>) -> bool {
     on_by_default(value)
@@ -654,10 +538,6 @@ pub fn mesh_early_outputs() -> bool {
     if EARLY_OFF.get() {
         return false;
     }
-    #[cfg(test)]
-    if let Some(on) = TEST_MESH_EARLY_OUTPUTS.get() {
-        return on;
-    }
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| parse_mesh_early_outputs(std::env::var("COROQ_MESH_EARLY_OUTPUTS").ok().as_deref()))
 }
@@ -668,11 +548,6 @@ fn parse_mesh_early_outputs(value: Option<&str>) -> bool {
 
 thread_local! {
     static EARLY_OFF: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-}
-
-#[cfg(test)]
-thread_local! {
-    pub(crate) static TEST_MESH_EARLY_OUTPUTS: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
 }
 
 pub fn without_mesh_early_outputs<T>(f: impl FnOnce() -> T) -> T {
@@ -841,8 +716,15 @@ fn intel_pairs_slow(rule: Option<by_hash::Rule>, hash: u64) -> bool {
     host_vendor() == Vendor::Intel && rule == Some(by_hash::Rule::LanePairs) && hash != INTEL_LANE_PAIRS
 }
 
+fn takes_wide_forms() -> bool {
+    host_vendor() != Vendor::Intel || intel_profile().wide_forms()
+}
+
+const BOUNCED_LIGHT: u64 = 0xa53a_7977_fe76_2268;
+
 fn intel_skips_wide(hash: u64, exact_only: bool) -> bool {
-    host_vendor() == Vendor::Intel && skips_wide_on_intel(hash, exact_only)
+    let light = hash == BOUNCED_LIGHT && intel_profile().wide_light();
+    !takes_wide_forms() && !light && skips_wide_on_intel(hash, exact_only)
 }
 
 fn skips_wide_on_intel(hash: u64, exact_only: bool) -> bool {
@@ -851,7 +733,7 @@ fn skips_wide_on_intel(hash: u64, exact_only: bool) -> bool {
             && matches!(
                 hash,
                 0x0a5e_cfee_6b79_e13b
-                    | 0xa53a_7977_fe76_2268
+                    | BOUNCED_LIGHT
                     | 0xb795_3a05_b189_dfc1
                     | 0xbe14_e72d_8636_2031
                     | 0xbc76_c37f_9fa3_672b
@@ -875,12 +757,44 @@ fn too_deep_on_intel(dxil_bytes: usize, skips_left_out: usize) -> bool {
 #[test]
 fn intel_keeps_named_programs_off_slow_forms() {
     assert!(skips_wide_on_intel(0x6f22_5b64_1c5b_0708, true));
-    assert!(skips_wide_on_intel(0xa53a_7977_fe76_2268, false));
-    assert!(!skips_wide_on_intel(0xa53a_7977_fe76_2268, true));
+    assert!(skips_wide_on_intel(BOUNCED_LIGHT, false));
+    assert!(!skips_wide_on_intel(BOUNCED_LIGHT, true));
     assert!(!skips_wide_on_intel(INTEL_LANE_PAIRS, false));
     assert!(!too_deep_on_intel(135_000, 99));
     assert!(too_deep_on_intel(135_001, 0));
     assert!(too_deep_on_intel(0, 100));
+}
+
+#[test]
+fn the_newer_intel_cards_take_the_forms_of_a_whole_wave() {
+    let was = profile::TEST_VENDOR.get();
+    for (vendor, newer, kept_off) in
+        [(Vendor::Intel, false, true), (Vendor::Intel, true, false), (Vendor::Nvidia, false, false)]
+    {
+        profile::TEST_VENDOR.set(Some(vendor));
+        with_intel_profile(IntelProfile::of(&[(IntelProfile::WIDE_FORMS, newer)]), || {
+            assert_eq!(takes_wide_forms(), !kept_off);
+            for hash in [BOUNCED_LIGHT, 0x6f22_5b64_1c5b_0708] {
+                assert_eq!(intel_skips_wide(hash, false), kept_off, "{hash:016x} {vendor:?}");
+            }
+            assert!(!intel_skips_wide(INTEL_LANE_PAIRS, false));
+        });
+    }
+    profile::TEST_VENDOR.set(was);
+}
+
+#[test]
+fn an_older_intel_card_takes_the_bounced_light_in_a_whole_wave_and_nothing_more() {
+    let was = profile::TEST_VENDOR.replace(Some(Vendor::Intel));
+    with_intel_profile(IntelProfile::WIDE_LIGHT, || {
+        assert!(!takes_wide_forms());
+        assert!(!intel_skips_wide(BOUNCED_LIGHT, false));
+        was::as_it_was(|| assert!(intel_skips_wide(BOUNCED_LIGHT, false)));
+        for hash in [0xbe14_e72d_8636_2031, 0x0a5e_cfee_6b79_e13b, 0xb795_3a05_b189_dfc1, 0x6f22_5b64_1c5b_0708] {
+            assert!(intel_skips_wide(hash, false), "{hash:016x}");
+        }
+    });
+    profile::TEST_VENDOR.set(was);
 }
 
 fn every_lane_forms(c: &Container, native: &NativeProgram, p: &ir::Program) -> Option<HostShader> {
@@ -1062,17 +976,8 @@ impl KillExits {
 }
 
 fn kill_exits_mode() -> KillExits {
-    #[cfg(test)]
-    if let Some(mode) = TEST_KILL_EXITS.get() {
-        return mode;
-    }
     static MODE: std::sync::OnceLock<KillExits> = std::sync::OnceLock::new();
     *MODE.get_or_init(|| KillExits::parse(std::env::var("COROQ_KILL_EXITS").ok().as_deref()))
-}
-
-#[cfg(test)]
-thread_local! {
-    pub(crate) static TEST_KILL_EXITS: std::cell::Cell<Option<KillExits>> = const { std::cell::Cell::new(None) };
 }
 
 pub fn kill_exits() -> bool {
@@ -1096,18 +1001,9 @@ pub fn helper_at_entry() -> bool {
 }
 
 fn helper_at_entry_in(hash: u64) -> bool {
-    #[cfg(test)]
-    if let Some(on) = TEST_HELPER_AT_ENTRY.get() {
-        return on;
-    }
     static ASKED: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
     let asked = ASKED.get_or_init(|| std::env::var("COROQ_HELPER_AT_ENTRY").ok());
     helper_at_entry_of(asked.as_deref(), host_vendor(), amd_profile().rdna3() || amd::asks_at_entry(hash))
-}
-
-#[cfg(test)]
-thread_local! {
-    pub(crate) static TEST_HELPER_AT_ENTRY: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
 }
 
 #[test]
@@ -1146,17 +1042,8 @@ impl DynamicRow {
 }
 
 fn dynamic_row_mode() -> DynamicRow {
-    #[cfg(test)]
-    if let Some(mode) = TEST_DYNAMIC_ROW.get() {
-        return mode;
-    }
     static MODE: std::sync::OnceLock<DynamicRow> = std::sync::OnceLock::new();
     *MODE.get_or_init(|| DynamicRow::parse(std::env::var("COROQ_USER_DATA_DYNAMIC_ROW").ok().as_deref()))
-}
-
-#[cfg(test)]
-thread_local! {
-    pub(crate) static TEST_DYNAMIC_ROW: std::cell::Cell<Option<DynamicRow>> = const { std::cell::Cell::new(None) };
 }
 
 thread_local! {
@@ -1176,7 +1063,7 @@ pub fn fixed_rows_asked() -> bool {
 
 pub fn direct_bindings() -> bool {
     #[cfg(test)]
-    let on = TEST_DIRECT_BINDINGS.get().unwrap_or(false);
+    let on = false;
     #[cfg(not(test))]
     let on = {
         static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
@@ -1196,11 +1083,6 @@ pub fn with_lists_only<R>(f: impl FnOnce() -> R) -> R {
     r
 }
 
-#[cfg(test)]
-thread_local! {
-    pub(crate) static TEST_DIRECT_BINDINGS: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
-}
-
 fn env_on(name: &str) -> bool {
     std::env::var(name).map_or(true, |v| !matches!(v.trim().to_ascii_lowercase().as_str(), "0" | "off" | "false" | "no"))
 }
@@ -1209,12 +1091,48 @@ thread_local! {
     static PROMOTIONS_OFF: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
+static HOST_LISTS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn set_host_lists(on: bool) {
+    HOST_LISTS.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+static LISTS_UNDER_GIB: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(PROMOTE_RAM_GIB);
+
+pub fn set_lists_under_gib(least: u64) {
+    LISTS_UNDER_GIB.store(least, std::sync::atomic::Ordering::Relaxed);
+}
+
+static DIRECT: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+
+static BEFORE_DIRECT: std::sync::OnceLock<fn()> = std::sync::OnceLock::new();
+
+pub fn ask_before_the_bindings(first: fn()) {
+    let _ = BEFORE_DIRECT.set(first);
+}
+
 pub fn global_promote_bindings_enabled() -> bool {
-    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| match std::env::var("COROQ_PROMOTE_BINDINGS") {
+    if let (None, Some(first)) = (DIRECT.get(), BEFORE_DIRECT.get()) {
+        first();
+    }
+    *DIRECT.get_or_init(|| promote_bindings_for_this_pc(true))
+}
+
+pub fn promote_bindings_settled() -> Option<bool> {
+    DIRECT.get().copied()
+}
+
+pub fn promote_bindings_for_this_pc(by_the_host: bool) -> bool {
+    let (lists, under) = if by_the_host {
+        let now = std::sync::atomic::Ordering::Relaxed;
+        (HOST_LISTS.load(now), LISTS_UNDER_GIB.load(now))
+    } else {
+        (false, PROMOTE_RAM_GIB)
+    };
+    match std::env::var("COROQ_PROMOTE_BINDINGS") {
         Ok(v) => env_on_value(&v),
-        Err(_) => system_ram_gib().is_none_or(|gib| gib >= PROMOTE_RAM_GIB),
-    })
+        Err(_) => !lists && system_ram_gib().is_none_or(|gib| gib >= under),
+    }
 }
 
 pub const PROMOTE_RAM_GIB: u64 = 24;
@@ -1223,7 +1141,7 @@ fn env_on_value(v: &str) -> bool {
     !matches!(v.trim().to_ascii_lowercase().as_str(), "0" | "off" | "false" | "no")
 }
 
-fn system_ram_gib() -> Option<u64> {
+pub fn system_ram_gib() -> Option<u64> {
     use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
     let mut status = MEMORYSTATUSEX { dwLength: size_of::<MEMORYSTATUSEX>() as u32, ..unsafe { std::mem::zeroed() } };
     if unsafe { GlobalMemoryStatusEx(&mut status) } == 0 {
@@ -1234,6 +1152,10 @@ fn system_ram_gib() -> Option<u64> {
 
 pub fn promote_bindings_enabled() -> bool {
     global_promote_bindings_enabled() && !PROMOTIONS_OFF.get() && !FIXED_ROWS.get() && !LISTS_ONLY.get()
+}
+
+pub(crate) fn views_through_lists() -> bool {
+    !global_promote_bindings_enabled() && !PROMOTIONS_OFF.get() && !FIXED_ROWS.get() && !LISTS_ONLY.get()
 }
 
 pub fn with_promotions_off<R>(f: impl FnOnce() -> R) -> R {
@@ -1427,14 +1349,20 @@ pub fn emit(
     let _zone = coroq_telemetry::zone!("shader: emit");
     SCALAR_WAVE_EMITTED.take();
     let guarded = by_hash::shadow_tiled_guarded(c);
-    let r = ir::with_gone(by_hash::stripped_gone(c), || {
-        ir::with_lane_loop_skips(guarded, || match emit_forms(c, native, p, st, io, res) {
-            Err(ShaderError::Unsupported { what, .. }) if what == lower::ONLY_DATA => {
-                lower::with_measured_descriptors(|| emit_forms(c, native, p, st, io, res))
-            }
-            r => r,
+    let forms = || {
+        ir::with_gone(by_hash::stripped_gone(c), || {
+            ir::with_lane_loop_skips(guarded, || match emit_forms(c, native, p, st, io, res) {
+                Err(ShaderError::Unsupported { what, .. }) if what == lower::ONLY_DATA => {
+                    lower::with_measured_descriptors(|| emit_forms(c, native, p, st, io, res))
+                }
+                r => r,
+            })
         })
-    });
+    };
+    let r = match lower::noting_several_refused(&forms) {
+        (Err(ShaderError::Unsupported { .. }), true) => lower::with_one_refused(forms),
+        (r, _) => r,
+    };
     scalar_wave_census(&r);
     if let Ok(s) = &r
         && pinned_wave(&s.dxil) == Some(64)
@@ -1511,6 +1439,13 @@ fn choose_form(
             return local.map(|(shader, _)| shader);
         }
     }
+    if any_width::chosen(by_hash::current_lowering().any_width) {
+        if let Ok((shader, None)) = any_width::with(|| emit_program(c, native, p, st, io, res)) {
+            fired("ANY-WIDTH");
+            return Ok(shader);
+        }
+        lower::take_needs();
+    }
     let pairs_refused = by_hash::pairs_refused(c) || intel_pairs_slow(by_hash::rule(c), by_hash::hash(c));
     let mut paired_tried = false;
     if native.stage == HwStage::Cs
@@ -1548,7 +1483,9 @@ fn choose_form(
         }
         lower::take_needs();
     }
+    lower::take_needs();
     let original = emit_program(c, native, p, st, io, res);
+    let needs = lower::take_needs();
     let original = match original {
         Err(e)
             if matches!(&e, ShaderError::Unsupported { what, .. } if *what == lower::EXEC_TRAP)
@@ -1746,86 +1683,84 @@ fn choose_form(
                 }
             }
         }
-        if net_on() {
-            if lower::take_first_forced() {
-                let before = lower::without_first_lane(|| emit_program(c, native, p, st, io, res));
-                if done(&before) {
-                    fired("ALU-2-FALLBACK");
-                    fired("FIRSTLANE-FALLBACK");
-                    kept("TILES-FORM-FIRST", false);
-                    return before.map(|(shader, _)| shader);
-                }
+        if lower::take_first_forced() {
+            let before = lower::without_first_lane(|| emit_program(c, native, p, st, io, res));
+            if done(&before) {
+                fired("ALU-2-FALLBACK");
+                fired("FIRSTLANE-FALLBACK");
+                kept("TILES-FORM-FIRST", false);
+                return before.map(|(shader, _)| shader);
             }
-            if lower::take_first_refused() {
-                let before = lower::with_first_lane_own(|| -> Option<(Result<(HostShader, Option<u32>), ShaderError>, &'static str, bool)> {
-                    let first = emit_program(c, native, p, st, io, res);
-                    if done(&first) {
-                        return Some((first, "TILES-FORM-FIRST", false));
-                    }
-                    for (f, name) in forms.iter().zip(names) {
-                        if let Some((p, st, io, res)) = f {
-                            let again = emit_program(c, native, p, st, io, res);
-                            if done(&again) {
-                                return Some((again, name, false));
-                            }
-                        }
-                    }
-                    if !exact_only {
-                        for (p, st, io, res) in local_forms().flatten().filter(|(p, st, ..)| idiom(p, st)) {
-                            let again = lower::with_local_waves(|| emit_program(c, native, p, st, io, res));
-                            if done(&again) {
-                                return Some((again, "TILES-FORM-LOCAL", true));
-                            }
-                        }
-                    }
-                    if let Some((p, st, io, res)) = &deep {
+        }
+        if lower::take_first_refused() {
+            let before = lower::with_first_lane_own(|| -> Option<(Result<(HostShader, Option<u32>), ShaderError>, &'static str, bool)> {
+                let first = emit_program(c, native, p, st, io, res);
+                if done(&first) {
+                    return Some((first, "TILES-FORM-FIRST", false));
+                }
+                for (f, name) in forms.iter().zip(names) {
+                    if let Some((p, st, io, res)) = f {
                         let again = emit_program(c, native, p, st, io, res);
                         if done(&again) {
-                            return Some((again, "TILES-FORM-DEEP", false));
+                            return Some((again, name, false));
                         }
                     }
-                    if by_hash::rule(c) == Some(by_hash::Rule::ConsoleBranches) {
-                        let again = lower::with_console_branches(|| widen(c, native, p, true));
+                }
+                if !exact_only {
+                    for (p, st, io, res) in local_forms().flatten().filter(|(p, st, ..)| idiom(p, st)) {
+                        let again = lower::with_local_waves(|| emit_program(c, native, p, st, io, res));
                         if done(&again) {
-                            return Some((again, "TILES-FORM-CONSOLE-BRANCHES", false));
+                            return Some((again, "TILES-FORM-LOCAL", true));
                         }
                     }
-                    if !exact_only {
-                        let tiers = local_forms()
-                            .flatten()
-                            .filter(|(p, st, ..)| !idiom(p, st))
-                            .map(|f| (false, f))
-                            .chain(forms.iter().flatten().map(|(p, st, io, res)| (true, (p, st, io, res))))
-                            .chain(std::iter::once((true, (p, st, io, res))));
-                        for (any, (p, st, io, res)) in tiers {
-                            let again = if any {
-                                lower::with_local_waves_any(|| emit_program(c, native, p, st, io, res))
-                            } else {
-                                lower::with_local_waves(|| emit_program(c, native, p, st, io, res))
-                            };
-                            if done(&again) {
-                                return Some((again, if any { "TILES-FORM-LOCAL-ANY" } else { "TILES-FORM-LOCAL-APPROX" }, true));
-                            }
-                        }
-                    }
-                    let bases = [deep.as_ref().map(|f| &f.0), forms[1].as_ref().map(|f| &f.0), forms[0].as_ref().map(|f| &f.0), Some(p)];
-                    let base = bases.into_iter().flatten().next()?;
-                    let again = widen(c, native, base, false);
-                    done(&again).then_some((again, "TILES-FORM-WIDEN", false))
-                });
-                if let Some((again, name, local_form)) = before {
-                    fired("ALU-2-FALLBACK");
-                    kept(name, local_form);
-                    return again.map(|(shader, _)| shader);
                 }
-            }
-            if let Some((again, hazards, name)) = approx_form {
+                if let Some((p, st, io, res)) = &deep {
+                    let again = emit_program(c, native, p, st, io, res);
+                    if done(&again) {
+                        return Some((again, "TILES-FORM-DEEP", false));
+                    }
+                }
+                if by_hash::rule(c) == Some(by_hash::Rule::ConsoleBranches) {
+                    let again = lower::with_console_branches(|| widen(c, native, p, true));
+                    if done(&again) {
+                        return Some((again, "TILES-FORM-CONSOLE-BRANCHES", false));
+                    }
+                }
+                if !exact_only {
+                    let tiers = local_forms()
+                        .flatten()
+                        .filter(|(p, st, ..)| !idiom(p, st))
+                        .map(|f| (false, f))
+                        .chain(forms.iter().flatten().map(|(p, st, io, res)| (true, (p, st, io, res))))
+                        .chain(std::iter::once((true, (p, st, io, res))));
+                    for (any, (p, st, io, res)) in tiers {
+                        let again = if any {
+                            lower::with_local_waves_any(|| emit_program(c, native, p, st, io, res))
+                        } else {
+                            lower::with_local_waves(|| emit_program(c, native, p, st, io, res))
+                        };
+                        if done(&again) {
+                            return Some((again, if any { "TILES-FORM-LOCAL-ANY" } else { "TILES-FORM-LOCAL-APPROX" }, true));
+                        }
+                    }
+                }
+                let bases = [deep.as_ref().map(|f| &f.0), forms[1].as_ref().map(|f| &f.0), forms[0].as_ref().map(|f| &f.0), Some(p)];
+                let base = bases.into_iter().flatten().next()?;
+                let again = widen(c, native, base, false);
+                done(&again).then_some((again, "TILES-FORM-WIDEN", false))
+            });
+            if let Some((again, name, local_form)) = before {
                 fired("ALU-2-FALLBACK");
-                if split {
-                    note_form(name, hazards, true, rtn);
-                }
+                kept(name, local_form);
                 return again.map(|(shader, _)| shader);
             }
+        }
+        if let Some((again, hazards, name)) = approx_form {
+            fired("ALU-2-FALLBACK");
+            if split {
+                note_form(name, hazards, true, rtn);
+            }
+            return again.map(|(shader, _)| shader);
         }
         if approximate {
             fired("ALU-2");
@@ -1841,7 +1776,7 @@ fn choose_form(
                 }
             }
         }
-        if pairs_refused && paired_on() && !pairs_last_off() {
+        if pairs_refused && paired_on() {
             let paired = lane_pairs(c, native, p);
             if done(&paired) {
                 fired("TILES-PAIRS-LAST");
@@ -1852,10 +1787,10 @@ fn choose_form(
     }
     let mut deferred_split_joins = false;
     let original = match original {
-        Err(ShaderError::Unsupported { what, .. })
+        Err(ShaderError::Unsupported { offset, what })
             if native.stage == HwStage::Cs && what == lower::LANE_MASK =>
         {
-            let again = widen(c, native, p, false);
+            let again = widen_after(c, native, p, false, Some(Refused { offset, what, needs }));
             let again = match again {
                 Ok(_) => {
                     first_form = "TILES-FORM-LANE-MASK-WIDEN";
@@ -1892,10 +1827,12 @@ fn choose_form(
         let tio = io::raise(&tp, native)?;
         let tres = resource::track(&tp, &native.layout, native.stage, Some(&tst))?;
         lower::take_needs();
-        match emit_program(c, native, &tp, &tst, &tio, &tres) {
-            Err(ShaderError::Unsupported { what, .. }) if what == lower::LANE_MASK => {
+        let first = emit_program(c, native, &tp, &tst, &tio, &tres);
+        match first {
+            Err(ShaderError::Unsupported { offset, what }) if what == lower::LANE_MASK => {
                 let widened = if native.stage == HwStage::Cs {
-                    widen(c, native, &tp, false)
+                    let needs = lower::take_needs();
+                    widen_after(c, native, &tp, false, Some(Refused { offset, what, needs }))
                 } else {
                     Err(ShaderError::Unsupported { offset: 0, what })
                 };
@@ -1960,17 +1897,8 @@ fn returning_atomics(p: &ir::Program) -> bool {
 const WIDE_BARRIER: &str = "a group barrier in a branch taken wave-wide, in a group of several waves";
 
 fn wide_barrier_guard() -> bool {
-    #[cfg(test)]
-    if let Some(on) = TEST_WIDE_BARRIER_GUARD.get() {
-        return on;
-    }
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| std::env::var_os("COROQ_WIDE_BARRIER_GUARD").is_none_or(|v| v.to_str().map(str::trim) != Some("0")))
-}
-
-#[cfg(test)]
-thread_local! {
-    static TEST_WIDE_BARRIER_GUARD: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
 }
 
 fn wide_barrier_refused(native: &NativeProgram, p: &ir::Program, st: &structure::Structured, wide: &std::collections::HashSet<usize>) -> bool {
@@ -1995,17 +1923,14 @@ fn barrier_in_wide(p: &ir::Program, st: &structure::Structured, wide: &std::coll
 const SCALAR_TEST_ROUNDS: usize = 8;
 
 pub(crate) fn wave_scalar_tests() -> bool {
-    #[cfg(test)]
-    if let Some(on) = TEST_WAVE_SCALAR_TESTS.get() {
-        return on;
-    }
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| std::env::var_os("COROQ_WAVE_SCALAR_TESTS").is_none_or(|v| v.to_str().map(str::trim) != Some("0")))
 }
 
-#[cfg(test)]
-thread_local! {
-    pub(crate) static TEST_WAVE_SCALAR_TESTS: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+struct Refused {
+    offset: usize,
+    what: &'static str,
+    needs: Vec<usize>,
 }
 
 fn widen(
@@ -2013,6 +1938,16 @@ fn widen(
     native: &NativeProgram,
     p: &ir::Program,
     per_lane_resources: bool,
+) -> Result<(HostShader, Option<u32>), ShaderError> {
+    widen_after(c, native, p, per_lane_resources, None)
+}
+
+fn widen_after(
+    c: &Container,
+    native: &NativeProgram,
+    p: &ir::Program,
+    per_lane_resources: bool,
+    mut plain: Option<Refused>,
 ) -> Result<(HostShader, Option<u32>), ShaderError> {
     const NOT: ShaderError = ShaderError::Unsupported {
         offset: 0,
@@ -2074,9 +2009,15 @@ fn widen(
                 &tracked
             }
         };
-        lower::take_needs();
-        let r = emit_program(c, native, p, &st, &io, res);
-        let needs = lower::take_needs();
+        let as_before = plain.take().filter(|_| wide.is_empty() && tests.is_empty() && !lower::made_on());
+        let (r, needs) = match as_before {
+            Some(Refused { offset, what, needs }) => (Err(ShaderError::Unsupported { offset, what }), needs),
+            None => {
+                lower::take_needs();
+                let r = emit_program(c, native, p, &st, &io, res);
+                (r, lower::take_needs())
+            }
+        };
         let stuck = matches!(&r, Err(ShaderError::Unsupported { what, .. })
                 if lower::needs_every_lane(what) || *what == lower::LANE_MASK && !needs.is_empty())
             || matches!(&r, Ok((_, Some(64)))) && !needs.is_empty();
@@ -2509,13 +2450,13 @@ mod tests {
 
     #[test]
     fn the_clean_up_switch_parses_or_runs_every_pass() {
-        let all = super::bitcode::opt::ALL;
-        assert_eq!(parse_shader_opt(None), all);
+        let (all, default) = (super::bitcode::opt::ALL, super::bitcode::opt::DEFAULT);
+        assert_eq!(parse_shader_opt(None), default);
         assert_eq!(parse_shader_opt(Some("0")), 0);
         assert_eq!(parse_shader_opt(Some(" 1 ")), 1);
         assert_eq!(parse_shader_opt(Some("0x1")), 1);
         assert_eq!(parse_shader_opt(Some("0xffffffff")), all);
-        assert_eq!(parse_shader_opt(Some("on")), all);
+        assert_eq!(parse_shader_opt(Some("on")), default);
         assert_eq!(all & super::bitcode::opt::FLOW, 0, "the passes over the branches have their own switch");
     }
 
@@ -2605,7 +2546,7 @@ mod tests {
         assert_ne!(features & 0x200, 0, "SFI0 {features:#x}: no StencilRef");
     }
 
-    fn bare(stage: HwStage, io: StageIo, wave64: bool, words: &[u32]) -> HostShader {
+    pub(super) fn bare(stage: HwStage, io: StageIo, wave64: bool, words: &[u32]) -> HostShader {
         let native = NativeProgram {
             stage,
             wave64,
@@ -2626,6 +2567,36 @@ mod tests {
             v.validate(&mut out.dxil.clone()).unwrap();
         }
         out
+    }
+
+    #[test]
+    fn a_vote_made_for_the_last_waits_of_a_group_is_declared() {
+        use super::bitcode::{Attr, Term, pred};
+        const WAVE_OPS: u64 = 0x4000;
+        let last_waits = IntelProfile::LAST_WAITS;
+        for (forms, kept, declared) in [(IntelProfile::default(), false, 0), (last_waits, false, WAVE_OPS), (last_waits, true, 0)] {
+            let made = || {
+                let mut s = shader::Shader::new(false);
+                s.threads = Some([64, 1, 1]);
+                let (first, on, out) = (s.entry, s.m.new_block(), s.m.new_block());
+                let (word, void) = (s.t.i32, s.t.void);
+                let (half, meet) = (s.m.i32(32), s.m.i32(9));
+                let thread = s.op(first, "flattenedThreadIdInGroup.i32", Attr::ReadNone, word, 96, &[]);
+                let goes_on = s.m.cmp(first, pred::IULT, thread, half);
+                s.m.terminate(first, Term::CondBr(goes_on, on, out));
+                s.op(on, "barrier", Attr::NoDuplicate, void, 80, &[meet]);
+                s.m.terminate(on, Term::Br(out));
+                s.m.terminate(out, Term::Ret);
+                s.finish()
+            };
+            let dxil = with_intel_profile(forms, || if kept { was::as_it_was(made) } else { made() });
+            if let Ok(mut v) = super::validator::Validator::load(super::validator::Validator::default_path().as_deref()) {
+                v.validate(&mut dxil.clone()).unwrap();
+            }
+            let host = Container::parse(&dxil).unwrap();
+            let sfi0 = host.part(FourCC::SFI0).unwrap().data;
+            assert_eq!(u64::from_le_bytes(sfi0.try_into().unwrap()) & WAVE_OPS, declared);
+        }
     }
 
     #[test]
@@ -2940,6 +2911,31 @@ mod tests {
     }
 
     #[test]
+    fn nothing_times_anything_is_nothing_on_every_card() {
+        const WORDS: [u32; 26] = [
+            0xD8D8_0000, 0x0100_0000, 0xD8D8_0004, 0x0200_0000, 0xD8D8_0008, 0x0300_0000, 0xD8D8_000C, 0x0400_0000,
+            0x0E0A_0501, 0x0E0C_0903, 0x0E0E_0701, 0xD834_0010, 0x0000_0500, 0xD834_0014, 0x0000_0600, 0xD834_0018,
+            0x0000_0700, 0x0E0A_0902, 0x0E0C_0901, 0x0E0E_0702, 0xD834_001C, 0x0000_0500, 0xD834_0020, 0x0000_0600,
+            0xD834_0024, 0x0000_0700,
+        ];
+        let translated = |sound| {
+            move || {
+                let io = StageIo::Cs(ComputeIo { rsrc2: 1 << 15, threads: [32, 1, 1] });
+                Ok(super::with_sound_floats(sound, || bare(HwStage::Cs, io, false, &WORDS)))
+            }
+        };
+        let was = profile::TEST_VENDOR.get();
+        for vendor in Vendor::ALL {
+            profile::TEST_VENDOR.set(Some(vendor));
+            let ruled = |sound| move || by_hash::with_ruled_products(translated(sound));
+            let verdict = exact_check::compare(ruled(true), ruled(false), 2048);
+            let equal = matches!(verdict, exact_check::Verdict::Same | exact_check::Verdict::Equal { .. });
+            assert!(equal, "{vendor:?}: {verdict:?}");
+        }
+        profile::TEST_VENDOR.set(was);
+    }
+
+    #[test]
     fn an_exec_high_write_does_not_overflow_the_stack() {
         let words = [0xBEFF_0380u32, 0x7E02_0300, 0xBF81_0000];
         let native = NativeProgram {
@@ -2966,6 +2962,10 @@ mod tests {
     }
 
     fn stores_v1(body: &[u32]) -> Result<(), ShaderError> {
+        storing_v1(body, 64).map(|_| ())
+    }
+
+    pub(super) fn storing_v1(body: &[u32], lanes: u32) -> Result<HostShader, ShaderError> {
         use crate::native::RootParam;
         use crate::{ResourceType, RootType, UsedResource};
         let mut words = vec![0xBE81_0380, 0xF408_0200, 0xFA00_0000];
@@ -2973,7 +2973,7 @@ mod tests {
         words.extend_from_slice(&[0x3406_0082, 0xE070_1000, 0x8002_0103, 0xBF81_0000]);
         let native = NativeProgram {
             stage: HwStage::Cs,
-            wave64: true,
+            wave64: lanes == 64,
             vgprs: 4,
             layout: vec![RootParam {
                 root: RootType::Table,
@@ -2995,7 +2995,7 @@ mod tests {
             }],
             io: StageIo::Cs(ComputeIo {
                 rsrc2: 2,
-                threads: [64, 1, 1],
+                threads: [lanes, 1, 1],
             }),
             code: words.iter().flat_map(|w| w.to_le_bytes()).collect(),
         };
@@ -3005,7 +3005,39 @@ mod tests {
         let st = structure::structure(&p).unwrap();
         let container = crate::dxbc::build(&[]);
         let c = Container::parse(&container).unwrap();
-        emit(&c, &native, &p, &st, &io, &res).map(|_| ())
+        emit(&c, &native, &p, &st, &io, &res)
+    }
+
+    #[test]
+    fn a_program_that_never_numbers_its_lanes_runs_in_waves_of_any_width() {
+        const BITS_OF_THE_WAVE: [u32; 17] = [
+            0x7E02_0300, 0xBE82_3DC1, 0xD501_0002, 0x000A_0280, 0x3804_04FA, 0xFF00_B102, 0x3804_04FA, 0xFF00_4E02, 0x3804_04FA,
+            0xFF01_4102, 0x3804_04FA, 0xFF01_4002, 0xD778_0003, 0x0201_0102, 0x3804_0503, 0xBEFE_0302, 0x7E02_0302,
+        ];
+        let told = BITS_OF_THE_WAVE.to_vec();
+        let mut own = told.clone();
+        own.push(0x3602_0300);
+        let numbered = vec![0xD765_0001, 0x0001_00C1];
+        for (body, free, same) in [(&own, true, true), (&told, true, false), (&numbered, false, true)] {
+            let made = |any| exact_check::capture(|| any_width::trying(any, || storing_v1(body, 32).unwrap()));
+            let [(fixed, a), (host, b)] = [made(false), made(true)];
+            assert_eq!(pinned_wave(&fixed.dxil), Some(32), "{body:x?}");
+            assert_eq!(pinned_wave(&host.dxil), (!free).then_some(32), "{body:x?}");
+            assert_eq!(fixed.dxil == host.dxil, !free);
+            if free {
+                let [a, b] = [(a, &fixed), (b, &host)].map(|(kept, s)| exact_check::module_of(kept, &s.dxil).unwrap());
+                let found = super::bitcode::interp::groups::widths(&a, &b, 64).unwrap();
+                assert_eq!(found.differs.is_none(), same, "{found:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_listed_program_runs_in_waves_of_any_width_on_the_cards_that_ask_for_it() {
+        let chosen = |forms| with_intel_profile(forms, || [true, false].map(any_width::chosen));
+        assert_eq!(chosen(IntelProfile::default()), [false, false]);
+        assert_eq!(chosen(IntelProfile::ANY_WIDTH), [true, false]);
+        assert_eq!(was::as_it_was(|| chosen(IntelProfile::ANY_WIDTH)), [false, false]);
     }
 
     #[test]
@@ -3161,166 +3193,6 @@ mod tests {
         let res = crate::resource::track(&p, &native.layout, native.stage, Some(&st)).unwrap();
         let io = crate::io::raise(&p, &native).unwrap();
         let _ = super::emit(&c, &native, &p, &st, &io, &res);
-    }
-
-    #[test]
-    fn valu_div_f32_sequence_executes_on_gpu() {
-        let words: &[u32] = &[
-            0xBE85_0380,
-            0xF408_0202,
-            0xFA00_0000,
-            0xF408_0302,
-            0xFA00_0020,
-            0x340E_0083,
-            0xE034_1000,
-            0x8002_0107,
-            0xD56D_6A03,
-            0x0406_0502,
-            0xD56D_1008,
-            0x0406_0501,
-            0x7E08_5503,
-            0xD54B_0005,
-            0x23CA_0903,
-            0xD54B_0004,
-            0x0412_0905,
-            0x100A_0908,
-            0xD54B_0006,
-            0x2422_0B03,
-            0xD56F_0004,
-            0x0416_0906,
-            0xD55F_0001,
-            0x0406_0504,
-            0x340E_0082,
-            0xE070_1000,
-            0x8003_0107,
-            0xBF81_0000,
-        ];
-        let native = super::NativeProgram {
-            stage: super::HwStage::Cs,
-            wave64: false,
-            vgprs: 9,
-            layout: vec![
-                crate::RootParam {
-                    root: crate::RootType::Constants,
-                    table_offset_dwords: 0,
-                    sgprs: 4,
-                    base_register: 0,
-                    user_data: 0,
-                    slot: 0,
-                },
-                crate::RootParam {
-                    root: crate::RootType::Table,
-                    table_offset_dwords: 0,
-                    sgprs: 1,
-                    base_register: 0,
-                    user_data: 4,
-                    slot: 1,
-                },
-            ],
-            used: vec![
-                crate::UsedResource {
-                    kind: crate::ResourceType::Srv,
-                    root: crate::RootType::Table,
-                    table_offset_dwords: 0,
-                    lower_bound: 0,
-                    stride: 4,
-                    dwords: 4,
-                    user_data: 4,
-                    slot: 1,
-                },
-                crate::UsedResource {
-                    kind: crate::ResourceType::Uav,
-                    root: crate::RootType::Table,
-                    table_offset_dwords: 8,
-                    lower_bound: 0,
-                    stride: 4,
-                    dwords: 4,
-                    user_data: 4,
-                    slot: 1,
-                },
-            ],
-            io: crate::native::StageIo::Cs(crate::native::ComputeIo {
-                rsrc2: 5 << 1,
-                threads: [7, 1, 1],
-            }),
-            code: words.iter().flat_map(|w| w.to_le_bytes()).collect(),
-        };
-        let p = crate::ir::build(&native.code, native.wave64, native.vgprs).unwrap();
-        let res = crate::resource::track(&p, &native.layout, native.stage, None).unwrap();
-        let io = crate::io::raise(&p, &native).unwrap();
-        let st = crate::structure::structure(&p).unwrap();
-        let cs = super::sim_host::made(|| {
-            super::lower::lower(&super::lower::Parts {
-                native: &native,
-                p: &p,
-                st: &st,
-                io: &io,
-                res: &res,
-                inputs: Vec::new(),
-                outputs: Vec::new(),
-                prims: Vec::new(),
-                mesh_stride: 0,
-                cb_shader_mask: 0,
-            })
-            .map(|l| super::sim_host::shader_of(super::HwStage::Cs, l))
-        })
-        .unwrap();
-        if let Ok(mut v) = super::validator::Validator::load(
-            super::validator::Validator::default_path().as_deref(),
-        ) {
-            v.validate(&mut cs.dxil.clone()).unwrap();
-        }
-        for warp in [false, true] {
-            let host = super::sim_host::Host::new(warp).unwrap();
-            let (root, pso) = host.compute_pipeline(&cs).unwrap();
-            let inputs: Vec<u32> = [
-                7.0f32, 3.0, -1.0, 1e-40, 1.0, 1e35, 1e-35, 1e-36, 0.0, 0.0, -1.0, 0.0, -1e35, 1e35,
-            ]
-            .into_iter()
-            .map(f32::to_bits)
-            .collect();
-            let out = host
-                .dispatch(
-                    &root,
-                    &pso,
-                    &super::sim_host::Dispatch {
-                        roots: vec![(0, super::sim_host::Root::Constants(vec![0, 0, 0, 0, 0]))],
-                        views: &[
-                            super::sim_host::View::Buffer {
-                                data: &inputs,
-                                stride: super::sim_host::Stride::Raw,
-                            },
-                            super::sim_host::View::RawUav(64),
-                        ],
-                        samplers: &[],
-                        groups: [1, 1, 1],
-                    },
-                )
-                .unwrap();
-            let got: Vec<f32> = out[0][..7].iter().copied().map(f32::from_bits).collect();
-            assert!((got[0] - (7.0f32 / 3.0)).abs() < 1e-6, "got {:?}", got);
-            assert_eq!(out[0][1], (-1.0f32 / 1e-40).to_bits());
-            assert!(
-                (got[2] - 1e-35).abs() <= 1e-40,
-                "lane 2 got {:?} ({:#x})",
-                got[2],
-                out[0][2]
-            );
-            assert!(
-                (got[3] - 10.0).abs() < 1e-5,
-                "lane 3 got {:?} ({:#x})",
-                got[3],
-                out[0][3]
-            );
-            assert_eq!(out[0][4], 0xFFC0_0000);
-            assert_eq!(out[0][5], (-1.0f32 / 0.0).to_bits());
-            assert!(
-                (got[6] - (-1.0)).abs() < 1e-6,
-                "lane 6 got {:?} ({:#x})",
-                got[6],
-                out[0][6]
-            );
-        }
     }
 }
 

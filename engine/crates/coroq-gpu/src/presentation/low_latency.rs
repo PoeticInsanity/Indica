@@ -239,7 +239,12 @@ pub(super) fn own_alone_with_frames() -> bool {
 
 pub(super) fn own_at_work() -> bool {
     let left_to_it = asked() && reflex::leaves_the_wait();
-    super::lead::own_turn() && own_waits(own_wait(), left_to_it, super::lead::layer_generates(), maker_at_work())
+    let added = if asked() && !left_to_it {
+        super::lead::layer_generates() || beside_xell()
+    } else {
+        super::lead::images_added()
+    };
+    super::lead::own_turn() && own_waits(own_wait(), left_to_it, added, maker_at_work())
 }
 
 pub(super) fn may_hold_a_tick() -> bool {
@@ -271,7 +276,53 @@ fn own_stands_in() -> bool {
 }
 
 fn maker_at_work() -> bool {
-    reflex::sleeps_through_xell() || super::antilag::last_accepted() == Some(true)
+    reflex::sleeps_through_xell() && !beside_xell() || super::antilag::last_accepted() == Some(true)
+}
+
+const BESIDE_XELL: &str = "COROQ_XEFG_MIDDLE_WAIT";
+const AFTER_XELL: &str = "COROQ_XEFG_MIDDLE_ONE_WAIT";
+
+#[cfg(test)]
+pub(super) static XESS_SERVES_THE_MIDDLE_FOR_TEST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+fn xess_serves_the_middle() -> bool {
+    #[cfg(test)]
+    if XESS_SERVES_THE_MIDDLE_FOR_TEST.load(Relaxed) {
+        return true;
+    }
+    super::framegen::xefg::serves_the_middle()
+}
+
+fn beside_xell() -> bool {
+    static ASKED: OnceLock<bool> = OnceLock::new();
+    static TURNS: Turns = Turns::of(BESIDE_XELL);
+    let asked = *ASKED.get_or_init(|| {
+        let on = alone_by(std::env::var(BESIDE_XELL).ok().as_deref());
+        tracing::info!(
+            on,
+            "low latency: with an image between two of the title's and XeSS that makes frames, the engine's own wait works beside \
+             Xe Low Latency, which does not count that image ({BESIDE_XELL}=0: Xe Low Latency alone)"
+        );
+        on
+    });
+    asked && TURNS.on() && reflex::sleeps_through_xell() && super::middle_image::running().is_some() && xess_serves_the_middle()
+}
+
+pub(super) fn waits_after_xell() -> bool {
+    static ASKED: OnceLock<bool> = OnceLock::new();
+    static TURNS: Turns = Turns::of(AFTER_XELL);
+    let asked = *ASKED.get_or_init(|| alone_by(std::env::var(AFTER_XELL).ok().as_deref()));
+    let after = asked && TURNS.on() && beside_xell();
+    if after {
+        static SAID: std::sync::Once = std::sync::Once::new();
+        SAID.call_once(|| {
+            tracing::info!(
+                "low latency: beside Xe Low Latency, its sleep before a game tick comes first and the engine's own wait takes what \
+                 is left of the time; after that wait, its sleep would make the tick late ({AFTER_XELL}=0: as it was)"
+            );
+        });
+    }
+    after
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

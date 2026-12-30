@@ -326,7 +326,7 @@ internal static class StoreClean {
             of("shaders").Freeable = earlier;
             return ShadersIn(p.Cache,old);
         });
-        size("install",() => SizeOf(p.Install));
+        size("install",() => Math.Max(0,SizeOf(p.Install) - SizeOf(PortableMode.Root)));
         size("saves",() => SizeOf(p.Data));
         size("updates",() => {
             long backups = Sum(StaleBackups(p)) + Sum(StaleKept(p)), setups = Sum(StaleSetups(p,now));

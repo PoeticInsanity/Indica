@@ -183,6 +183,9 @@ pub(crate) fn run(
         game.current_dir(folder)
             .env("COROQ_GAME_DIR", &game_dir)
             .envs(dll_folders(folder, |var| std::env::var_os(var).is_some()));
+        if !desktop {
+            game.envs(crate::preload::portable::for_the_game());
+        }
         Ok(game)
     };
     let manifest = Some(folder.join("manifest").join(format!("pipelines-{console}.cqm")))
@@ -251,7 +254,7 @@ pub(crate) fn run(
             ]
             .iter()
             .all(|key| std::env::var_os(key).is_none_or(|v| v != "0"))
-            && let Some(folder) = std::env::var_os("APPDATA")
+            && let Some(folder) = crate::preload::portable::appdata()
             && let Ok((reader, writer)) = std::io::pipe()
         {
             let path = session_log_path(Path::new(&folder));
@@ -282,6 +285,7 @@ pub(crate) fn run(
     })?;
     drop(redirect);
     drop(game);
+    journal_state(&format!("engine {}", child.id()));
     let _ = unsafe { AllowSetForegroundWindow(child.id()) };
     let status = child.wait();
     if let Some(thread) = copy {

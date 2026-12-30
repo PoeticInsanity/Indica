@@ -9,6 +9,7 @@ pub enum Part {
     Key,
     Test,
     Data,
+    Check,
 }
 
 impl Part {
@@ -17,6 +18,7 @@ impl Part {
             Part::Key => "key",
             Part::Test => "test",
             Part::Data => "data",
+            Part::Check => "check",
         }
     }
 }
@@ -51,15 +53,19 @@ pub fn is_data(rel: &str) -> bool {
     rel.starts_with("emit/by_hash/") || rel == "emit/sites/table.rs"
 }
 
+pub const CHECKS: [&str; 1] = ["emit/exact_check.rs"];
+
 pub fn parts(files: &BTreeMap<String, String>, tests_in_key: bool) -> Parts {
     let (tests, unsure) = if tests_in_key { (BTreeSet::new(), None) } else { test_only(files) };
     let parts = files
         .keys()
         .map(|rel| {
-            let part = if is_data(rel) {
-                Part::Data
-            } else if tests.contains(rel) {
+            let part = if tests.contains(rel) {
                 Part::Test
+            } else if is_data(rel) {
+                Part::Data
+            } else if !tests_in_key && CHECKS.contains(&rel.as_str()) {
+                Part::Check
             } else {
                 Part::Key
             };
@@ -70,15 +76,42 @@ pub fn parts(files: &BTreeMap<String, String>, tests_in_key: bool) -> Parts {
 }
 
 pub fn digest(files: &BTreeMap<String, String>, parts: &Parts) -> [u8; 32] {
+    digest_of(files, parts, Part::Key)
+}
+
+pub const CARDS: [&str; 4] = ["other", "nvidia", "amd", "intel"];
+
+pub const LISTS_BESIDE: &[(&str, &str)] = &[("nvidia", "plain_products.rs")];
+
+pub fn lists(files: &BTreeMap<String, String>, parts: &Parts, beside: &[(&str, String)], cards: &str) -> [u8; 32] {
+    let mut hash = blake3::Hasher::new();
+    hash.update(cards.as_bytes());
+    hash.update(&digest_of(files, parts, Part::Data));
+    for (_, text) in beside.iter().filter(|(of, _)| *of == cards) {
+        feed(&mut hash, text);
+    }
+    *hash.finalize().as_bytes()
+}
+
+fn digest_of(files: &BTreeMap<String, String>, parts: &Parts, part: Part) -> [u8; 32] {
     let mut hash = blake3::Hasher::new();
     for (rel, text) in files {
-        if parts.parts.get(rel) == Some(&Part::Key) {
-            let code = crate::code_only::code_only(text);
-            hash.update(&(code.len() as u64).to_le_bytes());
-            hash.update(&code);
+        if parts.parts.get(rel) == Some(&part) {
+            feed(&mut hash, text);
         }
     }
     *hash.finalize().as_bytes()
+}
+
+fn feed(hash: &mut blake3::Hasher, text: &str) {
+    let code = super::code_only::code_only(text);
+    hash.update(&(code.len() as u64).to_le_bytes());
+    hash.update(&code);
+}
+
+pub fn told(files: &BTreeMap<String, String>, parts: &Parts) -> String {
+    let counted = files.iter().filter(|(rel, _)| parts.parts.get(*rel) == Some(&Part::Key));
+    counted.map(|(rel, text)| format!("{rel} {}\n{text}", text.len())).collect()
 }
 
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -207,7 +240,7 @@ struct Scan {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-enum Tok {
+pub enum Tok {
     Ident(String),
     Str(String),
     Punct(u8),
@@ -321,7 +354,7 @@ fn scan(text: &str) -> Scan {
     out
 }
 
-fn group_end(t: &[Tok], open: usize) -> usize {
+pub fn group_end(t: &[Tok], open: usize) -> usize {
     let mut depth = 0usize;
     for (k, tok) in t.iter().enumerate().skip(open) {
         match tok {
@@ -345,7 +378,7 @@ fn path_attr(attrs: &[&[Tok]]) -> Option<String> {
     })
 }
 
-fn test_cfg(attr: &[Tok]) -> bool {
+pub fn test_cfg(attr: &[Tok]) -> bool {
     if attr.first() != Some(&Tok::Ident("cfg".into())) || attr.get(1) != Some(&Tok::Punct(b'(')) {
         return false;
     }
@@ -386,7 +419,7 @@ fn only_when_testing(t: &[Tok], k: &mut usize) -> bool {
     }
 }
 
-fn tokens(text: &str) -> Vec<Tok> {
+pub fn tokens(text: &str) -> Vec<Tok> {
     let b = text.as_bytes();
     let word = |c: u8| c.is_ascii_alphanumeric() || c == b'_' || c >= 0x80;
     let mut out = Vec::new();

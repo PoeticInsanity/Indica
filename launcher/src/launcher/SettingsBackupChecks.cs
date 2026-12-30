@@ -90,6 +90,40 @@ internal static class SettingsBackupChecks {
         var kept = SettingsBackup.List(home);
         Need(kept.Count(i => i.Valid) == SettingsBackup.Keep,"older snapshots are pruned to " + SettingsBackup.Keep);
 
+        // Whole-set rollback: a failure after some entries were written restores
+        // every already-written target to its pre-restore bytes (or removes it if
+        // it was absent before), keeps post-snapshot additions and the
+        // beforeRestore snapshot, and leaves untouched entries as they were.
+        string rb = Path.Combine(dir,"restore-rollback"), rbHome = Path.Combine(rb,"Roaming","Indica"), rbLocal = Path.Combine(rb,"Local");
+        var rbPrefs = new Preferences { data = Path.Combine(rb,"data"), cache = Path.Combine(rb,"cache"), language = "en" };
+        rbPrefs.Write(rbHome);
+        string rbQol = Path.Combine(rbLocal,"Indica","qol"), rbMods = Path.Combine(rbLocal,"Indica","mods");
+        Write(Path.Combine(rbQol,"live","a.ini"),"qol-before\n");
+        Write(Path.Combine(rbMods,"notes.txt"),"mods-before\n");
+        string rbSnapshot = SettingsBackup.Write(rbHome,rbPrefs,"manual",null,rbLocal);
+        Write(Path.Combine(rbHome,"settings"),"{\"schema_version\":2,\"language\":\"fr\"}\n");
+        File.Delete(Path.Combine(rbQol,"live","a.ini"));
+        Write(Path.Combine(rbMods,"notes.txt"),"mods-changed\n");
+        Write(Path.Combine(rbMods,"added.txt"),"added-after-snapshot\n");
+        string rbSettingsBefore = Read(Path.Combine(rbHome,"settings")), rbNotesBefore = Read(Path.Combine(rbMods,"notes.txt"));
+        int rbBackupsBefore = SettingsBackup.List(rbHome).Count;
+        bool rbFailed = false;
+        SettingsBackup.RestoreStep = delegate(int index,string target) {
+            if (index == 2) throw new IOException("injected settings restore failure");
+        };
+        try { SettingsBackup.Restore(rbHome,rbPrefs,rbSnapshot,rbLocal); }
+        catch (IOException e) { rbFailed = e.Message == "injected settings restore failure"; }
+        finally { SettingsBackup.RestoreStep = null; }
+        Need(rbFailed,"an injected restore failure after two writes is reported");
+        Need(Read(Path.Combine(rbHome,"settings")) == rbSettingsBefore && !File.Exists(Path.Combine(rbQol,"live","a.ini"))
+            && Read(Path.Combine(rbMods,"notes.txt")) == rbNotesBefore,"a partial settings restore rolls back written targets and removes targets that were absent");
+        Need(File.Exists(Path.Combine(rbMods,"added.txt")) && SettingsBackup.List(rbHome).Count == rbBackupsBefore + 1
+            && SettingsBackup.List(rbHome).Any(i => i.Valid && i.Reason == "beforeRestore"),"a failed restore keeps post-snapshot additions and its beforeRestore snapshot");
+        rbPrefs = SettingsBackup.Restore(rbHome,rbPrefs,rbSnapshot,rbLocal);
+        Need(Read(Path.Combine(rbQol,"live","a.ini")) == "qol-before\n" && Read(Path.Combine(rbMods,"notes.txt")) == "mods-before\n"
+            && Read(Path.Combine(rbHome,"settings")).Contains("\"en\"") && File.Exists(Path.Combine(rbMods,"added.txt")),
+            "a later successful settings restore restores the full set and still keeps post-snapshot additions");
+
         var en = new Locale("en");
         foreach (string key in new[]{"settingsBackup","settingsBackupHint","backupChoose","backupNone","backupReason.manual","backupReason.beforeRestore","backupRestore","backupRestoreTitle","backupRestored","backupNow","backupCreated"})
             foreach (string code in Locale.Codes)
@@ -98,7 +132,7 @@ internal static class SettingsBackupChecks {
             Need(!String.IsNullOrWhiteSpace(new Locale(code).T("backupLine","a","b")),"backupLine " + code);
             Need(!String.IsNullOrWhiteSpace(new Locale(code).T("backupRestoreBody","x")),"backupRestoreBody " + code);
         }
-        Console.WriteLine("settingsBackup: settings/graphics/overlay/presets/QoL config snapshotted without binaries, prune " + SettingsBackup.Keep + ", rollback + beforeRestore, damaged/extra refused, 9 locales");
+        Console.WriteLine("settingsBackup: settings/graphics/overlay/presets/QoL config snapshotted without binaries, prune " + SettingsBackup.Keep + ", rollback + beforeRestore, partial-restore whole-set rollback keeps additions, damaged/extra refused, 9 locales");
     }
 }
 }

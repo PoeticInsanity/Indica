@@ -212,8 +212,9 @@ internal sealed partial class Shell {
             NvidiaFiles.Forget();
             NvidiaFiles.SignerProbe = f => { lock (read) read.Add(f); return Dlss5FileChecks.ByNvidia(f); };
             var without = new Dictionary<string,int> { { "NVIDIA GeForce RTX 3070",0x10de }, { "AMD Radeon RX 9070 XT",0x1002 }, { "Intel(R) Arc(TM) B580 Graphics",0x8086 } };
-            foreach (var card in without) { drawn(card.Key,card.Value); need(!shell.pane.Rows.ContainsKey("dlss_nr"),card.Key + ": no row for DLSS 5"); }
+            foreach (var card in without) { drawn(card.Key,card.Value); need(!shell.pane.Rows.ContainsKey("dlss_nr"),card.Key + ": no row for DLSS 5"); need(shell.RowNow("keys.Dlss5").Lock == shell.M("bind.Dlss5.why"),card.Key + ": its key greyed, and why"); }
             string offered = drawn(Dlss5FileChecks.Rtx50,0x10de);
+            need(shell.RowNow("keys.Dlss5").Lock == null,"its key free on an RTX 50");
             PumpUntil(() => { lock (read) return read.Contains(offered); },20000,"dlss5File: the file read on an RTX 50");
             lock (read) need(read.Where(f => Path.GetFileName(f) == file).SequenceEqual(new[]{offered}),"read once, and only where DLSS 5 is offered (" + String.Join(", ",read) + ")");
         } finally { NvidiaFiles.SignerProbe = null; EngineFolderProbe = null; }

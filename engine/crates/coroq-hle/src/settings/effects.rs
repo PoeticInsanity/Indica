@@ -221,24 +221,45 @@ const BLUR_SCALE_KEY: &str = "motion_blur_scale";
 static BLUR_DIVISOR_PUT: AtomicU32 = AtomicU32::new(0);
 static BLUR_PUT_BITS: AtomicU32 = AtomicU32::new(0);
 
-fn blur_scaling_off_by(value: Option<&str>) -> bool {
-    value.is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "0" | "off" | "false" | "no"))
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum BlurCut {
+    None,
+    ByAsked,
+    ByGiven,
 }
 
-fn blur_scaling_off() -> bool {
-    static OFF: OnceLock<bool> = OnceLock::new();
-    *OFF.get_or_init(|| {
-        let off = blur_scaling_off_by(std::env::var("COROQ_FG_MOTION_BLUR").ok().as_deref());
+fn blur_cut_by(value: Option<&str>) -> BlurCut {
+    match value.map(|v| v.trim().to_ascii_lowercase()).as_deref() {
+        Some("0" | "off" | "false" | "no") => BlurCut::None,
+        Some("asked") => BlurCut::ByAsked,
+        _ => BlurCut::ByGiven,
+    }
+}
+
+fn blur_cut() -> BlurCut {
+    static CUT: OnceLock<BlurCut> = OnceLock::new();
+    *CUT.get_or_init(|| {
+        let cut = blur_cut_by(std::env::var("COROQ_FG_MOTION_BLUR").ok().as_deref());
         tracing::info!(
-            "settings: motion blur under frame generation {} (COROQ_FG_MOTION_BLUR=0 keeps it as it is)",
-            if off { "kept as it is" } else { "divided by the pictures shown for each of the title's frames" }
+            "settings: motion blur under frame generation {} (COROQ_FG_MOTION_BLUR: 0 keeps it as it is, asked counts \
+             the pictures asked for)",
+            match cut {
+                BlurCut::None => "kept as it is",
+                BlurCut::ByAsked => "divided by the pictures asked for each of the title's frames",
+                BlurCut::ByGiven => "divided by the pictures shown for each of the title's frames",
+            }
         );
-        off
+        cut
     })
 }
 
 fn blur_divisor() -> u32 {
-    if blur_scaling_off() { 1 } else { coroq_gpu::presentation::framegen::dlssfg::asked_each() + 1 }
+    use coroq_gpu::presentation::framegen::dlssfg;
+    1 + match blur_cut() {
+        BlurCut::None => 0,
+        BlurCut::ByAsked => dlssfg::asked_each(),
+        BlurCut::ByGiven => dlssfg::given_each(),
+    }
 }
 
 fn scaled_blur(base: f64, divisor: u32) -> f64 {
@@ -286,12 +307,15 @@ mod blur_tests {
     }
 
     #[test]
-    fn motion_blur_scaling_is_turned_off_only_by_an_off_value() {
+    fn motion_blur_follows_the_pictures_shown_unless_told() {
         for value in ["0", "off", " OFF ", "false", "No"] {
-            assert!(blur_scaling_off_by(Some(value)), "{value:?}");
+            assert_eq!(blur_cut_by(Some(value)), BlurCut::None, "{value:?}");
+        }
+        for value in ["asked", " Asked "] {
+            assert_eq!(blur_cut_by(Some(value)), BlurCut::ByAsked, "{value:?}");
         }
         for value in [None, Some("1"), Some("on"), Some("")] {
-            assert!(!blur_scaling_off_by(value), "{value:?}");
+            assert_eq!(blur_cut_by(value), BlurCut::ByGiven, "{value:?}");
         }
     }
 

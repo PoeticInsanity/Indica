@@ -32,9 +32,9 @@ fn asked_while_the_table_is_held<R: Send + 'static>(
 }
 
 #[test]
-fn the_switch_is_off_unless_one() {
-    assert!(asked(Some("1")) && asked(Some(" 1 ")));
-    assert!(!asked(None) && !asked(Some("0")) && !asked(Some("")) && !asked(Some("on")));
+fn the_switch_is_on_unless_zero() {
+    assert!(asked(None) && asked(Some("")) && asked(Some("1")) && asked(Some("on")));
+    assert!(!asked(Some("0")) && !asked(Some(" 0 ")));
 }
 
 #[test]

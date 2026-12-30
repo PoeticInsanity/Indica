@@ -30,12 +30,14 @@ pub(super) struct Case {
     beyond: Beyond,
     halfway: [u32; 2],
     cut: bool,
+    noisy: bool,
 }
 
 pub(super) const EXACT: Case =
-    Case { name: "exact", larger: [false; 3], by: [0; 2], beyond: Beyond::Bright, halfway: RENDER, cut: false };
+    Case { name: "exact", larger: [false; 3], by: [0; 2], beyond: Beyond::Bright, halfway: RENDER, cut: false, noisy: false };
 pub(super) const SMALLER: Case =
     Case { name: "smaller-halfway", beyond: Beyond::Broken, halfway: [OUTPUT[0] / 2, OUTPUT[1] / 2], ..EXACT };
+pub(super) const NOISY: Case = Case { name: "noisy", noisy: true, ..EXACT };
 
 pub(super) const CASES: [Case; 10] = [
     EXACT,
@@ -56,7 +58,7 @@ pub(super) struct Seen {
     pub(super) not_numbers: u64,
     pub(super) card_ms: f64,
     pub(super) picture: u64,
-    colors: Vec<[f32; 3]>,
+    pub(super) colors: Vec<[f32; 3]>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -72,6 +74,17 @@ impl Seen {
         let pixels = apart.len() as f64 * 100.0 / self.colors.len() as f64;
         Apart { pixels, most: apart.into_iter().fold(0.0, f32::max) }
     }
+
+    pub(super) fn decibels(&self, other: &Seen) -> f64 {
+        let on_screen = |&v: &f32| f64::from(shown(v));
+        let pairs = self.colors.iter().flatten().zip(other.colors.iter().flatten());
+        let squares: f64 = pairs.map(|(a, b)| (on_screen(a) - on_screen(b)).powi(2)).sum();
+        -10.0 * (squares / (3 * self.colors.len()) as f64).log10()
+    }
+}
+
+pub(super) fn shown(v: f32) -> f32 {
+    (v.max(0.0) / (1.0 + v.max(0.0))).powf(0.45)
 }
 
 impl Apart {
@@ -96,7 +109,7 @@ impl std::fmt::Display for Seen {
     }
 }
 
-fn half(v: f32) -> u16 {
+pub(super) fn half(v: f32) -> u16 {
     let bits = v.to_bits();
     let sign = (bits >> 16 & 0x8000) as u16;
     let magnitude = bits & 0x7fff_ffff;
@@ -119,7 +132,7 @@ fn number(half: u16) -> f32 {
     if half & 0x8000 != 0 { -magnitude } else { magnitude }
 }
 
-fn scene(u: f32, v: f32) -> [f32; 3] {
+pub(super) fn scene(u: f32, v: f32) -> [f32; 3] {
     let stripe = if (u * 61.0 + v * 23.0).sin() > 0.0 { 1.0 } else { 0.0 };
     let disc = if (u - 0.7).powi(2) + ((v - 0.4) * 9.0 / 16.0).powi(2) < 0.01 { 1.0 } else { 0.0 };
     [0.1 + 0.4 * u + 0.5 * stripe, 0.1 + 0.4 * v + 0.3 * stripe + 3.0 * disc, 0.5 - 0.3 * u + 3.0 * disc]
@@ -272,19 +285,61 @@ impl Card {
         }
     }
 
-    fn run(&self, record: impl FnOnce(&ID3D12GraphicsCommandList)) -> f64 {
+    pub(super) fn timed(&self, record: impl FnOnce(&ID3D12GraphicsCommandList)) -> f64 {
+        self.run(|list| {
+            self.stamp(list, 0);
+            record(list);
+            self.stamp(list, 1);
+        })
+    }
+
+    pub(super) fn picture(&self, format: DXGI_FORMAT, texel: usize, fill: impl Fn(u32, u32, &mut [u8])) -> Texture {
+        let picture = Texture::new(&self.device, RENDER, format, texel, false);
+        picture.fill(fill);
+        self.timed(|list| picture.copy(list, false));
+        picture
+    }
+
+    pub(super) fn read(&self, from: &ID3D12Resource, bytes: usize) -> Vec<u8> {
+        let near = buffer(&self.device, D3D12_HEAP_TYPE_READBACK, bytes);
+        self.timed(|list| unsafe { list.CopyBufferRegion(&near, 0, from, 0, bytes as u64) });
+        unsafe {
+            let mut read = std::ptr::null_mut();
+            near.Map(0, None, Some(&mut read)).expect("mapped");
+            let bytes = std::slice::from_raw_parts(read.cast::<u8>(), bytes).to_vec();
+            near.Unmap(0, None);
+            bytes
+        }
+    }
+
+    fn sent(&self, record: impl FnOnce(&ID3D12GraphicsCommandList)) -> (ID3D12CommandAllocator, ID3D12GraphicsCommandList) {
         unsafe {
             let kind = D3D12_COMMAND_LIST_TYPE_DIRECT;
             let allocator: ID3D12CommandAllocator = self.device.CreateCommandAllocator(kind).expect("an allocator");
             let list: ID3D12GraphicsCommandList = self.device.CreateCommandList(0, kind, &allocator, None).expect("a list");
             record(&list);
-            list.ResolveQueryData(&self.stamps, D3D12_QUERY_TYPE_TIMESTAMP, 0, 2, &self.times, 0);
             list.Close().expect("closed");
             self.queue.ExecuteCommandLists(&[Some(list.cast().expect("a list"))]);
             self.done.set(self.done.get() + 1);
             self.queue.Signal(&self.fence, self.done.get()).expect("signalled");
+            (allocator, list)
+        }
+    }
+
+    fn ends(&self) {
+        unsafe {
             self.fence.SetEventOnCompletion(self.done.get(), Default::default()).expect("done");
             self.device.GetDeviceRemovedReason().expect("the card is still there");
+        }
+    }
+
+    fn run(&self, record: impl FnOnce(&ID3D12GraphicsCommandList)) -> f64 {
+        let _kept = self.sent(|list| {
+            record(list);
+            unsafe { list.ResolveQueryData(&self.stamps, D3D12_QUERY_TYPE_TIMESTAMP, 0, 2, &self.times, 0) };
+        });
+        self.ends();
+        unsafe {
             let mut from = std::ptr::null_mut();
             self.times.Map(0, None, Some(&mut from)).expect("mapped");
             let [start, end] = from.cast::<[u64; 2]>().read();
@@ -304,6 +359,12 @@ fn beyond(case: &Case, render: [u32; 2], x: u32, y: u32) -> Option<f32> {
         Beyond::Broken => f32::INFINITY,
         Beyond::Bright => 40.0,
     })
+}
+
+fn grain(x: u32, y: u32, frame: u32) -> f32 {
+    let mixed = x.wrapping_mul(0x9E37_79B1) ^ y.wrapping_mul(0x85EB_CA77) ^ frame.wrapping_mul(0x27D4_EB2F);
+    let mixed = (mixed ^ mixed >> 15).wrapping_mul(0xC2B2_AE3D);
+    if (mixed ^ mixed >> 13).is_multiple_of(4) { 2.5 } else { 0.5 }
 }
 
 pub(super) struct Frame<'a> {
@@ -340,8 +401,9 @@ pub(super) fn play<E>(card: &Card, case: &Case, name: &str, mut upscale: impl Fn
             let [u, v] = std::array::from_fn(|i| (place[i] - jitter[i]) / render[i] as f32);
             scene(if case.cut && !later { 1.0 - u } else { u }, v)
         };
+        let light = |x: u32, y: u32| if case.noisy { grain(x, y, frame) } else { 1.0 };
         inputs[COLOR].fill(|x, y, to| {
-            let rgb = beyond(case, render, x, y).map_or_else(|| at(x, y), |v| [v; 3]);
+            let rgb = beyond(case, render, x, y).map_or_else(|| at(x, y).map(|v| v * light(x, y)), |v| [v; 3]);
             for (to, v) in to.chunks_exact_mut(2).zip([rgb[0], rgb[1], rgb[2], 1.0]) {
                 to.copy_from_slice(&half(v).to_le_bytes());
             }
@@ -371,6 +433,52 @@ pub(super) fn play<E>(card: &Card, case: &Case, name: &str, mut upscale: impl Fn
     Ok(judged(&output, card_ms[card_ms.len() / 2], &format!("{name}-{}", case.name)))
 }
 
+pub(super) fn answered<E>(
+    card: &Card, answers: u32, held: bool, mut upscale: impl FnMut(u32, &Frame) -> Result<(), E>,
+) -> Result<Vec<u64>, E> {
+    let texture = |size, format, texel, output| Texture::new(&card.device, size, format, texel, output);
+    let pictures: Vec<([Texture; 3], Texture)> = (0..answers)
+        .map(|n| {
+            let inputs = [
+                texture(RENDER, DXGI_FORMAT_R16G16B16A16_FLOAT, 8, false),
+                texture(RENDER, DXGI_FORMAT_R32_FLOAT, 4, false),
+                texture(RENDER, DXGI_FORMAT_R16G16_FLOAT, 4, false),
+            ];
+            let at = |x: u32, y: u32| scene((x as f32 + 5.0 * n as f32) / RENDER[0] as f32, (y as f32 + 0.5) / RENDER[1] as f32);
+            inputs[COLOR].fill(|x, y, to| {
+                let [r, g, b] = at(x, y);
+                to.chunks_exact_mut(2).zip([r, g, b, 1.0]).for_each(|(to, v)| to.copy_from_slice(&half(v).to_le_bytes()));
+            });
+            inputs[DEPTH].fill(|x, _, to| to.copy_from_slice(&(0.01 + 0.0001 * (x + n) as f32).to_le_bytes()));
+            let way = [5.0 + 0.25 * n as f32, -0.5 * n as f32].map(half);
+            inputs[VECTORS].fill(|_, _, to| to.chunks_exact_mut(2).zip(way).for_each(|(to, v)| to.copy_from_slice(&v.to_le_bytes())));
+            card.run(|list| inputs.iter().for_each(|input| input.copy(list, false)));
+            (inputs, texture(OUTPUT, DXGI_FORMAT_R16G16B16A16_FLOAT, 8, true))
+        })
+        .collect();
+    let gate: ID3D12Fence = unsafe { card.device.CreateFence(0, D3D12_FENCE_FLAG_NONE) }.expect("a fence");
+    if held {
+        unsafe { card.queue.Wait(&gate, 1) }.expect("held");
+    }
+    let mut kept = Vec::new();
+    let mut done = Ok(());
+    for (n, (inputs, output)) in (0..).zip(&pictures) {
+        let jitter = [halton(n % 18 + 1, 2) - 0.5, halton(n % 18 + 1, 3) - 0.5];
+        kept.push(card.sent(|list| {
+            if done.is_ok() {
+                done = upscale(n, &Frame { list, inputs, output, render: RENDER, jitter, reset: n == 0 });
+            }
+            output.copy(list, true);
+        }));
+        if !held {
+            card.ends();
+        }
+    }
+    unsafe { gate.Signal(1) }.expect("let go");
+    card.ends();
+    done.map(|()| pictures.iter().map(|(_, output)| judged(output, 0.0, "answered").picture).collect())
+}
+
 fn judged(output: &Texture, card_ms: f64, name: &str) -> Seen {
     let (mut sum, mut expected, mut wrong, mut not_numbers) = (0.0, 0.0, 0u64, 0u64);
     let mut picture = format!("P6 {} {} 255\n", OUTPUT[0], OUTPUT[1]).into_bytes();
@@ -393,7 +501,7 @@ fn judged(output: &Texture, card_ms: f64, name: &str) -> Seen {
                     sum += f64::from(v);
                     expected += f64::from(should);
                     off |= (v - should).abs() > 0.05 + 0.25 * should;
-                    picture.push((255.0 * (v.max(0.0) / (1.0 + v.max(0.0))).powf(0.45)) as u8);
+                    picture.push((255.0 * shown(v)) as u8);
                 }
                 wrong += u64::from(off);
             }
@@ -414,4 +522,22 @@ fn halves_go_there_and_back() {
         assert_eq!(number(half(v)), v);
     }
     assert!(number(half(f32::NAN)).is_nan());
+}
+
+#[test]
+fn a_known_difference_is_measured_in_decibels() {
+    let one_of = |v: f32| Seen { mean: 1.0, wrong: 0.0, not_numbers: 0, card_ms: 0.0, picture: 0, colors: vec![[v; 3]; 8] };
+    let back = |shown: f32| shown.powf(1.0 / 0.45) / (1.0 - shown.powf(1.0 / 0.45));
+    let (a, b, c) = (one_of(back(0.5)), one_of(back(0.51)), one_of(back(0.6)));
+    assert!((a.decibels(&b) - 40.0).abs() < 0.01 && (b.decibels(&a) - 40.0).abs() < 0.01);
+    assert!((a.decibels(&c) - 20.0).abs() < 0.01);
+    assert_eq!(a.decibels(&a), f64::INFINITY);
+}
+
+#[test]
+fn the_noise_leaves_the_light_as_it_is_on_average() {
+    let all = (0..RENDER[1]).flat_map(|y| (0..RENDER[0]).map(move |x| f64::from(grain(x, y, 3))));
+    let mean = all.sum::<f64>() / f64::from(RENDER[0] * RENDER[1]);
+    assert!((mean - 1.0).abs() < 0.01, "{mean}");
+    assert!((0..64).any(|x| grain(x, 5, 1) != grain(x, 5, 2)));
 }

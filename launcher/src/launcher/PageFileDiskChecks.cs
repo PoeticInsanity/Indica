@@ -29,14 +29,14 @@ internal sealed partial class Shell {
         Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("pageFileDisk: " + what); };
         const long G = 1L << 30, at = 0x7ff600000000;
         const uint pages = 1 << 18;
-        Func<string,long> room = root => root == @"C:\" ? 6 * G : root == @"D:\" ? 200 * G : -1, total = root => 500 * G;
-        var two = PagingRecords(at,new[]{ @"\??\c:\pagefile.sys",@"\??\D:\pagefile.sys" },new[]{ 8 * pages,2 * pages },new[]{ 48 * pages,20 * pages });
+        Func<string,long> room = root => root == @"C:\" ? 6 * G : root == @"E:\" ? 200 * G : -1, total = root => 500 * G;
+        var two = PagingRecords(at,new[]{ @"\??\c:\pagefile.sys",@"\??\E:\pagefile.sys" },new[]{ 8 * pages,2 * pages },new[]{ 48 * pages,20 * pages });
         var read = PageFileRoom.Read(two,256,at,room,total);
         need(read.Count == 2 && read[0].Drive == "C:" && read[0].Size == 8 * G && read[0].Most == 48 * G && read[0].Growth == 5 * G && read[0].Held == 35 * G && read[0].Volume == 500 * G
-            && read[1].Drive == "D:" && read[1].Growth == 18 * G && read[1].Held == 0,"two paging files");
+            && read[1].Drive == "E:" && read[1].Growth == 18 * G && read[1].Held == 0,"two paging files");
         Func<byte[],int,long,bool> unread = (bytes,used,from) => PageFileRoom.Read(bytes,used,from,room,total) == null;
         need(unread(two,60,at) && unread(two,256,at + 4096) && unread(new byte[4096],0,at) && unread(PagingRecords(at,new[]{ @"\Device\x" },new[]{ pages },new[]{ pages }),64,at)
-            && unread(PagingRecords(at,new[]{ @"\??\E:\pagefile.sys" },new[]{ pages },new[]{ pages }),80,at),"records Windows did not finish, or a drive that gives no figure");
+            && unread(PagingRecords(at,new[]{ @"\??\F:\pagefile.sys" },new[]{ pages },new[]{ pages }),80,at),"records Windows did not finish, or a drive that gives no figure");
         var here = PageFileRoom.Now();
         need(here != null && here.All(f => f.Size > 0 && f.Drive.Length == 2 && f.Growth >= 0 && f.Volume > f.Size),"the paging files of this PC");
 

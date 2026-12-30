@@ -18,10 +18,12 @@ internal static class BenchPipelines {
         internal long Made, ByTitle, Queued, Making, NoBlob, Waits, WaitUs, WaitMaxUs;
         internal long[][] Loaded = new long[3][], Compiled = new long[3][];
         internal int[] Render, Output;
+        internal long[] Paced;
         internal RunMetrics Observed;
         internal bool Moved;
     }
     internal sealed class Span {
+        internal int? PacedShare;
         internal int Zone;
         internal long Made, ByTitle, Loaded, Compiled, Waits;
         internal long[] CompiledBy = new long[3];
@@ -45,6 +47,7 @@ internal static class BenchPipelines {
                 Made = n("made"), ByTitle = n("made_by_title_threads"), Queued = n("queued"), Making = n("making"), NoBlob = n("no_blob"),
                 Waits = n("title_waits"), WaitUs = n("title_wait_us"), WaitMaxUs = n("title_wait_max_us"), Moved = d.Get("render_moved") is bool && (bool)d["render_moved"] };
             l.Loaded = Triples(d.Get("loaded")); l.Compiled = Triples(d.Get("compiled"));
+            l.Paced = Counts(d.Get("paced"));
             l.Render = Pair(d.Get("render")); l.Output = Pair(d.Get("output"));
             if (RunMetrics.Enabled) l.Observed = RunMetrics.Snapshot(d,Pair(d.Get("internal")),Pair(d.Get("game_output")));
             lines.Add(l);
@@ -68,6 +71,17 @@ internal static class BenchPipelines {
         }
         return r;
     }
+    static long[] Counts(object v) {
+        var a = v as ArrayList;
+        if (a == null || a.Count != 2) return null;
+        long? pictures = Number(a[0]), rested = Number(a[1]);
+        return pictures >= 0 && rested >= 0 && rested <= pictures ? new[]{ pictures.Value, rested.Value } : null;
+    }
+    static int? ShareOf(long[] before,long[] after) {
+        if (after == null) return null;
+        long pictures = after[0] - (before == null ? 0 : before[0]), rested = after[1] - (before == null ? 0 : before[1]);
+        return pictures > 0 && rested >= 0 && rested <= pictures ? (int?)(int)Math.Round(100.0 * rested / pictures) : null;
+    }
     static int[] Pair(object v) {
         var a = v as ArrayList;
         if (a == null || a.Count != 2) return null;
@@ -78,7 +92,7 @@ internal static class BenchPipelines {
     internal static Span Between(List<Line> lines,int a,int b) {
         var x = lines[a]; var y = lines[b];
         var s = new Span { Made = y.Made - x.Made, ByTitle = y.ByTitle - x.ByTitle, Waits = y.Waits - x.Waits, WaitMs = (y.WaitUs - x.WaitUs) / 1000.0,
-            QueuedAtEnd = y.Queued + y.Making };
+            QueuedAtEnd = y.Queued + y.Making, PacedShare = ShareOf(x.Paced,y.Paced) };
         for (int k = 0; k < 3; k++) {
             s.Loaded += y.Loaded[k][0] - x.Loaded[k][0];
             s.CompiledBy[k] = y.Compiled[k][0] - x.Compiled[k][0];

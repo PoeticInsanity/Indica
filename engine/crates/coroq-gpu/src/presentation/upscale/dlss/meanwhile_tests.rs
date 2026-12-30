@@ -31,7 +31,7 @@ fn there_after() {
     let at = context as usize;
     let picture = std::thread::spawn(move || {
         let ctx = unsafe { &*(at as *const Context) };
-        (ahead::there_within(ctx, LONG, false), start::expected())
+        (ahead::there_within(ctx, LONG, false).is_some(), start::expected())
     });
     std::thread::sleep(Duration::from_millis(100));
     assert!(!picture.is_finished(), "a picture that needs DLSS waits for it");
@@ -50,7 +50,7 @@ fn refused_after() {
     assert!(start::expected() && upscaler() == DLSS && !reset_waits());
     over(Err("refused".to_owned()));
     let ctx = unsafe { &*context.cast::<Context>() };
-    assert!(ahead::there_within(ctx, LONG, false) && ctx.ahead.take().is_empty() && !making());
+    assert!(ahead::there_within(ctx, LONG, false).is_some() && ctx.ahead.take().is_empty() && !making());
     assert_eq!(upscaler(), DLSS, "the upscaler the title made stays the one in use");
     assert!(reset_waits(), "until its frame reset takes another");
 }

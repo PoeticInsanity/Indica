@@ -1,6 +1,9 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+// Classic branding is intentional: keep the Classic icon lockup (lockup.rs, lockup_art.rs, mask.rs)
+// instead of adopting upstream Coroq's splash logotype.rs and mark.rs artwork.
+
 mod gpu;
 mod hold;
 pub(crate) mod lockup;
@@ -38,11 +41,18 @@ static GUEST_PRESENTED: AtomicBool = AtomicBool::new(false);
 static WINDOW_UP: AtomicBool = AtomicBool::new(false);
 static RENDER_FAILED: AtomicBool = AtomicBool::new(false);
 static GUEST_LOADING: AtomicBool = AtomicBool::new(false);
+static MOVIE_WAITS: AtomicBool = AtomicBool::new(false);
 
 pub(crate) fn first_present() {
     if !GUEST_PRESENTED.load(Ordering::Relaxed) { GUEST_PRESENTED.store(true, Ordering::Release); }
 }
 pub(crate) fn loading() { GUEST_LOADING.store(true, Ordering::Release); }
+
+pub(crate) fn opening_movie_waits() -> bool {
+    let covered = showing();
+    if covered { MOVIE_WAITS.store(true, Ordering::Release); }
+    covered
+}
 
 pub(crate) fn tell_launcher(words: &str) {
     launcher_state("startup", words);
@@ -308,6 +318,7 @@ struct Moment {
     menu_was_held: bool,
     picture: look::Picture,
     scene: bool,
+    movie: bool,
     cache: WarmStep,
 }
 
@@ -319,6 +330,8 @@ impl Moment {
             Some("the title's picture is not black")
         } else if self.scene {
             Some("the title shows a scene")
+        } else if self.movie && self.cache != WarmStep::Running {
+            Some("the title's opening movies wait for it")
         } else if stays_for_driver_cache(self.cache, free_for) {
             None
         } else if let Some(why) = self.prepared_for.and_then(|since| pipelines_made(menu_may_show, since)) {
@@ -406,6 +419,7 @@ fn run() -> Result<()> {
             menu_was_held: crate::pipeline::held_once(),
             picture: look::picture(),
             scene: crate::diag::capture::scene_shown(),
+            movie: MOVIE_WAITS.load(Ordering::Acquire),
             cache,
         };
         if closing.is_none() && !hold::is_ending() && let Some(why) = moment.leaves() {
@@ -498,12 +512,14 @@ mod tests {
         menu_was_held: true,
         picture: Picture::Unknown,
         scene: false,
+        movie: false,
         cache: WarmStep::Over,
     };
 
     const LIT: Option<&str> = Some("the title's picture is not black");
     const MENU: Option<&str> = Some("the pipelines are made, the menu shows");
     const LOADS: Option<&str> = Some("the pipelines are made, the title loads");
+    const MOVIES: Option<&str> = Some("the title's opening movies wait for it");
 
     #[test]
     fn the_window_stays_while_the_title_s_picture_is_black() {
@@ -542,6 +558,15 @@ mod tests {
         }
         let never_made = Moment { picture: Picture::Black, free_for: Some(MAX_FREE_WAIT), ..START };
         assert_eq!(never_made.leaves(), Some("the longest wait"));
+    }
+
+    #[test]
+    fn the_window_leaves_at_once_for_an_opening_movie() {
+        let waits = Moment { movie: true, picture: Picture::Black, ..START };
+        for (cache, why) in [(WarmStep::Over, MOVIES), (WarmStep::Due, MOVIES), (WarmStep::Running, None)] {
+            assert_eq!(Moment { cache, ..waits }.leaves(), why, "{cache:?}");
+        }
+        assert_eq!(Moment { free_for: None, ..waits }.leaves(), None, "not while the title is held");
     }
 
     #[test]

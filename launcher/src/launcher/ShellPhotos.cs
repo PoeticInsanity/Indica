@@ -7,6 +7,7 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
 
@@ -15,27 +16,31 @@ internal sealed partial class Shell {
     StackPanel photoGroup;
     Panel photoGrid;
     TextBlock photoMore;
-    int photoGeneration;
+    Button photoAll;
+    int photoLimit, photoGeneration;
 
     void PhotosGroup(Panel body) {
+        photoLimit = PicturesShown;
         photoGroup = new StackPanel { Margin = new Thickness(0,16,0,0), Visibility = Visibility.Collapsed };
         PictureHead(photoGroup,T("photos"),PaneLink(T("photoExportAll"),ExportPhotos,null));
         photoGrid = PictureGrid(T("photos"));
         photoMore = Quiet(""); photoMore.Margin = new Thickness(0,12,0,0);
-        photoGroup.Children.Add(photoGrid); photoGroup.Children.Add(photoMore);
+        photoAll = TextLink(T("listShowAll",Grouped(0)),delegate { photoLimit = Int32.MaxValue; FillPhotos(); });
+        photoAll.Visibility = Visibility.Collapsed; photoAll.Margin = new Thickness(0,6,0,0);
+        photoGroup.Children.Add(photoGrid); photoGroup.Children.Add(photoMore); photoGroup.Children.Add(photoAll);
         body.Children.Add(photoGroup);
         FillPhotos();
     }
     async void FillPhotos() {
         if (photoGrid == null) return;
-        int generation = ++photoGeneration;
+        int generation = ++photoGeneration, limit = photoLimit;
         List<PhonePhotos.Photo> photos;
         string data = prefs.ActiveData;
         try { photos = demo ? DemoPhotos() : await Task.Run(() => PhonePhotos.List(data)); }
         catch (Exception e) { if (!(e is IOException || e is UnauthorizedAccessException || e is InvalidDataException)) throw; photos = new List<PhonePhotos.Photo>(); }
         if (generation != photoGeneration || photoGrid == null) return;
         photoGrid.Children.Clear();
-        foreach (var photo in photos.Take(PicturesShown)) {
+        foreach (var photo in photos.Take(limit)) {
             var p = photo;
             var tile = Tile(T("photos"),Dated(photo.Time),delegate { ShowPhoto(p); },() => new[]{ new MenuEntry("image",T("open"),delegate { ShowPhoto(p); }),
                 new MenuEntry("download",T("photoExport"),delegate { ExportPhoto(p); }) });
@@ -43,9 +48,13 @@ internal sealed partial class Shell {
             photoGrid.Children.Add(tile.Host);
             if (demo) DemoPicture(tile); else LoadPicture(tile,() => PhonePhotos.Read(p,PictureWidth));
         }
+        bool more = photos.Count > limit;
         photoGroup.Visibility = photos.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        photoMore.Visibility = photos.Count > PicturesShown ? Visibility.Visible : Visibility.Collapsed;
+        photoMore.Visibility = more ? Visibility.Visible : Visibility.Collapsed;
         photoMore.Text = T("photosMore",Grouped(Math.Max(0,photos.Count - PicturesShown)));
+        photoAll.Visibility = more ? Visibility.Visible : Visibility.Collapsed;
+        string all = T("listShowAll",Grouped(photos.Count));
+        if (!Equals(photoAll.Content,all)) { photoAll.Content = all; AutomationProperties.SetName(photoAll,all); }
     }
     List<PhonePhotos.Photo> DemoPhotos() {
         return Enumerable.Range(0,demoSavesEmpty ? 0 : 2).Select(n => new PhonePhotos.Photo { Time = Demo.Clock.AddHours(-5 - n * 26) }).ToList();

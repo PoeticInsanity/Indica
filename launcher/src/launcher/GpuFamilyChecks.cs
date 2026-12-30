@@ -62,7 +62,7 @@ internal static class GpuFamilyChecks {
             var l = new Locale(code,code);
             string named = l.T("os_enhanced_barriers"), noDriver = l.T("adviceNoDriver");
             Func<Gpu,IDictionary<string,bool>,HardwareCheck> row = (g,engine) => Requirements.Checks(new Hardware { gpus = new[]{ g }, physical = 8, logical = 16, ram = 16 * G, Build = "26100" },
-                l,new DateTime(2026,12,22),100 * G,@"D:\cache",n => n.ToString(),"coroq-engine.exe",engine).First(c => c.Key == "gpu");
+                l,new DateTime(2026,12,22),100 * G,@"C:\cache",n => n.ToString(),"coroq-engine.exe",engine).First(c => c.Key == "gpu");
             foreach (var g in older) {
                 var said = row(g,null);
                 Need(g.BeforeBarriers && !g.Compatible && !g.PreferredCandidate && said.State == CheckState.Fail,code + ": " + g.name + " has no enhanced barriers");

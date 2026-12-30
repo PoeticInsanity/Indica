@@ -599,8 +599,7 @@ pub(crate) fn views_mapped(at: usize, len: usize) {
     }
     let mut others = Vec::new();
     for block in at / BLOCK..at.saturating_add(len).div_ceil(BLOCK) {
-        let aliases = crate::textures::views::title_pages::aliases_of_block(block * BLOCK);
-        if aliases.len() < MANY_VIEWS {
+        if let Some(aliases) = crate::textures::views::title_pages::aliases_of_block(block * BLOCK, MANY_VIEWS) {
             others.extend(aliases.into_iter().map(|a| a / BLOCK));
         }
     }
@@ -655,11 +654,10 @@ fn protect_aliases(g: &mut Guards, from: usize, to: usize) {
         if !g.protected.contains(block) {
             continue;
         }
-        let aliases = crate::textures::views::title_pages::aliases_of_block(block * BLOCK);
-        if aliases.len() >= MANY_VIEWS {
+        let Some(aliases) = crate::textures::views::title_pages::aliases_of_block(block * BLOCK, MANY_VIEWS) else {
             ALIASES[2].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             continue;
-        }
+        };
         if !aliases.is_empty() && !g.alias_of.contains_key(&block) {
             ALIASES[0].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         }

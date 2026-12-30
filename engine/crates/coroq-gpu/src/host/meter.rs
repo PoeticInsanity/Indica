@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use super::*;
+#[cfg(feature = "diagnostics")]
 use super::budget::{BUDGET_SPENT, CLAMP_NOTES, MESH_GROUPS};
 use super::card_copies::CARD_PASSES;
 use super::clock::card_clock_line;
@@ -10,6 +11,8 @@ use super::deferred::PREPARING;
 use super::flights::late_line;
 use super::present::presents_ahead_line;
 use super::submit::{COPY_BACK, STARTED, SUBMISSION_US};
+
+mod pieces;
 
 struct Plots {
     at: Option<std::time::Instant>,
@@ -73,7 +76,7 @@ impl Plots {
         coroq_telemetry::plot!("submissions", d[3]);
         coroq_telemetry::plot!("submissions: preparing ms", d[4] / 1e3);
         coroq_telemetry::plot!("submissions: waiting for the card ms", d[5] / 1e3);
-        coroq_telemetry::plot!("copies ms", d[6] / 1e3);
+        coroq_telemetry::plot!("copies ms", d[6] / 1e6);
         coroq_telemetry::plot!("copies MB", d[7] / 1e6);
         coroq_telemetry::plot!("copying back ms", d[8] / 1e3);
         coroq_telemetry::plot!("copying back MB", d[9] / 1e6);
@@ -185,7 +188,7 @@ impl CpuReading {
 
 fn spike_figures() -> [u64; crate::diag::hitch::HOST_FIGURES] {
     [
-        PREPARING[0].load(Ordering::Relaxed),
+        PREPARING[0].load(Ordering::Relaxed) / 1000,
         PREPARING[1].load(Ordering::Relaxed),
         SUBMISSION_US[0].load(Ordering::Relaxed),
         SUBMISSION_US[1].load(Ordering::Relaxed),
@@ -207,7 +210,7 @@ fn harness_memory_line() {
     tracing::info!(
         target: "coroq_gpu::host",
         "memory census: private_mb={} working_set_mb={} sys_available_mb={} card_budget_mib={} card_used_mib={} \
-         shared_budget_mib={} shared_used_mib={}",
+         shared_budget_mib={} shared_used_mib={} shared_most_mib={}",
         c.PagefileUsage >> 20,
         c.WorkingSetSize >> 20,
         m.ullAvailPhys >> 20,
@@ -215,6 +218,7 @@ fn harness_memory_line() {
         card[1] >> 20,
         card[2] >> 20,
         card[3] >> 20,
+        super::video_memory::shared_most() >> 20,
     );
     static CENSUSES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     if CENSUSES.fetch_add(1, std::sync::atomic::Ordering::Relaxed).is_multiple_of(6) {
@@ -325,9 +329,10 @@ impl Meter {
         if elapsed < std::time::Duration::from_secs(1) {
             return;
         }
-        let _second = SecondWork(std::time::Instant::now());
+        let mut second = SecondWork(pieces::Pieces::begin());
         let _report = coroq_base::logging::frame_report();
         crate::diag::long_session::second(self.frames, elapsed);
+        second.done("the long session's figures");
         let drawn = crate::submission::draw::drawn();
         let frames = f64::from(self.frames);
         let fps = frames / elapsed.as_secs_f64();
@@ -335,41 +340,56 @@ impl Meter {
         let draws = (drawn - self.drawn) as f64 / frames;
         (self.since, self.frames, self.drawn) = (std::time::Instant::now(), 0, drawn);
         crate::presentation::framegen::offer::second(fps, draws, elapsed.as_secs_f64());
+        second.done("what is offered for generated images");
         crate::memory::card_budget::world_targets::second(draws);
+        second.done("the budget of the world's targets");
         let [cpu, gpu] = [0, 1].map(|i| {
             SUBMISSION_US[i].swap(0, Ordering::Relaxed) as f64 / 1000.0 / frames
         });
-        let [copy_ms, copy_mb] = [0, 1].map(|i| {
-            let scale = if i % 2 == 0 { 1e3 } else { 1e6 };
-            PREPARING[i].swap(0, Ordering::Relaxed) as f64 / scale / frames
-        });
+        let [copy_ms, copy_mb] = [0, 1].map(|i| PREPARING[i].swap(0, Ordering::Relaxed) as f64 / 1e6 / frames);
+        let copied = super::deferred::sources_line(frames);
         let [back_ms, back_mb] = [0, 1].map(|i| {
             COPY_BACK[i].swap(0, Ordering::Relaxed) as f64 / [1e3, 1e6][i] / frames
         });
         self.spikes.taken();
         let dropped = crate::submission::draw::take_dropped() as f64 / frames;
         self.plots.taken(&TAKEN_EACH_SECOND);
-        let mesh_largest = MESH_GROUPS[0].swap(0, Ordering::Relaxed);
-        let mesh_groups = MESH_GROUPS[1].swap(0, Ordering::Relaxed) as f64 / frames;
-        let [spent, full] = [0, 1].map(|i| BUDGET_SPENT[i].swap(0, Ordering::Relaxed));
-        tracing::debug!(
-            target: "coroq_gpu::host",
-            "indirect mesh dispatches: the largest group count asked for {mesh_largest} (run: at most 65535), {mesh_groups:.0} groups asked per frame \
-             by records clamped for their own draw (alone or replayed); the most of a list's indirect budget one run spent {:.2}%, \
-             {full} runs spent all of it (their later records ran empty)",
-            spent as f64 * 100.0 / f64::from(1u32 << 27),
-        );
+        #[cfg(feature = "diagnostics")]
+        {
+            let mesh_largest = MESH_GROUPS[0].swap(0, Ordering::Relaxed);
+            let mesh_groups = MESH_GROUPS[1].swap(0, Ordering::Relaxed) as f64 / frames;
+            let [spent, full] = [0, 1].map(|i| BUDGET_SPENT[i].swap(0, Ordering::Relaxed));
+            tracing::debug!(
+                target: "coroq_gpu::host",
+                "indirect mesh dispatches: the largest group count asked for {mesh_largest} (run: at most 65535), {mesh_groups:.0} groups asked per frame \
+                 by records clamped for their own draw (alone or replayed); the most of a list's indirect budget one run spent {:.2}%, \
+                 {full} runs spent all of it (their later records ran empty)",
+                spent as f64 * 100.0 / f64::from(1u32 << 27),
+            );
+        }
         let turned = crate::submission::indirect::emulated::TURNED.each_ref().map(|n| n.swap(0, Ordering::Relaxed) as f64 / frames);
+        let behind = crate::submission::indirect::emulated::BEHIND.each_ref().map(|n| n.swap(0, Ordering::Relaxed) as f64 / frames);
+        let [joined, alone] = {
+            use crate::submission::indirect::emulated::once::{ALONE, JOINED};
+            [&JOINED, &ALONE].map(|n| n.swap(0, Ordering::Relaxed) as f64 / frames)
+        };
         if turned[0] > 0.0 {
             tracing::info!(
                 target: "coroq_gpu::host",
                 "mesh programs drawn as vertices: {:.0} indirect draws per frame, their records read in {:.1} passes, {:.1} of them \
-                 only because the records were in another buffer",
+                 only because the records were in another buffer; {:.1} behind draws of the same run, {:.1} that waited for the \
+                 work before them; {:.1} more buffers read by a pass already begun, {:.1} passes that read one buffer although \
+                 the whole run was asked for",
                 turned[0],
                 turned[1],
                 turned[2],
+                behind[0],
+                behind[1],
+                joined,
+                alone,
             );
         }
+        #[cfg(feature = "diagnostics")]
         {
             let n = CLAMP_NOTES.each_ref().map(|c| c.swap(0, Ordering::Relaxed) as f64 / frames);
             tracing::debug!(
@@ -398,11 +418,27 @@ impl Meter {
                 r[7],
             );
         }
+        second.done("the counters of the lists");
         late_line(frames);
+        crate::raytracing::reflections::second(frames);
+        crate::presentation::upscale::rr::beer::second(frames);
         super::list_census::second(frames);
         super::submit::fold_second(frames);
+        second.done("the lists' lines");
         crate::submission::barriers::coalesce::tally::second(frames);
+        crate::submission::barriers::origins::second(frames);
+        super::compute_queue::copy_rows::second(frames);
+        super::compute_queue::put_back::second(frames);
+        super::budget::unread::second(frames);
+        crate::memory::copy_back::beside::second(frames);
+        super::compute_queue::constant_rows::second(frames);
+        super::compute_queue::constants_kept::second(frames);
         crate::submission::barriers::structure_chain::tally::second(frames);
+        crate::raytracing::structures::one_lot::second(frames);
+        crate::raytracing::structures::copied_sources::second();
+        crate::raytracing::rested::second(frames);
+        crate::submission::indirect::together::second();
+        second.done("the lines of the copies and the ray structures");
         #[cfg(feature = "diagnostics")]
         crate::submission::queue::host_queues::line(frames);
         #[cfg(feature = "diagnostics")]
@@ -424,25 +460,35 @@ impl Meter {
         #[cfg(feature = "diagnostics")]
         crate::diag::null_views::log_null_views(frames);
         crate::diag::ui_image::report();
+        second.done("the interface's image");
         crate::overlay::perf::second(cpu, gpu, card_clock_line(frames, ms));
+        second.done("the figures shown and the card's clock");
         crate::textures::events::retry::report();
         super::frame_time::line();
         super::create_times::line();
+        second.done("the times of the images and of what is made");
         crate::memory::host_pools::second();
+        second.done("the pools of memory");
         crate::submission::barriers::twin_scope::second();
         crate::submission::draw::shading_rate::second();
+        second.done("the lines of the draws");
         crate::memory::fed_heap::line(frames);
         crate::memory::shadow::object_direct_line(frames);
+        second.done("the lines of the graphics heap");
         copy_line(frames);
         submission_line(frames, cpu);
+        second.done("the lines of the copies and of the sends");
         crate::memory::fed_heap::coalesce::line(frames);
         crate::diag::lock_waits::line(frames);
         crate::submission::record_lean::line(frames);
+        second.done("the lines of the locks");
         crate::host::fill_line();
         crate::submission::draw::off_256::second(frames);
         crate::submission::keep_contents::second();
+        second.done("the lines of what is kept");
         presents_ahead_line();
         crate::memory::shadow::back_line(frames);
+        second.done("the lines of the copies back");
         {
             let [passes, pieces, compares] = [0, 1, 2].map(|i| CARD_PASSES[i].swap(0, Ordering::Relaxed) as f64 / frames);
             if passes + compares > 0.0 {
@@ -475,8 +521,10 @@ impl Meter {
                 );
             }
             crate::memory::pager::line(frames);
+            second.done("the pager");
             crate::textures::mips::line(frames);
             crate::submission::slotfree::line(frames);
+            second.done("the lines of the textures");
             #[cfg(feature = "diagnostics")]
             crate::diag::view_targets::log_stale_descriptors();
             #[cfg(feature = "diagnostics")]
@@ -484,6 +532,7 @@ impl Meter {
         }
         crate::submission::draw::heap_gate_line(frames);
         super::sends::prologue_line(frames);
+        second.done("the lines of the lists' beginnings");
         let picked = crate::submission::draw::HEAP_BUFFER_PASSES.swap(0, Ordering::Relaxed) as f64 / frames;
         let picked_ms =
             crate::submission::draw::HEAP_BUFFER_MICROS.swap(0, Ordering::Relaxed) as f64 / 1e3 / frames;
@@ -505,11 +554,15 @@ impl Meter {
                  on the GPU; {back_ms:.1} copying back {back_mb:.1} MB), {draws:.0} draws/frame"
             );
         }
+        tracing::info!(target: "coroq_gpu::host", "{copied}");
+        second.done("the copies' figures and the images' line");
         if let Some(over) = lines {
             harness_memory_line();
+            second.done("the memory of the PC");
             crate::pipeline::first_draw_line();
             self.intervals_line();
             crate::memory::buffer_ahead::line();
+            second.done("the lines of the images' times");
             second_work_line();
             super::objects::waits::line();
             crate::presentation::keep_alive::line();
@@ -520,7 +573,9 @@ impl Meter {
             crate::presentation::framegen::streamline::line();
             crate::presentation::framegen::xefg::line();
             crate::presentation::framegen::fsrswap::line();
+            second.done("the lines of the present queue and the generators");
             crate::submission::draw::census::line();
+            crate::submission::descriptor::dynamic_slots_line();
             #[cfg(feature = "diagnostics")]
             crate::submission::descriptor::makings_line();
             #[cfg(feature = "diagnostics")]
@@ -573,6 +628,7 @@ impl Meter {
             }
             crate::diag::objects_made::log(over);
             crate::submission::allocators::log(over);
+            second.done("the lines of what is alive");
             {
                 let why = [0, 1, 2, 3, 4].map(|i| crate::submission::draw::HEAP_PASS_WHY[i].swap(0, Ordering::Relaxed) as f64 / over);
                 let freed = [0, 1].map(|i| crate::submission::descriptor::host::FREED_SLOTS[i].swap(0, Ordering::Relaxed) as f64 / over);
@@ -637,16 +693,23 @@ impl Meter {
                 making = crate::pipeline::making(),
             );
             super::pgo_reset::after_report(draws, dropped, crate::pipeline::making());
+            second.done("the lines of the views and the pipelines");
             crate::diag::card_time::log_kind_sums();
             crate::diag::card_time::profile_report();
             crate::diag::card_time::log_frequencies();
+            second.done("the card's times");
             super::compute_queue::report_draw_runs();
             crate::submission::draw::depth_first::report();
+            crate::submission::draw::depth_again::report();
+            crate::pipeline::relief::report();
+            crate::submission::draw::lists::report();
             super::compute_queue::tally::line();
             crate::diag::translated_loops::caps();
+            second.done("the lines of the passes");
             if let Some(report) = ON_EVERY_REPORT.get() {
                 report();
             }
+            second.done("the report of the program");
             #[cfg(feature = "diagnostics")]
             {
                 crate::diag::copy_counts::log(over);
@@ -669,11 +732,18 @@ impl Meter {
 
 static SECOND_WORK: [std::sync::atomic::AtomicU64; 3] = [const { std::sync::atomic::AtomicU64::new(0) }; 3];
 
-struct SecondWork(std::time::Instant);
+struct SecondWork(pieces::Pieces);
+
+impl SecondWork {
+    #[inline]
+    fn done(&mut self, piece: &'static str) {
+        self.0.done(piece);
+    }
+}
 
 impl Drop for SecondWork {
     fn drop(&mut self) {
-        let us = self.0.elapsed().as_micros().min(u128::from(u64::MAX)) as u64;
+        let us = self.0.end().as_micros().min(u128::from(u64::MAX)) as u64;
         SECOND_WORK[0].fetch_add(us, Ordering::Relaxed);
         SECOND_WORK[1].fetch_add(1, Ordering::Relaxed);
         SECOND_WORK[2].fetch_max(us, Ordering::Relaxed);
@@ -691,7 +761,8 @@ fn second_work_line() {
         tracing::info!(
             target: "coroq_gpu::host",
             "the presenting thread's once-a-second work (the layer's lines and its looks at memory) over {seconds} \
-             seconds: {mean:.2} ms on average, the longest {longest:.2} ms"
+             seconds: {mean:.2} ms on average, the longest {longest:.2} ms; the longest piece of them: {}",
+            pieces::longest_since_the_last_line()
         );
     }
 }

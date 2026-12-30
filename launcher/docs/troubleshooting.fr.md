@@ -4,7 +4,7 @@
 
 Le jeu s'arrête, se fige, montre des points orange, manque de mémoire ou ne trouve pas vos sauvegardes : ce que cela veut dire et quoi faire.
 
-**Sur cette page :** [Le jeu s'arrête avec le code 4](#le-jeu-s-arrête-avec-le-code-4) · [Le jeu s'arrête dans le pilote NVIDIA](#le-jeu-s-arrête-dans-le-pilote-nvidia) · [« Le jeu s'est figé, puis s'est arrêté de lui-même »](#le-jeu-s-est-figé-puis-s-est-arrêté-de-lui-même) · [Des points orange la nuit](#des-points-orange-la-nuit) · [La carte graphique se remplit](#la-carte-graphique-se-remplit) · [Les PC de 16 Go de mémoire](#les-pc-de-16-go-de-mémoire) · [Pilote graphique](#pilote-graphique) · [« Ce PC ne peut pas lancer le jeu »](#ce-pc-ne-peut-pas-lancer-le-jeu) · [La préparation des shaders s'arrête](#la-préparation-des-shaders-s-arrête) · [Vos sauvegardes n'apparaissent pas](#vos-sauvegardes-n-apparaissent-pas) · [Un fichier de Indica est absent ou endommagé](#un-fichier-de-indica-est-absent-ou-endommagé) · [La fenêtre du lanceur devient noire ou grise](#la-fenêtre-du-lanceur-devient-noire-ou-grise) · [Variables du menu en jeu](#variables-du-menu-en-jeu)
+**Sur cette page :** [Le jeu s'arrête avec le code 4](#le-jeu-s-arrête-avec-le-code-4) · [Le jeu s'arrête dans le pilote NVIDIA](#le-jeu-s-arrête-dans-le-pilote-nvidia) · [« Le jeu s'est figé, puis s'est arrêté de lui-même »](#le-jeu-s-est-figé-puis-s-est-arrêté-de-lui-même) · [Des points orange la nuit](#des-points-orange-la-nuit) · [La carte graphique se remplit](#la-carte-graphique-se-remplit) · [Les PC de 16 Go de mémoire](#les-pc-de-16-go-de-mémoire) · [Pilote graphique](#pilote-graphique) · [« Ce PC ne peut pas lancer le jeu »](#ce-pc-ne-peut-pas-lancer-le-jeu) · [La préparation des shaders s'arrête](#la-préparation-des-shaders-s-arrête) · [Vos sauvegardes n'apparaissent pas](#vos-sauvegardes-n-apparaissent-pas) · [Un fichier de Indica est absent ou endommagé](#un-fichier-de-indica-est-absent-ou-endommagé) · [La fenêtre du lanceur devient noire ou grise](#la-fenêtre-du-lanceur-devient-noire-ou-grise) · [Variables du menu en jeu](#variables-du-menu-en-jeu) · [Un fichier de Indica est absent ou endommagé](#un-fichier-de-coroq-est-absent-ou-endommagé) · [Variable pour une Intel Arc ou une AMD Radeon](#variable-pour-une-intel-arc-ou-une-amd-radeon) · [Variable pour un processeur Intel à deux sortes de cœurs](#variable-pour-un-processeur-intel-à-deux-sortes-de-cœurs)
 
 Chaque section part de ce que vous voyez. Pour enregistrer ce qui s'est passé dans un rapport à partager : [Journaux et rapports de plantage](crash-reports.fr.md).
 
@@ -13,7 +13,7 @@ Chaque section part de ce que vous voyez. Pour enregistrer ce qui s'est passé d
 **La carte graphique a planté ou son pilote a redémarré.** Le jeu n'a plus accès à la carte et ne peut pas continuer. Avec un code propre à Windows au lieu du code 4, la fenêtre dit **la carte graphique a cessé de répondre (pilote réinitialisé ou carte perdue).**
 Dans `engine.log`, cet arrêt s'écrit `gpu.device-lost` ; `coroq-cli explain gpu.device-lost` dit la même chose.
 
-1. Rejouez. La partie qui suit un tel plantage enregistre d'elle-même, une fois, le diagnostic détaillé de la carte ; son rapport dit alors ce que faisait la carte.
+1. Rejouez. Le lanceur dit que la carte graphique a cessé de répondre et demande comment continuer. **Jouer normalement** est le choix par défaut. Avec **Une partie avec diagnostics (plus lente)**, le rapport d'un second plantage dit ce que faisait la carte. Sur une carte Intel Arc, le lanceur ne demande rien : les diagnostics sont activés pour la partie suivante seulement, et F9 le dit.
 2. Si le jeu s'arrête encore, enregistrez le rapport depuis cette fenêtre : voir [Signaler un problème](crash-reports.fr.md#signaler-un-problème). Son résumé du système contient les événements de Windows autour du plantage.
 3. Si la vérification du PC dit que le pilote est ancien, mettez-le à jour. Sur une carte NVIDIA, **Réparer** aide aussi : voir [Pilote graphique](#pilote-graphique).
 
@@ -22,16 +22,13 @@ Dans `engine.log`, cet arrêt s'écrit `gpu.device-lost` ; `coroq-cli explain gp
 
 ## Le jeu s'arrête dans le pilote NVIDIA
 
-La fenêtre dit **Le plantage s'est produit dans le pilote NVIDIA.**, et le rapport de plantage nomme `nvwgf2umx.dll` alors que la génération d'images est désactivée. Cela peut arriver pendant que le pilote recompile des shaders en arrière-plan, en pleine partie. Avec la génération d'images activée, la fenêtre conseille d'abord une partie sans elle.
+La fenêtre dit **Le plantage s'est produit dans le pilote graphique.**, et le rapport de plantage nomme `nvwgf2umx.dll` alors que la génération d'images est désactivée. Avec la génération d'images activée, la fenêtre conseille d'abord une partie sans elle.
 
 1. Mettez le pilote à jour : voir [Pilote graphique](#pilote-graphique).
-2. Si cela se reproduit, activez le **Mode développeur** dans Windows. **Ouvrir les paramètres de Windows**, dans la même fenêtre, ouvre la bonne page ; à la main, cherchez « développeur » dans les Paramètres de Windows.
-3. Relancez le jeu.
-
-Cela aide parce que le moteur demande à Windows de suspendre ce travail tant que le monde du jeu est à l'écran, et que Windows ne l'accorde qu'en Mode développeur. Sans lui, `engine.log` dit « the device refuses its hold (0x887a002d …) ».
+2. Relancez le jeu.
 
 > [!NOTE]
-> Indica n'active jamais ce mode : c'est vous qui choisissez. Il peut coûter quelques FPS, car le pilote n'améliore plus ses shaders pendant le jeu. Windows prévient aussi que ce mode permet d'installer des applications de toute provenance : s'il ne change rien chez vous, désactivez-le sur la même page.
+> Jusqu'à la 1.5.1, la fenêtre conseillait aussi le **Mode développeur** de Windows. Le moteur ne s'en sert plus : si vous l'avez activé pour Indica, désactivez-le. Cherchez « développeur » dans les Paramètres de Windows.
 
 ## « Le jeu s'est figé, puis s'est arrêté de lui-même »
 
@@ -42,18 +39,12 @@ L'image s'est figée, aucune autre n'a suivi, et le chien de garde du jeu l'a ar
 
 ## Des points orange la nuit
 
-Des points orange vifs apparaissent autour des lumières la nuit. Une cause connue est **Mémoire partagée des surfaces** (F10 › Graphismes › Mémoire), qui économise de la mémoire vidéo en la faisant partager entre surfaces de rendu.
-
-| Carte | **Auto** | Que faire |
-| --- | --- | --- |
-| 12 Go ou moins | partage quand le ray tracing est activé et que la carte a moins de 12 Go de VRAM utilisable (moins de 10 Go avec FSR Ray Regeneration) | si des points apparaissent : F10 › Graphismes › Mémoire › Mémoire partagée des surfaces › **Désactivé** |
-| 16 Go ou plus | ne partage pas | laissez **Auto** |
+Des points orange vifs apparaissent autour des lumières la nuit. Une cause connue est **Mémoire partagée des surfaces** (F10 › Graphismes › Mémoire), quand elle est sur **Activé**. **Auto** ne la partage sur aucune carte : laissez-le.
 
 - Le paramètre s'applique au prochain démarrage du jeu.
-- **Désactivé** prend plus de mémoire vidéo : surveillez la ligne VRAM du panneau de performances (F9).
 - Le lanceur a la même ligne : page du jeu › **Paramètres du jeu** › **Graphismes** › **Mémoire**.
 - Si vous choisissez **Activé** avec une carte de 16 Go ou plus, le lanceur avertit en ambre : « Avec 16 Go de VRAM ou plus, “Activé” peut laisser des points orange la nuit : Auto suffit. »
-- Si des points restent avec **Désactivé**, signalez-le avec le lieu et l'heure du jeu.
+- Si des points restent avec **Auto**, signalez-le avec le lieu et l'heure du jeu.
 
 ## La carte graphique se remplit
 
@@ -64,7 +55,7 @@ Textures en retard, saccades et images de plus de 100 ms, avec la ligne VRAM de 
 - **Mémoire de streaming** (Paramètres du jeu › Graphismes › Mémoire) : à baisser si la carte se remplit ; elle s'applique au prochain lancement. En Series S, elle ne descend jamais sous 3 500 Mo.
 - **VRAM pour le jeu**, à côté : à baisser si d'autres programmes utilisent aussi la carte graphique.
 - Sans Resizable BAR, la recommandation du lanceur baisse d'un niveau la mémoire de streaming, le détail des textures ou les deux sur certaines cartes (la vérification du PC dit lesquels) : activez-le dans le BIOS (elle dit comment).
-- Laissez **Mémoire partagée des surfaces** sur **Auto**, sauf si des points orange apparaissent.
+- Laissez **Mémoire partagée des surfaces** sur **Auto** : **Activé** prend en général plus de mémoire vidéo.
 
 Les valeurs que le lanceur choisit pour chaque carte : [Paramètres conseillés](recommendations.fr.md).
 
@@ -107,15 +98,19 @@ Préparez-les de nouveau : le travail fini est conservé. Si cela recommence, v�
 
 ## Vos sauvegardes n'apparaissent pas
 
-Indica garde vos sauvegardes dans `%LOCALAPPDATA%\Indica\data`, ou dans le dossier choisi dans Paramètres › Shaders et stockage. Une mise à jour ne les déplace pas et ne les efface pas, et une nouvelle version lit le même dossier, où que vous l'extrayiez.
+Indica garde vos sauvegardes dans `%LOCALAPPDATA%\Indica\data`, ou dans le dossier choisi dans Paramètres › Shaders et stockage. Une mise à jour ne les déplace pas et ne les efface pas, et une nouvelle version lit le même dossier, où que vous l'extrayiez. En [mode portable](settings.fr.md#mode-portable), elles sont dans le dossier de Indica, sous `portable\Local\Indica\data` : une nouvelle version doit aller dans ce même dossier.
 
-1. Ouvrez la page du jeu, puis **Sauvegardes**. Les sauvegardes trouvées dans un autre programme, ou dans un ancien dossier, y sont proposées : **Importer…**.
-2. Si rien n'est proposé : **Importer…** › **Un dossier…**, puis choisissez le dossier du programme ou son dossier `data`. **Des fichiers ou une archive…** prend un ZIP ou des fichiers seuls.
+Indica ne recherche pas les sauvegardes des autres programmes et ne les propose pas automatiquement. Pour reprendre des sauvegardes d'un autre programme ou d'un ancien dossier, choisissez vous-même le dossier :
+
+1. Ouvrez la page du jeu, puis **Sauvegardes**, et choisissez **Importer…**.
+2. Choisissez **Un dossier…**, puis sélectionnez le dossier du programme ou son dossier `data`. **Des fichiers ou une archive…** prend un ZIP ou des fichiers seuls.
 3. Si une de vos sauvegardes ici est plus récente, Indica montre l'avancement et la date des deux côtés, et vous choisissez. Avant de remplacer quoi que ce soit, il copie vos sauvegardes d'ici : elles sont dans **Copies**, sur la même page.
 
-- « Windows ne trouve pas le disque … » : le disque qui contient vos sauvegardes n'est pas branché. Branchez-le et rouvrez Indica. Si vous prenez un autre dossier, vos sauvegardes restent sur ce disque, et Indica propose de les importer dès qu'il peut le lire.
+Pour reprendre les sauvegardes ou le stockage d'une installation antérieure, utilisez l'import optionnel explicite proposé dans l'accueil du premier lancement ou dans **Profils**. Il est manuel : vous choisissez vous-même le dossier `data` de cette installation ; aucun dossier n'est découvert ni proposé automatiquement. Il importe uniquement les sauvegardes et le stockage validés dans un nouveau profil (le profil en cours reste utilisé ; les profils et sauvegardes existants ne sont pas modifiés) après une sauvegarde des paramètres, et revient en arrière en cas d'échec. Les autres variantes apparentées sont inconnues et non prises en charge, et aucune compatibilité entre versions n'a été vérifiée en conditions réelles.
+
+- « Windows ne trouve pas le disque … » : le disque qui contient vos sauvegardes n'est pas branché. Branchez-le et rouvrez Indica, puis choisissez vous-même **Importer…** › **Un dossier…** si vous souhaitez importer depuis ce disque.
 - « Un autre programme utilise un de ces fichiers » : fermez ce programme, puis réessayez.
-- « Ces dossiers se chevauchent », à l'ouverture de Indica : il a été installé ou extrait dans le dossier de vos sauvegardes. Mettez le programme dans un autre dossier, par exemple `D:\Jeux\Indica`, et ouvrez-le depuis là. Ne supprimez pas le dossier de vos sauvegardes.
+- « Ces dossiers se chevauchent », à l'ouverture de Indica : il a été installé ou extrait dans le dossier de vos sauvegardes. Mettez le programme dans un autre dossier, par exemple `C:\Jeux\Indica`, et ouvrez-le depuis là. Ne supprimez pas le dossier de vos sauvegardes.
 
 ## Un fichier de Indica est absent ou endommagé
 
@@ -123,7 +118,7 @@ Un antivirus, un disque plein ou une copie interrompue peuvent laisser Indica sa
 
 - **Réparer** télécharge de nouveau la même version, la compare à son SHA-256 publié, puis ne remplace que les fichiers absents ou modifiés. Jeux, sauvegardes et paramètres restent. Rien n'est remplacé pendant une partie.
 - Quand l'un des fichiers du lanceur lui-même a été remplacé, il propose de redémarrer.
-- Si le serveur ne répond pas, ou ne propose plus cette version, téléchargez le dernier Indica Setup sur la page des versions (Releases) du dépôt de Indica, puis lancez-le. Pour une copie portable, téléchargez-y le dernier paquet et extrayez-le dans son dossier.
+- Si le serveur ne répond pas, ou ne propose plus cette version, téléchargez le dernier Indica Setup sur la page des versions (Releases) du dépôt de Indica, puis lancez-le. Pour une copie portable, téléchargez-y le dernier paquet, fermez Indica, supprimez le dossier `native\shader-replace` qui est dans le dossier de Indica, puis extrayez le paquet par-dessus, en acceptant de remplacer les fichiers. Ce dossier ne contient que des fichiers du paquet : vos paramètres et vos sauvegardes n'y sont pas.
 - Si le même fichier disparaît encore, votre antivirus le retire : restaurez-le et autorisez-y Indica (Sécurité Windows › Historique de protection).
 
 **Windows ou un antivirus refuse de démarrer l'un de ces fichiers.** Ils ne sont pas signés. Le message nomme le fichier et la raison :
@@ -155,3 +150,17 @@ N'en définissez une que si l'assistance vous le demande. Ce sont des variables 
 - `COROQ_RESTART_BY_QUIT=1` ajoute un bouton pour relancer au-dessus de **Quitter le jeu**.
 - `COROQ_PANEL_BESIDE_MENU=0` affiche le menu par-dessus le panneau F9, où qu'il soit.
 - `COROQ_PANEL_SMALL_BESIDE_MENU=0` masque le panneau F9 quand il est trop large pour tenir à côté de F10, au lieu d'y montrer sa vue simple.
+- `COROQ_PANEL_LATENCY=0` retire la latence du panneau F9 et de la vue En direct du lanceur, et Indica ne la mesure plus.
+
+## Variable pour une Intel Arc ou une AMD Radeon
+
+Elle sert aux essais : les versions de Indica de certains calculs du jeu ne tournent d'office que là où elles ont été chronométrées, et personne ne l'a fait sur une Intel Arc. C'est une variable d'environnement de Windows : relancez le lanceur après l'avoir définie.
+
+- `COROQ_BY_HAND=1` les fait aussi tourner sur une Arc ou une Radeon, sauf les quelques-unes que le compilateur de la marque rend plus lourdes que celles du jeu.
+- `COROQ_BY_HAND=0` les laisse toutes au jeu.
+
+## Variable pour un processeur Intel à deux sortes de cœurs
+
+Elle sert aux essais, sur un Core de 12e à 14e génération ou un Core Ultra. Le pilote graphique compile de lui-même certains programmes du jeu pendant que vous jouez, et Windows peut placer ce travail sur les cœurs rapides, à côté du jeu. Nous n'avons pas essayé cette variable sur un processeur Intel. C'est une variable d'environnement de Windows : relancez le lanceur après l'avoir définie.
+
+- `COROQ_DRIVER_BG_THREADS=slower` demande à Windows de garder ce travail sur les cœurs lents. Il en faut au moins quatre ; sur tout autre processeur, elle ne fait rien, et le journal le dit.

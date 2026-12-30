@@ -1,15 +1,18 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+mod again;
 mod calls;
 mod cards;
 mod held;
 mod leaves;
 mod mesh;
+mod parted;
 mod prepass;
 mod program;
 mod rays;
 mod shade;
+mod starved;
 mod stock;
 mod threads;
 mod title;
@@ -17,6 +20,8 @@ mod told;
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
+use std::process::{Command, ExitStatus, Stdio};
+use std::time::{Duration, Instant};
 
 use super::event::Event;
 use super::methods::METHODS;
@@ -32,15 +37,28 @@ const ROLE: &str = "COROQ_TEST_TAPE_ROLE";
 const FOLDER: &str = "COROQ_TEST_TAPE_FOLDER";
 const CARD: &str = "COROQ_TEST_TAPE_CARD";
 const CHECKED: &str = "COROQ_D3D12_DEBUG";
+const LISTS_NOTED: &str = "COROQ_LISTS_NOTED";
 
 fn role() -> Option<(String, PathBuf)> {
     Some((std::env::var(ROLE).ok()?, std::env::var_os(FOLDER)?.into()))
 }
 
 fn played_by_a_process_of_its_own(test: &str, role: &str, folder: &Path) -> String {
+    let (status, text) = ended_by_a_process_of_its_own(test, role, folder);
+    assert!(status.success() && text.contains("1 passed"), "{role}: {status}");
+    again::is_sent_in_groups(role, &text);
+    text
+}
+
+fn ended_by_a_process_of_its_own(test: &str, role: &str, folder: &Path) -> (ExitStatus, String) {
+    let (status, text) = ended_in_time(test, role, folder, Duration::MAX);
+    (status.expect("a process left to its end"), text)
+}
+
+fn ended_in_time(test: &str, role: &str, folder: &Path, at_most: Duration) -> (Option<ExitStatus>, String) {
     let replacements = folder.join("no-replacement");
     std::fs::create_dir_all(&replacements).expect("an empty folder of replacements");
-    let mut child = std::process::Command::new(std::env::current_exe().expect("test executable"));
+    let mut child = Command::new(std::env::current_exe().expect("test executable"));
     child.args(["--exact", &format!("tape::tests::{test}"), "--include-ignored", "--nocapture", "--test-threads=1"]);
     child.env(ROLE, role).env(FOLDER, folder).env("COROQ_SHADER_REPLACE", &replacements);
     if std::env::var(CHECKED).is_ok_and(|value| value == "0") {
@@ -50,13 +68,23 @@ fn played_by_a_process_of_its_own(test: &str, role: &str, folder: &Path) -> Stri
     }
     child.env("COROQ_NV_TARGET_HEAPS", "0");
     rays::compacted::switched(&mut child, role);
+    rays::copied::switched(&mut child, role);
+    rays::one_lot::switched(&mut child, role);
+    rays::two_lists::switched(&mut child, role);
+    again::switched(&mut child, role);
+    starved::switched(&mut child, role);
+    parted::switched(&mut child, role);
     if role == PAGES_IN_CARD {
         child.env("COROQ_SHARED_MEMORY_IN_PLACE", "1").env("COROQ_FRAME_PAGES_IN_CARD", "2");
         child.env("COROQ_TAKEN_DIRECT", "1").env("COROQ_TAKEN_CHANGED_PAGES", "1");
     }
-    child.env("COROQ_LISTS_NOTED", noted_in(role).map_or("0", |noted| noted.lists));
+    let noted = noted_in(role).or_else(|| every_list_is_noted().then_some(EVERY_LIST));
+    child.env(LISTS_NOTED, noted.as_ref().map_or("0", |noted| noted.lists));
+    if noted.is_some() {
+        child.env("COROQ_LIST_NOTES_FEW", "0").env("COROQ_LIST_NOTES_EACH", "1");
+    }
     if noted_in(role).is_some() {
-        child.env("COROQ_LIST_NOTES_FEW", "0").env("COROQ_LIST_NOTES_EACH", "1").env("COROQ_TURNS", "COROQ_LISTS_NOTED:1f");
+        child.env("COROQ_TURNS", "COROQ_LISTS_NOTED:1f");
     }
     match std::env::var(CARD) {
         Ok(card) => child.env("COROQ_PREFERRED_PCI", card).env("COROQ_RANKED_PROBES", "1"),
@@ -65,11 +93,36 @@ fn played_by_a_process_of_its_own(test: &str, role: &str, folder: &Path) -> Stri
     if role == WITHOUT_MESH_SHADERS {
         child.env("COROQ_MESH_EMULATION", "force");
     }
-    let output = child.output().expect("run the test in a process of its own");
-    let text = format!("{}\n{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
+    let (status, said) = output_in_time(child, at_most);
+    let text = said.join("\n");
     println!("{role}: {text}");
-    assert!(output.status.success() && text.contains("1 passed"), "{role}: {}", output.status);
-    text
+    (status, text)
+}
+
+fn output_in_time(mut command: Command, at_most: Duration) -> (Option<ExitStatus>, [String; 2]) {
+    fn read(pipe: Option<impl std::io::Read + Send + 'static>) -> std::thread::JoinHandle<String> {
+        let mut pipe = pipe.expect("what the process says");
+        std::thread::spawn(move || {
+            let mut said = Vec::new();
+            pipe.read_to_end(&mut said).expect("what the process says");
+            String::from_utf8_lossy(&said).into_owned()
+        })
+    }
+    command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    let begun = Instant::now();
+    let mut child = command.spawn().expect("run the test in a process of its own");
+    let said = [read(child.stdout.take()), read(child.stderr.take())];
+    let status = loop {
+        match child.try_wait().expect("the process") {
+            Some(status) => break Some(status),
+            None if begun.elapsed() < at_most => std::thread::sleep(Duration::from_millis(5)),
+            None => {
+                child.kill().and_then(|()| child.wait()).expect("end a process that goes on");
+                break None;
+            }
+        }
+    };
+    (status, said.map(|said| said.join().expect("what the process says")))
 }
 
 const ANOTHER_SOFTWARE_CARD: &str = "COROQ_D3D12_WARP_DLL";
@@ -145,14 +198,46 @@ fn alike_once(has: Has, mut told: impl FnMut() -> String) {
 }
 
 fn without_a_fault(text: &str) {
-    let faults: Vec<&str> = text.lines().filter(|line| line.contains("D3D12 debug layer") && line.contains("severity=1")).collect();
+    without_a_fault_but(text, &[]);
+}
+
+fn without_a_fault_but(text: &str, known: &[&str]) {
+    let faults = faults_but(text, known);
     assert!(faults.is_empty(), "{faults:#?}");
 }
 
+const CORRUPTION_OR_ERROR: [&str; 2] = ["severity=0 ", "severity=1 "];
+
+fn faults_but<'a>(text: &'a str, known: &[&str]) -> Vec<&'a str> {
+    let has = |line: &str, words: &[&str]| words.iter().any(|word| line.contains(word));
+    let let_go = |line: &str| line.contains("require developer mode") || has(line, known);
+    let fault = |line: &&str| has(line, &CORRUPTION_OR_ERROR) && !let_go(line);
+    text.lines().filter(|line| line.contains("D3D12 debug layer")).filter(fault).collect()
+}
+
+#[test]
+fn a_fault_is_an_error_or_a_corruption_that_is_not_named() {
+    let line = |id: u32, severity: u32| format!("WARN D3D12 debug layer: said id={id} severity={severity} times=1\n");
+    let told = [(30, 0), (40, 1), (50, 2), (4, 1)].map(|(id, severity)| line(id, severity)).concat();
+    assert_eq!(faults_but(&told, &[]).len(), 3, "a warning is not one");
+    assert_eq!(faults_but(&told, &["id=4 "]).len(), 2, "a number is named whole");
+    assert_eq!(faults_but(&told, &["id=30 ", "id=40 ", "id=4 "]), [""; 0]);
+}
+
+fn all_is_said() {
+    crate::host::host().expect("a card").log_messages();
+}
+
+static WATCHDOG: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
 fn a_card() {
     told::on_stderr();
+    if std::env::var_os("COROQ_DEFERRED_SHOWN").is_some() {
+        crate::presentation::upscale::dlss::ask_upscaler(Some(crate::presentation::upscale::dlss::OWN));
+    }
     std::env::var(CARD).map_or_else(|_| on_software_card(), |card| on_card(&card)).expect("the card");
     crate::pipeline::shader_replace::open().expect("no replacement");
+    crate::pipeline::feed_watchdog_at(&raw const WATCHDOG as usize);
 }
 
 fn texels(resource: This) -> Vec<u8> {
@@ -167,6 +252,25 @@ fn texels(resource: This) -> Vec<u8> {
     read.into_inner().expect("the texels").into_values().flatten().collect()
 }
 
+const WITHOUT_THE_CARD: &str = "without what the card held";
+const WITHOUT_ITS_TEXTURES: &str = "without the card's textures";
+const LEFT_IN_THE_LAYOUT_THEY_ARE_MADE_IN: [&str; 3] = ["id=1334 ", "id=538 ", "id=527 "];
+const READ_AFTER_LISTS_NOT_SENT: [&str; 2] = ["id=1319 ", "id=1334 "];
+
+fn known_faults(role: &str) -> &'static [&'static str] {
+    match role {
+        WITHOUT_THE_CARD | WITHOUT_ITS_TEXTURES => &LEFT_IN_THE_LAYOUT_THEY_ARE_MADE_IN,
+        _ if role == NO_LIST_SENT.role => &READ_AFTER_LISTS_NOT_SENT,
+        _ => &[],
+    }
+}
+
+fn played_but_for_known_faults(test: &str, role: &str, folder: &Path) -> String {
+    let told = played_by_a_process_of_its_own(test, role, folder);
+    without_a_fault_but(&told, known_faults(role));
+    told
+}
+
 const PASSES: usize = 3;
 const TURNED_OFF: usize = 1;
 
@@ -179,9 +283,14 @@ struct Noted {
 const A_PHASE: Noted = Noted { role: "play with the lists of a phase noted", lists: "1", in_a_pass: 3..=5 };
 const EVERY_LIST: Noted = Noted { role: "play with every list noted", lists: "all", in_a_pass: 24..=28 };
 const NO_LIST_SENT: Noted = Noted { role: "make every list and send none", ..EVERY_LIST };
+const NOTED_LOTS: Noted = Noted { role: rays::one_lot::NOTED, ..EVERY_LIST };
+
+fn every_list_is_noted() -> bool {
+    std::env::var(LISTS_NOTED).is_ok_and(|asked| asked == EVERY_LIST.lists)
+}
 
 fn noted_in(role: &str) -> Option<Noted> {
-    [A_PHASE, EVERY_LIST, NO_LIST_SENT].into_iter().find(|noted| noted.role == role)
+    [A_PHASE, EVERY_LIST, NO_LIST_SENT, NOTED_LOTS].into_iter().find(|noted| noted.role == role)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -404,6 +513,7 @@ fn refused(folder: &Path) {
     let mut player = Player::open(folder, None).expect("a recording");
     let why = player.prepare().expect_err("structures without their triangles").to_string();
     println!("refused: {why}");
+    all_is_said();
     assert!(why.contains("triangles"), "{why}");
 }
 
@@ -414,6 +524,7 @@ fn made(folder: &Path) {
     let mut player = Player::for_the_pipelines(folder, None).expect("a recording");
     let [pipelines, signatures] = player.pipelines_only().expect("made");
     println!("{pipelines} pipelines and {signatures} signatures made");
+    all_is_said();
     assert!(pipelines > 0 && signatures > 0);
 }
 
@@ -478,6 +589,7 @@ fn sent_nothing(folder: &Path) {
     let tables = player.compared(a_pass).expect("the recorded tables");
     let textures = tables.iter().find(|table| table.table == "textures on the card").expect("the textures");
     println!("nothing was sent: {textures:?}");
+    all_is_said();
     assert!(textures.different > textures.same, "{textures:?}");
 }
 
@@ -556,13 +668,13 @@ fn recorded_frames_are_played_again_to_the_pixel() {
     const TEST: &str = "recorded_frames_are_played_again_to_the_pixel";
     recorded_and_played(TEST, Has::Nothing, |folder| {
         let no_card = altered(folder, "without-the-card", |kind, bytes| (kind != Kind::Card).then_some(bytes));
-        played_by_a_process_of_its_own(TEST, "without what the card held", &no_card);
+        played_but_for_known_faults(TEST, WITHOUT_THE_CARD, &no_card);
         let not_seen = without(folder, "without-reads", |event| event.id == Hook::Seen as u16);
-        played_by_a_process_of_its_own(TEST, "without what was read of memory used twice", &not_seen);
-        played_by_a_process_of_its_own(TEST, CUT_SHORT, &cut_short(folder));
+        played_but_for_known_faults(TEST, "without what was read of memory used twice", &not_seen);
+        played_but_for_known_faults(TEST, CUT_SHORT, &cut_short(folder));
         for (role, _) in SHORT_OF_MEMORY {
             let given_up = folder.join(role);
-            let told = played_by_a_process_of_its_own(TEST, role, &given_up);
+            let told = played_but_for_known_faults(TEST, role, &given_up);
             assert!(told.contains("NOT TAKEN") && !told.contains("DONE"), "{role}");
             assert_eq!(std::fs::metadata(given_up.join(FILE)).expect("the file").len(), 0, "{role}");
         }
@@ -577,24 +689,23 @@ fn what_the_title_streams_is_played_again_to_the_pixel() {
         let not_told: Vec<Hook> = Hook::ALL.into_iter().filter(|hook| !told.contains(hook) && !OF_RAYS.contains(hook)).collect();
         assert_eq!(not_told, [Hook::Reserved], "what the recorder is told is not all in the scene");
         assert_eq!(never_called(folder), NOT_IN_THIS_SCENE, "what the title calls is not all in the scene");
-        let all_dispatched = !played_by_a_process_of_its_own(TEST, PIPELINES, folder).contains(NOT_DISPATCHED);
+        let all_dispatched = !played_but_for_known_faults(TEST, PIPELINES, folder).contains(NOT_DISPATCHED);
         for noted in [A_PHASE, EVERY_LIST] {
             without_a_fault(&played_by_a_process_of_its_own(TEST, noted.role, folder));
         }
-        played_by_a_process_of_its_own(TEST, NO_LIST_SENT.role, folder);
+        played_but_for_known_faults(TEST, NO_LIST_SENT.role, folder);
         without_a_fault(&played_by_a_process_of_its_own(TEST, PAGES_IN_CARD, folder));
         let read_by_a_dispatch = [(Kind::Held, "buffers")].into_iter().filter(|_| all_dispatched);
         for (kind, name) in read_by_a_dispatch.chain([(Kind::Pieces, "geometry"), (Kind::Card, "textures")]) {
             let without = altered(folder, name, |of, bytes| (of != kind).then_some(bytes));
-            played_by_a_process_of_its_own(TEST, &format!("without the card's {name}"), &without);
+            played_but_for_known_faults(TEST, &format!("without the card's {name}"), &without);
         }
         let direct = without(folder, "direct", |event| event.id == mesh::DIRECT);
-        played_by_a_process_of_its_own(TEST, "without the direct mesh draws", &direct);
+        played_but_for_known_faults(TEST, "without the direct mesh draws", &direct);
         let indirect = without(folder, "indirect", |event| event.id == mesh::INDIRECT && event.words[4] == MESHES);
-        played_by_a_process_of_its_own(TEST, "without the indirect mesh draws", &indirect);
-        let told = played_by_a_process_of_its_own(TEST, WITHOUT_MESH_SHADERS, folder);
+        played_but_for_known_faults(TEST, "without the indirect mesh draws", &indirect);
+        let told = played_but_for_known_faults(TEST, WITHOUT_MESH_SHADERS, folder);
         assert!(told.contains(GROUPS_ARE_VERTICES), "its groups are not drawn as vertices");
-        without_a_fault(&told);
     });
 }
 
@@ -631,8 +742,8 @@ fn what_the_title_traces_is_traced_again() {
         assert_eq!(structures.len() as u64, 1 + frames(Has::Rays));
         assert!(structures.iter().all(|names| names.len() >= rays::STANDING && names.contains(&top)), "{top:x} of {structures:x?}");
         alike_once(Has::Rays, || played_by_a_process_of_its_own(TEST, EVERY_LIST.role, folder));
-        played_by_a_process_of_its_own(TEST, NO_LIST_SENT.role, folder);
+        played_but_for_known_faults(TEST, NO_LIST_SENT.role, folder);
         let without = altered(folder, "triangles", |of, bytes| (of != Kind::Positions).then_some(bytes));
-        played_by_a_process_of_its_own(TEST, NO_TRIANGLES, &without);
+        played_but_for_known_faults(TEST, NO_TRIANGLES, &without);
     });
 }

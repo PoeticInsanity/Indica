@@ -3,6 +3,8 @@
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+use coroq_hle::memory::fed_heap::image_heaps::in_card;
+
 use super::title_has;
 
 const IMAGE: &str = "b99f876b74d4a77f03af5f878223b27bd647b5c35a79d5decd9f716504239e93";
@@ -24,8 +26,11 @@ const TAKE: usize = 0x3_1E30;
 
 static TAKE_AT: AtomicUsize = AtomicUsize::new(0);
 
-fn requested(value: Option<&str>) -> bool {
-    value.map(str::trim) == Some("1")
+fn requested(value: Option<&str>, copied_from_the_card: bool) -> bool {
+    match value.map(str::trim) {
+        None | Some("") => copied_from_the_card,
+        asked => asked == Some("1"),
+    }
 }
 
 const fn asks_for(multiple: u32) -> [u8; 6] {
@@ -60,8 +65,11 @@ unsafe fn place(base: usize) -> Result<(), String> {
 }
 
 pub(crate) fn install(blake3_hex: &str, base: usize) {
-    if !requested(std::env::var(SWITCH).ok().as_deref()) {
-        tracing::debug!("constants of a frame: the title places most of its small ones as on the console ({SWITCH}=1: on 256 bytes)");
+    if !requested(std::env::var(SWITCH).ok().as_deref(), in_card::wanted()) {
+        tracing::debug!(
+            "constants of a frame: the title places most of its small ones as on the console ({SWITCH}=1: on 256 bytes; unset, \
+             so where it writes them in the card's memory)"
+        );
         return;
     }
     if !blake3_hex.eq_ignore_ascii_case(IMAGE) {
@@ -144,10 +152,13 @@ mod tests {
     }
 
     #[test]
-    fn the_switch_is_off_unless_it_is_one() {
-        assert!(requested(Some(" 1 ")));
-        for off in [None, Some(""), Some("0"), Some("yes")] {
-            assert!(!requested(off), "{off:?}");
+    fn unless_it_is_said_they_are_on_256_bytes_where_the_title_writes_them_in_the_card() {
+        for unsaid in [None, Some(""), Some("  ")] {
+            assert_eq!([false, true].map(|in_card| requested(unsaid, in_card)), [false, true], "{unsaid:?}");
+        }
+        for in_card in [false, true] {
+            assert!(requested(Some(" 1 "), in_card));
+            assert!(["0", "yes"].into_iter().all(|off| !requested(Some(off), in_card)));
         }
     }
 }

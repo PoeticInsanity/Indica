@@ -20,10 +20,8 @@ internal static class MfgUnlocker {
     internal static readonly string[] Multipliers = {"3x","4x","5x","6x"};
     internal static readonly string[] Causes = {"before_world","entering_world"};
 
-    internal static bool On(GraphicsSettings g) { object v = g.Field(Field); return !(v is bool) || (bool)v; }
-    internal static void Set(GraphicsSettings g,bool on) { g.SetField(Field,on ? null : (object)false); }
-    internal static bool ByDefault(GraphicsSettings g) { return g.Field(Field) == null; }
-    internal const string DefaultOnLine = "MFG Unlocker on by default: no mfg_unlocker in graphics.json";
+    internal static bool On(GraphicsSettings g) { return Equals(g.Field(Field),true); }
+    internal static void Set(GraphicsSettings g,bool on) { g.SetField(Field,on); }
     internal static string Forced(string value) { return String.IsNullOrWhiteSpace(value) ? null : value.Trim(); }
     internal static string Forced() { return Forced(Environment.GetEnvironmentVariable(Env)); }
     internal static string Lock(string variable,string forcedText) { return Forced(variable) == null ? null : GameMenu.Format(forcedText,Env); }
@@ -129,7 +127,6 @@ internal static class MfgUnlocker {
                 case "rtx30_no_streamline": case "rtx20_no_streamline": return new[]{"mfgRtx2030Route"};
                 case "no_target": return new[]{"mfgNoTarget"};
                 case "unknown_card": return new[]{"mfgUnknownCard"};
-                case "rtx40_native_2x": return on ? new[]{"mfgNative2x"} : new[]{"mfgOffNext"};
                 case "off_by_player": case "off_by_env": break;
                 case "files_missing": return on ? new[]{"mfgNotLoaded","mfgWhyFilesMissing",Plain(last.Reason)} : new[]{"mfgOffNext"};
                 case "files_changed": return on ? new[]{"mfgNotLoaded","mfgWhyFilesChanged",Plain(last.Reason)} : new[]{"mfgOffNext"};

@@ -1,16 +1,22 @@
 use std::collections::HashMap;
 
-use super::{mask, resolve};
+use super::{Tree, mask, resolve};
 use crate::emit::bitcode::{Bin, Cast, Module, Op, Term, V, pred};
 
 const FLATTENED_THREAD_ID: u64 = 96;
 const THREAD_ID_IN_GROUP: u64 = 95;
 const WAVE_LANE_INDEX: u64 = 111;
+const READ_FIRST_LANE: u64 = 118;
 const COUNT_BITS: u64 = 31;
 const UMAX: u64 = 39;
 const UMIN: u64 = 40;
 
 const MOST_LANES: u32 = 128;
+
+const ROUNDS: usize = 8;
+const GROWING_ROUNDS: usize = 3;
+const FACT_DEPTH: u32 = 4;
+const GROUP_MEMORY: u32 = 3;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct Group {
@@ -19,10 +25,6 @@ pub(crate) struct Group {
 }
 
 pub(crate) fn ranges_on() -> bool {
-    #[cfg(test)]
-    if let Some(on) = TEST_RANGES.get() {
-        return on;
-    }
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| {
         std::env::var_os("COROQ_SHADER_D2")
@@ -32,7 +34,29 @@ pub(crate) fn ranges_on() -> bool {
 
 #[cfg(test)]
 thread_local! {
-    pub(crate) static TEST_RANGES: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+    pub(crate) static TEST_BY_BITS: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+}
+
+thread_local! {
+    static HELD_OFF: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+pub(crate) fn without_ranges_by_bits<T>(f: impl FnOnce() -> T) -> T {
+    crate::emit::held_while(&HELD_OFF, f)
+}
+
+pub(crate) fn by_bits() -> bool {
+    if HELD_OFF.get() {
+        return false;
+    }
+    #[cfg(test)]
+    if let Some(on) = TEST_BY_BITS.get() {
+        return on;
+    }
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| {
+        std::env::var_os("COROQ_RANGES_BY_BITS").is_none_or(|v| v.to_str().map(str::trim) != Some("0"))
+    })
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -94,6 +118,55 @@ impl URange {
         }
     }
 
+    pub(super) fn with_bits(self, zeros: u64, ones: u64) -> Self {
+        let known_zeros = (self.known_zeros | zeros) & mask(self.bits);
+        let known_ones = self.known_ones | ones;
+        let lo = self.lo.max(known_ones);
+        let hi = self.hi.min(mask(self.bits) & !known_zeros);
+        if lo > hi {
+            return self;
+        }
+        Self { bits: self.bits, lo, hi, known_zeros: known_zeros | known_zeros_from_hi(self.bits, hi), known_ones }
+    }
+
+    fn low_bits(self, kept: u64) -> Self {
+        if self.hi <= kept {
+            return self;
+        }
+        Self::interval(self.bits, 0, kept).with_bits(self.known_zeros & kept, self.known_ones & kept)
+    }
+
+    pub(super) fn plus(self, other: Self) -> Self {
+        let m = mask(self.bits);
+        let size = if u128::from(self.hi) + u128::from(other.hi) <= u128::from(m) {
+            Self::interval(self.bits, self.lo + other.lo, self.hi + other.hi)
+        } else {
+            Self::full(self.bits)
+        };
+        if !by_bits() {
+            return size;
+        }
+        let most = [m & !self.known_zeros, m & !other.known_zeros];
+        let least = [self.known_ones, other.known_ones];
+        let [greatest, smallest] = [most, least].map(|[a, b]| a.wrapping_add(b));
+        let carry = !(greatest ^ most[0] ^ most[1]) | (smallest ^ least[0] ^ least[1]);
+        let sure = (self.known_zeros | self.known_ones) & (other.known_zeros | other.known_ones) & carry & m;
+        size.with_bits(!smallest & sure, smallest & sure)
+    }
+
+    fn differs(self, other: Self) -> bool {
+        by_bits() && (self.known_ones & other.known_zeros | self.known_zeros & other.known_ones) != 0
+    }
+
+    #[cfg(test)]
+    pub(super) fn holds(self, x: u64) -> bool {
+        self.lo <= x && x <= self.hi && x & self.known_zeros == 0 && !x & self.known_ones == 0
+    }
+
+    fn positive(self) -> bool {
+        self.hi <= mask(self.bits) >> 1
+    }
+
     pub(super) fn intersect(self, other: Self) -> Option<Self> {
         let lo = self.lo.max(other.lo);
         let hi = self.hi.min(other.hi);
@@ -136,6 +209,16 @@ fn invert_ucmp(p: u8) -> u8 {
         pred::IUGE => pred::IULT,
         pred::IULT => pred::IUGE,
         _ => p,
+    }
+}
+
+fn unsigned_form(p: u8) -> Option<u8> {
+    match p {
+        pred::SGT => Some(pred::IUGT),
+        pred::SGE => Some(pred::IUGE),
+        pred::SLT => Some(pred::IULT),
+        pred::SLE => Some(pred::IULE),
+        _ => None,
     }
 }
 
@@ -188,7 +271,7 @@ pub(super) fn eval_ucmp_range(p: u8, a: URange, b: URange) -> Option<bool> {
             }
         }
         pred::EQ => {
-            if a.hi < b.lo || b.hi < a.lo {
+            if a.hi < b.lo || b.hi < a.lo || a.differs(b) {
                 Some(false)
             } else if a.lo == a.hi && b.lo == b.hi && a.lo == b.lo {
                 Some(true)
@@ -198,6 +281,19 @@ pub(super) fn eval_ucmp_range(p: u8, a: URange, b: URange) -> Option<bool> {
         }
         pred::NE => eval_ucmp_range(pred::EQ, a, b).map(|e| !e),
         _ => None,
+    }
+}
+
+struct Walk {
+    repl: Vec<Option<V>>,
+    made: Vec<Option<URange>>,
+    open: Vec<(u32, Option<URange>)>,
+}
+
+impl Walk {
+    fn made_of(&self, v: V) -> Option<URange> {
+        let V::Inst(i) = v else { return None };
+        self.made[i as usize]
     }
 }
 
@@ -223,16 +319,73 @@ impl Module {
             return false;
         }
         let tree = self.dominator_tree();
-        let n_insts = self.insts.len();
-        let mut repl: Vec<Option<V>> = vec![None; n_insts];
-        let mut changed = false;
+        let answers = (self.bool(true), self.bool(false));
+        let held = if by_bits() && self.places_group_memory() { self.held_phis(&tree) } else { HashMap::new() };
+        let walk = self.walk_ranges(&tree, &held, Some(answers));
+        let changed = walk.repl.iter().any(Option::is_some);
+        if changed {
+            crate::emit::fired("LDS-RANGE");
+            self.apply_rewrites(&walk.repl);
+        }
+        changed
+    }
 
+    fn places_group_memory(&self) -> bool {
+        self.insts.iter().any(|inst| match &inst.op {
+            Op::Gep(_, V::Global(g), at) => {
+                let shared = self.globals.get(*g as usize).is_some_and(|held| held.space == GROUP_MEMORY);
+                shared && at.iter().any(|v| matches!(v, V::Inst(_)))
+            }
+            _ => false,
+        })
+    }
+
+    fn held_phis(&self, tree: &Tree) -> HashMap<u32, URange> {
+        let mut held: HashMap<u32, URange> = HashMap::new();
+        for round in 0..ROUNDS {
+            let walk = self.walk_ranges(tree, &held, None);
+            let mut settled = walk.open.is_empty();
+            let taken: Vec<_> = held.iter().map(|(&p, &r)| (p, Some(r))).chain(walk.open.iter().copied()).collect();
+            for (p, before) in taken {
+                let arms = self.arms(p, |v| self.known_range(v).or_else(|| walk.made_of(v)));
+                let now = arms.map(|r| before.map_or(r, |b| b.union(r)));
+                if now.is_some() && now == before {
+                    continue;
+                }
+                settled = false;
+                let full = || URange::full(self.int_bits(self.insts[p as usize].ty).unwrap_or(64));
+                held.insert(p, now.filter(|_| round < GROWING_ROUNDS).unwrap_or_else(full));
+            }
+            if settled {
+                return held;
+            }
+        }
+        HashMap::new()
+    }
+
+    fn known_range(&self, v: V) -> Option<URange> {
+        self.int_k(v).map(|(bits, k)| URange::constant(bits, k))
+    }
+
+    fn arms(&self, p: u32, range: impl Fn(V) -> Option<URange>) -> Option<URange> {
+        let Op::Phi(arms) = &self.insts[p as usize].op else {
+            return None;
+        };
+        let mut all: Option<URange> = None;
+        for &(v, _) in arms {
+            let r = range(v)?;
+            all = Some(all.map_or(r, |a| a.union(r)));
+        }
+        all
+    }
+
+    fn walk_ranges(&self, tree: &Tree, held: &HashMap<u32, URange>, answers: Option<(V, V)>) -> Walk {
+        let n_insts = self.insts.len();
+        let mut walk = Walk { repl: vec![None; n_insts], made: vec![None; n_insts], open: Vec::new() };
         let threads = self.group.threads;
         let max_wave = u64::from(self.group.lanes.unwrap_or(MOST_LANES).max(1));
 
         let mut ranges: HashMap<V, URange> = HashMap::new();
-        let yes = self.bool(true);
-        let no = self.bool(false);
 
         enum Step {
             Enter(usize),
@@ -265,99 +418,48 @@ impl Module {
                 && let Some(Term::CondBr(c, t, f)) = self.blocks[p].term
                 && t != f
             {
-                self.refine_from_cond(c, b == t, &mut ranges, &mut undo, 4);
+                self.refine_from_cond(c, b == t, &mut ranges, &mut undo, FACT_DEPTH);
             }
 
-            let mut set_range = |ranges: &mut HashMap<V, URange>, v: V, r: URange| {
-                let prev = ranges.insert(v, r);
-                undo.push((v, prev));
-            };
-
-            let phis = self.blocks[b].phis.clone();
-            for p in phis {
+            for &p in &self.blocks[b].phis {
                 let Some(bits) = self.int_bits(self.insts[p as usize].ty) else {
                     continue;
                 };
-                let Op::Phi(inc) = &self.insts[p as usize].op else {
-                    continue;
+                let arm = |v: V| {
+                    let v = resolve(&walk.repl, v);
+                    self.range_of(v, &ranges).or_else(|| walk.made_of(v).filter(|_| by_bits()))
                 };
-                let mut acc: Option<URange> = None;
-                let mut all_known = !inc.is_empty();
-                for &(v, _) in inc {
-                    let v = resolve(&repl, v);
-                    if let Some(r) = self.range_of(v, &ranges) {
-                        acc = Some(match acc {
-                            None => r,
-                            Some(a) => a.union(r),
-                        });
-                    } else {
-                        all_known = false;
-                        break;
-                    }
-                }
-                let r = if all_known {
-                    acc.unwrap_or_else(|| URange::full(bits))
-                } else {
-                    self.counted_range(p, b, bits)
-                        .unwrap_or_else(|| URange::full(bits))
+                let counted = || {
+                    let stepped = || if by_bits() { self.stepped_range(tree, p, b, bits) } else { None };
+                    self.counted_range(p, b, bits).or_else(stepped)
                 };
-                set_range(&mut ranges, V::Inst(p), r);
+                let r = match held.get(&p) {
+                    Some(&r) => r,
+                    None => match self.arms(p, arm).or_else(counted) {
+                        Some(r) => r,
+                        None if answers.is_some() => URange::full(bits),
+                        None => {
+                            let sofar = self.arms_so_far(p, arm);
+                            walk.open.push((p, sofar));
+                            sofar.unwrap_or_else(|| URange::full(bits))
+                        }
+                    },
+                };
+                walk.made[p as usize] = Some(r);
+                undo.push((V::Inst(p), ranges.insert(V::Inst(p), r)));
             }
 
-            let body = self.blocks[b].body.clone();
-            for i in body {
-                let inst_ty = self.insts[i as usize].ty;
-                let op = self.insts[i as usize].op.clone();
-                match op {
-                    Op::Cmp(p, a, b_val) if (pred::EQ..=pred::IULE).contains(&p) => {
-                        let (a, b_val) = (resolve(&repl, a), resolve(&repl, b_val));
-                        if let (Some(ra), Some(rb)) =
-                            (self.range_of(a, &ranges), self.range_of(b_val, &ranges))
-                            && let Some(holds) = eval_ucmp_range(p, ra, rb)
-                        {
-                            repl[i as usize] = Some(if holds { yes } else { no });
-                            changed = true;
-                            continue;
-                        }
-                    }
-                    Op::Call(f, ref args) if self.dx_name(f) == "binary.i32" && args.len() == 3 => {
-                        let opcode = self.call_opcode(args);
-                        let a = resolve(&repl, args[1]);
-                        let b_val = resolve(&repl, args[2]);
-                        if let (Some(ra), Some(rb)) =
-                            (self.range_of(a, &ranges), self.range_of(b_val, &ranges))
-                        {
-                            if opcode == Some(UMIN) {
-                                if ra.hi <= rb.lo {
-                                    repl[i as usize] = Some(a);
-                                    changed = true;
-                                    continue;
-                                }
-                                if rb.hi <= ra.lo {
-                                    repl[i as usize] = Some(b_val);
-                                    changed = true;
-                                    continue;
-                                }
-                            } else if opcode == Some(UMAX) {
-                                if ra.lo >= rb.hi {
-                                    repl[i as usize] = Some(a);
-                                    changed = true;
-                                    continue;
-                                }
-                                if rb.lo >= ra.hi {
-                                    repl[i as usize] = Some(b_val);
-                                    changed = true;
-                                    continue;
-                                }
-                            }
-                        }
-                    }
-                    _ => {}
+            for &i in &self.blocks[b].body {
+                if let Some(answers) = answers
+                    && let Some(same) = self.answered(i, &walk.repl, &ranges, answers)
+                {
+                    walk.repl[i as usize] = Some(same);
+                    continue;
                 }
-
-                if let Some(bits) = self.int_bits(inst_ty) {
-                    let r = self.compute_inst_range(i, bits, &repl, &ranges, threads, max_wave);
-                    set_range(&mut ranges, V::Inst(i), r);
+                if let Some(bits) = self.int_bits(self.insts[i as usize].ty) {
+                    let r = self.compute_inst_range(i, bits, &walk.repl, &ranges, threads, max_wave);
+                    walk.made[i as usize] = Some(r);
+                    undo.push((V::Inst(i), ranges.insert(V::Inst(i), r)));
                 }
             }
 
@@ -366,12 +468,147 @@ impl Module {
                 steps.push(Step::Enter(c));
             }
         }
+        walk
+    }
 
-        if changed {
-            crate::emit::fired("LDS-RANGE");
-            self.apply_rewrites(&repl);
+    fn arms_so_far(&self, p: u32, range: impl Fn(V) -> Option<URange>) -> Option<URange> {
+        let Op::Phi(arms) = &self.insts[p as usize].op else {
+            return None;
+        };
+        arms.iter().filter_map(|&(v, _)| range(v)).reduce(URange::union)
+    }
+
+    fn answered(
+        &self,
+        i: u32,
+        repl: &[Option<V>],
+        ranges: &HashMap<V, URange>,
+        (yes, no): (V, V),
+    ) -> Option<V> {
+        let both = |a: V, b: V| {
+            let (a, b) = (resolve(repl, a), resolve(repl, b));
+            Some(((a, self.range_of(a, ranges)?), (b, self.range_of(b, ranges)?)))
+        };
+        match &self.insts[i as usize].op {
+            Op::Cmp(p, a, b) if (pred::EQ..=pred::SLE).contains(p) => {
+                let ((_, ra), (_, rb)) = both(*a, *b)?;
+                let p = match unsigned_form(*p) {
+                    Some(p) => Some(p).filter(|_| by_bits() && ra.positive() && rb.positive())?,
+                    None => *p,
+                };
+                eval_ucmp_range(p, ra, rb).map(|holds| if holds { yes } else { no })
+            }
+            Op::Call(f, args) if self.dx_name(*f) == "binary.i32" && args.len() == 3 => {
+                let ((a, ra), (b, rb)) = both(args[1], args[2])?;
+                match self.call_opcode(args) {
+                    Some(UMIN) if ra.hi <= rb.lo => Some(a),
+                    Some(UMIN) if rb.hi <= ra.lo => Some(b),
+                    Some(UMAX) if ra.lo >= rb.hi => Some(a),
+                    Some(UMAX) if rb.lo >= ra.hi => Some(b),
+                    _ => None,
+                }
+            }
+            _ => None,
         }
-        changed
+    }
+
+    fn step_of(&self, next: V, p: u32) -> Option<u64> {
+        let V::Inst(n) = next else {
+            return None;
+        };
+        match self.insts[n as usize].op {
+            Op::Bin(Bin::Add, a, k) if a == V::Inst(p) => self.int_k(k).map(|k| k.1),
+            Op::Bin(Bin::Add, k, a) if a == V::Inst(p) => self.int_k(k).map(|k| k.1),
+            _ => None,
+        }
+    }
+
+    fn holds_on_the_way(&self, tree: &Tree, header: usize, latch: usize) -> Vec<(u8, V, V)> {
+        let mut found = Vec::new();
+        let mut take = |from: usize, to: usize| {
+            if let Some(Term::CondBr(c, t, f)) = self.blocks[from].term
+                && t != f
+            {
+                self.compares_in(c, t == to, &mut found, FACT_DEPTH);
+            }
+        };
+        take(latch, header);
+        let mut at = latch;
+        while at != header {
+            if let [from] = tree.preds[at][..] {
+                take(from, at);
+            }
+            at = tree.idom[at];
+        }
+        found
+    }
+
+    fn compares_in(&self, cond: V, holds: bool, found: &mut Vec<(u8, V, V)>, depth: u32) {
+        let (V::Inst(i), Some(depth)) = (cond, depth.checked_sub(1)) else {
+            return;
+        };
+        match self.insts[i as usize].op {
+            Op::Bin(Bin::And, a, b) if holds => {
+                self.compares_in(a, true, found, depth);
+                self.compares_in(b, true, found, depth);
+            }
+            Op::Bin(Bin::Or, a, b) if !holds => {
+                self.compares_in(a, false, found, depth);
+                self.compares_in(b, false, found, depth);
+            }
+            Op::Cmp(p, a, b) if (pred::EQ..=pred::SLE).contains(&p) => {
+                found.push((if holds { p } else { super::opposite(p) }, a, b));
+            }
+            _ => {}
+        }
+    }
+
+    fn stepped_range(&self, tree: &Tree, p: u32, header: usize, bits: u32) -> Option<URange> {
+        let Op::Phi(arms) = &self.insts[p as usize].op else {
+            return None;
+        };
+        let &[x, y] = &arms[..] else {
+            return None;
+        };
+        let inside = |b: usize| tree.idom[b] != usize::MAX && Self::dominates(&tree.idom, header, b);
+        let ((start, _), (next, latch)) = match (inside(x.1), inside(y.1)) {
+            (false, true) => (x, y),
+            (true, false) => (y, x),
+            _ => return None,
+        };
+        let (_, first) = self.int_k(start)?;
+        let step = self.step_of(next, p).filter(|&s| s != 0)?;
+        let m = mask(bits);
+        self.holds_on_the_way(tree, header, latch)
+            .into_iter()
+            .filter_map(|(holds, l, r)| {
+                let (_, end) = self.int_k(r)?;
+                let after = if l == next {
+                    true
+                } else if l == V::Inst(p) {
+                    false
+                } else {
+                    return None;
+                };
+                if holds == pred::NE {
+                    let exact = end > first && (end - first).is_multiple_of(step);
+                    return exact.then(|| URange::interval(bits, first, if after { end - step } else { end }));
+                }
+                let (holds, top) = match unsigned_form(holds) {
+                    Some(p) => (p, m >> 1),
+                    None => (holds, m),
+                };
+                let most = match holds {
+                    pred::IULT => end.checked_sub(1)?,
+                    pred::IULE => end,
+                    _ => return None,
+                };
+                let turns = if first > most { 0 } else { (most - first) / step + u64::from(!after) };
+                let last = u128::from(first) + u128::from(turns) * u128::from(step);
+                let room = last.max(u128::from(most)) + u128::from(step) <= u128::from(top);
+                (room && first <= top).then(|| URange::interval(bits, first, last as u64))
+            })
+            .min_by_key(|r| r.hi)
     }
 
     pub(super) fn counted_range(&self, p: u32, header: usize, bits: u32) -> Option<URange> {
@@ -454,8 +691,13 @@ impl Module {
                 self.refine_from_cond(a, false, ranges, undo, depth - 1);
                 self.refine_from_cond(b, false, ranges, undo, depth - 1);
             }
-            Op::Cmp(p, a, b) if (pred::EQ..=pred::IULE).contains(&p) => {
-                let eff_p = if holds { p } else { invert_ucmp(p) };
+            Op::Cmp(p, a, b) if (pred::EQ..=pred::SLE).contains(&p) => {
+                let (asked, signed) = match unsigned_form(p) {
+                    Some(p) if by_bits() => (p, true),
+                    Some(_) => return,
+                    None => (p, false),
+                };
+                let eff_p = if holds { asked } else { invert_ucmp(asked) };
                 let (var, k_bits, k, pred_eff) = match (self.int_k(a), self.int_k(b)) {
                     (None, Some((bits, k))) => (a, bits, k, eff_p),
                     (Some((bits, k)), None) => (b, bits, k, swap_ucmp(eff_p)),
@@ -464,6 +706,9 @@ impl Module {
                 let cur = self
                     .range_of(var, ranges)
                     .unwrap_or_else(|| URange::full(k_bits));
+                if signed && !(cur.positive() && URange::constant(k_bits, k).positive()) {
+                    return;
+                }
                 let refined = match pred_eff {
                     pred::IULT if k > 0 => cur.intersect(URange::interval(k_bits, 0, k - 1)),
                     pred::IULE => cur.intersect(URange::interval(k_bits, 0, k)),
@@ -472,6 +717,12 @@ impl Module {
                         cur.intersect(URange::interval(k_bits, k + 1, mask(k_bits)))
                     }
                     pred::EQ => cur.intersect(URange::constant(k_bits, k)),
+                    pred::NE if by_bits() && cur.lo < cur.hi && k == cur.hi => {
+                        cur.intersect(URange::interval(k_bits, cur.lo, k - 1))
+                    }
+                    pred::NE if by_bits() && cur.lo < cur.hi && k == cur.lo => {
+                        cur.intersect(URange::interval(k_bits, k + 1, cur.hi))
+                    }
                     _ => None,
                 };
                 if let Some(nr) = refined
@@ -485,7 +736,7 @@ impl Module {
         }
     }
 
-    fn compute_inst_range(
+    pub(super) fn compute_inst_range(
         &self,
         i: u32,
         bits: u32,
@@ -505,13 +756,7 @@ impl Module {
             Op::Bin(op, a, b) => {
                 let (ra, rb) = (get(*a), get(*b));
                 match op {
-                    Bin::Add => {
-                        if u128::from(ra.hi) + u128::from(rb.hi) <= u128::from(m) {
-                            URange::interval(bits, ra.lo + rb.lo, ra.hi + rb.hi)
-                        } else {
-                            full
-                        }
-                    }
+                    Bin::Add => ra.plus(rb),
                     Bin::Sub => {
                         if ra.lo >= rb.hi {
                             URange::interval(bits, ra.lo - rb.hi, ra.hi - rb.lo)
@@ -525,6 +770,9 @@ impl Module {
                         } else {
                             full
                         }
+                    }
+                    Bin::And if by_bits() && rb.lo == rb.hi && rb.lo.wrapping_add(1).is_power_of_two() => {
+                        ra.low_bits(rb.lo)
                     }
                     Bin::And => {
                         let kz = (ra.known_zeros | rb.known_zeros) & m;
@@ -616,6 +864,15 @@ impl Module {
                         }
                     }
                     Bin::UDiv if rb.lo >= 1 => URange::interval(bits, ra.lo / rb.hi, ra.hi / rb.lo),
+                    Bin::URem if by_bits() && rb.lo == rb.hi && rb.lo.is_power_of_two() => ra.low_bits(rb.lo - 1),
+                    Bin::AShr if by_bits() && ra.positive() && rb.lo == rb.hi && rb.lo < u64::from(bits) => {
+                        URange::interval(bits, ra.lo >> rb.lo, ra.hi >> rb.lo)
+                            .with_bits(ra.known_zeros >> rb.lo, ra.known_ones >> rb.lo)
+                    }
+                    Bin::Xor if by_bits() => full.with_bits(
+                        ra.known_zeros & rb.known_zeros | ra.known_ones & rb.known_ones,
+                        ra.known_zeros & rb.known_ones | ra.known_ones & rb.known_zeros,
+                    ),
                     Bin::URem if rb.lo >= 1 => {
                         URange::interval(bits, 0, ra.hi.min(rb.hi.saturating_sub(1)))
                     }
@@ -687,6 +944,8 @@ impl Module {
                     }
                 } else if name == "waveGetLaneIndex" && opcode == Some(WAVE_LANE_INDEX) {
                     return URange::interval(bits, 0, max_wave.saturating_sub(1).min(m));
+                } else if name == "waveReadLaneFirst.i32" && opcode == Some(READ_FIRST_LANE) && by_bits() {
+                    return args.get(1).map_or(full, |&v| get(v));
                 } else if name == "binary.i32" && args.len() == 3 {
                     let ra = get(args[1]);
                     let rb = get(args[2]);

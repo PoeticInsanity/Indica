@@ -8,7 +8,12 @@ pub type Flat<V> = BTreeMap<String, V>;
 
 pub const OBJECTS: [&str; 3] = ["audio", "display", "title_settings"];
 
-pub const RETIRED: [&str; 2] = ["frame_generation_pause", "title_settings.manual_mip_bias"];
+pub const RETIRED: [&str; 4] = [
+    "frame_generation_pause",
+    "title_settings.manual_mip_bias",
+    "title_settings.volumetrics_quality",
+    "title_settings.water_quality",
+];
 
 pub(super) fn retired_option(key: &str) -> bool {
     RETIRED.iter().any(|path| path.trim_start_matches("title_settings.") == key)
@@ -50,7 +55,7 @@ pub fn key(path: &str) -> Key<'_> {
         | "display.hdr"
         | "display.hdr_peak"
         | "display.hdr_black" => Key::NextStart,
-        "display.hdr_paper_white" => Key::Live,
+        "display.hdr_paper_white" | "display.hdr_look" | "display.color_filter" => Key::Live,
         "upscaler" => Key::Layer("upscaler"),
         "dlss_mode" => Key::Layer("upscaler_mode"),
         "render_scale" => Key::Layer("render_scale"),

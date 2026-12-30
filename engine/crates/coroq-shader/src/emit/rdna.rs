@@ -26,16 +26,7 @@ pub(super) fn parse(value: Option<&str>) -> u32 {
     parsed.map_or(ALL, |bits| bits & ALL)
 }
 
-#[cfg(test)]
-thread_local! {
-    pub(super) static TEST_FORMS: std::cell::Cell<Option<u32>> = const { std::cell::Cell::new(None) };
-}
-
 fn forms() -> u32 {
-    #[cfg(test)]
-    if let Some(forms) = TEST_FORMS.get() {
-        return forms;
-    }
     static FORMS: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
     *FORMS.get_or_init(|| parse(std::env::var("COROQ_RDNA_FLOAT").ok().as_deref()))
 }

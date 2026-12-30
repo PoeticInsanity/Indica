@@ -38,6 +38,7 @@ internal sealed partial class Shell {
     }
     [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr window);
     [DllImport("user32.dll")] static extern IntPtr SetActiveWindow(IntPtr window);
+    [DllImport("user32.dll",EntryPoint = "GetForegroundWindow")] static extern IntPtr ForegroundWindow();
     const int WmActivate = 6;
     ContextMenu TrayMenu() {
         var menu = new ContextMenu { Resources = Resources, Placement = PlacementMode.MousePoint };
@@ -50,6 +51,8 @@ internal sealed partial class Shell {
         return menu;
     }
     ContextMenu OpenTrayMenu() {
+        var owner = new WindowInteropHelper(this).Handle;
+        bool foreground = ForegroundWindow() == owner || SetForegroundWindow(owner);
         var menu = TrayMenu();
         menu.IsOpen = true;
         var over = PresentationSource.FromVisual(menu) as HwndSource;
@@ -58,7 +61,7 @@ internal sealed partial class Shell {
             if (message == WmActivate && (w.ToInt64() & 0xFFFF) == 0) Dispatcher.BeginInvoke(new Action(delegate { menu.IsOpen = false; }));
             return IntPtr.Zero;
         });
-        if (!SetForegroundWindow(over.Handle)) SetActiveWindow(over.Handle);
+        if (foreground && !SetForegroundWindow(over.Handle)) SetActiveWindow(over.Handle);
         return menu;
     }
     const int TrayTextMost = 63;

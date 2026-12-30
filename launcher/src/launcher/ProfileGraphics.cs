@@ -39,7 +39,7 @@ internal sealed class ProfileGraphics {
             object format, settings, of;
             if (doc == null || !doc.TryGetValue("format",out format) || !object.Equals(format,Presets.Format) ||
                 !doc.TryGetValue("settings",out settings) || !(settings is Dictionary<string,object>)) return null;
-            var p = new Presets.Preset { Name = id, File = file, Settings = (Dictionary<string,object>)settings, Whole = true };
+            var p = new Presets.Preset { Name = id, File = file, Settings = MenuMap.IntoPlace((Dictionary<string,object>)settings), Whole = true };
             if (doc.TryGetValue("graphics_version",out of) && of is int) p.Of = (int)of;
             return p;
         } catch (Exception e) { if (e is ArgumentException || e is InvalidOperationException || Diagnostics.Unavailable(e)) return null; throw; }

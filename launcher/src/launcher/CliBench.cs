@@ -7,12 +7,13 @@ using System.Linq;
 
 namespace Coroq {
 internal static class CliBench {
-    internal static readonly string[] StatsKeys = {"fps","low1","p50","p95","p99","over100","worst","samples","displayed"};
+    internal static readonly string[] StatsKeys = {"fps","low1","p50","p95","p99","over100","worst","samples","displayed","rendered_fps","rendered_low_1pct_fps"};
     internal static readonly string[] ZoneKeys = new[]{"zone","part"}.Concat(StatsKeys).ToArray();
     internal static readonly string[] RunKeys = {"status","failure","failure_cause","failure_code","folder","route","warmup_pass","zones","overall"};
-    internal static readonly string[] ValueKeys = {"value","status","fps","low1","over100","displayed","fps_pct","low1_pct","over100_delta","verdict","reason","folder"};
-    internal static readonly string[] ReferenceKeys = {"value","runs","complete","fps","low1","over100","noise"};
-    internal static readonly string[] NoiseKeys = {"fps_pct","low1_pct","over100"};
+    internal static readonly string[] ValueKeys = {"value","status","fps","low1","over100","displayed","fps_pct","low1_pct","over100_delta","verdict","reason","folder",
+        "rendered_fps","rendered_low_1pct_fps","rendered_fps_pct","rendered_low_1pct_pct"};
+    internal static readonly string[] ReferenceKeys = {"value","runs","complete","fps","low1","over100","noise","rendered_fps","rendered_low_1pct_fps"};
+    internal static readonly string[] NoiseKeys = {"fps_pct","low1_pct","over100","rendered_fps_pct","rendered_low_1pct_pct"};
     internal static readonly string[] HeadKeys = {"schema","command","mode","game","console","profile"};
     internal static readonly string[] BenchKeys = new[]{"event"}.Concat(HeadKeys).Concat(RunKeys).ToArray();
     internal static readonly string[] StepKeys = new[]{"event","step","steps","reference","value"}.Concat(RunKeys).ToArray();
@@ -21,6 +22,9 @@ internal static class CliBench {
     internal const int ReferenceRuns = 2, MostReferenceRuns = 5;
     internal const string SweepFile = "sweep.json", SweepFormat = "coroq-cli-sweep";
 
+    internal static int[] ZonesOf(Cli.Request r,int count) {
+        return r.Zones ?? (r.AllZones ? Enumerable.Range(1,count).ToArray() : BenchConfigs.ShortZones);
+    }
     internal static List<BenchPass> Plan(int[] zones,bool warm,int zoneCount,int runs = 1) {
         var list = (zones ?? Enumerable.Range(1,zoneCount).ToArray()).Where(z => z >= 1 && z <= zoneCount).Distinct().OrderBy(z => z).ToList();
         var plan = new List<BenchPass>();
@@ -53,7 +57,7 @@ internal static class CliBench {
             return values;
         }
         string own = GameMenu.Chosen(reference,s);
-        var names = asked != null && asked.Count > 0 ? asked.Select(a => a == "default" ? null : a).Distinct().ToList() : s.Choices.Select(c => (string)c).ToList();
+        var names = asked != null && asked.Count > 0 ? asked.Select(a => a != "default" ? a : !s.Switch ? null : s.Choices.Contains(a) ? a : s.Choices[0]).Distinct().ToList() : s.Choices.Select(c => (string)c).ToList();
         foreach (var name in names) {
             if (name == own) continue;
             string why = null;
@@ -91,8 +95,9 @@ internal static class CliBench {
 
     internal sealed class Measure {
         internal string Status = NotRun, Failure, Folder;
-        internal double? Fps, Low1, Displayed;
+        internal double? Fps, Low1, Displayed, Rendered, RenderedLow1;
         internal int? Over100;
+        internal Measure Replaced;
         internal bool Complete { get { return Status == "complete" && Fps.HasValue && Low1.HasValue && Over100.HasValue; } }
     }
     internal static Measure MeasureOf(Benchmark.Result r,string folder) {
@@ -100,11 +105,13 @@ internal static class CliBench {
         if (r == null) return m;
         m.Status = r.Status; m.Failure = r.Failure;
         if (r.Overall != null) { m.Fps = r.Overall.Fps; m.Low1 = r.Overall.Low1; m.Over100 = r.Overall.Over100; m.Displayed = r.Overall.Displayed; }
+        if (r.Overall != null) { var all = r.Overall.AllRendered; m.Rendered = all.Fps; m.RenderedLow1 = all.Low1; }
         return m;
     }
     internal sealed class Noise {
         internal int Runs, Complete;
-        internal double? Fps, Low1, Over100, FpsPct, Low1Pct, Over100Spread;
+        internal double? Fps, Low1, Over100, FpsPct, Low1Pct, Over100Spread, Rendered, RenderedLow1, RenderedPct, RenderedLow1Pct;
+        internal bool Flow;
         internal bool Known { get { return Complete >= 2; } }
     }
     internal static Noise NoiseOf(IList<Measure> runs) {
@@ -112,17 +119,22 @@ internal static class CliBench {
         var n = new Noise { Runs = runs.Count, Complete = done.Count };
         if (done.Count == 0) return n;
         n.Fps = done.Average(r => r.Fps.Value); n.Low1 = done.Average(r => r.Low1.Value); n.Over100 = done.Average(r => (double)r.Over100.Value);
+        bool all = done.All(r => r.Rendered.HasValue && r.RenderedLow1.HasValue);
+        if (all) { n.Rendered = done.Average(r => r.Rendered.Value); n.RenderedLow1 = done.Average(r => r.RenderedLow1.Value); n.Flow = done.Any(WithFlow); }
         if (done.Count < 2) return n;
+        if (all) { n.RenderedPct = Spread(done.Select(r => r.Rendered.Value).ToList()); n.RenderedLow1Pct = Spread(done.Select(r => r.RenderedLow1.Value).ToList()); }
         n.FpsPct = Spread(done.Select(r => r.Fps.Value).ToList());
         n.Low1Pct = Spread(done.Select(r => r.Low1.Value).ToList());
         n.Over100Spread = done.Max(r => r.Over100.Value) - done.Min(r => r.Over100.Value);
         return n;
     }
+    static bool WithFlow(Measure m) { return m != null && m.Rendered.HasValue && m.Fps.HasValue && m.Rendered.Value >= m.Fps.Value + 1; }
     static double? Spread(List<double> v) { double mean = v.Average(); return mean > 0 ? (v.Max() - v.Min()) / mean * 100 : (double?)null; }
     internal sealed class Row {
         internal string Value, Verdict, Reason;
         internal Measure Measure;
-        internal double? FpsPct, Low1Pct, Over100Delta;
+        internal double? FpsPct, Low1Pct, Over100Delta, RenderedPct, RenderedLow1Pct;
+        internal bool Flow;
     }
     internal static Row Compare(string value,Measure m,Noise n) {
         var row = new Row { Value = value, Measure = m };
@@ -131,20 +143,28 @@ internal static class CliBench {
         if (n.Fps.HasValue && n.Fps.Value > 0) row.FpsPct = (m.Fps.Value - n.Fps.Value) / n.Fps.Value * 100;
         if (n.Low1.HasValue && n.Low1.Value > 0) row.Low1Pct = (m.Low1.Value - n.Low1.Value) / n.Low1.Value * 100;
         if (n.Over100.HasValue) row.Over100Delta = m.Over100.Value - n.Over100.Value;
+        if (n.Rendered > 0 && m.Rendered.HasValue) row.RenderedPct = (m.Rendered.Value - n.Rendered.Value) / n.Rendered.Value * 100;
+        if (n.RenderedLow1 > 0 && m.RenderedLow1.HasValue) row.RenderedLow1Pct = (m.RenderedLow1.Value - n.RenderedLow1.Value) / n.RenderedLow1.Value * 100;
+        row.Flow = n.Flow || WithFlow(m);
         if (!n.Known || !n.FpsPct.HasValue || !n.Low1Pct.HasValue || !row.FpsPct.HasValue || !row.Low1Pct.HasValue) {
             row.Verdict = Unknown; row.Reason = "the reference's noise is not known: fewer than two complete runs of the reference"; return row;
         }
         const double slack = 1e-9;
         bool within = Math.Abs(row.FpsPct.Value) <= n.FpsPct.Value + slack && Math.Abs(row.Low1Pct.Value) <= n.Low1Pct.Value + slack
-            && Math.Abs(row.Over100Delta.Value) <= n.Over100Spread.Value + slack;
+            && Math.Abs(row.Over100Delta.Value) <= n.Over100Spread.Value + slack
+            && !(Math.Abs(row.RenderedPct ?? 0) > (n.RenderedPct ?? 0) + slack) && !(Math.Abs(row.RenderedLow1Pct ?? 0) > (n.RenderedLow1Pct ?? 0) + slack);
         row.Verdict = within ? NoEffect : Effect;
         return row;
     }
     internal static bool? Placebo(IEnumerable<Row> rows) {
         var measured = rows.Where(r => r.Verdict != Skipped).ToList();
         if (measured.Any(r => r.Verdict == Effect)) return false;
-        if (measured.Count > 0 && measured.All(r => r.Verdict == NoEffect)) return true;
+        if (measured.Count > 0 && measured.All(r => r.Verdict == NoEffect && r.Reason != NoFlow)) return true;
         return null;
+    }
+    internal const string NoFlow = "Indica Flow drew no frame in this run";
+    internal static void SayNoFlow(IEnumerable<Row> rows) {
+        foreach (var r in rows.Where(r => r.Value != "off" && (r.Verdict == Effect || r.Verdict == NoEffect) && !WithFlow(r.Measure))) r.Reason = NoFlow;
     }
 
     static object Round(double? v,int digits) {
@@ -156,6 +176,7 @@ internal static class CliBench {
         d["p50"] = s == null ? null : Round(s.P50,2); d["p95"] = s == null ? null : Round(s.P95,2); d["p99"] = s == null ? null : Round(s.P99,2);
         d["over100"] = s == null ? null : (object)s.Over100; d["worst"] = s == null ? null : Round(s.Worst,1);
         d["samples"] = s == null ? null : (object)s.Samples; d["displayed"] = s == null ? null : Round(s.Displayed,2);
+        d["rendered_fps"] = s == null ? null : Round(s.AllRendered.Fps,2); d["rendered_low_1pct_fps"] = s == null || !s.AllRendered.HasLow1 ? null : Round(s.AllRendered.Low1,2);
         return d;
     }
     internal static Dictionary<string,object> RunJson(Benchmark.Result r,string folder,BenchRoute route,List<BenchPass> plan) {
@@ -184,29 +205,38 @@ internal static class CliBench {
     }
     internal static string StatsText(Benchmark.Stats s) {
         if (s == null) return "not measured";
+        if (s.Extra >= 1) return FlowText(s.AllRendered.Fps,s.AllRendered.HasLow1 ? (double?)s.AllRendered.Low1 : null,s.Fps) + ", " + s.Over100 + " frame(s) over 100 ms";
         return s.Fps.ToString("0.0",CultureInfo.InvariantCulture) + " fps, 1% low " + s.Low1.ToString("0.0",CultureInfo.InvariantCulture) + ", "
             + s.Over100 + " frame(s) over 100 ms";
     }
+    static string FlowText(double? rendered,double? low1,double? own) {
+        Func<double?,string> f = v => v.HasValue ? v.Value.ToString("0.0",CultureInfo.InvariantCulture) : "?";
+        return f(rendered) + " fps rendered, 1% low " + f(low1) + ", " + f(own) + " of them the game's own";
+    }
     internal static Dictionary<string,object> NoiseJson(Noise n) {
-        return new Dictionary<string,object> { {"fps_pct",Round(n.FpsPct,2)}, {"low1_pct",Round(n.Low1Pct,2)}, {"over100",n.Over100Spread.HasValue ? (object)(int)n.Over100Spread.Value : null} };
+        return new Dictionary<string,object> { {"fps_pct",Round(n.FpsPct,2)}, {"low1_pct",Round(n.Low1Pct,2)}, {"over100",n.Over100Spread.HasValue ? (object)(int)n.Over100Spread.Value : null},
+            {"rendered_fps_pct",Round(n.RenderedPct,2)}, {"rendered_low_1pct_pct",Round(n.RenderedLow1Pct,2)} };
     }
     internal static Dictionary<string,object> ReferenceJson(string value,Noise n) {
         return new Dictionary<string,object> { {"value",Said(value)}, {"runs",n.Runs}, {"complete",n.Complete}, {"fps",Round(n.Fps,2)}, {"low1",Round(n.Low1,2)},
-            {"over100",Round(n.Over100,1)}, {"noise",NoiseJson(n)} };
+            {"over100",Round(n.Over100,1)}, {"noise",NoiseJson(n)}, {"rendered_fps",Round(n.Rendered,2)}, {"rendered_low_1pct_fps",Round(n.RenderedLow1,2)} };
     }
     internal static Dictionary<string,object> RowJson(Row r) {
         var m = r.Measure;
         return new Dictionary<string,object> { {"value",Said(r.Value)}, {"status",m == null ? (r.Verdict == Skipped ? Skipped : NotRun) : m.Status},
             {"fps",m == null ? null : Round(m.Fps,2)}, {"low1",m == null ? null : Round(m.Low1,2)}, {"over100",m == null || !m.Over100.HasValue ? null : (object)m.Over100.Value},
             {"displayed",m == null ? null : Round(m.Displayed,2)}, {"fps_pct",Round(r.FpsPct,2)}, {"low1_pct",Round(r.Low1Pct,2)}, {"over100_delta",Round(r.Over100Delta,1)},
-            {"verdict",r.Verdict}, {"reason",r.Reason}, {"folder",m == null ? null : m.Folder} };
+            {"verdict",r.Verdict}, {"reason",r.Reason}, {"folder",m == null ? null : m.Folder}, {"rendered_fps",m == null ? null : Round(m.Rendered,2)},
+            {"rendered_low_1pct_fps",m == null ? null : Round(m.RenderedLow1,2)}, {"rendered_fps_pct",Round(r.RenderedPct,2)}, {"rendered_low_1pct_pct",Round(r.RenderedLow1Pct,2)} };
     }
     internal static string RowText(Row r) {
         string head = Said(r.Value) + ": ";
         if (r.Verdict == Skipped || r.Verdict == NotRun || r.Verdict == Unknown) return head + r.Verdict.Replace('_',' ') + (r.Reason != null ? " (" + r.Reason + ")" : "");
         Func<double?,string> pct = v => v.HasValue ? v.Value.ToString("+0.0;-0.0;0.0",CultureInfo.InvariantCulture) + " %" : "?";
-        return head + pct(r.FpsPct) + " fps, " + pct(r.Low1Pct) + " 1% low, " + (r.Over100Delta.HasValue ? r.Over100Delta.Value.ToString("+0.#;-0.#;0",CultureInfo.InvariantCulture) : "?")
-            + " frame(s) over 100 ms: " + (r.Verdict == NoEffect ? "no measurable effect" : "effect");
+        string figures = r.Flow ? FlowText(r.Measure.Rendered,r.Measure.RenderedLow1,r.Measure.Fps) + "; " + pct(r.RenderedPct) + " fps rendered, " + pct(r.RenderedLow1Pct) + " 1% low, "
+            + pct(r.FpsPct) + " of the game's own, " : pct(r.FpsPct) + " fps, " + pct(r.Low1Pct) + " 1% low, ";
+        return head + figures + (r.Over100Delta.HasValue ? r.Over100Delta.Value.ToString("+0.#;-0.#;0",CultureInfo.InvariantCulture) : "?")
+            + " frame(s) over 100 ms: " + (r.Verdict == NoEffect ? "no measurable effect" : "effect") + (r.Reason != null ? " (" + r.Reason + ")" : "");
     }
     internal static Dictionary<string,object> Head(string command,string mode,string game,string console,string profile) {
         return new Dictionary<string,object> { {"schema",Cli.Schema}, {"command",command}, {"mode",mode}, {"game",game}, {"console",console}, {"profile",profile} };
@@ -222,9 +252,12 @@ internal static class CliBench {
     }
     internal static string SweepText(string setting,string game,List<int> zones,string status,string referenceValue,Noise noise,List<Row> rows,bool? placebo) {
         Func<double?,string> f = v => v.HasValue ? v.Value.ToString("0.0",CultureInfo.InvariantCulture) : "?";
+        bool flow = noise.Flow || rows.Any(r => r.Flow);
         var lines = new List<string> { "Sweep of " + setting + " on " + game + " (zones " + String.Join(",",zones) + "): " + status,
-            "  reference (" + Said(referenceValue) + "), " + noise.Complete + " of " + noise.Runs + " runs complete: " + f(noise.Fps) + " fps, 1% low " + f(noise.Low1) + ", "
-                + f(noise.Over100) + " frame(s) over 100 ms; noise " + (noise.Known ? f(noise.FpsPct) + " % fps, " + f(noise.Low1Pct) + " % 1% low, " + f(noise.Over100Spread) + " frame(s)" : "not known") };
+            "  reference (" + Said(referenceValue) + "), " + noise.Complete + " of " + noise.Runs + " runs complete: " + (flow ? FlowText(noise.Rendered,noise.RenderedLow1,noise.Fps) : f(noise.Fps) + " fps, 1% low " + f(noise.Low1)) + ", "
+                + f(noise.Over100) + " frame(s) over 100 ms; noise " + (noise.Known ? (flow ? f(noise.RenderedPct) + " % fps rendered, " + f(noise.RenderedLow1Pct) + " % 1% low, " + f(noise.FpsPct) + " % of the game's own, "
+                    : f(noise.FpsPct) + " % fps, " + f(noise.Low1Pct) + " % 1% low, ") + f(noise.Over100Spread) + " frame(s)" : "not known") };
+        if (setting == SwitchKeys.MiddleImage && referenceValue != "off" && noise.Complete > 0 && !noise.Flow) lines.Add("  Indica Flow drew no frame in the reference's runs");
         lines.AddRange(rows.Select(r => "  " + RowText(r)));
         lines.Add("  possibly a placebo for performance: " + (placebo.HasValue ? (placebo.Value ? "yes" : "no") : "not known") + " (the picture is not compared)");
         return String.Join(Environment.NewLine,lines);

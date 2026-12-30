@@ -5,11 +5,12 @@ use std::arch::asm;
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 
 use windows_sys::Win32::System::Memory::{
-    MEM_COMMIT, MEM_RESERVE, MEMORY_BASIC_INFORMATION, PAGE_NOACCESS, PAGE_READWRITE, VirtualAlloc, VirtualQuery,
+    MEM_COMMIT, MEM_FREE, MEM_MAPPED, MEM_RESERVE, MEMORY_BASIC_INFORMATION, PAGE_NOACCESS, PAGE_READWRITE, VirtualAlloc,
+    VirtualQuery,
 };
 
 use super::super::super::tests::View;
-use super::super::shut::{PAGE, SHUT, Touch};
+use crate::memory::fed_heap::touched::{LASTING as SHUT, PAGE, Touch};
 use crate::submission::draw::title_for_test::{a_process_for, is_the_child};
 
 const PAGES: usize = 24;
@@ -28,6 +29,15 @@ fn protection(at: usize) -> u32 {
     let mut m = MEMORY_BASIC_INFORMATION::default();
     assert_ne!(unsafe { VirtualQuery(at as *const _, &mut m, size_of_val(&m)) }, 0);
     m.Protect
+}
+
+fn views() -> usize {
+    let (mut views, mut at, mut m) = (0, 0usize, MEMORY_BASIC_INFORMATION::default());
+    while unsafe { VirtualQuery(at as *const _, &mut m, size_of_val(&m)) } != 0 {
+        views += usize::from(m.State != MEM_FREE && m.Type == MEM_MAPPED && m.AllocationBase == m.BaseAddress);
+        at = m.BaseAddress as usize + m.RegionSize;
+    }
+    views
 }
 
 struct Seed(u32);
@@ -65,15 +75,15 @@ fn whatever_touches_the_titles_own_memory_reads_and_writes_the_cards() {
     }
     let view = View::new(LEN + BEFORE, 0);
     let (title, card) = (view.at + BEFORE, memory());
-    assert_eq!(SHUT.shut((title + BEGINS, title + ENDS), card + BEGINS), None, "memory that cannot be seen from elsewhere");
+    assert_eq!(SHUT.shut((title + BEGINS, title + ENDS), card + BEGINS, 0), None, "memory that cannot be seen from elsewhere");
     crate::textures::views::title_pages::title_memory_view(view.at, LEN + BEFORE, view.section as usize, 0);
     let bytes = |at: usize, len: usize| unsafe { std::slice::from_raw_parts_mut(at as *mut u8, len) };
     let mut seed = Seed(5);
     bytes(card, LEN).iter_mut().for_each(|byte| *byte = seed.next(256) as u8);
     let mut expected = bytes(card, LEN).to_vec();
-    let shut = SHUT.shut((title + BEGINS, title + ENDS), card + BEGINS).expect("shut");
+    let shut = SHUT.shut((title + BEGINS, title + ENDS), card + BEGINS, 0).expect("shut");
     assert_eq!(shut, (title + PAGE, title + LEN - PAGE));
-    assert_eq!(SHUT.shut((title + BEGINS, title + ENDS), card + BEGINS), None, "once");
+    assert_eq!(SHUT.shut((title + BEGINS, title + ENDS), card + BEGINS, 0), None, "once");
     let all_shut = || (1..PAGES - 1).all(|page| protection(title + page * PAGE) == PAGE_NOACCESS);
     assert!(all_shut() && [0, PAGES - 1].iter().all(|page| protection(title + page * PAGE) == PAGE_READWRITE));
 
@@ -150,8 +160,19 @@ fn whatever_touches_the_titles_own_memory_reads_and_writes_the_cards() {
 
     let ([read, written], ns) = SHUT.touches();
     println!("touches: {read} read and {written} written, {:.1} us each", ns as f64 / 1e3 / (read + written) as f64);
-    SHUT.opened();
+    SHUT.opened(true);
     assert!((0..PAGES).all(|page| protection(title + page * PAGE) == PAGE_READWRITE));
     assert!(bytes(title + PAGE, (PAGES - 2) * PAGE) == &expected[PAGE..LEN - PAGE], "the title's own memory again");
     assert_eq!((SHUT.touches().0, SHUT.range()), ([read, written], (0, 0)));
+
+    let before = views();
+    for turn in 0..40u8 {
+        assert_eq!(SHUT.shut((title, title + LEN), card, 0), Some((title, title + LEN)));
+        assert_eq!(views(), before + 1, "seen from elsewhere while it is shut");
+        unsafe { ((title + 9) as *mut u8).write_volatile(turn) };
+        assert_eq!(bytes(card + 9, 1), [turn]);
+        SHUT.opened(turn % 2 == 0);
+        assert_eq!((views(), SHUT.range()), (before, (0, 0)), "turn {turn}: and no more once it is open");
+    }
+    assert!(bytes(title, LEN) == bytes(card, LEN));
 }

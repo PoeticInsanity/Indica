@@ -48,6 +48,10 @@ pub(in crate::host) fn mode_of(value: Option<&str>, vendor: u32) -> Mode {
     asked(value).unwrap_or_else(|| by_card(vendor))
 }
 
+pub(crate) fn sends_early(vendor: u32) -> bool {
+    mode_of(std::env::var("COROQ_SEND_EARLY").ok().as_deref(), vendor) == Mode::Live
+}
+
 #[cfg(test)]
 pub(in crate::host) static CARD_FOR_TESTS: std::sync::atomic::AtomicU32 =
     std::sync::atomic::AtomicU32::new(0);
@@ -127,6 +131,29 @@ fn keep_heap_prologue() -> bool {
         );
         on
     })
+}
+
+pub(in crate::host) fn least() -> u64 {
+    #[cfg(test)]
+    if let Some(least) = std::env::var(LEAST_FOR_TEST).ok().and_then(|v| v.parse().ok()) {
+        return least;
+    }
+    LEAST
+}
+
+#[cfg(test)]
+pub(crate) const LEAST_FOR_TEST: &str = "COROQ_TEST_SEND_EARLY_LEAST";
+
+#[cfg(test)]
+pub(in crate::host) fn says_for_test() {
+    if mode() == Mode::Live {
+        println!("{} groups sent ahead of their call's last", TOTAL[AHEAD].load(Relaxed));
+    }
+}
+
+#[cfg(test)]
+pub(crate) fn told_for_test() -> [u64; 4] {
+    [SPLIT, AHEAD, UNSENT, ORDER].map(|i| TOTAL[i].load(Relaxed))
 }
 
 pub(in crate::host) fn max_inflight() -> u64 {

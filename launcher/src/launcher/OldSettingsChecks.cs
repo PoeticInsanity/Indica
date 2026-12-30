@@ -19,6 +19,12 @@ internal static class OldSettingsChecks {
         return p;
     }
     static Dictionary<string,object> Doc(string text) { return Files.Json.Deserialize<Dictionary<string,object>>(text); }
+    static string ByName(object value) {
+        var names = value as Dictionary<string,object>; var list = value as System.Collections.ArrayList;
+        if (names != null) return "{" + String.Join(",",names.OrderBy(p => p.Key,StringComparer.Ordinal).Select(p => p.Key + ":" + ByName(p.Value))) + "}";
+        return list != null ? "[" + String.Join(",",list.Cast<object>().Select(ByName)) + "]" : Files.Json.Serialize(value);
+    }
+    static string Text(Preferences p) { return ByName(Doc(Files.Json.Serialize(p))); }
     static IEnumerable<Dictionary<string,object>> Games(Dictionary<string,object> doc) { return ((System.Collections.ArrayList)doc["library"]).Cast<Dictionary<string,object>>(); }
 
     internal static void Run(string root) {
@@ -42,11 +48,11 @@ internal static class OldSettingsChecks {
             var want = Sample(root);
             if (schema == 1) { want.recent = 8; want.days = 14; }
             want.Validate(home); read.agentChosen = want.agentChosen;
-            Need(Files.Json.Serialize(read) == Files.Json.Serialize(want),at + ": something else was lost: " + Files.Json.Serialize(read));
+            Need(Text(read) == Text(want),at + ": something else was lost: " + Text(read) + " instead of " + Text(want));
             read.Write(home);
             var now = Doc(File.ReadAllText(file));
             Need(!Gone.Any(now.ContainsKey) && !Games(now).Any(g => GoneFromGames.Any(g.ContainsKey)),at + ": still in the file");
-            Need(Files.Json.Serialize(Preferences.Load(home)) == Files.Json.Serialize(read),at + ": read again");
+            Need(Text(Preferences.Load(home)) == Text(read),at + ": read again");
         }
         string install = Directory.CreateDirectory(Path.Combine(root,"title","Content")).FullName, exe = Path.Combine(install,"title.exe");
         File.WriteAllText(Path.Combine(install,GameFolder.Manifest),"<Game><ExecutableList><Executable Name='title.exe' TargetDeviceFamily='Scarlett'/></ExecutableList></Game>");
@@ -62,7 +68,7 @@ internal static class OldSettingsChecks {
             Need(Preferences.Load(home).library.Count == read.library.Count,at + ": read again");
         }
         Need(Library.LastFolder(new List<GameEntry>()) == null,"a folder without a game");
-        Need(Library.LastFolder(new[]{ new GameEntry { path = @"D:\A\a.exe", added = 9, lastPlayed = 3 }, new GameEntry { path = @"D:\B\b.exe", added = 2, lastPlayed = 12 }, new GameEntry { path = @"D:\C\c.exe", added = 11 } }) == @"D:\B","the folder of the game used last");
+        Need(Library.LastFolder(new[]{ new GameEntry { path = @"C:\A\a.exe", added = 9, lastPlayed = 3 }, new GameEntry { path = @"C:\B\b.exe", added = 2, lastPlayed = 12 }, new GameEntry { path = @"C:\C\c.exe", added = 11 } }) == @"C:\B","the folder of the game used last");
         Console.WriteLine("oldSettings: a settings file of an earlier version keeps its games and every setting that is read, loses the " + (Gone.Length + GoneFromGames.Length) + " that were not, whatever they held; the one game of the first versions goes into the library");
     }
 }

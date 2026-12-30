@@ -14,7 +14,7 @@ internal sealed class LaunchPrepared {
     internal GraphicsSettings Graphics;
     internal ProcessStartInfo Command;
     internal bool NoMods, ModsLoaded, ConsoleMoved, SpentCardDiagnostics, AutoPrepare;
-    internal bool MfgOn, MfgForced, RouteOn, RouteForced, Fsr4On;
+    internal bool MfgOn, MfgForced, RouteOn, RouteForced, Fsr4On, ReleaseForced;
     internal QolSelection Qol;
 }
 
@@ -44,6 +44,7 @@ internal static class LaunchPrep {
         catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; if (graphicsProblem == null) { graphicsProblem = locale.Error(e); plan.GraphicsProblem = graphicsProblem; } }
         var effective = prefs.For(g);
         if (QuickPlay.ApplyPending(g,effective) && Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Quick Play: new game uses an isolated data profile");
+        if (!benchRun && !demo) AchievementsIntegration.BeginSession(home,effective);
         string launchConsole = runConsole ?? cliConsole ?? g.console;
         if (ShaderPrep.PerConsole) g.On(launchConsole,delegate { preparedConsole = g.shaders == "ready" && g.essentialTotal > 0 ? launchConsole : null; });
         plan.LaunchConsole = launchConsole;
@@ -58,7 +59,6 @@ internal static class LaunchPrep {
         plan.NoMods = noMods;
         plan.ModsLoaded = !benchRun && (!String.IsNullOrEmpty(command.EnvironmentVariables[Mods.Variable]) || !String.IsNullOrEmpty(command.EnvironmentVariables["COROQ_LOAD_DLLS"]));
         plan.Qol = Qol.Apply(command.EnvironmentVariables,prefs,!noMods && !benchRun,home);
-        Product.ApplyMarkersAfterLoss(command,Shell.MarkersAfterLoss(home));
         int runStream = Tuning.Floored(effective.streamBudget,launchConsole);
         if (runStream != effective.streamBudget && Diagnostics.Enabled && !demo)
             Diagnostics.LauncherLog(home,"Streaming budget " + Tuning.Megabytes(effective.streamBudget) + " raised to " + Tuning.Megabytes(runStream) + " for this Series S run: the Series S floor");
@@ -72,21 +72,31 @@ internal static class LaunchPrep {
             command.EnvironmentVariables["COROQ_GRAPHICS_FILE"] = cliGraphics;
             try { GraphicsSettings.FillDefaults(cliGraphics); } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; }
         }
+        if (Diagnostics.Enabled) {
+            string replaced = Product.Replaced(command,Environment.GetEnvironmentVariable);
+            if (replaced != null) Diagnostics.LauncherLog(home,replaced);
+        }
         bool mfgOn = MfgUnlocker.On(graphics), mfgForced = MfgUnlocker.Forced(command.EnvironmentVariables[MfgUnlocker.Env]) != null;
         try { MfgUnlocker.Prepare(command,titleHome,graphics); }
         catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"MFG Unlocker settings not written: " + e.Message); }
-        if (!mfgForced && MfgUnlocker.ByDefault(graphics) && Diagnostics.Enabled) Diagnostics.LauncherLog(home,MfgUnlocker.DefaultOnLine);
         bool routeOn = DlssFgRtx2030.On(graphics), routeForced = MfgUnlocker.Forced(command.EnvironmentVariables[DlssFgRtx2030.Env]) != null;
-        bool fsr4On = Fsr4Fallback.On(graphics);
+        bool fsr4On = Fsr4Fallback.On(graphics), releaseForced = MfgRelease.HeldBy(name => command.EnvironmentVariables[name]) != null;
         var routeMark = DlssFgRtx2030.Prepare(command,g,graphics);
         if (routeMark != null && Diagnostics.Enabled)
             Diagnostics.LauncherLog(home,"DLSS frame generation on an RTX 20 or 30 kept off by the launcher's guard: " + DlssFgRtx2030.FallbackVariable + "=" + routeMark.cause);
+        if (cliGraphics == null && MfgRelease.FileGone(command,g,graphics)) {
+            try { MfgRelease.Missed(titleHome,g,MfgRelease.Own,"its file is gone",null,home,DateTime.UtcNow); } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; }
+            graphics.SetSwitch(MfgRelease.Field,null);
+        }
+        string releaseGone = MfgRelease.Prepare(command,g,graphics);
+        if (releaseGone != null && Diagnostics.Enabled) Diagnostics.LauncherLog(home,"MFG Unlocker's version stays on Auto: " + MfgRelease.GivenUpVariable + "=" + releaseGone);
         if (Diagnostics.Enabled && DlssFgRtx2030.ThirdParty(null,Engine.Folder))
             Diagnostics.LauncherLog(home,"A " + DlssFgRtx2030.ThirdPartyFile + " beside the engine (a third-party package) takes NGX: DLSS frame generation on an RTX 20 or 30 is not taken with it");
         command.EnvironmentVariables["COROQ_PIPELINE_SHARE"] = "0";
+        if (!benchRun && !demo) AchievementsIntegration.ConfigureLaunch(command,effective,home);
         plan.Command = command;
-        plan.MfgOn = mfgOn; plan.MfgForced = mfgForced; plan.RouteOn = routeOn; plan.RouteForced = routeForced; plan.Fsr4On = fsr4On; plan.RouteMark = routeMark;
-        plan.SpentCardDiagnostics = Product.SpendCardDiagnostics(prefs);
+        plan.MfgOn = mfgOn; plan.MfgForced = mfgForced; plan.RouteOn = routeOn; plan.RouteForced = routeForced; plan.Fsr4On = fsr4On; plan.ReleaseForced = releaseForced; plan.RouteMark = routeMark;
+        plan.SpentCardDiagnostics = !benchRun && Product.SpendCardDiagnostics(prefs);
         return plan;
     }
 

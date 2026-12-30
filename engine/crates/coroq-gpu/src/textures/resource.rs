@@ -1269,6 +1269,7 @@ pub(crate) struct HostTexture {
     pub(crate) hair_trace: Option<Box<crate::diag::hair_trace::Texture>>,
     layouts: std::sync::Mutex<Layouts>,
     shape: [u32; 3],
+    size: [u32; 2],
     bytes: u64,
     flags: u32,
     #[cfg_attr(not(feature = "diagnostics"), allow(dead_code))]
@@ -1291,7 +1292,13 @@ pub(crate) struct HostTexture {
     shown: std::sync::atomic::AtomicU64,
     reads_through: std::sync::atomic::AtomicBool,
     named_in: std::sync::atomic::AtomicU64,
+    taken_again: std::sync::atomic::AtomicBool,
+    in_the_middle: std::sync::atomic::AtomicU8,
 }
+
+const FILLED_ONCE: u8 = 1;
+const GOES_ASIDE: u8 = 2;
+const SAID_TO_STAY: u8 = 4;
 
 pub(crate) struct Layouts {
     all: u32,
@@ -1928,6 +1935,10 @@ pub(crate) fn pool_key(this: This) -> Option<crate::memory::alias_pool::rules::K
     }
 }
 
+pub(crate) fn place_of(this: This) -> u64 {
+    resource(this).data() as u64
+}
+
 pub(crate) fn address_of(this: This) -> usize {
     let r = resource(this);
     match r.backing {
@@ -2338,6 +2349,7 @@ impl HostTexture {
             hair_trace: crate::diag::hair_trace::created(),
             layouts: std::sync::Mutex::new(Layouts { all: layout, each: Vec::new() }),
             shape: shape_of(&texture, &desc),
+            size: [desc.Width as u32, desc.Height],
             texture,
             bytes,
             flags: desc.Flags.0 as u32,
@@ -2360,6 +2372,8 @@ impl HostTexture {
             shown: std::sync::atomic::AtomicU64::new(0),
             reads_through: std::sync::atomic::AtomicBool::new(false),
             named_in: std::sync::atomic::AtomicU64::new(0),
+            taken_again: std::sync::atomic::AtomicBool::new(false),
+            in_the_middle: std::sync::atomic::AtomicU8::new(0),
         }
     }
 
@@ -2383,6 +2397,38 @@ impl HostTexture {
 
     pub(crate) fn shared(&self) -> bool {
         self.shared
+    }
+
+    fn is_known_to_be(&self, what: u8) -> bool {
+        self.in_the_middle.load(std::sync::atomic::Ordering::Relaxed) & what != 0
+    }
+
+    fn is_from_now_on(&self, what: u8) -> bool {
+        !self.is_known_to_be(what) && self.in_the_middle.fetch_or(what, std::sync::atomic::Ordering::Relaxed) & what == 0
+    }
+
+    pub(crate) fn is_filled_once(&self) -> bool {
+        self.is_known_to_be(FILLED_ONCE)
+    }
+
+    pub(crate) fn is_filled_once_from_now_on(&self) -> bool {
+        self.is_from_now_on(FILLED_ONCE)
+    }
+
+    pub(crate) fn goes_aside(&self) -> bool {
+        self.is_known_to_be(GOES_ASIDE)
+    }
+
+    pub(crate) fn goes_aside_from_now_on(&self) -> bool {
+        self.is_from_now_on(GOES_ASIDE)
+    }
+
+    pub(crate) fn is_said_to_stay(&self) -> bool {
+        !self.is_from_now_on(SAID_TO_STAY)
+    }
+
+    pub(crate) fn host_bytes(&self) -> u64 {
+        self.bytes
     }
 
     pub(crate) fn keeper(&self) -> bool {
@@ -2451,8 +2497,27 @@ impl HostTexture {
         self.named_in.store(submission, std::sync::atomic::Ordering::Relaxed);
     }
 
+    pub(crate) fn taken_again(&self) -> bool {
+        self.taken_again.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    pub(crate) fn note_taken_again(&self) {
+        self.taken_again.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+
     pub(crate) fn shape(&self) -> [u32; 3] {
         self.shape
+    }
+
+    pub(crate) fn size(&self) -> [u32; 2] {
+        self.size
+    }
+
+    pub(crate) fn whole_size(&self) -> [u32; 3] {
+        use windows::Win32::Graphics::Direct3D12::D3D12_RESOURCE_DIMENSION_TEXTURE3D;
+        let desc = unsafe { self.texture.GetDesc() };
+        let volume = desc.Dimension == D3D12_RESOURCE_DIMENSION_TEXTURE3D;
+        [self.size[0], self.size[1], if volume { u32::from(desc.DepthOrArraySize) } else { 1 }]
     }
 
     pub(crate) fn casts(&self) -> &[u32] {

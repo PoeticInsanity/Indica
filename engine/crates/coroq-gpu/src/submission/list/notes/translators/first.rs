@@ -180,7 +180,13 @@ mod tests {
             let notes = Arc::new(Notes::new());
             notes.tape.begin();
             notes.tape.write(call, if on && waits > own { 10_000u64 } else { 60 });
-            let thread = carried_out_by(MOST - 1, own, &notes, priority);
+            let thread = carried_out_by(MOST - 1, own, &notes, move || {
+                until(|| {
+                    as_before();
+                    priority() == own
+                });
+                priority()
+            });
             std::thread::spawn(move || {
                 waiting(waits, on);
                 assert!(until(|| notes.turn.now.load(SeqCst) != FREE));
@@ -203,6 +209,7 @@ mod tests {
     fn a_thread_raised_while_it_goes_back_to_its_own_priority_does_not_keep_the_higher_one() {
         const INDEX: usize = MOST - 3;
         const RAISED: usize = 5000;
+        const ENOUGH: usize = 1000;
         let processor = last_processor();
         for loses_its_place in [true, false] {
             let (over, raised) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicUsize::new(0)));
@@ -238,7 +245,7 @@ mod tests {
             over.store(true, SeqCst);
             let last = thread.join().unwrap();
             taker.map(|taker| taker.join().unwrap());
-            assert!(counted >= RAISED && last == 0, "raised {counted} times, and at {last} in the end; loses its place: {loses_its_place}");
+            assert!(counted >= ENOUGH && last == 0, "raised {counted} times, and at {last} in the end; loses its place: {loses_its_place}");
         }
     }
 

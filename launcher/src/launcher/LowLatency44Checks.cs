@@ -374,7 +374,9 @@ internal sealed partial class Shell {
                 string tearing = shell.T("displayTearing"), paces = GameMenu.Format(shell.M("fg.amd_driver_paces"),tearing);
                 Func<bool> told = () => shell.RowSaid("frame_generation").Contains(paces);
                 need(tearing == shell.M("menu.tearing") && paces.Contains(tearing) && paces.Contains("26.10.1") && !paces.Contains("{"),code + ": what the AMD driver needs (" + paces + ")");
-                need(told(),code + ": RX 9000 while FSR generates: what the AMD driver needs to pace the pictures");
+                need(!told(),code + ": RX 9000 while FSR generates: Coroq presents, nothing said of the driver");
+                Environment.SetEnvironmentVariable(FrameGen.AmdSwapChain,"1");
+                need(told(),code + ": RX 9000, " + FrameGen.AmdSwapChain + "=1 while FSR generates: what the AMD driver needs to pace the pictures");
                 shell.demoGraphics.FrameWarp = true;
                 need(!told(),code + ": RX 9000 with Frame Warp: the engine presents, nothing said of the driver");
                 shell.demoGraphics.FrameWarp = false; shell.demoGraphics.FrameGenerator = "xess";
@@ -383,9 +385,10 @@ internal sealed partial class Shell {
                 need(told(),code + ": RX 9000, Auto generates with FSR: said");
                 Environment.SetEnvironmentVariable(FrameGen.AmdSwapChain,"0");
                 need(!told(),code + ": RX 9000, " + FrameGen.AmdSwapChain + "=0: nothing said of the driver");
-                Environment.SetEnvironmentVariable(FrameGen.AmdSwapChain,null);
+                Environment.SetEnvironmentVariable(FrameGen.AmdSwapChain,"1");
                 shell.hardware.gpus[0].name = "AMD Radeon RX 7800 XT";
                 need(!told(),code + ": RX 7000: nothing said of the driver");
+                Environment.SetEnvironmentVariable(FrameGen.AmdSwapChain,null);
                 shell.hardware.gpus[0].name = "AMD Radeon RX 9070 XT"; shell.demoGraphics.FrameGenerator = "fsr";
                 shell.RowPick(id,on);
                 need(row().At == 1 && !says(kept),code + ": AMD, Anti-Lag 2 on while FSR generates: Anti-Lag 2 alone");

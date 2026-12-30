@@ -23,11 +23,12 @@ internal sealed partial class Shell {
         if (within && change.HasValue) t.ToolTip = NoiseWords(noise);
         return t;
     }
-    Fact MeanFact(string label,BenchGroup group,Func<BenchRecord,double?> of,bool range) {
+    static double? FlowOf(BenchGroup group) { return group.Done.Any(r => r.Flow.HasValue) ? group.Mean(r => r.Flow ?? 0) : null; }
+    Fact MeanFact(string label,BenchGroup group,Func<BenchRecord,double?> of,bool range,string more = null) {
         double? mean = group.Mean(of), spread = group.Spread(of);
         if (!mean.HasValue) return null;
         var all = group.Done.Select(of).Where(v => v.HasValue).Select(v => v.Value).ToList();
-        return new Fact { Label = label, Parts = new[]{ Rate(mean), (spread.HasValue ? "± " + Rate(spread) + " " : "") + FpsUnit },
+        return new Fact { Label = label, More = more, Parts = new[]{ Rate(mean), (spread.HasValue ? "± " + Rate(spread) + " " : "") + FpsUnit },
             Note = range && all.Count > 1 ? T("perfRange",Rate(all.Min()),Rate(all.Max())) : null };
     }
 
@@ -44,8 +45,8 @@ internal sealed partial class Shell {
         string setup = SetupWords(first,Varied(perfRuns)), when = Cap(Moment(group.At,true));
         var lead = Words(swept ? when : setup.Length > 0 ? when + Comma + setup : when,14,20,P("Muted")); lead.Margin = new Thickness(0,-8,0,18); body.Children.Add(lead);
         if (Averaged(group) && done.Count > 0) {
-            var facts = FactRow(MeanFact(T("perfRendered"),group,r => r.Fps,true), MeanFact(T("perfDisplayed"),group,r => r.Generating ? r.Displayed : null,false),
-                MeanFact(T("benchLow1"),group,r => r.Low1,false), MeanFact(T("perfLow01Name"),group,r => r.Low01,false));
+            var facts = FactRow(MeanFact(T("perfRendered"),group,r => r.Rendered.Fps,true,FlowWords(FlowOf(group))), MeanFact(T("perfDisplayed"),group,r => r.Generating ? r.Displayed : null,false),
+                MeanFact(T("benchLow1"),group,r => r.Rendered.Low1,false), MeanFact(T("perfLow01Name"),group,r => r.Rendered.Low01,false));
             facts.Margin = new Thickness(0,0,0,24); body.Children.Add(facts);
         }
         double noise = NoiseOf(done.Count > 0 ? done.ToArray() : new[]{ first });
@@ -59,9 +60,11 @@ internal sealed partial class Shell {
             string tone; string trouble = Trouble(stopped,out tone);
             body.Children.Add(Warning(T("perfSomeStopped",done.Count,Math.Max(first.Rounds,group.Runs.Count)) + (trouble == null ? "" : Period + trouble),T("perfShowRun"),delegate { PerfGo("run",stopped.Folder); },null,tone));
         }
-        bool made = group.Runs.Any(r => r.Complete && r.Generating);
-        double? mean = Averaged(group) ? group.Mean(r => r.Fps) : done.Count > 0 ? done[0].Fps : null;
+        if (group.FlowInSome && FlowShown) body.Children.Add(Warning(T("perfFlowSome")));
+        bool flows = ShowsFlow(done), made = (perfWide || !flows) && group.Runs.Any(r => r.Complete && r.Generating);
+        double? mean = Averaged(group) ? group.Mean(r => r.Rendered.Fps) : done.Count > 0 ? done[0].Rendered.Fps : null;
         var columns = new List<KitColumn> { new KitColumn(swept && first.Sweep.Length > 0 ? T("perfValue") : T("benchRunHead")), FigureColumn(T("perfRendered"),108) };
+        if (flows) columns.Add(FigureColumn(FlowHead,96));
         if (made) columns.Add(FigureColumn(T("perfDisplayed"),108));
         columns.Add(FigureColumn(T("benchLow1"),96));
         columns.Add(FigureColumn(T(swept ? "perfAgainstFirst" : "perfAgainstMean"),perfWide ? 148 : 104));
@@ -70,9 +73,10 @@ internal sealed partial class Shell {
             var one = r;
             string name = same ? When(r.At) : swept ? r.Sweep.Length > 0 ? SweptValue(r) : SetupWords(r) : T("benchRunName",r.Round);
             var cells = new List<object> { name, MeasuredCell(r) };
+            if (flows) cells.Add(r.Complete ? FlowRate(r.Flow) : "");
             if (made) cells.Add(r.Complete && r.Generating ? Rate(r.Displayed) : "");
-            cells.Add(r.Complete ? Rate(r.Low1) : "");
-            cells.Add(ChangeCell(r.Complete && mean.HasValue && Rate(mean) != Rate(r.Fps) ? (double?)BenchHistory.Change(mean.Value,r.Fps.Value) : null,noise));
+            cells.Add(r.Complete ? Rate(r.Rendered.Low1) : "");
+            cells.Add(ChangeCell(r.Complete && mean.HasValue && Rate(mean) != Rate(r.Rendered.Fps) ? (double?)BenchHistory.Change(mean.Value,r.Rendered.Fps.Value) : null,noise));
             var row = table.Add(cells.ToArray());
             row.Act = delegate { PerfGo("run",one.Folder); };
             row.Menu = () => new[]{ new MenuEntry("git-compare-arrows",T("perfCompareWith"),delegate { CompareWith(one); }) { Off = one.Complete ? null : T("benchCompareOnlyComplete") },
@@ -82,15 +86,27 @@ internal sealed partial class Shell {
         body.Children.Add(table.View);
         if (!same) RunNoteBox(body,demo ? null : RunNote.Home(first.Folder),24);
     }
-    void CopyGroup(BenchGroup group) {
-        var first = group.First;
-        Func<Func<BenchRecord,double?>,string> mean = of => { double? m = group.Mean(of), s = group.Spread(of); return Rate(m) + (s.HasValue ? " ± " + Rate(s) : ""); };
-        var lines = new List<string> { SummaryHead(first) };
-        if (Averaged(group)) lines.Add(String.Join(Comma,T("perfRendered") + " " + T("perfFps",mean(r => r.Fps)),T("benchLow1") + " " + T("perfFps",mean(r => r.Low1)),T("perfOutOf",group.Done.Count,group.Runs.Count)));
+    string GroupCopyText(BenchGroup group) {
+        var lines = new List<string> { SummaryHead(group.First) };
+        if (Averaged(group)) {
+            var average = new List<string> { T("perfRendered") + " " + T("perfFps", MeanText(group,r => r.Rendered.Fps)) + FlowBeside(FlowOf(group)) };
+            if (group.Done.Any(r => r.Generating && r.Displayed.HasValue))
+                average.Add(T("perfDisplayed") + " " + T("perfFps", MeanText(group,r => r.Generating ? r.Displayed : null)));
+            average.Add(T("benchLow1") + " " + T("perfFps", MeanText(group,r => r.Rendered.Low1)));
+            average.Add(T("perfOutOf",group.Done.Count,group.Runs.Count));
+            lines.Add(String.Join(Comma,average));
+        }
         lines.AddRange(group.Runs.Select(r => locale.Named(group.Kind == BenchGroup.Sort.Same ? When(r.At) : group.Kind == BenchGroup.Sort.Series ? T("benchRunName",r.Round) : r.Sweep != null && r.Sweep.Length > 0 ? SweptValue(r) : SetupWords(r),
-            r.Complete ? T("perfFps",Rate(r.Fps)) : T("benchOutcome_" + r.Outcome))));
-        CopyText(String.Join(Environment.NewLine,lines));
+            r.Complete ? T("perfRendered") + " " + T("perfFps",Rate(r.Rendered.Fps)) + FlowBeside(r.Flow)
+                + (r.Generating && r.Displayed.HasValue ? Comma + T("perfDisplayed") + " " + T("perfFps",Rate(r.Displayed)) : "")
+                : T("benchOutcome_" + r.Outcome))));
+        return String.Join(Environment.NewLine,lines);
     }
+    string MeanText(BenchGroup group,Func<BenchRecord,double?> of) {
+        double? m = group.Mean(of), s = group.Spread(of);
+        return Rate(m) + (s.HasValue ? " \u00B1 " + Rate(s) : "");
+    }
+    void CopyGroup(BenchGroup group) { CopyText(GroupCopyText(group)); }
     void CopyText(string text) {
         if (!demo) Clipboard.SetText(text);
         Say(T("benchCopied"));

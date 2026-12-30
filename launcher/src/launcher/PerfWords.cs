@@ -12,7 +12,7 @@ internal sealed class RunStop {
 }
 
 internal sealed partial class Shell {
-    static readonly string[] SetupVaries = { "console", "resolution", "gpu", "frame_rate_cap", "reflex" };
+    static readonly string[] SetupVaries = { "console", "resolution", "gpu", "frame_rate_cap", "reflex", "middle_image", "dlss_rr", "fsr_rr" };
 
     string When(DateTime utc) { return locale.RunDate(utc,Now.ToLocalTime()); }
     string Rate(double? fps) { return fps.HasValue ? fps.Value.ToString("0.0",locale.Culture) : ""; }
@@ -46,7 +46,7 @@ internal sealed partial class Shell {
     string UpscalerWords(BenchRecord r) {
         string up = r.Setting("upscaler"), mode = r.Setting("upscaler_mode"), scale = r.Setting("render_scale");
         if (up == null) return null;
-        if (up == "off") return "TAA";
+        if (up == "off") { string own = r.Setting("scaling_mode"); return own == null || own == "1/1" ? "TAA" : "TAA " + own; }
         string name = GameMenu.Choice(up,locale.Code);
         if (mode == null) return name;
         return name + " " + (mode == "custom" && scale != null ? T("percent",scale) : ModeName(up,mode));
@@ -57,6 +57,26 @@ internal sealed partial class Shell {
         if (fg == "off") return alone ? T("off") : null;
         return BenchFgWords(fg,r.Setting("frame_multiplier"),alone || made != r.Setting("upscaler") ? made : null);
     }
+    string ShownBesideWords(BenchRecord r) {
+        return String.Join(Comma,new[]{ GenerationWords(r,true), r.Flow.HasValue && FlowShown ? M("menu.sw.middle_image") : null }.Where(s => s != null));
+    }
+    const int FlowReadEvery = 250;
+    string flowHome; int flowRead; bool flowSaid;
+    static bool FlowAsked(string overlay) { return GameMenu.SectionField(overlay,"overlay","flow_shown",true) == "true"; }
+    bool FlowShown {
+        get {
+            if (demo) return FlowAsked(demoMouse);
+            string where = SettingsHome; int now = Environment.TickCount;
+            if (where != flowHome || unchecked(now - flowRead) >= FlowReadEvery) { flowSaid = FlowAsked(OverlayText()); flowHome = where; flowRead = now; }
+            return flowSaid;
+        }
+    }
+    bool ShowsFlow(IEnumerable<BenchRecord> runs) { return runs.Any(r => r.Flow.HasValue) && FlowShown; }
+    string FlowWords(double? rate) { return rate >= 1 && FlowShown ? T("perfFlowPart",FlowRate(rate)) : null; }
+    string FlowBeside(double? rate) { string part = FlowWords(rate); return part == null ? "" : Comma + part; }
+    string FlowHead { get { return perfWide ? T("perfFlowHead") : M("menu.sw.middle_image"); } }
+    string FlowRate(double? rate) { return Whole(Math.Round(rate ?? 0)); }
+    string RenderedWords(double? all,double? flow) { return T("perfFps",Rate(all)) + FlowBeside(flow); }
     BenchRoute RouteFor(BenchRecord r) { return demo ? DemoRoute : r.Route == null ? Benchmark.Builtin : Benchmark.Route(r.Route) ?? Benchmark.RouteOf(r.Folder); }
     string ZonesWords(BenchRecord r) {
         var route = RouteFor(r);
@@ -80,6 +100,7 @@ internal sealed partial class Shell {
         foreach (string key in SetupVaries) {
             if (varied == null || !varied.Contains(key) || r.Setting(key) == null) continue;
             if (key == "reflex") { if (LatencyName(r) != null) parts.Add(LatencyName(r) + " " + (OursWaited(r) ? SettingWords(r,key) : Uncap(SettingWords(r,key)))); }
+            else if (key == "middle_image" || key == "dlss_rr" || key == "fsr_rr") parts.Add(SettingName(key) + " " + Uncap(SettingWords(r,key)));
             else if (key != "frame_rate_cap") parts.Add(key == "gpu" ? CardName(r.Setting(key)) : SettingWords(r,key));
             else if (r.Setting(key) != "0") parts.Add(T("perfCapped",r.Setting(key)));
         }
@@ -91,7 +112,19 @@ internal sealed partial class Shell {
         return new HashSet<string>(SetupVaries.Where(key => list.Select(r => said(r,key)).Where(v => v != null).Distinct(StringComparer.OrdinalIgnoreCase).Count() > 1));
     }
 
-    string SettingName(string key) { return T("benchSet_" + key); }
+    string SettingName(string key) {
+        switch (key) {
+            case "render_size": return M("ui.render_scale");
+            case "middle_image": return M("menu.sw.middle_image");
+            case "dlss_preset": case "texture_budget": return M("panel." + key);
+            case "dlss_rr": case "fsr_rr": case "pipeline_workers": return M("menu." + key);
+            case "stream_budget": return T("streamBudget");
+            case "card_budget": return T("cardBudget");
+            case BenchState.Diagnostics: return T("cardDiagnostics");
+            case BenchState.OwnShaders: return Cap(T("lostCardShaders"));
+            default: return T("benchSet_" + key);
+        }
+    }
     string LatencyName(BenchRecord r) {
         string maker = r.Setting("latency"), gpu = r.Setting("gpu");
         return maker != null ? M(LowLatency.NameKey(maker)) : gpu == null || gpu.StartsWith("NVIDIA ",StringComparison.Ordinal) ? SettingName("reflex") : null;
@@ -103,12 +136,22 @@ internal sealed partial class Shell {
             case "upscaler": return UpscalerWords(r);
             case "frame_generation": return GenerationWords(r,true);
             case "neural_rendering": return value == null && r.Settings != null ? T("off") : value == "on" ? T("on") : value;
+            case BenchState.Diagnostics: return r.Settings == null ? null : T(value == "on" ? "on" : "off");
+            case BenchState.OwnShaders: return r.Settings == null ? null : T(value == "off" ? "off" : "on");
+            case BenchState.ByHand: return value ?? (r.Settings == null ? null : T("none"));
             case "zones": return ZonesWords(r);
         }
         if (value == null) return key == "resolution" && r.Settings != null ? M("menu.hint.default") : null;
         switch (key) {
             case "console": return ConsoleName(value);
-            case "resolution": return SizeOf(value);
+            case "resolution": case "render_size": return SizeOf(value);
+            case "middle_image": return value == "on" || value == "off" ? T(value) : M("texture_budget.auto") + (value == "auto off" ? Comma + Uncap(T("off")) : "");
+            case "dlss_rr": case "fsr_rr": return T(value == "True" || value == "true" ? "on" : "off");
+            case "dlss_preset": return value == "default" ? M("menu.hint.default") : value == "recommended" ? M("menu.dlss_preset.recommended") : value.ToUpperInvariant();
+            case "texture_budget": return M("texture_budget." + value);
+            case "stream_budget": return value == "0" ? T("budgetGame") : BudgetText(Int32.Parse(value,CultureInfo.InvariantCulture));
+            case "card_budget": return value == "0" ? M("menu.sw.auto") : BudgetText(Int32.Parse(value,CultureInfo.InvariantCulture));
+            case "pipeline_workers": return value == "0" ? M("menu.pipeline_workers.auto") : value;
             case "ray_tracing": return value == "dxr" ? T("on") : value == "off" ? T("off") : value == "console" ? T("rtConsole") : M("menu.hint.default");
             case "reflex": return LatencyName(r) == null ? null : OursWaited(r) ? LowLatency.OwnName + (value == "on" ? "" : " " + GameMenu.Choice(value,locale.Code))
                 : value == "off" || value == "on" ? T(value) : GameMenu.Choice(value,locale.Code);
@@ -125,7 +168,7 @@ internal sealed partial class Shell {
     List<string> DifferingSettings(BenchRecord a,BenchRecord b) {
         var keys = BenchHistory.AllDifferences(a,b);
         if (!keys.Contains("reflex") && OursWaited(a) != OursWaited(b) && LatencyName(a) != null && LatencyName(b) != null) keys.Add("reflex");
-        var shown = keys.Select(k => k == "upscaler_mode" || k == "render_scale" ? "upscaler" : k == "frame_multiplier" || k == "frame_generator" ? "frame_generation" : k).Distinct();
+        var shown = keys.Select(k => k == "upscaler_mode" || k == "render_scale" || k == "scaling_mode" ? "upscaler" : k == "frame_multiplier" || k == "frame_generator" ? "frame_generation" : k).Distinct();
         return shown.Where(k => k != "save_sha256" || !keys.Contains("save")).Where(k => SettingWords(a,k) != SettingWords(b,k)).ToList();
     }
 
@@ -139,7 +182,10 @@ internal sealed partial class Shell {
     string SaidOf(BenchRecord r) {
         string tone, trouble = Trouble(r,out tone);
         var parts = new List<string> { When(r.At), SetupWords(r) };
-        if (r.Complete) parts.Add(T("perfFps",Rate(r.Fps)));
+        if (r.Complete) {
+            parts.Add(T("perfRendered") + " " + T("perfFps",Rate(r.Rendered.Fps)) + FlowBeside(r.Flow));
+            if (r.Generating && r.Displayed.HasValue) parts.Add(T("perfDisplayed") + " " + T("perfFps",Rate(r.Displayed)));
+        }
         if (trouble != null) parts.Add(trouble);
         return String.Join(Comma,parts.Where(p => !String.IsNullOrEmpty(p)));
     }

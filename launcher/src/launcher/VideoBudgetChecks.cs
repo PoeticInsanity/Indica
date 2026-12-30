@@ -90,6 +90,9 @@ internal sealed partial class Shell {
                         code + " streaming steps of a game on " + console + ", new games on " + others + " (" + String.Join(" | ",offered("prefs.streamBudget")) + ")");
                     p.streamBudget = 2500;
                     need(shell.RowNow("prefs.streamBudget").Value == shell.BudgetText(Math.Max(least,2500)),code + " streaming memory of a game on " + console + ", new games on " + others + ": " + shell.RowNow("prefs.streamBudget").Value);
+                    string raised = shell.StreamRaised(2500);
+                    need(shell.RowNow("prefs.streamBudget").Notes.Contains(raised) == (least > 2500) && raised.Contains(shell.BudgetText(3500)) && raised.Contains(shell.BudgetText(2500)),
+                        code + " a lower value says it is raised on Series S, and only there: " + console);
                     p.streamBudget = 0;
                     var size = shell.UnchosenSize(shell.demoGraphics,NextConsoleOf(shell.demoGraphics.ConsoleRequest,shell.current.console,p.console));
                     need(size.SequenceEqual(console == "series-s" ? new[]{1920,1080} : new[]{2560,1440}),code + " size with none chosen, a game on " + console + ", new games on " + others + ": " + SizeText(size));
@@ -98,6 +101,16 @@ internal sealed partial class Shell {
                 need(p.streamBudget == 4000 && p.streamPicked,code + " streaming step");
                 shell.RowPick("prefs.streamBudget",shell.T("budgetGame"));
                 need(p.streamBudget == 0,code + " streaming, the game's own");
+                Func<string,bool> forPc = id => shell.RowNow(id).Notes.Contains(shell.T("chosenForPc"));
+                need(!forPc("prefs.streamBudget"),code + " streaming memory picked: the player's");
+                p.TakeStream(4000);
+                need(forPc("prefs.streamBudget"),code + " streaming memory from the table: said");
+                p.PickStream(0);
+                need(forPc("resolution"),code + " no resolution chosen: said");
+                shell.RowChoose("resolution",0);
+                need(!forPc("resolution"),code + " a resolution chosen: the player's");
+                shell.RowNow("resolution").Clear();
+                need(forPc("resolution"),code + " given back: said again");
                 p.cardBudget = 20480;
                 var said = shell.RowSaid("vram_limit_mb");
                 var locked = shell.RowNow("vram_limit_mb");

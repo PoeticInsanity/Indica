@@ -3,7 +3,7 @@
 
 use super::{
     CLEAN_FOR, CLEAN_IN_A_ROW, CLEAN_LOOKS, FADE_IN, FADE_OUT, LEAST, PIPELINES_LEFT, PIPELINES_UP, Phase, QUIET_SECONDS,
-    State, WORLD_DRAWS, settled,
+    State, WORLD_DRAWS,
 };
 use crate::overlay::signs;
 use std::sync::OnceLock;
@@ -73,11 +73,13 @@ impl State {
     }
 
     fn stays_clean(&self, now: Instant) -> f32 {
-        let Some(from) = self.clean_from.filter(|_| self.clean_is_enough) else {
+        let from = if self.unseen { self.game_at } else { self.clean_from };
+        let Some(from) = from.filter(|_| self.clean_is_enough) else {
             return 0.0;
         };
         let time = now.saturating_duration_since(from).as_secs_f32() / CLEAN_FOR.as_secs_f32();
-        time.min(self.clean as f32 / CLEAN_LOOKS as f32).min(1.0)
+        let looks = if self.unseen { 1.0 } else { self.clean as f32 / CLEAN_LOOKS as f32 };
+        time.min(looks).min(1.0)
     }
 
     pub(super) fn ready(&self, now: Instant, elapsed: Duration, pending: u64, without_tiles: bool) -> bool {
@@ -105,7 +107,7 @@ impl State {
             return;
         };
         let elapsed = now.duration_since(start);
-        let clean = self.clean >= CLEAN_IN_A_ROW || settled(&self.medians);
+        let clean = self.without_tiles();
         if self.ready(now, elapsed, pending, clean) {
             self.progress.percent = Some(100);
         } else {

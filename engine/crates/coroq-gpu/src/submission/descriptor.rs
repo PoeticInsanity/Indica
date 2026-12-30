@@ -11,7 +11,14 @@ use crate::textures::resource::{Memory, PAGEABLE_IIDS};
 
 mod dynamic_slots;
 mod kept_views;
+pub(crate) mod passes;
+pub(crate) use passes::mirror_batch;
 mod slot_waits;
+pub(crate) use dynamic_slots::on_demand::line as dynamic_slots_line;
+#[cfg(test)]
+pub(crate) use dynamic_slots::on_demand::{
+    counted_for_test as dynamic_slots_counted, wait_for_test as dynamic_slots_wait_for_test,
+};
 pub(crate) use slot_waits::LetGo;
 pub(crate) mod host;
 pub(crate) mod hygiene;
@@ -273,9 +280,17 @@ impl ShaderHeaps {
 
     #[cold]
     fn refresh(&self, snapshot: &mut HeapSnapshot) {
+        drop(self.kept(snapshot));
+    }
+
+    fn kept(&self, snapshot: &mut HeapSnapshot) -> std::sync::RwLockReadGuard<'_, HeapRanges> {
         let ranges = self.read();
-        snapshot.ranges.clone_from(&ranges);
-        snapshot.generation = self.generation.load(std::sync::atomic::Ordering::Relaxed);
+        let generation = self.generation.load(std::sync::atomic::Ordering::Relaxed);
+        if snapshot.generation != generation || generation == u64::MAX {
+            snapshot.ranges.clone_from(&ranges);
+            snapshot.generation = generation;
+        }
+        ranges
     }
 }
 
@@ -311,15 +326,25 @@ fn host_heap_gone(key: usize) {
     HEAP_CACHES_PURGED.fetch_add(purged, std::sync::atomic::Ordering::Relaxed);
 }
 
+thread_local! {
+    static HEAPS_HERE: std::cell::RefCell<HeapSnapshot> = const {
+        std::cell::RefCell::new(HeapSnapshot { ranges: Vec::new(), generation: 0 })
+    };
+}
+
+fn heaps_kept() -> Option<std::sync::RwLockReadGuard<'static, HeapRanges>> {
+    HEAPS_HERE.try_with(|here| SHADER_HEAPS.kept(&mut here.borrow_mut())).ok()
+}
+
+#[cfg(test)]
+pub(crate) fn a_heap_may_go_for_test() -> bool {
+    SHADER_HEAPS.ranges.try_write().is_ok()
+}
+
 fn shader_slot<'a>(handle: u64) -> Option<(&'a Heap, u32)> {
-    thread_local! {
-        static LOCAL: std::cell::RefCell<HeapSnapshot> = const {
-            std::cell::RefCell::new(HeapSnapshot { ranges: Vec::new(), generation: 0 })
-        };
-    }
     let at = if descriptor_reclaim() {
-        LOCAL
-            .try_with(|local| SHADER_HEAPS.find(handle, &mut local.borrow_mut()))
+        HEAPS_HERE
+            .try_with(|here| SHADER_HEAPS.find(handle, &mut here.borrow_mut()))
             .unwrap_or_else(|_| {
                 containing_heap(&SHADER_HEAPS.read(), handle)
             })?
@@ -361,15 +386,6 @@ fn with_host_slot(heap: &Heap, index: u32, f: impl FnOnce(&host::HostHeap)) {
 
 pub(crate) fn mirror_now(handle: u64) {
     mirror(handle, host::By::Drain);
-}
-
-pub(crate) fn mirror_batch(handles: &[u64]) {
-    let mut batch = host::RemakeBatch::new(handles.len());
-    let began = Instant::now();
-    for &handle in handles {
-        mirror_in(handle, host::By::Drain, Some(&mut batch));
-    }
-    written_ahead::sent(handles.len(), began.elapsed());
 }
 
 pub(crate) fn remake_batch(handles: &[u64], by: host::By) {
@@ -453,6 +469,10 @@ pub(crate) fn remake(handle: u64, by: host::By) {
 }
 
 pub(crate) fn remake_samplers() -> u32 {
+    crate::host::once_the_card_rests(remake_every_sampler)
+}
+
+fn remake_every_sampler() -> u32 {
     let heaps = SHADER_HEAPS.read();
     let Some(step) = increment(SAMPLERS) else {
         return 0;
@@ -508,6 +528,12 @@ pub(crate) fn asked_by_a_draw_for_test(handle: u64) {
 }
 
 #[cfg(test)]
+pub(crate) fn slot_held_for_test<T>(handle: u64, during: impl FnOnce() -> T) -> T {
+    let (heap, index) = shader_slot(handle).expect("a slot of the title's");
+    heap.host.get().expect("its heap on the card's side").slot_held_for_test(index, during)
+}
+
+#[cfg(test)]
 pub(crate) fn bytes_for_test(handle: u64) -> Vec<u8> {
     let (heap, index) = shader_slot(handle).expect("a slot of a heap of views");
     heap.host.get().expect("its heap on the card's side").bytes_for_test(index)
@@ -534,6 +560,14 @@ impl DynamicRun {
             first,
             n,
         }
+    }
+
+    pub(crate) fn slots(&self) -> u32 {
+        self.n
+    }
+
+    pub(crate) fn slots_of(&self, ring: u64) -> u32 {
+        if self.serial == ring { self.n } else { 0 }
     }
 
     #[cfg(test)]
@@ -1934,6 +1968,20 @@ pub(crate) fn placed_address(i: u32, generation: u32) -> Option<u64> {
     (generation >> KIND_SHIFT == PLACED).then(|| payload(i, generation) & ((1 << PLACED_ADDRESS_BITS) - 1))
 }
 
+pub(crate) fn place_in(words: &[u32; 8]) -> Option<(u64, u32)> {
+    if !is_view(words) {
+        return None;
+    }
+    let record = Record::of(words);
+    let placed = || Some((placed_address(record.i, record.generation)?, 0));
+    constants_in(words).or_else(|| stage::carried_bytes(&record)).or_else(placed)
+}
+
+pub(crate) fn bytes_in(words: &[u32; 8]) -> Option<(u64, u64)> {
+    let told = place_in(words).filter(|&(_, len)| len > 0).map(|(at, len)| (at, len.into()));
+    told.or_else(|| host::buffer_range(&recorded_view(words)?))
+}
+
 #[derive(Clone, Copy)]
 pub(crate) struct Record {
     pub(crate) i: u32,
@@ -2421,6 +2469,21 @@ mod snapshot_tests {
             heaps.change(|ranges| ranges.push((32, 64, 3)));
             published.wait();
         });
+    }
+
+    #[test]
+    fn heaps_that_are_kept_do_not_go_and_are_found_without_the_lock() {
+        let (heaps, mut snapshot) = (ShaderHeaps::default(), HeapSnapshot::default());
+        heaps.change(|ranges| ranges.push((0, 32, 1)));
+        assert_eq!(heaps.find(0, &mut snapshot), Some(1));
+        heaps.change(|ranges| ranges[0].2 = 2);
+        let kept = heaps.kept(&mut snapshot);
+        assert!(heaps.ranges.try_write().is_err(), "a heap can go");
+        assert_eq!(snapshot.generation, heaps.generation.load(std::sync::atomic::Ordering::Relaxed));
+        assert_eq!(heaps.find(0, &mut snapshot), Some(2));
+        drop(kept);
+        heaps.change(|ranges| ranges.clear());
+        assert_eq!(heaps.find(0, &mut snapshot), None);
     }
 
     #[test]

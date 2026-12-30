@@ -145,6 +145,10 @@ fn function() -> Option<Tell> {
     })
 }
 
+pub(crate) fn asked_for() -> bool {
+    asked() != Asked::No
+}
+
 pub(crate) fn follow(host: &crate::host::Host) {
     const EVERY: Duration = Duration::from_secs(2);
     static READ: Mutex<Option<(usize, Instant)>> = Mutex::new(None);

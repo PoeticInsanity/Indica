@@ -8,7 +8,7 @@ use std::sync::{LazyLock, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use windows::Win32::Graphics::Direct3D12::{
     D3D12_HEAP_FLAG_NONE, D3D12_HEAP_PROPERTIES, D3D12_HEAP_TYPE_CUSTOM, D3D12_HEAP_TYPE_DEFAULT, D3D12_MEMORY_POOL_L1,
-    D3D12_RESIDENCY_PRIORITY_HIGH, D3D12_RESOURCE_DESC, D3D12_RESOURCE_STATES, ID3D12Pageable, ID3D12Resource,
+    D3D12_RESOURCE_DESC, D3D12_RESOURCE_STATES, ID3D12Pageable, ID3D12Resource,
 };
 use windows::core::Interface;
 
@@ -61,7 +61,7 @@ fn on_the_card() -> MutexGuard<'static, HashMap<usize, (ID3D12Resource, u64)>> {
 
 pub(crate) fn living(all: &mut crate::memory::host_pools::Living) {
     for (resource, bytes) in on_the_card().values() {
-        all.add_unless_told(resource, *bytes, Some(D3D12_RESIDENCY_PRIORITY_HIGH));
+        all.add_unless_told(resource, *bytes, Some(crate::memory::host_pools::top()));
     }
 }
 
@@ -146,7 +146,7 @@ extern "C" fn allocate<const FEATURE: usize>(
         && let (Some(device), Ok(pageable)) = (crate::memory::host_pools::device1(), resource.cast::<ID3D12Pageable>())
     {
         let objects = [Some(pageable)];
-        let priorities = [D3D12_RESIDENCY_PRIORITY_HIGH];
+        let priorities = [crate::memory::host_pools::top()];
         if unsafe { device.SetResidencyPriority(1, objects.as_ptr(), priorities.as_ptr()) }.is_ok() {
             COUNTS[2].fetch_add(1, Relaxed);
             on_the_card().insert(resource.as_raw() as usize, (resource.clone(), bytes));

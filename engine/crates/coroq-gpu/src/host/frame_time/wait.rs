@@ -1,5 +1,9 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
+//
+// Indica integration: selective Candy v1.5.1 port for IndicaFX/frame-generation detail timing
+// (source stand be98f993ba31daf14b76654d35b8aee0ebde0852; archive SHA-256
+// 82321c38155c4743efe7db6423adbe64db52c33305745cf5e59459c7e6652936).
 
 use std::time::{Duration, Instant};
 
@@ -15,10 +19,12 @@ pub(crate) enum Origin {
     ReadNow,
     Neural,
     Generation,
+    Candy,
     Other,
+    Again,
 }
 
-pub(crate) const ORIGINS: usize = 9;
+pub(crate) const ORIGINS: usize = 11;
 
 impl Origin {
     pub(crate) const ALL: [Origin; ORIGINS] = [
@@ -30,7 +36,9 @@ impl Origin {
         Origin::ReadNow,
         Origin::Neural,
         Origin::Generation,
+        Origin::Candy,
         Origin::Other,
+        Origin::Again,
     ];
 
     pub(crate) fn name(self) -> &'static str {
@@ -43,7 +51,9 @@ impl Origin {
             Origin::ReadNow => "reads",
             Origin::Neural => "DLSS 5",
             Origin::Generation => "frame generation",
+            Origin::Candy => "IndicaFX",
             Origin::Other => "other",
+            Origin::Again => "again",
         }
     }
 }
@@ -112,6 +122,7 @@ pub(crate) struct Measure {
     pub end: u64,
     pub wait: Wait,
     pub neural: u64,
+    pub candy: u64,
     pub generation: u64,
 }
 
@@ -131,6 +142,10 @@ pub(crate) struct Pace {
 impl Pace {
     pub(crate) fn map(self, of: impl Fn(i64) -> i64) -> Pace {
         Pace { work: of(self.work), idle: of(self.idle), spare: of(self.spare) }
+    }
+
+    pub(crate) fn led_by(self, title: Pace) -> Pace {
+        Pace { work: self.work + self.idle - title.idle, ..title }
     }
 }
 
@@ -175,6 +190,27 @@ impl Turned {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Drawn {
+    pub began: i64,
+    pub ended: i64,
+    pub work: i64,
+    pub idle: i64,
+    pub spare: i64,
+    pub between: i64,
+}
+
+impl Drawn {
+    pub(crate) fn of([began, ended]: [i64; 2], title: Pace, step: Pace) -> Drawn {
+        let Pace { work, idle, spare } = title;
+        Drawn { began, ended, work, idle, spare, between: step.work + step.idle - work - idle }
+    }
+
+    pub(crate) fn free(&self) -> i64 {
+        self.ended - self.work - self.idle
+    }
+}
+
 pub(crate) fn pace(calls: &[Call], free_since: u64) -> Option<Pace> {
     let mut free = free_since;
     let mut pace = Pace { work: 0, idle: 0, spare: i64::MAX };
@@ -189,9 +225,16 @@ pub(crate) fn pace(calls: &[Call], free_since: u64) -> Option<Pace> {
 }
 
 pub(crate) fn measure(calls: &mut Vec<Call>, idle_since: Option<u64>) -> Option<Measure> {
-    let time_of = |calls: &[Call], origin| calls.iter().filter(|c| c.origin == origin).map(|c| c.end - c.start).sum();
-    let (neural, generation) = (time_of(calls, Origin::Neural), time_of(calls, Origin::Generation));
-    calls.retain(|c| c.origin != Origin::Generation);
+    let (mut neural, mut candy, mut generation) = (0, 0, 0);
+    calls.retain(|c| {
+        match c.origin {
+            Origin::Neural => neural += c.end - c.start,
+            Origin::Candy => candy += c.end - c.start,
+            Origin::Generation => generation += c.end - c.start,
+            _ => {}
+        }
+        c.origin != Origin::Generation
+    });
     calls.sort_unstable_by_key(|c| (c.start, c.end));
     let first = calls.first()?.start;
     let (mut from, mut to) = (first, first);
@@ -225,7 +268,7 @@ pub(crate) fn measure(calls: &mut Vec<Call>, idle_since: Option<u64>) -> Option<
         edge = edge.max(call.end);
     }
     busy += to - from;
-    Some(Measure { busy, span: last - first, end: last, wait, neural, generation })
+    Some(Measure { busy, span: last - first, end: last, wait, neural, candy, generation })
 }
 
 pub(crate) const PERIOD: Duration = Duration::from_secs(5);
@@ -310,6 +353,18 @@ mod tests {
             assert_eq!(clock.card_ticks(counter), card);
         }
         assert_eq!(Calibration::new(100, 10, 1, 1).unwrap().counter_at(0), 0);
+    }
+
+    #[test]
+    fn candy_is_timed_within_the_frame_even_when_it_overlaps_other_work() {
+        let mut calls = vec![
+            call(220, 240, 150, Origin::Candy),
+            call(100, 200, 90, Origin::Title),
+            call(200, 230, 150, Origin::Neural),
+            call(240, 260, 160, Origin::Generation),
+        ];
+        let m = measure(&mut calls, None).unwrap();
+        assert_eq!((m.busy, m.load(), m.neural, m.candy, m.generation), (140, 160, 30, 20, 20));
     }
 
     #[test]

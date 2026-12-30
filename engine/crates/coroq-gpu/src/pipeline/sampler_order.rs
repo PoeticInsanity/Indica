@@ -350,6 +350,7 @@ pub(super) mod tests {
 
     #[test]
     fn the_table_is_made_first_and_a_pipeline_with_static_samplers_after_it() {
+        let _alone = crate::host::software_device_alone();
         let device = warp();
         if std::env::var_os(SWITCH).is_none() {
             assert!(make_first(&device).is_some(), "on by default: the table's root signature first");

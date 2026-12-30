@@ -29,6 +29,7 @@ fn fitted(highlights: u32, screen: Option<u32>) -> u32 {
 fn give(before: usize, now: usize, screen: Option<u32>, title: TakesHdr) {
     let kept = unsafe { ((now + HIGHLIGHTS_AT) as *const u32).read_unaligned() };
     let highlights = fitted(kept, screen);
+    hdr::set_drawn_peak(highlights);
     if highlights == kept {
         return title(before, now);
     }

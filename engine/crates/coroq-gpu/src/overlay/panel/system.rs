@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 
 use super::super::perf::{self, Timing};
 use super::super::upscaling::Upscaling;
+use super::extra::{self, Extra};
 use super::pacing::{self, Summary};
 use super::words::Words;
 use crate::device::console::Console;
@@ -38,6 +39,7 @@ pub(crate) struct Info {
 pub(crate) struct Sample {
     pub words: Arc<Words>,
     pub timing: Timing,
+    pub extra: Option<Extra>,
     pub pacing: Option<Summary>,
     pub limit: Option<super::super::limiter::Limit>,
     pub cap: Option<u32>,
@@ -48,7 +50,7 @@ pub(crate) struct Sample {
     pub vram_cache: u64,
     pub pools: Vec<(Option<Pool>, u64)>,
     pub ram: Option<(u64, u64)>,
-    pub private: Option<u64>,
+    pub own_ram: Option<u64>,
     pub cpu_total: Option<f32>,
     pub cpu_busiest: Option<f32>,
     pub gpu_busy: Option<u32>,
@@ -63,13 +65,17 @@ pub(crate) struct Sample {
     pub dlss5: Option<f32>,
     pub output: Option<[u32; 2]>,
     pub generating: Option<(dlssfg::Generator, u32)>,
+    pub fewer: Option<[u32; 2]>,
     pub fg_suspended: Option<automatic::Reason>,
     pub fg_waits: bool,
+    pub flow_costs: bool,
+    pub slower: Option<crate::host::Slower>,
     pub refresh_hz: Option<u32>,
     pub hdr10: bool,
     pub low_latency: Option<InUse>,
     pub ray_tracing: bool,
     pub rt_unavailable: bool,
+    pub rt_failed: bool,
     pub warning: Option<card_budget::pressure::Warning>,
     pub warning_dismissed: bool,
     pub arc_limited: bool,
@@ -78,6 +84,12 @@ pub(crate) struct Sample {
     pub console: Console,
     pub played: Duration,
     pub dpi: Option<(u32, u32)>,
+}
+
+impl Sample {
+    pub(super) fn without_flow(&self) -> Sample {
+        Sample { extra: None, flow_costs: false, slower: self.slower.map(crate::host::Slower::without_flow), ..self.clone() }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -275,6 +287,30 @@ struct Sampler {
     making: Making,
 }
 
+pub(crate) struct CardLoad {
+    nvml: Option<Nvml>,
+    windows: gpu_load::Meter,
+}
+
+impl CardLoad {
+    pub(crate) fn open() -> Option<CardLoad> {
+        let (desc, _) = adapter()?;
+        let len = desc.Description.iter().position(|&c| c == 0).unwrap_or(desc.Description.len());
+        let name = clean_name(&String::from_utf16_lossy(&desc.Description[..len]));
+        let nvml = (desc.VendorId == vendor::NVIDIA).then(|| Nvml::open(&name)).flatten();
+        Some(CardLoad { nvml, windows: gpu_load::Meter::new(&desc) })
+    }
+
+    pub(crate) fn busy(&mut self) -> Option<u32> {
+        let mut sample = Sample::default();
+        if let Some(nvml) = &self.nvml {
+            nvml.read(&mut sample);
+        }
+        self.windows.sample(&mut sample);
+        sample.gpu_busy
+    }
+}
+
 impl Sampler {
     fn info(&mut self) -> Info {
         let mut info = Info { cpu: short_name(&clean_cpu_name(&cpu_brand())), os: windows_build(), ..Info::default() };
@@ -304,13 +340,15 @@ impl Sampler {
         let end = perf::window(&mut self.window);
         let captured = advanced.then(|| self.hitches.capture(&self.window, end)).flatten();
         let warning = super::warning::current();
+        let timing = perf::timing();
         let mut s = Sample {
             words: self.words.clone(),
-            timing: perf::timing(),
+            timing,
+            extra: extra::now(timing.extra, &self.words),
             pacing: pacing::summary(&mut self.window, perf::unified_metrics()),
             limit: super::super::limiter::shown(),
             cap: cap.map(|c| c.shown),
-            interval_ms: cap.map(|c| 1000.0 / c.rendered),
+            interval_ms: cap.map(|c| 1000.0 / c.rendered / perf::pictures_of_a_step()),
             vram,
             vram_source,
             vram_capacity: vram_capacity(),
@@ -318,9 +356,13 @@ impl Sampler {
             upscaling: Upscaling::sample(&mut self.evaluated),
             output: crate::presentation::display::title_output(),
             generating: dlssfg::running().filter(|_| generated > 0).map(|g| (g, generated)),
+            fewer: dlssfg::fewer_than_chosen().filter(|_| generated > 0),
             fg_suspended: automatic::suspension(),
             fg_waits: waits,
+            flow_costs: crate::host::middle_image_costs_steps(),
+            slower: crate::host::slower(),
             rt_unavailable: structures::requested_but_off(),
+            rt_failed: structures::setup_failed(),
             warning,
             warning_dismissed: warning.is_some_and(super::super::advisor::dismissed),
             arc_limited: crate::host::arc::load::visible(),
@@ -353,7 +395,7 @@ impl Sampler {
         s.refresh_hz = refresh_rate();
         s.hdr10 = crate::presentation::hdr::output_pq();
         s.low_latency = low_latency::in_use();
-        s.ray_tracing = !(s.rt_unavailable || structures::title_shadows_off());
+        s.ray_tracing = !s.rt_unavailable && structures::rays_run();
         s.played = played();
         s
     }
@@ -381,16 +423,16 @@ fn played() -> Duration {
 }
 
 fn memory(s: &mut Sample) {
-    use windows_sys::Win32::System::ProcessStatus::{K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS_EX};
+    use windows_sys::Win32::System::ProcessStatus::{K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS};
     use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
     use windows_sys::Win32::System::Threading::GetCurrentProcess;
     let mut m = MEMORYSTATUSEX { dwLength: size_of::<MEMORYSTATUSEX>() as u32, ..Default::default() };
     if unsafe { GlobalMemoryStatusEx(&mut m) } != 0 {
         s.ram = Some((m.ullTotalPhys.saturating_sub(m.ullAvailPhys), m.ullTotalPhys));
     }
-    let mut c = PROCESS_MEMORY_COUNTERS_EX { cb: size_of::<PROCESS_MEMORY_COUNTERS_EX>() as u32, ..Default::default() };
-    if unsafe { K32GetProcessMemoryInfo(GetCurrentProcess(), (&raw mut c).cast(), c.cb) } != 0 {
-        s.private = Some(c.PrivateUsage as u64);
+    let mut c = PROCESS_MEMORY_COUNTERS { cb: size_of::<PROCESS_MEMORY_COUNTERS>() as u32, ..Default::default() };
+    if unsafe { K32GetProcessMemoryInfo(GetCurrentProcess(), &mut c, c.cb) } != 0 {
+        s.own_ram = Some(c.WorkingSetSize as u64);
     }
 }
 
@@ -629,6 +671,23 @@ mod tests {
         let mut making = Making::default();
         let said: Vec<Option<u64>> = [3, 0, 12, 9, 0, 4, 0, 0, 0].into_iter().map(|waiting| making.next(waiting)).collect();
         assert_eq!(said, [None, None, None, Some(9), Some(9), Some(4), Some(4), None, None]);
+    }
+
+    #[test]
+    fn memory_only_set_aside_is_not_ram_in_use() {
+        use windows_sys::Win32::System::Memory::{MEM_COMMIT, MEM_RELEASE, MEM_RESERVE, PAGE_READWRITE, VirtualAlloc, VirtualFree};
+        const SET_ASIDE: usize = 1 << 30;
+        let in_use = || {
+            let mut sample = Sample::default();
+            memory(&mut sample);
+            sample.own_ram.unwrap()
+        };
+        let before = in_use();
+        let block = unsafe { VirtualAlloc(std::ptr::null(), SET_ASIDE, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE) };
+        let after = in_use();
+        assert!(!block.is_null());
+        unsafe { VirtualFree(block, 0, MEM_RELEASE) };
+        assert!(after.saturating_sub(before) < SET_ASIDE as u64 / 2, "{before} then {after}");
     }
 
     #[test]

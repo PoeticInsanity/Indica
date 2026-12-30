@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 pub use super::addons::DlcSettings;
-use super::bindings::{self, Action, Bindings, Context, Layouts};
+use super::bindings::{self, Action, Base, Bindings, Context, Layouts};
 use super::padmap::{Button, PadLayouts, PadMap};
+use std::collections::BTreeMap;
 use std::time::{Duration, Instant, SystemTime};
 
 pub const INSERT: u8 = 0x2d;
@@ -62,6 +63,7 @@ impl Eq for PresetFlag {}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Profile {
+    pub base: Base,
     pub keys: Bindings,
     pub layouts: Layouts,
     pub preset_signature: PresetSignature,
@@ -78,7 +80,9 @@ pub struct Profile {
     pub scale: u8,
     pub corner: usize,
     pub simple_top_center: bool,
+    pub simple_fps: bool,
     pub large_rendered: bool,
+    pub flow_shown: bool,
     pub bench_place: usize,
     pub bench_full: bool,
     pub shader_badge: bool,
@@ -202,10 +206,87 @@ impl MenuOpen {
 pub struct PadEffectSettings {
     pub adaptive_triggers: bool,
     pub trigger_intensity: u8,
+    pub trigger_vibration: bool,
+    pub speed_limiter: bool,
     pub light_bar: bool,
+    pub light_rest: RestLight,
+    pub light_brightness: u8,
     pub haptics: bool,
     pub vibration_intensity: u8,
     pub touchpad: Touchpad,
+    pub touch_map: bool,
+    pub wanted_stars: bool,
+    pub speaker: Speaker,
+    pub speaker_volume: u8,
+    pub speaker_phone: bool,
+    pub speaker_radio: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum RestLight {
+    Off,
+    #[default]
+    Blue,
+    White,
+    Red,
+    Orange,
+    Green,
+    Purple,
+    Pink,
+}
+
+impl RestLight {
+    pub const ALL: [RestLight; 8] = [
+        RestLight::Off,
+        RestLight::Blue,
+        RestLight::White,
+        RestLight::Red,
+        RestLight::Orange,
+        RestLight::Green,
+        RestLight::Purple,
+        RestLight::Pink,
+    ];
+
+    pub fn word(self) -> &'static str {
+        match self {
+            RestLight::Off => "off",
+            RestLight::Blue => "blue",
+            RestLight::White => "white",
+            RestLight::Red => "red",
+            RestLight::Orange => "orange",
+            RestLight::Green => "green",
+            RestLight::Purple => "purple",
+            RestLight::Pink => "pink",
+        }
+    }
+
+    pub fn of_word(word: &str) -> Option<RestLight> {
+        RestLight::ALL.into_iter().find(|l| l.word().eq_ignore_ascii_case(word.trim().trim_matches('"')))
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Speaker {
+    #[default]
+    Off,
+    Both,
+    Controller,
+}
+
+impl Speaker {
+    pub const ALL: [Speaker; 3] = [Speaker::Off, Speaker::Both, Speaker::Controller];
+
+    pub fn word(self) -> &'static str {
+        match self {
+            Speaker::Off => "off",
+            Speaker::Both => "both",
+            Speaker::Controller => "controller",
+        }
+    }
+
+    pub fn of_word(word: &str) -> Option<Speaker> {
+        Speaker::ALL.into_iter().find(|s| s.word().eq_ignore_ascii_case(word.trim().trim_matches('"')))
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -235,6 +316,25 @@ impl Touchpad {
 impl PadEffectSettings {
     pub const STEPS: [u8; 4] = [25, 50, 75, 100];
 
+    const KEYS: [&str; 16] = [
+        "adaptive_triggers",
+        "trigger_intensity",
+        "trigger_vibration",
+        "speed_limiter",
+        "light_bar",
+        "light_rest",
+        "light_brightness",
+        "haptics",
+        "vibration_intensity",
+        "touchpad",
+        "touch_map",
+        "wanted_stars",
+        "speaker",
+        "speaker_volume",
+        "speaker_phone",
+        "speaker_radio",
+    ];
+
     pub fn nearest(percent: u8) -> u8 {
         *Self::STEPS.iter().min_by_key(|&&s| s.abs_diff(percent)).unwrap_or(&100)
     }
@@ -249,6 +349,16 @@ impl PadEffectSettings {
             "trigger_intensity" => {
                 if let Some(v) = Self::percent(value) {
                     self.trigger_intensity = v;
+                }
+            }
+            "trigger_vibration" => {
+                if let Some(on) = switch(value) {
+                    self.trigger_vibration = on;
+                }
+            }
+            "speed_limiter" => {
+                if let Some(on) = switch(value) {
+                    self.speed_limiter = on;
                 }
             }
             "haptics" => {
@@ -266,9 +376,49 @@ impl PadEffectSettings {
                     self.light_bar = on;
                 }
             }
+            "light_rest" => {
+                if let Some(light) = RestLight::of_word(value) {
+                    self.light_rest = light;
+                }
+            }
+            "light_brightness" => {
+                if let Some(v) = Self::percent(value) {
+                    self.light_brightness = v;
+                }
+            }
             "touchpad" => {
                 if let Some(t) = Touchpad::of_word(value) {
                     self.touchpad = t;
+                }
+            }
+            "touch_map" => {
+                if let Some(on) = switch(value) {
+                    self.touch_map = on;
+                }
+            }
+            "wanted_stars" => {
+                if let Some(on) = switch(value) {
+                    self.wanted_stars = on;
+                }
+            }
+            "speaker" => {
+                if let Some(speaker) = Speaker::of_word(value) {
+                    self.speaker = speaker;
+                }
+            }
+            "speaker_volume" => {
+                if let Some(v) = Self::percent(value) {
+                    self.speaker_volume = v;
+                }
+            }
+            "speaker_phone" => {
+                if let Some(on) = switch(value) {
+                    self.speaker_phone = on;
+                }
+            }
+            "speaker_radio" => {
+                if let Some(on) = switch(value) {
+                    self.speaker_radio = on;
                 }
             }
             _ => {}
@@ -285,21 +435,49 @@ impl PadEffectSettings {
             "[dualsense]\n\
              # A DualSense's effects: its triggers play the title's resistances and vibrations (adaptive_triggers), at\n\
              # trigger_intensity percent of their force (25, 50, 75 or 100), and its light bar the title's colours (light_bar).\n\
+             # trigger_vibration: false leaves out their vibrations and keeps their resistances.\n\
+             # speed_limiter: while R2 stays before its notch, the car keeps to the road's speed.\n\
+             # light_rest: its colour while the title asks for none: off, blue (the controller's own), white, red, orange,\n\
+             # green, purple or pink. light_brightness: the light bar and the player lights, 25, 50, 75 or 100 percent.\n\
              # Its actuators play the title's vibration natively (haptics), at vibration_intensity percent of its strength.\n\
              # touchpad: off (its click is View), swipes (a swipe presses the D-pad) or split (swipes, and a click on\n\
-             # its right half is Menu).\n\
+             # its right half is Menu). touch_map: on the title's map, one finger moves it and two zoom.\n\
+             # wanted_stars: its five player lights show the title's wanted level, and blink at six.\n\
+             # speaker: the title's phone and police radio on its speaker, over USB or Bluetooth: off, both (there and on\n\
+             # the PC) or controller (there alone), at speaker_volume percent (25, 50, 75 or 100). speaker_phone: the calls\n\
+             # and the phone's own sounds; speaker_radio: the police radio.\n\
              adaptive_triggers = {}\n\
              trigger_intensity = {}\n\
+             trigger_vibration = {}\n\
+             speed_limiter = {}\n\
              light_bar = {}\n\
+             light_rest = \"{}\"\n\
+             light_brightness = {}\n\
              haptics = {}\n\
              vibration_intensity = {}\n\
-             touchpad = \"{}\"\n",
+             touchpad = \"{}\"\n\
+             touch_map = {}\n\
+             wanted_stars = {}\n\
+             speaker = \"{}\"\n\
+             speaker_volume = {}\n\
+             speaker_phone = {}\n\
+             speaker_radio = {}\n",
             self.adaptive_triggers,
             self.trigger_intensity,
+            self.trigger_vibration,
+            self.speed_limiter,
             self.light_bar,
+            self.light_rest.word(),
+            self.light_brightness,
             self.haptics,
             self.vibration_intensity,
-            self.touchpad.word()
+            self.touchpad.word(),
+            self.touch_map,
+            self.wanted_stars,
+            self.speaker.word(),
+            self.speaker_volume,
+            self.speaker_phone,
+            self.speaker_radio
         )
     }
 }
@@ -309,10 +487,20 @@ impl Default for PadEffectSettings {
         PadEffectSettings {
             adaptive_triggers: true,
             trigger_intensity: 100,
+            trigger_vibration: true,
+            speed_limiter: false,
             light_bar: true,
+            light_rest: RestLight::Blue,
+            light_brightness: 100,
             haptics: true,
             vibration_intensity: 100,
             touchpad: Touchpad::Swipes,
+            touch_map: false,
+            wanted_stars: false,
+            speaker: Speaker::Off,
+            speaker_volume: 100,
+            speaker_phone: true,
+            speaker_radio: true,
         }
     }
 }
@@ -435,8 +623,8 @@ impl VehicleCamera {
 
 impl MouseSettings {
     pub const SENSITIVITY: std::ops::RangeInclusive<u16> = 10..=1000;
-    pub const STEPS: [u16; 13] = [25, 40, 50, 65, 80, 100, 125, 150, 200, 250, 300, 400, 600];
-    pub const SCOPE_STEPS: [u16; 14] = [0, 25, 40, 50, 65, 80, 100, 125, 150, 200, 250, 300, 400, 600];
+    pub const STEPS: [u16; 16] = [10, 15, 20, 25, 40, 50, 65, 80, 100, 125, 150, 200, 250, 300, 400, 600];
+    pub const SCOPE_STEPS: [u16; 17] = [0, 10, 15, 20, 25, 40, 50, 65, 80, 100, 125, 150, 200, 250, 300, 400, 600];
     pub const STEADY_STEPS: [u16; 10] = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
     pub const STEADY: u8 = 30;
     pub const MULTIPLIER_STEPS: [u16; 9] = [25, 50, 65, 80, 100, 125, 150, 200, 300];
@@ -973,8 +1161,9 @@ impl Profile {
 impl Default for Profile {
     fn default() -> Self {
         Profile {
+            base: Base::default(),
             keys: Bindings::indica(),
-            layouts: Layouts::default(),
+            layouts: Layouts::indica(),
             preset_signature: PresetSignature(false),
             legacy_extras: PresetFlag(false),
             pad: PadMap::default(),
@@ -989,7 +1178,9 @@ impl Default for Profile {
             simple_background: true,
             corner: 0,
             simple_top_center: false,
+            simple_fps: false,
             large_rendered: false,
+            flow_shown: false,
             bench_place: 0,
             bench_full: false,
             shader_badge: true,
@@ -1047,6 +1238,14 @@ impl Profile {
             Some(keys) => keys,
             None => &mut self.keys,
         }
+    }
+
+    pub fn take_layout(&mut self, base: Base, on_foot: Bindings) {
+        if base != self.base {
+            self.layouts = self.layouts.rebased(self.base, base);
+            self.base = base;
+        }
+        self.keys = on_foot.with_extras_of(&self.keys);
     }
 
     pub fn opens_wide(&self, bench: bool) -> bool {
@@ -1137,18 +1336,56 @@ fn has_preset_key_fields(text: &str) -> bool {
     down && ls && rs && walk && vehicle && boat
 }
 
+fn base_of(text: &str) -> Base {
+    let mut section = "";
+    let mut base = Base::default();
+    for line in text.trim_start_matches('\u{feff}').lines() {
+        let line = line.split('#').next().unwrap_or("").trim();
+        if let Some(name) = line.strip_prefix('[').and_then(|s| s.strip_suffix(']')) {
+            section = name.trim();
+        } else if section == "keys"
+            && let Some((_, word)) = line.split_once('=').filter(|(key, _)| Base::is_field(key))
+        {
+            base = Base::of_word(word.trim().trim_matches('"'));
+        }
+    }
+    base
+}
+
 pub(crate) fn parse_for(
     text: &str,
     enabled: bool,
     mut skipped: impl FnMut(&str, &str, String),
 ) -> Profile {
-    // Absent/empty/comment-only overlays use the Indica default profile; any
-    // non-empty overlay is parsed over the stock Action baseline so legacy
+    // A file with a PC-standard or unknown layout marker starts from that
+    // base. Absent/empty/comment-only overlays use the Indica default profile;
+    // any other overlay is parsed over the stock Action baseline so legacy
     // sparse overlays keep their old defaults for omitted fields. Explicit
     // Indica/Modern overlays carry all differing fields explicitly.
-    let mut profile = if text_has_assignment(text) { Profile::legacy() } else { Profile::default() };
+    let base = base_of(text);
+    let mut profile = if base == Base::Pc {
+        Profile {
+            base,
+            keys: Bindings::of_base(Base::Pc, Context::OnFoot),
+            layouts: Layouts::of(Base::Pc),
+            ..Profile::default()
+        }
+    } else if base == Base::Unknown {
+        Profile {
+            base,
+            keys: Bindings::of_base(Base::Unknown, Context::OnFoot),
+            layouts: Layouts::of(Base::Unknown),
+            ..Profile::default()
+        }
+    } else if text_has_assignment(text) {
+        Profile::legacy()
+    } else {
+        Profile::default()
+    };
     let mut section = "";
     let mut flight = Vec::new();
+    let mut menus = Vec::new();
+    let mut focus_given = false;
     for line in text.trim_start_matches('\u{feff}').lines() {
         let line = line.split('#').next().unwrap_or("").trim();
         if let Some(name) = line.strip_prefix('[').and_then(|s| s.strip_suffix(']')) {
@@ -1162,6 +1399,7 @@ pub(crate) fn parse_for(
             match (section, key.trim()) {
                 ("overlay", "simple_close") if enabled => profile.simple_close = raw == "true",
                 ("keys", action) => {
+                    focus_given |= Action::of_name(action) == Some(Action::Focus);
                     profile.keys.read_line(action, value);
                 }
                 (NativeKeys::SECTION, key) => profile.native.read_line(key, value),
@@ -1170,6 +1408,9 @@ pub(crate) fn parse_for(
                         profile.layout_mut(context).read_line(action, value);
                         if context == Context::Aircraft {
                             flight.extend(Action::of_name(action));
+                        }
+                        if context == Context::Menu {
+                            menus.extend(Action::of_name(action));
                         }
                     }
                 }
@@ -1242,6 +1483,8 @@ pub(crate) fn parse_for(
                 }
                 ("overlay", "corner") => profile.corner = CORNERS.iter().position(|s| s.eq_ignore_ascii_case(value)).unwrap_or(0),
                 ("overlay", "simple_top_center") => profile.simple_top_center = raw == "true",
+                ("overlay", "simple_fps") => profile.simple_fps = raw == "true",
+                ("overlay", "flow_shown") => profile.flow_shown = raw == "true",
                 ("overlay", "large_figure") => profile.large_rendered = value.eq_ignore_ascii_case(LARGE_FIGURES[1]),
                 ("overlay", "bench_position") => {
                     profile.bench_place = BENCH_PLACES.iter().position(|s| s.eq_ignore_ascii_case(value)).unwrap_or(0);
@@ -1262,13 +1505,20 @@ pub(crate) fn parse_for(
             }
         }
     }
-    profile.preset_signature = PresetSignature(has_preset_key_fields(text));
+    profile.preset_signature =
+        PresetSignature(profile.base == Base::Action && has_preset_key_fields(text));
     let legacy_aircraft = profile.layouts.get(Context::Aircraft).is_some_and(|a| {
         a.keys(Action::RollLeft) != [0, 0] || a.keys(Action::RollRight) != [0, 0] || a.keys(Action::AircraftFire) != [0, 0]
     });
     profile.legacy_extras = PresetFlag(profile.keys.keys(Action::Sprint) != [0, 0] || legacy_aircraft);
     profile.keys.settle();
+    if !focus_given {
+        profile.keys.leave(Action::Focus, profile.native.pressure);
+    }
     profile.layout_mut(Context::Aircraft).settle_flight(|action| flight.contains(&action));
+    if bindings::menu_trigger_keys() {
+        profile.layout_mut(Context::Menu).settle_menus(|action| menus.contains(&action));
+    }
     for context in Context::ALL.into_iter().skip(1) {
         if let Some(keys) = profile.layouts.get_mut(context) {
             keys.settle();
@@ -1327,6 +1577,8 @@ pub(crate) fn write_for(old: &str, p: &Profile, enabled: bool) -> String {
         alerts,
         bench_position,
         bench_size,
+        format!("simple_fps = {}", p.simple_fps),
+        format!("flow_shown = {}", p.flow_shown),
     ];
     if enabled {
         overlay.push(format!("simple_close = {}", p.simple_close));
@@ -1339,7 +1591,7 @@ pub(crate) fn write_for(old: &str, p: &Profile, enabled: bool) -> String {
     }
     let explicit_signature = p.preset_signature.0;
     let written: [(&str, String); 9] = [
-        ("keys", if explicit_signature { p.keys.text() } else { p.keys.text_for(false) }),
+        ("keys", p.keys.text_in(p.base, explicit_signature)),
         (
             "pad",
             p.pad.text()
@@ -1382,7 +1634,7 @@ pub(crate) fn write_for(old: &str, p: &Profile, enabled: bool) -> String {
         }
         if let Some((_, text)) = written.iter().find(|(name, _)| *name == section) {
             match clean.split_once('=') {
-                Some((key, value)) if !read_by_engine(section, key.trim(), value) => {
+                Some((key, value)) if !read_by_engine(p.base, section, key.trim(), value) => {
                     let key = key.trim();
                     kept.retain(|&(s, k, _)| (s, k) != (section, key));
                     let mut block: Vec<&str> = comments.drain(..).filter(|c| !text.lines().any(|t| t == c.trim())).collect();
@@ -1409,6 +1661,8 @@ pub(crate) fn write_for(old: &str, p: &Profile, enabled: bool) -> String {
                         | "opacity"
                         | "hidden"
                         | "large_figure"
+                        | "simple_fps"
+                        | "flow_shown"
                         | "shader_badge"
                         | "alerts"
                         | "bench_position"
@@ -1433,7 +1687,7 @@ pub(crate) fn write_for(old: &str, p: &Profile, enabled: bool) -> String {
         }
         lines.push(text);
         let more = match name {
-            "keys" => vec![if explicit_signature { p.layouts.text() } else { p.layouts.text_for(false) }, p.native.text()],
+            "keys" => vec![p.layouts.text_in(p.base, explicit_signature), p.native.text()],
             "pad" => vec![p.pads.text()],
             _ => Vec::new(),
         };
@@ -1442,9 +1696,9 @@ pub(crate) fn write_for(old: &str, p: &Profile, enabled: bool) -> String {
     lines.join("\n")
 }
 
-fn read_by_engine(section: &str, key: &str, value: &str) -> bool {
+fn read_by_engine(base: Base, section: &str, key: &str, value: &str) -> bool {
     match section {
-        "keys" => Action::of_name(key).is_some(),
+        "keys" => Action::of_name(key).is_some() || (Base::is_field(key) && base != Base::Unknown),
         "pad" => {
             let button = |word: &str| super::padmap::Button::of_name(word.trim().trim_matches('"')).is_some();
             key == "menu_open"
@@ -1472,7 +1726,7 @@ fn read_by_engine(section: &str, key: &str, value: &str) -> bool {
         OnFootSettings::SECTION => matches!(key, "sprint_mode" | "walk_scale" | "aim"),
         SteeringSettings::SECTION => SteeringSettings::KEYS.contains(&key),
         "dualsense" => {
-            matches!(key, "adaptive_triggers" | "trigger_intensity" | "light_bar" | "haptics" | "vibration_intensity" | "touchpad")
+            PadEffectSettings::KEYS.contains(&key)
         }
         "prompts" => key == "style",
         "dlc" => matches!(key, "enabled" | "disabled"),
@@ -1532,6 +1786,53 @@ pub fn edit(
         _ => write(old.unwrap_or(""), &p),
     };
     (p, text)
+}
+
+pub type Lines = BTreeMap<(String, String), Option<String>>;
+
+fn lines_of(p: &Profile) -> Vec<((String, String), String)> {
+    let base = match p.base {
+        Base::Action => "action",
+        Base::Pc => "pc",
+        Base::Unknown => "another",
+    };
+    let mut lines = vec![(("keys".to_owned(), "layout".to_owned()), format!("layout = \"{base}\""))];
+    let mut section = String::new();
+    for line in write("", p).lines() {
+        let line = line.split('#').next().unwrap_or("").trim();
+        if let Some(name) = line.strip_prefix('[').and_then(|s| s.strip_suffix(']')) {
+            section = name.trim().to_owned();
+            lines.push(((section.clone(), String::new()), String::new()));
+        } else if let Some((key, _)) = line.split_once('=')
+            && !(section == "keys" && Base::is_field(key))
+        {
+            lines.push(((section.clone(), key.trim().to_owned()), line.to_owned()));
+        }
+    }
+    lines
+}
+
+pub fn lines_between(before: &Profile, after: &Profile) -> Lines {
+    let (before, after): (BTreeMap<_, _>, BTreeMap<_, _>) = (lines_of(before).into_iter().collect(), lines_of(after).into_iter().collect());
+    let gone = before.keys().filter(|place| !after.contains_key(*place)).map(|place| (place.clone(), None));
+    let given = after.iter().filter(|&(place, line)| before.get(place) != Some(line)).map(|(place, line)| (place.clone(), Some(line.clone())));
+    gone.chain(given).collect()
+}
+
+pub fn with_lines(text: &str, changed: &Lines) -> String {
+    let theirs = parse(text);
+    let mut lines = lines_of(&theirs);
+    lines.retain(|(place, _)| !changed.contains_key(place));
+    lines.extend(changed.iter().filter_map(|(place, line)| Some((place.clone(), line.clone()?))));
+    let mut sections: BTreeMap<String, String> = BTreeMap::new();
+    for ((section, _), line) in lines {
+        let block = sections.entry(section).or_default();
+        block.push_str(&line);
+        block.push('\n');
+    }
+    let merged: String = sections.iter().map(|(section, block)| format!("[{section}]\n{block}")).collect();
+    let merged = parse(&merged);
+    edit(Some(text), &theirs, |p| *p = merged).1
 }
 
 pub(crate) fn write_simple_close(text: &str, close: bool) -> String {
@@ -1622,6 +1923,12 @@ impl Watch {
     pub fn unread(&mut self, before: Option<SystemTime>) {
         if let Some((at, _)) = self.seen {
             self.seen = Some((at, before));
+        }
+    }
+
+    pub fn rewritten(&mut self, from: Option<SystemTime>, to: Option<SystemTime>) {
+        if let Some((_, seen)) = self.seen.as_mut().filter(|(_, seen)| *seen == from) {
+            *seen = to;
         }
     }
 
@@ -1791,6 +2098,34 @@ mod tests {
     }
 
     #[test]
+    fn the_rate_alone_is_off_until_it_is_wanted() {
+        for (text, on) in [("true", true), ("false", false), ("1", false), ("\"true\"", false)] {
+            assert_eq!(parse(&format!("[overlay]\nsimple_fps = {text}\n")).simple_fps, on, "{text}");
+        }
+        assert!(!Profile::default().simple_fps && !parse("[overlay]\n").simple_fps);
+        for simple_fps in [true, false] {
+            let p = Profile { simple_fps, ..Profile::default() };
+            let text = write(&format!("[overlay]\nsimple_fps = {}\nmine = 1\n", !simple_fps), &p);
+            assert_eq!(text.matches("simple_fps").count(), 1);
+            assert!(text.contains("mine = 1") && parse(&text) == p);
+        }
+    }
+
+    #[test]
+    fn the_extra_frames_have_no_word_in_the_panel_until_it_is_wanted() {
+        for (text, on) in [("true", true), ("false", false), ("1", false), ("\"true\"", false)] {
+            assert_eq!(parse(&format!("[overlay]\nflow_shown = {text}\n")).flow_shown, on, "{text}");
+        }
+        assert!(!Profile::default().flow_shown && !parse("[overlay]\n").flow_shown);
+        for flow_shown in [true, false] {
+            let p = Profile { flow_shown, ..Profile::default() };
+            let text = write(&format!("[overlay]\nflow_shown = {}\nmine = 1\n", !flow_shown), &p);
+            assert_eq!(text.matches("flow_shown").count(), 1);
+            assert!(text.contains("mine = 1") && parse(&text) == p);
+        }
+    }
+
+    #[test]
     fn the_large_figure_is_read_and_written_by_its_word() {
         for (word, rendered) in [("rendered", true), ("Rendered", true), ("displayed", false), ("both", false)] {
             assert_eq!(parse(&format!("[overlay]\nlarge_figure = \"{word}\"\n")).large_rendered, rendered, "{word}");
@@ -1934,5 +2269,160 @@ mod tests {
         assert!(!back.preset_signature.0 && back.keys == Bindings::action() && back.layouts == Layouts::stock());
         assert_eq!(back.mouse, p.mouse);
         assert_eq!(back, p);
+    }
+
+    #[test]
+    fn a_file_without_the_marker_has_the_keys_of_the_last_versions() {
+        const OLD: &str = "[overlay]\nkey = \"Insert\"\n[keys]\nX = \"T\"\n[keys.vehicle]\nRB = \"Mouse4\"\n";
+        for text in ["", "\n", "[overlay]\n", "[mouse]\nenabled = true\n", "[keys]\n", "[keys.vehicle]\nlayout = \"pc\"\n", OLD] {
+            let p = parse(text);
+            assert_eq!(p.base, Base::Action, "{text}");
+            assert_eq!((p.keys.keys(Action::A), p.keys.keys(Action::View)), ([0x0D, 0x20], [b'V', 0]), "{text}");
+            assert_eq!(p.layout(Context::Vehicle).keys(Action::LeftStickClick), [b'G', 0xA0], "{text}");
+            let written = write(text, &p);
+            assert!(!written.contains("PC standard") && parse(&written) == p, "{written}");
+        }
+        assert_eq!(parse(""), Profile::default());
+        let old = parse(OLD);
+        assert_eq!((old.keys.keys(Action::X), old.layout(Context::Vehicle).keys(Action::RightShoulder)), ([b'T', 0], [0x05, 0]));
+        assert!(write(OLD, &old).contains(
+            "[keys]\n\
+             # The keyboard's stand-in pad (the title sees it while no pad is connected):\n\
+             # action = \"key, key\" (two keys at most). An action not listed has its default keys.\n\
+             X = \"T, \"\n"
+        ));
+    }
+
+    #[test]
+    fn the_marker_of_a_file_says_whose_keys_the_others_are() {
+        let marked = parse("[keys]\nlayout = \"pc\"\n");
+        assert_eq!(marked, Profile { base: Base::Pc, keys: Bindings::pc(), layouts: Layouts::of(Base::Pc), ..Profile::default() });
+        for text in [
+            "[keys]\nX = \"T\"\nlayout = \"pc\"\n[keys.boat]\nLS = \"Z\"\n",
+            "[keys.boat]\nLS = \"Z\"\n[keys]\nLayout = PC # mine\nX = \"T\"\n",
+            "[keys]\nlayout = \"action\"\nlayout = \"pc\"\nx = \"T\"\n[keys.boat]\nls = \"Z\"\n",
+        ] {
+            let p = parse(text);
+            let mut asked = marked;
+            assert!(asked.keys.read_line("X", "T") && asked.layout_mut(Context::Boat).read_line("LS", "Z"));
+            assert_eq!(p, asked, "{text}");
+            let written = write(text, &p);
+            assert_eq!(parse(&written), p, "{written}");
+            assert_eq!(written.to_ascii_lowercase().matches("layout =").count(), 1, "{written}");
+            assert!(!written.contains("[keys.vehicle]"), "{written}");
+            assert_eq!(parse(&write(&written, &p)), p, "{written}");
+        }
+        assert_eq!(parse("[keys]\nlayout = \"action\"\n"), Profile::legacy());
+    }
+
+    #[test]
+    fn a_marker_of_another_version_is_named_and_kept_until_a_layout_is_picked() {
+        for word in ["\"mmo\"", "\"\"", "2"] {
+            let text = format!("[keys]\n# from later\nlayout = {word}\nX = \"T\"\n");
+            let mut p = parse(&text);
+            assert_eq!(p.base, Base::Unknown, "{word}");
+            assert_eq!((p.keys.keys(Action::A), p.keys.keys(Action::X)), ([0x0D, 0x20], [b'T', 0]));
+            let written = write(&text, &p);
+            assert!(written.contains(&format!("# from later\nlayout = {word}\n")), "{written}");
+            assert_eq!(parse(&written), p);
+            p.take_layout(Base::Pc, Bindings::pc());
+            let picked = write(&written, &p);
+            assert!(!picked.contains(&format!("layout = {word}")) && picked.contains("layout = \"pc\"\n"), "{picked}");
+            assert_eq!(parse(&picked), p);
+            p.take_layout(Base::Action, Bindings::action());
+            assert!(!write(&picked, &p).contains("layout ="));
+        }
+    }
+
+    #[test]
+    fn the_lines_of_a_choice_go_over_what_another_program_wrote() {
+        const THEIRS: &str = "# mine\n[overlay]\nopacity = 70 # theirs\nlater = 1\nview = \"advanced\"\n[keys]\nX = \"T\"\n\
+                              [keys.vehicle]\nRB = \"Mouse4\"\n[pad.boat]\nA = \"B\"\nB = \"A\"\n[mouse]\nsensitivity = 130\n[newer]\nword = 2\n";
+        const TEXTS: [&str; 5] = [
+            "",
+            THEIRS,
+            "[keys]\nlayout = \"pc\"\nSprint = \"E\"\n[keys.aircraft]\nView = \"\"\n",
+            "[keys]\nlayout = \"another\"\nX = \"Z\"\n",
+            "[pad]\nA = \"X\"\nX = \"A\"\nbumper_yaw = true\n[pad.aircraft]\n[dualsense]\nhaptics = false\n[dlc]\nenabled = false\n\
+             [overlay]\nhidden = \"cpu\"\nkey = \"F8\"\nprep_overlay = \"fullscreen\"\n",
+        ];
+        for ours in TEXTS {
+            let p = parse(ours);
+            assert!(lines_between(&p, &p).is_empty());
+            assert_eq!(parse(&with_lines(ours, &Lines::new())), p, "{ours}");
+            for from in TEXTS.into_iter().filter(|from| p.base != Base::Unknown || *from == ours) {
+                let whole = lines_between(&parse(from), &p);
+                assert_eq!(parse(&with_lines(from, &whole)), p, "{from}\nto\n{ours}");
+            }
+        }
+        let changes: [fn(&mut Profile); 7] = [
+            |p| p.corner = 3,
+            |p| p.prep_fullscreen = true,
+            |p| p.scale = 125,
+            |p| p.mouse.invert_y = true,
+            |p| p.menu_open = MenuOpen::ALL[2],
+            |p| assert!(p.keys.read_line("Y", "Q")),
+            |p| assert!(p.layout_mut(Context::Vehicle).read_line("RB", "Q")),
+        ];
+        for (n, change) in changes.into_iter().enumerate() {
+            for theirs in TEXTS {
+                let (before, mut after, mut asked) = (parse(""), parse(""), parse(theirs));
+                change(&mut after);
+                change(&mut asked);
+                assert_eq!(parse(&with_lines(theirs, &lines_between(&before, &after))), asked, "{n} over {theirs}");
+            }
+        }
+        let text = with_lines(THEIRS, &lines_between(&parse(""), &Profile { corner: 3, ..parse("") }));
+        for line in ["# mine\n", "later = 1\n", "[newer]\nword = 2\n", "opacity = 70"] {
+            assert!(text.contains(line), "{line} in {text}");
+        }
+        let boat = parse(THEIRS);
+        let mut without = boat;
+        without.set_pad_layout(Context::Boat, boat.pad);
+        assert_eq!(parse(&with_lines(THEIRS, &lines_between(&boat, &without))), without);
+    }
+
+    #[test]
+    fn a_layout_picked_keeps_the_keys_the_player_gave_elsewhere() {
+        let mut p = parse("[keys]\nSprint = \"E\"\nWalk = \"T\"\n[keys.vehicle]\nX = \"E\"\n[keys.aircraft]\nView = \"\"\n");
+        let before = p;
+        p.take_layout(Base::Pc, Bindings::pc());
+        assert_eq!((p.keys.keys(Action::Y), p.keys.keys(Action::Sprint), p.keys.keys(Action::Walk)), (*b"FE", [0, 0], [b'T', 0]));
+        let car = p.layout(Context::Vehicle);
+        assert_eq!((car.keys(Action::X), car.keys(Action::LeftStickClick), car.keys(Action::View)), ([b'E', 0], [b'G', 0], *b"MV"));
+        assert_eq!(p.layout(Context::Aircraft).keys(Action::View), [0, 0]);
+        assert_eq!(parse(&write("", &p)), p);
+        p.take_layout(Base::Action, Bindings::action());
+        assert_eq!(p.layouts, before.layouts);
+        p.take_layout(Base::Action, Bindings::classic());
+        assert_eq!(p.layouts, before.layouts);
+    }
+
+    #[test]
+    fn without_their_keys_the_triggers_of_the_menus_keep_the_mouse_whatever_a_file_says() {
+        let profile = parse("[keys.menu]\nY = \"Mouse2\"\n");
+        let menus = profile.layout(Context::Menu);
+        assert_eq!([Action::Y, Action::LeftTrigger, Action::RightTrigger].map(|a| menus.keys(a)), [[0x02, 0], [0x02, 0], [0x01, 0]]);
+    }
+
+    #[test]
+    fn focus_leaves_caps_lock_to_the_key_a_file_gives_it_and_stays_cleared() {
+        for (text, keys) in [
+            // Fresh Indica default: LS/RS use CapsLock on foot, so settle clears the stock Focus extra.
+            ("", [0, 0]),
+            ("[keys]\nY = \"CapsLock\"\n", [0, 0]),
+            ("[keys]\nWalk = \"CapsLock\"\n", [0, 0]),
+            ("[keys.native]\npressure = \"CapsLock\"\n", [0, 0]),
+            ("[keys.vehicle]\nMouseSteer = \"CapsLock\"\n", [0x14, 0]),
+            ("[keys]\nFocus = \"\"\n", [0, 0]),
+            ("[keys]\nfocus = \"T, Mouse4\"\n", [b'T', 0]),
+            ("[keys]\nFocus = \"LAlt\"\n", [0xA4, 0]),
+        ] {
+            let before = parse(text);
+            assert_eq!(before.keys.keys(Action::Focus), keys, "{text}");
+            let written = write(text, &before);
+            assert_eq!(parse(&written), before, "{written}");
+        }
+        assert!(!write("", &Profile::default()).contains("Focus"));
     }
 }

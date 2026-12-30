@@ -51,6 +51,11 @@ pub(crate) fn game() -> Option<HWND> {
         .map(|h| HWND(h as *mut _))
 }
 
+#[cfg(test)]
+pub(crate) fn game_for_test(window: HWND) {
+    assert!(GAME.lock().unwrap_or_else(|e| e.into_inner()).adopt(window.0 as usize, true));
+}
+
 pub fn game_window() -> Option<*mut std::ffi::c_void> {
     game().map(|h| h.0)
 }
@@ -68,6 +73,10 @@ pub fn destroyed(raw: *mut std::ffi::c_void) {
 
 pub fn loading() {
     crate::presentation::splash::loading();
+}
+
+pub fn opening_movie_waits() -> bool {
+    crate::presentation::splash::opening_movie_waits()
 }
 
 pub fn extended_languages() -> bool {

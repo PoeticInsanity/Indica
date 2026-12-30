@@ -256,7 +256,8 @@ internal static class NoNetworkIL46Checks {
     static void Need(bool ok,string what) { if (!ok) throw new InvalidOperationException(Suite + ": " + what); }
 
     static readonly string[] TestTypes = { "NetworkWatch46" };
-    static readonly string[] UpdateTypes = { "UpdateHttp" };
+    // QolDownload and QolUpdateUi only fetch an explicitly requested optional add-on update (pinned URL, size and SHA-256).
+    static readonly string[] UpdateTypes = { "UpdateHttp", "QolDownload", "QolUpdateUi" };
     static readonly string[] GoneTypes = { "UpdateChannel", "UpdateStream" };
     static readonly string[] BannedDlls = { "ws2_32", "wsock32", "mswsock", "wininet", "winhttp", "urlmon", "dnsapi", "httpapi", "websocket" };
     static readonly string[] BannedStrings = { "System.Net.Http", "System.Net.Sockets", "System.Net.WebClient", "System.Net.WebRequest",
@@ -430,7 +431,7 @@ internal static class NoNetworkIL46Checks {
         Need(methods > 1000 && instructions > 100000 && sawWatch && sawUpdates,"the scanner read less than it should (methods " + methods + ", instructions " + instructions +
             ", NetworkWatch46's recorder " + (sawWatch ? "seen" : "not seen") + ", the update check's requests " + (sawUpdates ? "seen" : "not seen") + ")");
         var distinct = production.Distinct().ToList();
-        Need(distinct.Count == 0,distinct.Count + " reference(s) to the network in the launcher's own code outside the update check: " + String.Join(" | ",distinct.Take(12)) +
+        Need(distinct.Count == 0,distinct.Count + " reference(s) to the network in the launcher's own code outside the update check and the opt-in QoL download: " + String.Join(" | ",distinct.Take(12)) +
             (distinct.Count > 12 ? " | …" : ""));
         Console.WriteLine("noNetworkIL46: " + methods + " methods, " + instructions + " instructions, " + tokens + " tokens of the launcher read: " +
             "no reference to the network outside the tests and the update check (" + String.Join(", ",updates.Select(u => u.Split(':')[0]).Distinct()) + ": " +

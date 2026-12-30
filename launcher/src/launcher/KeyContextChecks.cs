@@ -24,13 +24,15 @@ internal static class KeyContextChecks {
         Tables();
         Sections();
         Rebinding();
+        Focus();
         PanelKeys(home);
         Switch();
         Texts();
         PadSections();
         Shell.KeyContextWindowChecks(home);
+        Shell.FocusKeyWindowChecks(home);
         Shell.PadContextWindowChecks(home);
-        Console.WriteLine("keyContexts: six contexts, their defaults, one section each, read and written as the engine does, the controls page's row; the same for the controller's buttons of the three vehicles");
+        Console.WriteLine("keyContexts: six contexts, their defaults, one section each, read and written as the engine does, the controls page's row; Focus on Caps Lock on foot; the same for the controller's buttons of the three vehicles");
     }
 
     static void KeyTexts() {
@@ -45,12 +47,28 @@ internal static class KeyContextChecks {
             "the panel's key: the same words");
     }
 
+    static void RightClickHeld() {
+        try {
+            GameMenu.RightClickFree = false;
+            foreach (int c in new[]{1,2}) {
+                Need(Pair(GameMenu.ContextTable(c)[At("LB")],0x02,0x09),GameMenu.Contexts[c] + ": Right click free in vehicles off, the right button opens the weapon wheel (LB) too");
+                var tab = GameMenu.ContextDefaults(c); tab[At("LB")] = new[]{0x09,0};
+                string written = GameMenu.WithContextKeys("",tab,c);
+                Need(written.Contains("LB = \"Tab") && Same(GameMenu.ReadContextKeys(written,c),tab),GameMenu.Contexts[c] + ": Tab alone is written then: " + written);
+            }
+            Need(Pair(GameMenu.ContextTable(3)[At("LB")],0x02,0x09) && Pair(GameMenu.ContextTable(0)[At("LB")],0x09,0x05),"aircraft and on foot: the same keys as ever");
+        } finally { GameMenu.RightClickFree = true; }
+        var both = GameMenu.ContextDefaults(1); both[At("LB")] = new[]{0x02,0x09};
+        string kept = GameMenu.WithContextKeys("",both,1);
+        Need(kept.Contains("LB = \"Mouse2, Tab\"") && Same(GameMenu.ReadContextKeys(kept,1),both),"the right button given to the weapon wheel by the player: written and kept: " + kept);
+    }
     static void Tables() {
         const int W = 0x111, S = 0x11F, A = 0x11E, D = 0x120, G = 0x122, Q = 0x110, E = 0x112, R = 0x113;
         Need(GameMenu.Contexts.SequenceEqual(new[]{"on_foot","vehicle","boat","aircraft","passenger","menu"}),"the engine's six contexts in its order");
         var v = GameMenu.ContextTable(1);
         Need(Pair(v[At("RB")],0x01,0x06) && !v[At("RT")].Contains(0x01),"vehicle: the left button fires (RB), never accelerates (RT)");
-        Need(Pair(v[At("RT")],W,0) && Pair(v[At("LT")],S,0) && Pair(v[At("LB")],0x02,0x09),"vehicle: W the gas (RT), S the brake (LT), the right button aims (LB)");
+        Need(Pair(v[At("RT")],W,0) && Pair(v[At("LT")],S,0) && Pair(v[At("LB")],0x09,0),"vehicle: W the gas (RT), S the brake (LT), Tab the weapon wheel (LB), the right button free");
+        RightClickHeld();
         Need(Pair(v[At("A")],0x20,0x0D) && Pair(v[At("LS")],G,0xA0) && Pair(v[At("MoveUp")],0xA0,0xA1) && Pair(v[At("MoveDown")],0xA2,0xA3),
             "vehicle: Space the handbrake (A), G and Left Shift (LS), Shift and Ctrl lean");
         Need(Pair(v[At("MoveLeft")],A,0) && Pair(v[At("MoveRight")],D,0) && Pair(v[At("B")],0x123,0x08) && Pair(v[At("Y")],0x121,0),"vehicle: A and D steer, H the lights, F gets out");
@@ -63,6 +81,14 @@ internal static class KeyContextChecks {
         var m = GameMenu.ContextTable(5);
         Need(Pair(m[At("LB")],Q,0x09) && Pair(m[At("RB")],E,0x06) && Enumerable.Range(0,foot.Length).All(i => i == At("LB") || i == At("RB") || Pair(m[i],foot[i][0],foot[i][1])),
             "menu: the tabs on Q (LB) and E (RB), the rest on foot's");
+        string kept = Environment.GetEnvironmentVariable("COROQ_MENU_TRIGGER_KEYS");
+        try {
+            Environment.SetEnvironmentVariable("COROQ_MENU_TRIGGER_KEYS",null);
+            var plain = GameMenu.ReadContextKeys("[keys.menu]" + (char)10 + "Y = \"" + GameMenu.KeyName(0x02) + "\"" + (char)10,GameMenu.Menus);
+            Need(Pair(plain[At("Y")],0x02,0) && Pair(plain[At("LT")],0x02,0) && Pair(plain[At("RT")],0x01,0),"menu, without COROQ_MENU_TRIGGER_KEYS: the triggers keep the mouse whatever a file says");
+            Environment.SetEnvironmentVariable("COROQ_MENU_TRIGGER_KEYS","1"); MenuTriggers(foot);
+        }
+        finally { Environment.SetEnvironmentVariable("COROQ_MENU_TRIGGER_KEYS",kept); }
         Need(KeyContextChecks.Same(GameMenu.ContextTable(4),foot) && KeyContextChecks.Same(GameMenu.ContextDefaults(0),GameMenu.DefaultKeys()),"passenger: on foot's keys");
         for (int c = 0; c < GameMenu.Contexts.Length; c++) {
             var t = GameMenu.ContextTable(c);
@@ -85,6 +111,20 @@ internal static class KeyContextChecks {
                 Need(Same(ind,placed),word + ": Indica default is the stock context table");
         }
         Need(GameMenu.QwertyLetter(0x22) == 'G' && GameMenu.KeyAtPlace(0x22) != 0,"G's place, the horn's and the gear's");
+    }
+
+    static void MenuTriggers(int[][] foot) {
+        var m = GameMenu.ContextTable(GameMenu.Menus);
+        Need(Pair(m[At("LT")],0x12C,0x02) && Pair(m[At("RT")],0x12D,0x01) && Enumerable.Range(0,foot.Length).All(i => (i >= At("LB") && i <= At("RT")) || Pair(m[i],foot[i][0],foot[i][1])),
+            "menu, COROQ_MENU_TRIGGER_KEYS=1: the triggers on Z (LT) and X (RT), the rest unchanged");
+        string nl = ((char)10).ToString();
+        int lt = GameMenu.KeyAtPlace(0x2C), rt = GameMenu.KeyAtPlace(0x2D);
+        var moved = GameMenu.ReadContextKeys("[keys.menu]" + nl + "Y = \"" + GameMenu.KeyName(lt) + "\"" + nl,GameMenu.Menus);
+        Need(Pair(moved[At("Y")],lt,0) && Pair(moved[At("LT")],0,0x02) && Pair(moved[At("RT")],rt,0x01),"menu: a key the player gave to another button leaves the trigger, as in the engine");
+        string text = GameMenu.WithContextKeys("",moved,GameMenu.Menus);
+        Need(Same(GameMenu.ReadContextKeys(text,GameMenu.Menus),moved) && GameMenu.WithContextKeys(text,moved,GameMenu.Menus) == text,"menu: written and read back the same: " + text);
+        var both = GameMenu.ReadContextKeys("[keys.menu]" + nl + "Y = \"" + GameMenu.KeyName(lt) + "\"" + nl + "LT = \"" + GameMenu.KeyName(lt) + "\"" + nl,GameMenu.Menus);
+        Need(Pair(both[At("LT")],lt,0),"menu: a trigger the player set stays as it is");
     }
 
     static void Sections() {
@@ -201,6 +241,30 @@ internal static class KeyContextChecks {
         } finally { Environment.SetEnvironmentVariable("COROQ_KEY_CONTEXTS",before); }
     }
 
+    static void Focus() {
+        string nl = ((char)10).ToString();
+        Func<string,int[]> read = text => GameMenu.ReadExtraKeys(text,0,"Focus");
+        Need(new[]{true,false}.All(on => Shell.ExtrasOf(0,on)[0] == "Focus") && Enumerable.Range(1,5).All(c => !Shell.ExtrasOf(c,true).Contains("Focus")),"Focus: on foot, first after the buttons");
+        foreach (string text in new[]{null,"","[keys]" + nl + "Y = \"T\"" + nl,"[keys.vehicle]" + nl + "MouseSteer = \"CapsLock\"" + nl})
+            Need(Pair(read(text),0x14,0),"Focus on Caps Lock: " + text);
+        foreach (string line in new[]{"Y = \"CapsLock\"","Walk = \"F, capslock\"","MouseSteer = \"CapsLock\"","Focus = \"\""})
+            Need(Pair(read("[keys]" + nl + line + nl),0,0),"Focus without a key: " + line);
+        Need(Pair(read("[keys.native]" + nl + "pressure = \"CapsLock\"" + nl),0,0) && Pair(read("[keys]" + nl + "focus = \"LAlt, T\"" + nl),0xA4,'T'),"Caps Lock left to the gauge, a key given kept");
+        int x = GameMenu.DefaultKeys()[At("X")][0];
+        int[][] after;
+        string given = Shell.WithExtraKey(null,0,"Focus",0,x,GameMenu.DefaultKeys(),out after);
+        Need(Pair(read(given),x,0) && after[At("X")][0] == 0x14,"X's key given to Focus: swapped");
+        Need(Pair(read(Shell.WithKeySwapped(null,0,null,0x14,x)),x,0) && Pair(read(Shell.WithKeySwapped(null,0,"Walk",0x14,0)),0,0),"Caps Lock given to a button or to Walk: Focus takes the key it had, or none");
+        foreach (string code in Locale.Codes) {
+            var texts = GameMenu.Texts(code);
+            foreach (string key in new[]{"bind.Focus","bind.Focus.help","search.bind.Focus"}) {
+                string said;
+                Need(texts.TryGetValue(key,out said) && !String.IsNullOrWhiteSpace(said) && (code == "en" || key == "bind.Focus" || said != GameMenu.Text("en",key)),code + ": " + key);
+            }
+            Need(texts["bind.Focus.help"].Contains("L3") && texts["bind.Focus.help"].Contains("R3"),code + ": both stick clicks named");
+        }
+    }
+
     static void Texts() {
         var keys = new[]{"menu.keys.context","menu.keys.context.help","search.menu.keys.context"}.Concat(GameMenu.Contexts.Select(c => "menu.keys.context." + c)).ToArray();
         foreach (string code in Locale.Codes) {
@@ -250,6 +314,11 @@ internal sealed partial class Shell {
                 need(chosen(1),"fr: the vehicle chosen");
                 need(key("RB",0,0x01) != null && key("RT",0,vehicle[Array.IndexOf(GameMenu.Actions,"RT")][0]) != null && key("A",0,0x20) != null && key("LT",0,0x02) == null,
                     "fr: the vehicle's keys shown");
+                need(key("LB",0,0x09) != null && key("LB",0,0x02) == null,"fr: Tab alone opens the vehicle's weapon wheel");
+                shell.demoGraphics.SetSwitch(GameMenu.RightClickKey,"off");
+                need(key("LB",0,0x02) != null && key("LB",1,0x09) != null,"fr: Right click free in vehicles off, the right button shown");
+                shell.demoGraphics.SetSwitch(GameMenu.RightClickKey,"on");
+                need(key("LB",0,0x09) != null,"fr: on again");
                 var layout = shell.RowNow("keys.layout");
                 need(layout.Labels.Length == 2 && layout.At == 0 && layout.Value == GameMenu.Tr(code,"menu.keys.layout.classic"),"fr: the layout row shows the Indica default on a fresh profile");
                 var second = key("RB",1,GameMenu.ParseKey("Q"));
@@ -316,6 +385,57 @@ internal sealed partial class Shell {
         }
     }
     static bool Pair(int[] keys,int first,int second) { return keys[0] == first && keys[1] == second; }
+
+    internal static void FocusKeyWindowChecks(string home) {
+        UiContext();
+        Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("keyContexts: " + what); };
+        const string id = "keys.Focus";
+        bool still = Motion.Still;
+        var variables = new[]{"COROQ_KEY_CONTEXTS","COROQ_KEY_BINDINGS"};
+        var before = variables.Select(Environment.GetEnvironmentVariable).ToArray();
+        int x = Array.IndexOf(GameMenu.Actions,"X");
+        try {
+            Motion.Still = true;
+            foreach (string variable in variables) Environment.SetEnvironmentVariable(variable,null);
+            foreach (string code in Locale.Codes) {
+                var shell = SettingsWindow(home,code);
+                Func<int,int,Button> key = (slot,vk) => LogicalAll<Button>(shell.RowDrawn(id).Control)
+                    .FirstOrDefault(b => NameOf(b) == GameMenu.Tr(code,"bind.Focus") + ", " + (slot + 1) + ", " + GameMenu.KeyLabel(code,vk));
+                var rows = shell.RowsShown("controls");
+                need(rows.IndexOf(id) == rows.IndexOf(MenuMap.KeyRows + GameMenu.Actions.Last()) + 1 && rows.IndexOf(MenuMap.KeyRows + "Sprint") == rows.IndexOf(id) + 1,code + ": Focus right after the buttons, before Sprint");
+                need(key(0,0x14) != null && key(1,0) != null && shell.RowSaid(id).Contains(GameMenu.Tr(code,"bind.Focus.help")),code + ": on Caps Lock, its help");
+                need(new[]{"special ability","l3 r3",GameMenu.Tr(code,"bind.Focus")}.All(asked => shell.SearchFor(asked).Contains(id)),code + ": found by its keywords");
+                if (code != "fr") continue;
+                key(0,0x14).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                need(shell.ExtraBinding && shell.bindSlot == 0,"fr: a key waited for");
+                shell.BindMousePressed('T');
+                need(key(0,'T') != null && GameMenu.SectionField(shell.demoMouse,"keys","Focus") == "T, ","fr: Focus's new key shown");
+                shell.bindAction = x; shell.bindSlot = 1;
+                shell.BindMousePressed('T');
+                need(Pair(shell.PadKeys()[x],GameMenu.DefaultKeys()[x][0],'T') && key(0,0) != null,"fr: its key given to X, swapped");
+                ((Button)shell.RowDrawn("keys.reset").Control).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                need(Pair(shell.PadKeys()[x],GameMenu.DefaultKeys()[x][0],GameMenu.DefaultKeys()[x][1]) && key(0,0x14) != null,"fr: every key at its default, Focus on Caps Lock again");
+                shell.RowChoose("keys.context",1);
+                need(shell.RowNow(id) == null,"fr: not listed in a vehicle");
+            }
+            string path = OverlayKey.PathIn(home);
+            Directory.CreateDirectory(home);
+            File.WriteAllText(path,"[keys]\nX = \"G\"\nFocus = \"T\"\nwalk = \"F\"\n[keys.vehicle]\nMouseSteer = \"H\"\n[mouse]\nenabled = false\n");
+            var real = ShellIn(home,new Preferences { onboarded = true, language = "en" });
+            real.ResetContextKeys();
+            string text = File.ReadAllText(path);
+            need(KeyContextChecks.Same(real.ContextKeys(),GameMenu.IndicaContext(0)) && Pair(GameMenu.ReadExtraKeys(text,0,"Focus"),0x14,0) && Pair(GameMenu.ReadExtraKeys(text,0,"Walk"),0,0),
+                "the file: on foot at its Indica defaults, Focus too and Walk cleared");
+            need(Pair(GameMenu.ReadExtraKeys(text,1,"MouseSteer"),'H',0) && GameMenu.SectionField(text,"mouse","enabled") == "false","the file: the vehicle's keys and the rest kept");
+            real.keyContext = 1;
+            real.ResetContextKeys();
+            need(Pair(GameMenu.ReadExtraKeys(File.ReadAllText(path),1,"MouseSteer"),0,0),"the file: the vehicle at its defaults, no key to steer with the mouse");
+            File.Delete(path);
+        } finally {
+            Motion.Still = still;
+            for (int n = 0; n < variables.Length; n++) Environment.SetEnvironmentVariable(variables[n],before[n]);
+        }
+    }
 
     internal static void PadContextWindowChecks(string home) {
         UiContext();

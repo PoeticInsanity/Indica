@@ -4,7 +4,7 @@
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use std::sync::{Arc, OnceLock};
 
-use coroq_shader::emit::mesh_fold;
+use coroq_shader::emit::{mesh_fold, was};
 
 use super::super::Shader;
 use super::HostPipeline;
@@ -19,8 +19,12 @@ static UNFOLDED: AtomicU64 = AtomicU64::new(0);
 pub(in crate::pipeline) fn feed_context(h: &mut blake3::Hasher) {
     if mesh_fold::active() {
         h.update(b"mesh groups in one wave");
-        h.update(mesh_fold::sources());
-        h.update(&CODE);
+        h.update(&was::digest(mesh_fold::sources()));
+        h.update(&was::digest(&CODE));
+        for switch in mesh_fold::extras() {
+            h.update(switch.as_bytes());
+            h.update(&[0]);
+        }
     }
 }
 
@@ -50,14 +54,14 @@ pub(super) fn unfolded(
     shaders: &[Arc<Shader>],
     build: impl FnOnce(&[Arc<Shader>]) -> Option<HostPipeline>,
 ) -> Option<HostPipeline> {
-    let plain: Vec<_> = shaders.iter().map(|s| if s.stage == "mesh" { again(s) } else { s.clone() }).collect();
+    let plain: Vec<_> = shaders.iter().map(|s| if s.stage == "mesh" { again(s, format!("{}.unfolded", s.hash)) } else { s.clone() }).collect();
     mesh_fold::without(|| build(&plain))
 }
 
-fn again(s: &Shader) -> Arc<Shader> {
+pub(super) fn again(s: &Shader, hash: String) -> Arc<Shader> {
     Arc::new(Shader {
         stage: s.stage,
-        hash: format!("{}.unfolded", s.hash),
+        hash,
         container: s.container.clone(),
         prune: s.prune.clone(),
         fp16: s.fp16,

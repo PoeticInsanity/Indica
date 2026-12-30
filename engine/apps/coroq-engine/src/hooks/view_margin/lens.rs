@@ -3,12 +3,15 @@
 
 use std::fmt;
 
+use coroq_hle::middle_image::SORTED_MOST;
+
 const OPENING: usize = 0x6D8;
 const SHAPE: usize = 0x6DC;
 const ASIDE: [usize; 2] = [0x6F8, 0x6FC];
+const SHAKEN: [usize; 2] = [0x708, 0x70C];
 const PERSPECTIVE: usize = 0x714;
 
-const MOST: f32 = 8.0;
+pub(super) const MOST: f32 = SORTED_MOST as f32;
 const WIDEST: f64 = 85.0;
 const OPENINGS: std::ops::RangeInclusive<f32> = 1.0..=160.0;
 
@@ -24,8 +27,11 @@ impl Margins {
     pub(super) const NONE: Margins = Margins { left: 0.0, right: 0.0, up: 0.0, down: 0.0 };
 
     pub(super) fn of(left: f32, right: f32, up: f32, down: f32) -> Margins {
-        let [left, right, up, down] =
-            [left, right, up, down].map(|degrees| if degrees.is_finite() { degrees.clamp(0.0, MOST) } else { 0.0 });
+        Margins::up_to(MOST, [left, right, up, down])
+    }
+
+    pub(super) fn up_to(most: f32, sides: [f32; 4]) -> Margins {
+        let [left, right, up, down] = sides.map(|degrees| if degrees.is_finite() { degrees.clamp(0.0, most) } else { 0.0 });
         Margins { left, right, up, down }
     }
 
@@ -71,9 +77,22 @@ impl Lens {
         }
     }
 
+    pub(super) unsafe fn counts_its_side_once(view: usize) {
+        for (aside, shaken) in ASIDE.into_iter().zip(SHAKEN) {
+            let [aside, shaken] = [aside, shaken].map(|at| (view + at) as *mut f32);
+            unsafe { shaken.write(shaken.read() + aside.read()) };
+            unsafe { aside.write(0.0) };
+        }
+    }
+
     pub(super) fn is_known(self) -> bool {
         let numbers = self.shape + self.aside[0] + self.aside[1];
         OPENINGS.contains(&self.opening) && self.shape > 0.0 && numbers.is_finite()
+    }
+
+    pub(super) fn scale(self) -> [f64; 2] {
+        let [left, right, up, down] = self.edges();
+        [2.0 / (left + right), 2.0 / (up + down)]
     }
 
     pub(super) fn edges(self) -> [f64; 4] {
@@ -81,6 +100,16 @@ impl Lens {
         let half_width = half_height * f64::from(self.shape);
         let [x, y] = self.aside.map(f64::from);
         [(1.0 - x) * half_width, (1.0 + x) * half_width, (1.0 + y) * half_height, (1.0 - y) * half_height]
+    }
+
+    pub(super) fn even(self) -> Lens {
+        let [left, right, up, down] = self.edges();
+        let (width, height) = (left.max(right), up.max(down));
+        Lens { opening: (2.0 * height.atan().to_degrees()) as f32, shape: (width / height) as f32, aside: [0.0; 2] }
+    }
+
+    pub(super) fn at_most(self) -> [f32; 4] {
+        self.edges().map(|edge| (WIDEST - edge.atan().to_degrees()).max(0.0) as f32)
     }
 
     pub(super) fn wider(self, by: Margins) -> Option<Lens> {
@@ -127,6 +156,27 @@ mod tests {
     }
 
     #[test]
+    fn made_even_it_sees_all_that_it_saw_as_far_on_both_sides() {
+        let lens = Lens { opening: 50.0, shape: 16.0 / 9.0, aside: [0.0; 2] };
+        assert!(edges(lens.even()).iter().zip(edges(lens)).all(|(even, own)| (even - own).abs() < 1e-4));
+        for by in [[21.0, 2.0, 3.0, 2.0], [2.0, 12.0, 0.0, 6.0], [4.0; 4]] {
+            let [left, right, up, down] = by;
+            let wider = edges(lens.wider(Margins::of(left, right, up, down)).expect("a view that is known"));
+            let even = edges(lens.wider(Margins::of(left, right, up, down)).expect("a view that is known").even());
+            assert!((even[0] - even[1]).abs() < 1e-4 && (even[2] - even[3]).abs() < 1e-4, "{even:?}");
+            assert!((even[0] - wider[0].max(wider[1])).abs() < 1e-4 && (even[2] - wider[2].max(wider[3])).abs() < 1e-4, "{even:?} {wider:?}");
+        }
+    }
+
+    #[test]
+    fn its_scale_is_the_one_of_the_projection_drawn_through() {
+        let lens = Lens { opening: 50.0, shape: 16.0 / 9.0, aside: [0.1, -0.2] };
+        let off = lens.scale().into_iter().zip([1.206_285, 2.144_507]).map(|(scale, drawn)| (scale - drawn).abs());
+        assert!(off.fold(0.0, f64::max) < 1e-5, "{:?}", lens.scale());
+        assert!(Lens { opening: 45.0, ..lens }.scale().into_iter().zip(lens.scale()).all(|(closer, scale)| closer > scale));
+    }
+
+    #[test]
     fn it_is_left_alone_without_a_margin_or_when_it_is_no_such_view() {
         let lens = Lens { opening: 50.0, shape: 1.78, aside: [0.0; 2] };
         assert_eq!(lens.wider(Margins::NONE), None);
@@ -146,8 +196,8 @@ mod tests {
     }
 
     #[test]
-    fn the_margins_asked_stay_between_nothing_and_eight_degrees() {
-        assert_eq!(Margins::of(-1.0, f32::NAN, 9.0, f32::INFINITY), Margins { left: 0.0, right: 0.0, up: 8.0, down: 0.0 });
+    fn the_margins_asked_stay_between_nothing_and_twenty_one_degrees() {
+        assert_eq!(Margins::of(-1.0, f32::NAN, 22.0, f32::INFINITY), Margins { left: 0.0, right: 0.0, up: 21.0, down: 0.0 });
         assert_eq!([degrees("4"), degrees(" 1, 2,3.5 ,0")], [Some([4.0; 4]), Some([1.0, 2.0, 3.5, 0.0])]);
         assert!(["", "on", "1,2", "1,2,3,4,5"].into_iter().all(|asked| degrees(asked).is_none()));
     }

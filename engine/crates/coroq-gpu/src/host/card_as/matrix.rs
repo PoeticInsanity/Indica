@@ -11,6 +11,7 @@ use crate::memory::{ballast, card_budget};
 use crate::platform;
 use crate::presentation::framegen::offer::{self, Tier};
 use crate::presentation::low_latency::Row;
+use crate::presentation::middle_image::{self, Start, Stopped};
 use crate::presentation::upscale::dlss;
 use crate::raytracing::structures::{self, Standing};
 
@@ -65,6 +66,7 @@ fn tier_word(tier: i32) -> String {
 
 fn decided(sheet: &Sheet) -> String {
     crate::host::install_warp_or_say_why();
+    let extra_frames = (middle_image::word(), middle_image::kept_out());
     let refusal = platform::graphics_on(true).err().map(|why| why.summary);
     let mut fields = vec![
         ("starts", refusal.is_none().to_string()),
@@ -98,7 +100,24 @@ fn decided(sheet: &Sheet) -> String {
     let said = capabilities::said(host);
     let shared = card_budget::share_pool();
     assert_eq!(said.contains("host copies SHARED"), shared, "{}: {said}", sheet.word);
-    assert!(!shared || vendor != vendor_profile::INTEL, "{}: {said}", sheet.word);
+    assert!(!shared, "{}: {said}", sheet.word);
+    let rays = standing == Standing::On;
+    let kept_out = match sheet.budget_mb {
+        6_656..8_192 | 10_752..12_288 if sheet.budget_mb <= sheet.own_mb => Some(Stopped::SettingsFillTheCard),
+        ..12288 if rays && vendor == vendor_profile::INTEL => Some(Stopped::RaysNeedMemory),
+        ..12288 if rays => Some(Stopped::RaysNotTried),
+        ..8192 => Some(Stopped::CardShort),
+        _ => None,
+    };
+    let chosen = (if kept_out.is_none() { "auto" } else { "0" }, kept_out);
+    assert_eq!(extra_frames, chosen, "{}: chosen before anything looked at the card's memory, in 4K as nothing says otherwise", sheet.word);
+    let left_to_the_card = Start { upscaler_by_card: true, ..Start::default() };
+    let (own, automatic) = (middle_image::upscaler_of_the_card(), dlss::automatic(rtx).to_ascii_lowercase());
+    assert_eq!(own.trim_end_matches("-4"), automatic, "{}: the upscaler it takes by itself", sheet.word);
+    assert_eq!(middle_image::upscales_apart(left_to_the_card), middle_image::unsupported(own), "{}: {own}", sheet.word);
+    let rebuilt = middle_image::regenerates(Start { regenerates: true, ..Start::default() });
+    assert_eq!(rebuilt, crate::pipeline::is_rdna4(sheet.vendor, sheet.device), "{}: Ray Regeneration", sheet.word);
+    assert_eq!(middle_image::fsr4_by_itself(), rebuilt, "{}: FSR 4 with FSR left to Auto", sheet.word);
 
     println!("\n{SAID}{said}");
     println!("{SAID}{}", vendor_profile::line(vendor_profile::card(), |_| None));

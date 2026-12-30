@@ -113,7 +113,7 @@ internal sealed partial class Shell {
         try { SyncNeeds(SyncRefused(() => full.Save(home,"launcher")) == "graphicsUnwritable","a file that cannot be replaced: said"); }
         finally { File.SetAttributes(path,FileAttributes.Normal); }
         SyncKept(path,SyncText,"after a write that failed");
-        SyncNeeds(Directory.GetFiles(home,".coroq-*").Length == 0,"nothing left behind by a write that failed");
+        SyncNeeds(Directory.GetFiles(home,".indica-*").Length == 0,"nothing left behind by a write that failed");
         full.Save(home,"launcher");
         SyncNeeds(GraphicsSettings.LoadFile(path).Upscaler == "dlss","the same change again, written");
     }

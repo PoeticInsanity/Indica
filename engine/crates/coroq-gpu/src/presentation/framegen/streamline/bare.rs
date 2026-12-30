@@ -14,6 +14,7 @@ use windows::Win32::Graphics::Dxgi::Common::{DXGI_FORMAT, DXGI_FORMAT_R8G8B8A8_U
 use crate::host::{HostList, transition};
 use crate::presentation::display::Layout;
 use crate::presentation::framegen::hudless;
+use crate::presentation::planes::Filter;
 
 pub(super) const UI_FORMAT: DXGI_FORMAT = DXGI_FORMAT_R8G8B8A8_UNORM;
 
@@ -80,7 +81,7 @@ pub(super) struct Drawn {
     pub(super) ui: Option<Arc<Texture>>,
     pub(super) format: DXGI_FORMAT,
     pub(super) size: [u32; 2],
-    _copy: Option<Arc<hudless::Picture>>,
+    pub(super) copy: Option<Arc<hudless::Picture>>,
 }
 
 static DRAWN: Mutex<Option<Option<Drawn>>> = Mutex::new(None);
@@ -171,6 +172,7 @@ pub(crate) fn draw(
     format: DXGI_FORMAT,
     scene: &ID3D12Resource,
     scene_format: DXGI_FORMAT,
+    filter: Option<Filter>,
     whole: bool,
     one_plane: bool,
     copy: Option<Arc<hudless::Picture>>,
@@ -195,7 +197,7 @@ pub(crate) fn draw(
                     list.ResourceBarrier(&[transition(from, hudless::REST, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE)]);
                 }
                 crate::presentation::planes::bars(host, list, &target.texture, layout);
-                let drawn = crate::presentation::planes::record(host, list, &target.texture, layout, format, from, scene_format, false);
+                let drawn = crate::presentation::planes::record_scene(host, list, &target.texture, (layout, format), (from, scene_format), filter);
                 if source == Source::Copy {
                     list.ResourceBarrier(&[transition(from, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, hudless::REST)]);
                 }
@@ -243,7 +245,7 @@ pub(crate) fn draw(
     let ui = (source != Source::Copy && !panel && ui_on())
         .then(|| ui_alone(host, copy_list, size, most, interface))
         .flatten();
-    *held(&DRAWN) = Some(Some(Drawn { hudless: target, ui, format, size, _copy: copy }));
+    *held(&DRAWN) = Some(Some(Drawn { hudless: target, ui, format, size, copy }));
 }
 
 fn ui_alone(

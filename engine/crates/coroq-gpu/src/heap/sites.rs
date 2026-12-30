@@ -504,7 +504,7 @@ mod tests {
     #[test]
     fn only_a_file_s_name_turns_it_on() {
         let asked = |v: &str| file(Some(v.into())).is_some();
-        assert!(asked("D:/sites.txt"));
+        assert!(asked("C:/sites.txt"));
         assert!(!asked("") && !asked("0") && file(None).is_none());
         assert_eq!(of_process("a.sites".into(), None), "a.sites");
         assert_eq!(of_process("a.sites".into(), Some(12)), "a.sites.12", "a preparation has several processes");

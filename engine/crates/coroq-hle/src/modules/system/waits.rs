@@ -6,9 +6,11 @@
 use crate::{HleModule, hle_export, runtime};
 use coroq_gpu::diag::{frame_chain, turns::Turns};
 use std::sync::LazyLock;
+use std::time::Instant;
 use windows_sys::Win32::Foundation::{HANDLE, WAIT_TIMEOUT};
 use windows_sys::Win32::System::Threading;
 
+mod pages;
 mod precise;
 mod probe;
 pub(crate) mod spin_floor;
@@ -36,12 +38,19 @@ extern "system" fn sleep_for_caller(ms: u32, caller: usize) {
     let place = runtime::main_image()
         .and_then(|base| caller.checked_sub(base))
         .unwrap_or(0);
+    let no_page = pages::none_free(place).then(Instant::now);
     coroq_gpu::diag::frame_waits::time_guest_sleep(place, ms, || {
         if !precise::wanted(place, ms) || !precise::sleep(ms) {
             unsafe { Threading::Sleep(ms) }
         }
     });
-    frame_chain::passed(slept, frame_chain::Kind::Sleep);
+    match no_page {
+        Some(from) => {
+            frame_chain::passed(slept, frame_chain::Kind::NoPage);
+            pages::slept(from.elapsed());
+        }
+        None => frame_chain::passed(slept, frame_chain::Kind::Sleep),
+    }
 }
 
 #[inline]

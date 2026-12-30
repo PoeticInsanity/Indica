@@ -6,12 +6,15 @@ use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
 use coroq_shader::emit::emulated::{self as forms, Form, Forms};
+use coroq_shader::emit::was;
 use windows::Win32::Graphics::Direct3D12::*;
 
 use super::super::container_bytes::ContainerBytes;
 use super::super::translator::{self, Translator};
 use super::{GraphicsState, HostPipeline, Leases, Refusal, Shader, depth_bias, mesh_raster};
 use crate::host::{Host, host};
+
+pub(in crate::pipeline) mod lists;
 
 const MESH_SWITCH: &str = "COROQ_MESH_EMULATION";
 const WEIGHTS_SWITCH: &str = "COROQ_BARYCENTRICS_FALLBACK";
@@ -88,12 +91,17 @@ pub(crate) fn lacks(host: &Host) -> Lacks {
     })
 }
 
+pub(in crate::pipeline) fn stands_in() -> bool {
+    [MESH_SWITCH, WEIGHTS_SWITCH].iter().any(|name| std::env::var_os(name).is_some())
+        || host().map(lacks).is_some_and(Lacks::any)
+}
+
 pub(in crate::pipeline) fn feed_context(h: &mut blake3::Hasher) {
     let Some(lacks) = host().map(lacks).filter(|lacks| lacks.any()) else { return };
     h.update(b"forms for cards without mesh shaders or barycentrics\0");
     h.update(&[u8::from(lacks.meshes), u8::from(lacks.weights)]);
-    h.update(forms::sources());
-    h.update(&super::super::code_digest::EMULATED);
+    h.update(&was::digest(forms::sources()));
+    h.update(&was::digest(&super::super::code_digest::EMULATED));
 }
 
 fn lock<T>(cell: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -240,7 +248,7 @@ pub(super) fn pipeline_without(
     if of_a_group.is_none() {
         return Some(made(g));
     }
-    Some(made(&without_mesh(g)).map(|p| HostPipeline { mesh: true, emulated: of_a_group, ..p }))
+    Some(made(&without_mesh(g)).map(|p| HostPipeline { mesh: true, emulated: of_a_group, other_form: None, ..p }))
 }
 
 fn without_mesh(g: &GraphicsState) -> GraphicsState {

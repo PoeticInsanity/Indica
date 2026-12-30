@@ -6,17 +6,8 @@ use std::collections::BTreeSet;
 use super::container::SigElement;
 
 pub(crate) fn interp_rows() -> bool {
-    #[cfg(test)]
-    if let Some(on) = TEST_INTERP_ROWS.get() {
-        return on;
-    }
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| std::env::var_os("COROQ_INTERP_ROWS").is_none_or(|v| v.to_str().map(str::trim) != Some("0")))
-}
-
-#[cfg(test)]
-thread_local! {
-    pub(crate) static TEST_INTERP_ROWS: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
 }
 
 pub(crate) fn packs(kind: u8) -> bool {

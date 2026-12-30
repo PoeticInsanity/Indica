@@ -4,11 +4,16 @@
 use super::*;
 use super::deferred::{Deferred, Step};
 
+pub(super) mod unread;
+
+#[cfg(feature = "diagnostics")]
 pub(super) static MESH_GROUPS: [std::sync::atomic::AtomicU64; 2] = [const { std::sync::atomic::AtomicU64::new(0) }; 2];
 
+#[cfg(feature = "diagnostics")]
 pub(super) static BUDGET_SPENT: [std::sync::atomic::AtomicU64; 2] = [const { std::sync::atomic::AtomicU64::new(0) }; 2];
 
 const WATCHED: std::ops::Range<usize> = 10..64;
+const READ_BACK: bool = cfg!(feature = "diagnostics");
 
 pub(super) type Watched = Vec<(String, &'static str)>;
 
@@ -22,7 +27,26 @@ fn place_of(watched: &mut Watched, program: &str, phase: &'static str) -> u32 {
     (WATCHED.start + place) as u32
 }
 
+#[cfg(feature = "diagnostics")]
 pub(super) static CLAMP_NOTES: [std::sync::atomic::AtomicU64; 2] = [const { std::sync::atomic::AtomicU64::new(0) }; 2];
+
+#[cfg(feature = "diagnostics")]
+unsafe fn note_what_was_spent(words: *const u32) {
+    let word = |k: usize| u64::from(unsafe { words.add(k).read_volatile() });
+    MESH_GROUPS[0].fetch_max(word(1), Ordering::Relaxed);
+    MESH_GROUPS[1].fetch_add(word(2), Ordering::Relaxed);
+    BUDGET_SPENT[0].fetch_max(word(0), Ordering::Relaxed);
+    if word(0) >= 1 << 27 {
+        BUDGET_SPENT[1].fetch_add(1, Ordering::Relaxed);
+    }
+    for (k, note) in CLAMP_NOTES.iter().enumerate() {
+        note.fetch_add(word(5 + k), Ordering::Relaxed);
+    }
+    let asked = &crate::submission::indirect::EXEMPT_ASKED;
+    asked[0].fetch_add(word(7), Ordering::Relaxed);
+    asked[1].fetch_max(word(8), Ordering::Relaxed);
+    asked[2].fetch_max(word(9), Ordering::Relaxed);
+}
 
 impl HostList {
     pub(crate) fn budget(&self) -> Option<u64> {
@@ -38,36 +62,35 @@ impl HostList {
         if !deferred.budget_zeroed {
             deferred.budget_zeroed = true;
             let at = *data;
-            deferred.copies.push(Step::Host(Box::new(move || unsafe {
-                let words = at as *mut u32;
-                let (largest, all) = (words.add(1).read_volatile(), words.add(2).read_volatile());
-                MESH_GROUPS[0].fetch_max(u64::from(largest), Ordering::Relaxed);
-                MESH_GROUPS[1].fetch_add(u64::from(all), Ordering::Relaxed);
-                let spent = u64::from(words.read_volatile());
-                BUDGET_SPENT[0].fetch_max(spent, Ordering::Relaxed);
-                if spent >= 1 << 27 {
-                    BUDGET_SPENT[1].fetch_add(1, Ordering::Relaxed);
-                }
-                for (k, note) in CLAMP_NOTES.iter().enumerate() {
-                    note.fetch_add(u64::from(words.add(5 + k).read_volatile()), Ordering::Relaxed);
-                }
-                #[cfg(feature = "diagnostics")]
-                {
-                    let asked = &crate::submission::indirect::EXEMPT_ASKED;
-                    asked[0].fetch_add(u64::from(words.add(7).read_volatile()), Ordering::Relaxed);
-                    asked[1].fetch_max(u64::from(words.add(8).read_volatile()), Ordering::Relaxed);
-                    asked[2].fetch_max(u64::from(words.add(9).read_volatile()), Ordering::Relaxed);
-                }
-                for k in 0..10 {
-                    words.add(k).write_volatile(0);
-                }
-            })));
+            if READ_BACK || card.is_none() {
+                deferred.copies.push(Step::Host(Box::new(move || unsafe {
+                    let words = at as *mut u32;
+                    #[cfg(feature = "diagnostics")]
+                    note_what_was_spent(words);
+                    for k in 0..WATCHED.start {
+                        words.add(k).write_volatile(0);
+                    }
+                })));
+            }
+            let bound = deferred.budget_unread;
             drop(deferred);
             if let Some(card) = card {
-                self.zero_card_budget(card);
+                self.zero_card_budget(card, bound);
             }
         }
         Some(unsafe { card.unwrap_or(buffer).GetGPUVirtualAddress() })
+    }
+
+    pub(crate) fn budget_nobody_reads(&self) -> Option<u64> {
+        if READ_BACK || !unread::on() {
+            return self.budget();
+        }
+        let Some(card) = self.card_budget.get_or_init(|| self.make_card_budget()) else { return self.budget() };
+        let mut deferred = self.deferred();
+        if !deferred.budget_zeroed && !std::mem::replace(&mut deferred.budget_unread, true) {
+            unread::spared();
+        }
+        Some(unsafe { card.GetGPUVirtualAddress() })
     }
 
     pub(crate) fn watched_place(&self, program: &str, phase: &'static str) -> Option<u32> {
@@ -102,8 +125,10 @@ impl HostList {
         Some(buffer)
     }
 
-    fn zero_card_budget(&self, card: &ID3D12Resource) {
-        self.zero_words(card, 0..WATCHED.start, D3D12_RESOURCE_STATE_COMMON);
+    fn zero_card_budget(&self, card: &ID3D12Resource, bound: bool) {
+        unread::zeroed(bound);
+        let before = if bound { D3D12_RESOURCE_STATE_UNORDERED_ACCESS } else { D3D12_RESOURCE_STATE_COMMON };
+        self.zero_words(card, 0..WATCHED.start, before);
     }
 
     fn zero_words(&self, card: &ID3D12Resource, words: std::ops::Range<usize>, before: D3D12_RESOURCE_STATES) {
@@ -122,7 +147,8 @@ impl HostList {
         let words = match &*self.deferred() {
             Deferred { budget_zeroed: false, .. } => return,
             Deferred { watched: Some(_), .. } => WATCHED.end,
-            _ => WATCHED.start,
+            _ if READ_BACK => WATCHED.start,
+            _ => 0,
         };
         let (Some(Some(card)), Some(Some((mapped, _)))) =
             (self.card_budget.get(), self.budget.get())
@@ -130,6 +156,12 @@ impl HostList {
             return;
         };
         let (card, mapped) = (card.clone(), mapped.clone());
+        if words == 0 {
+            self.list.call(move |l| unsafe {
+                l.ResourceBarrier(&[transition(&card, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COMMON)]);
+            });
+            return;
+        }
         self.list.call(move |l| unsafe {
             l.ResourceBarrier(&[transition(&card, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COPY_SOURCE)]);
             l.CopyBufferRegion(&mapped, 0, &card, 0, words as u64 * 4);

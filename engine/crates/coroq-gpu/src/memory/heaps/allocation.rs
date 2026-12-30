@@ -211,10 +211,10 @@ fn grow(
             }
         }
     }
+    size = demand::copies(kind, size);
     if kind.in_card_upload() && !crate::host::gpu_upload::card_room(size) {
         return None;
     }
-    size = demand::copies(kind, size);
     if kind == Kind::PcTiles {
         let [wanted, least] = demand::tiles(len);
         match crate::memory::commit::room().pc_block(wanted, least, demand::instead(wanted)) {
@@ -287,14 +287,8 @@ pub(super) fn upload_heap_size(left: bool) -> u64 {
     mapped_heap_size(Kind::Upload, || crate::memory::commit::compact::small_heaps() || full_card::small_heaps(left))
 }
 
-pub(super) fn make_heap(
-    device: &ID3D12Device,
-    kind: Kind,
-    size: u64,
-    activity: Option<&activity::Activity>,
-    name: &'static str,
-) -> Result<ID3D12Heap, Option<windows::core::HRESULT>> {
-    let desc = D3D12_HEAP_DESC {
+pub(super) fn desc(device: &ID3D12Device, kind: Kind, size: u64) -> Option<D3D12_HEAP_DESC> {
+    Some(D3D12_HEAP_DESC {
         SizeInBytes: size,
         Properties: match kind {
             Kind::Card | Kind::CardTilesFixed | Kind::CardGeometryTiles | Kind::CardTextureTiles => D3D12_HEAP_PROPERTIES {
@@ -313,7 +307,7 @@ pub(super) fn make_heap(
                 ..Default::default()
             },
             Kind::PcTiles => pc_tiles_heap(),
-            Kind::CardWindow => return Err(None),
+            Kind::CardWindow => return None,
         },
         Alignment: 0,
         Flags: if kind == Kind::CardTextureTiles {
@@ -321,14 +315,27 @@ pub(super) fn make_heap(
         } else {
             D3D12_HEAP_FLAG_ALLOW_ONLY_BUFFERS
         },
-    };
+    })
+}
+
+pub(super) fn make_heap(
+    device: &ID3D12Device,
+    kind: Kind,
+    size: u64,
+    activity: Option<&activity::Activity>,
+    name: &'static str,
+) -> Result<ID3D12Heap, Option<windows::core::HRESULT>> {
+    let desc = desc(device, kind, size).ok_or(None)?;
     let mut heap: Option<ID3D12Heap> = None;
     let started = crate::host::create_times::start();
     let made = activity::creation(activity, || {
         heap = if kind == Kind::Card { super::later::heap(device, &desc) } else { None };
+        heap = heap.take().or_else(|| super::later::apart(device, &desc));
         if heap.is_some() { Ok(()) } else { unsafe { device.CreateHeap(&desc, &mut heap) } }
     });
-    crate::host::create_times::end(crate::host::create_times::Kind::CopiesHeap, started);
+    if let Some(started) = started {
+        crate::host::create_times::heap(started, size, kind.place());
+    }
     let heap = match (made, heap) {
         (Ok(()), Some(heap)) => heap,
         (made, _) => return Err(made.err().map(|e| e.code())),

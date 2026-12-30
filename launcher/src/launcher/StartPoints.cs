@@ -122,11 +122,6 @@ internal static class StartPoints {
             throw;
         }
     }
-    static void Say(string line) { if (Diagnostics.Enabled) Diagnostics.LauncherLog(LogFiles.Folder,line); }
-    static void Move(string from,string to,int most = Int32.MaxValue) {
-        try { Updater.Retry(from,() => Directory.Move(from,to),most); }
-        catch (Updater.LockedFile e) { throw new Problem(KeptVersion.HeldFile,e.File); }
-    }
     internal static void Fill(StartPoint point,string archive,PlayerProfile into,Preferences p,string settingsFrom,string build,Func<bool> held,Action<string> say = null) {
         if (held()) throw new Problem("savesHeld");
         if (into.kind != PlayerProfiles.Start) throw new Problem("unsafePath");
@@ -154,15 +149,15 @@ internal static class StartPoints {
                 Archives.Write(data,history,build,"beforeStart",null);
                 Archives.Prune(history,p);
             }
-            if (Directory.Exists(data)) { Move(data,aside,Updater.JournalTries); safe = false; }
+            if (Directory.Exists(data)) { Files.MoveFolder(data,aside,Updater.JournalTries); safe = false; }
             try {
                 if (held()) throw new Problem("savesHeld");
-                Move(staged,data,Updater.JournalTries);
+                Files.MoveFolder(staged,data,Updater.JournalTries);
                 safe = true;
-            } catch { if (!safe) { Move(aside,data); safe = true; } throw; }
+            } catch { if (!safe) { Files.MoveFolder(aside,data); safe = true; } throw; }
         } finally {
             if (safe) try { Files.RemoveTree(stage); } catch (Exception e) { if (!(e is IOException || e is UnauthorizedAccessException || e is Problem)) throw; }
-            else (say ?? Say)("Saves: putting those of \"" + into.name + "\" back in " + data + " failed; they are kept in " + aside);
+            else (say ?? SaveFiles.Say)("Saves: putting those of \"" + into.name + "\" back in " + data + " failed; they are kept in " + aside);
         }
     }
     static void TakeSaves(string from,string dest,string only = null) {

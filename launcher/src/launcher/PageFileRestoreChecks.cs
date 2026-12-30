@@ -14,7 +14,7 @@ internal static class PageFileRestoreChecks {
     }
 
     internal static void Run(string home) {
-        var files = new[]{@"C:\pagefile.sys 4096 4096",@"D:\pagefile.sys 1024 1024"};
+        var files = new[]{@"C:\pagefile.sys 4096 4096",@"E:\pagefile.sys 1024 1024"};
         var managed = new[]{@"?:\pagefile.sys"};
         var mixed = new[]{@"C:\pagefile.sys 0 0",files[1]};
         Func<string[],long?> low = entries => 12L << 30;
@@ -24,8 +24,8 @@ internal static class PageFileRestoreChecks {
             var start = WindowsPowerShell.StartInfo(program,args);
             Need(start.UseShellExecute && start.Verb == "runas" && start.WorkingDirectory == Environment.SystemDirectory
                 && start.FileName == Path.Combine(Environment.SystemDirectory,@"WindowsPowerShell\v1.0\powershell.exe"),"system elevation");
-            string command = WindowsPowerShell.Decoded(args);
-            Need(args.StartsWith("-NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand ",StringComparison.Ordinal)
+            string command = DefenderChecks.Command(args);
+            Need(command == PageFileRestore.Command && start.WindowStyle == System.Diagnostics.ProcessWindowStyle.Normal
                 && command.Contains("Get-CimInstance -ClassName Win32_ComputerSystem")
                 && command.Contains("Set-CimInstance -InputObject $pc -Property @{AutomaticManagedPagefile = $true}")
                 && command.Contains("Get-CimInstance -ClassName Win32_PageFileSetting")
@@ -46,13 +46,13 @@ internal static class PageFileRestoreChecks {
         Need(PageFileRestore.Notice(new[]{files[0]},false,low(null)) == PageFileNotice.Fixed,"small fixed file under pressure");
         Need(PageFileRestore.Notice(files,true,low(null)) == PageFileNotice.Fixed,"fixed again after a restore");
         foreach (var entries in new[]{null,managed,mixed,new[]{@"C:\pagefile.sys 0 0"},
-            new[]{@"D:\pagefile.sys"},new[]{@"D:\pagefile.sys 0 4096"},new[]{"bad"}}) {
+            new[]{@"C:\pagefile.sys"},new[]{@"C:\pagefile.sys 0 4096"},new[]{"bad"}}) {
             Need(PageFileRestore.Notice(entries,false,low(entries)) == PageFileNotice.None,"no size chosen by the player");
             Need(PageFileRestore.Restore(() => entries,succeed,low) == PageFileResult.Unchanged,"stale button");
         }
         Need(calls == 0,"no implicit elevation");
         int reads = 0;
-        foreach (var entries in new[]{new string[0],new[]{""},new[]{@"D:\pagefile.sys 16 32"}}) {
+        foreach (var entries in new[]{new string[0],new[]{""},new[]{@"C:\pagefile.sys 16 32"}}) {
             Need(PageFileRestore.Notice(entries,false,low(entries)) == PageFileNotice.Fixed
                 && PageFileRestore.Notice(entries,false,CommitAdvice.SessionBytes) == PageFileNotice.None,"no paging file, or a range: said when memory is short");
             reads = calls = 0;
@@ -70,11 +70,25 @@ internal static class PageFileRestoreChecks {
             reads = 0;
             Need(PageFileRestore.Restore(() => ++reads == 1 ? files : after,succeed,low) == PageFileResult.Failed,"unverified result");
         }
-        foreach (var after in new[]{managed,new[]{@"C:\pagefile.sys 0 0",@"D:\pagefile.sys 0 0"}}) {
+        foreach (var after in new[]{managed,new[]{@"C:\pagefile.sys 0 0",@"E:\pagefile.sys 0 0"}}) {
             reads = calls = 0;
             Need(PageFileRestore.Restore(() => ++reads == 1 ? files : after,succeed,low) == PageFileResult.Verified
                 && reads == 2 && calls == 1 && PageFileRestore.Notice(after,true,null) == PageFileNotice.Restart,"verified restart");
         }
+        const string set = "function Set-CimInstance { param($InputObject,$Property) foreach ($key in $Property.Keys) { $InputObject.$key = $Property[$key] }; 'set ' + (($Property.Keys | Sort-Object) -join ' ') }; ";
+        Action<string,string,string,int,string> played = (what,pc,change,code,lines) => {
+            string said;
+            int got = DefenderChecks.Played("function Get-CimInstance { param($ClassName) if ($ClassName -eq 'Win32_ComputerSystem') { $script:onePc } else { $script:someFiles } }; "
+                + "$script:onePc = [pscustomobject]@{AutomaticManagedPagefile = " + pc + "; " + change + PageFileRestore.Command,out said);
+            Need(got == code && String.Join(", ",said.Split(new[]{'\r','\n'},StringSplitOptions.RemoveEmptyEntries)) == lines,what + ": PowerShell ended with " + got + ", " + said);
+        };
+        const string two = "$false}; $script:someFiles = @([pscustomobject]@{InitialSize = 4096; MaximumSize = 4096},[pscustomobject]@{InitialSize = 1024; MaximumSize = 2048})";
+        played("two fixed files given back",two,set,0,"set AutomaticManagedPagefile, set InitialSize MaximumSize, set InitialSize MaximumSize");
+        played("no paging file at all","$false}; $script:someFiles = @()",set,0,"set AutomaticManagedPagefile");
+        played("already managed by Windows","$true}; $script:someFiles = @()",set,2,"");
+        played("a file whose size Windows chooses","$false}; $script:someFiles = @([pscustomobject]@{InitialSize = 0; MaximumSize = 0})",set,2,"");
+        played("a change that Windows refuses",two,"function Set-CimInstance { throw 'refused' }; ",1,"");
+        played("a change that does nothing",two,"function Set-CimInstance { }; ",3,"");
         Shell.PageFileWindowChecks(home,Need);
         Environment.SetEnvironmentVariable(CommitAdvice.HeadroomSwitch,"0");
         try {

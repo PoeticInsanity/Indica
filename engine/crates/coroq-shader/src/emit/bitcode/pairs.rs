@@ -52,18 +52,6 @@ fn regional_ballot_words() -> bool {
     *ENABLED.get_or_init(|| std::env::var("COROQ_PAIRS_BALLOT_REGION").as_deref().map(str::trim) != Ok("0"))
 }
 
-#[cfg(test)]
-thread_local! {
-    pub(crate) static TEST_SECOND_STORES_OFF: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-}
-
-fn second_stores_off() -> bool {
-    #[cfg(test)]
-    if TEST_SECOND_STORES_OFF.get() {
-        return true;
-    }
-    false
-}
 const MEETING: Why = "lane pairs: a group barrier inside a per-lane branch";
 const OTHER_MEMORY: Why = "lane pairs: a write to memory other than the thread group's";
 const ORDER_IN_REGION: Why = "lane pairs: a per-lane branch that reads and writes group memory";
@@ -148,6 +136,7 @@ struct Pairing<'m> {
     map: HashMap<u32, [V; 2]>,
     ballots: HashMap<u32, [V; 2]>,
     later: Vec<(u32, usize)>,
+    exact: HashSet<u32>,
     lane: [V; 2],
     flat: [V; 2],
 }
@@ -409,6 +398,7 @@ impl Module {
         let flat_b = self.make(&mut pro, i32t, Op::Bin(Bin::Add, flat_a, k32));
 
         let joins = join.values().copied().collect();
+        let exact = if crate::emit::was::held() { HashSet::new() } else { self.exact_fp.iter().copied().collect() };
         let mut p = Pairing {
             m: self,
             var,
@@ -418,6 +408,7 @@ impl Module {
             map: HashMap::new(),
             ballots: HashMap::new(),
             later: Vec::new(),
+            exact,
             lane: [lane_a, lane_b],
             flat: [flat_a, flat_b],
         };
@@ -481,7 +472,7 @@ impl Module {
         }
     }
 
-    fn effect(&self, i: u32) -> bool {
+    pub(super) fn effect(&self, i: u32) -> bool {
         match &self.insts[i as usize].op {
             Op::Store(..) | Op::AtomicRmw(..) | Op::CmpXchg(..) => true,
             Op::Call(f, _) => super::opt::effect(&self.funcs[*f as usize]) == super::opt::Effect::Writes,
@@ -573,6 +564,14 @@ impl Pairing<'_> {
         }
     }
 
+    fn again(&mut self, out: &mut Vec<u32>, i: u32, ty: Ty, op: Op) -> V {
+        let second = self.m.make(out, ty, op);
+        if self.exact.contains(&i) {
+            self.m.keep_exact(second);
+        }
+        second
+    }
+
     fn block(&mut self, b: usize, mut out: Vec<u32>) -> Result<(), Why> {
         if !self.joins.contains(&b) {
             let mut phis = Vec::new();
@@ -629,11 +628,8 @@ impl Pairing<'_> {
                     continue;
                 }
                 let inst = self.m.insts[i as usize].clone();
-                if matches!(inst.op, Op::Store(..)) && second_stores_off() {
-                    continue;
-                }
                 let mut body = std::mem::take(&mut self.m.blocks[cx].body);
-                local.insert(i, self.m.make(&mut body, inst.ty, inst.op));
+                local.insert(i, self.again(&mut body, i, inst.ty, inst.op));
                 self.m.blocks[cx].body = body;
             }
         }
@@ -721,11 +717,10 @@ impl Pairing<'_> {
         if let (Some(code @ WAVE_IS_FIRST_LANE..=WAVE_PREFIX_OP), Op::Call(f, args)) = (code, &inst.op) {
             return self.wave_op(i, code, *f, args, inst.ty, out);
         }
-        let store = matches!(inst.op, Op::Store(..));
         let (mut a, mut b) = (inst.op.clone(), inst.op);
         map_operands(&mut a, |v| *v = self.at(*v, 0));
         map_operands(&mut b, |v| *v = self.at(*v, 1));
-        let twice = !(store && second_stores_off()) && (self.m.effect(i) || {
+        let twice = self.m.effect(i) || {
             let mut differ = false;
             let mut second = Vec::new();
             for_each_operand(&b, |v| second.push(v));
@@ -735,11 +730,11 @@ impl Pairing<'_> {
                 k += 1;
             });
             differ
-        });
+        };
         self.m.insts[i as usize].op = a;
         out.push(i);
         if twice {
-            let second = self.m.make(out, inst.ty, b);
+            let second = self.again(out, i, inst.ty, b);
             self.map.insert(i, [V::Inst(i), second]);
         }
         Ok(())

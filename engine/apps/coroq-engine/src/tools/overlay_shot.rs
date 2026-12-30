@@ -8,11 +8,11 @@ use coroq_hle::overlay_shot::{self, Film, Output, Panel, Shot, Sign, Stage, Stat
 use coroq_hle::settings;
 
 const USAGE: &str = "coroq-engine overlay-shot --background <picture> --out <png> [--size 1920x1080] [--title-size 2560x1440] [--theme dark|light] \
-[--reduce-transparency] [--menu <page>] [--row <key>] [--keys down,right,...] [--type <text>] [--sound [<output that plays>][;<output that refuses>]] [--truekeys running|silent|aside] [--pad xbox|playstation|nintendo] [--card <family>] [--settings <graphics.json>] [--own <capabilities.json>] \
-[--panel simple|band|advanced] [--state generation|limit|processor|shaders|suspended|paused|full|unknown|wide|turned-off] [--corner 0-3] [--opened] [--dpi <n>] \
+[--reduce-transparency] [--menu <page>] [--row <key>] [--keys down,right,...] [--type <text>] [--sound [<output that plays>][;<output that refuses>]] [--truekeys running|silent|aside] [--flow start|next|lost|screen|queue|rays|shared|card|fed|limit|none|later|vsync|menu] [--pad xbox|playstation|nintendo] [--card <family>] [--settings <graphics.json>] [--own <capabilities.json>] \
+[--panel simple|band|advanced|rate] [--state generation|limit|processor|shaders|suspended|paused|full|unknown|wide|turned-off|extra|extra-kept|extra-generated|extra-wide|extra-aside|traced] [--corner 0-3] [--opened] [--dpi <n>] \
 [--bench loading|warm-up|asked|measure|ended|generated|incomplete] [--place <name>] [--notice <text>] [--sign <name>[,<name>...]] [--at <seconds>] \
 [--overlay <line;line>] [--output sdr|scrgb|hdr10] [--repeat <n>] [--language <code>] [--warp]
-       coroq-engine overlay-shot --cut [--size 1920x1080] [--card <family>] [--settings <graphics.json>] [--own <capabilities.json>] [--sound [<output that plays>][;<output that refuses>]] [--truekeys running|silent|aside] [--language <code>]
+       coroq-engine overlay-shot --cut [--size 1920x1080] [--card <family>] [--settings <graphics.json>] [--own <capabilities.json>] [--sound [<output that plays>][;<output that refuses>]] [--truekeys running|silent|aside] [--flow <what stops it>] [--language <code>]
        coroq-engine overlay-shot --background <picture> --film wait,f9,f9,f10,next,down,right,see,f10,... [--frames <n>] [--without-panel] [--late <frames>@<from frame>,...] [--keep <frame>,...] [--out <folder>] [--size 1920x1080] [--corner 0-3] [--dpi <n>] [--overlay <line;line>] [--warp]
        coroq-engine overlay-shot --splash --out <png> [--stage <name>] [--theme dark|light] [--language <code>] [--scale <factor>] [--at <seconds>] [--background <picture>]";
 
@@ -31,6 +31,7 @@ struct Asked {
     typed: String,
     sound: Option<String>,
     truekeys: Option<String>,
+    flow: Option<String>,
     pad: Option<String>,
     card: Option<String>,
     settings: Option<PathBuf>,
@@ -106,6 +107,7 @@ fn parse() -> Result<Asked, String> {
         typed: String::new(),
         sound: None,
         truekeys: None,
+        flow: None,
         pad: None,
         card: None,
         settings: None,
@@ -165,13 +167,15 @@ fn parse() -> Result<Asked, String> {
             "--type" => asked.typed = value()?,
             "--sound" => asked.sound = Some(value()?),
             "--truekeys" => asked.truekeys = Some(value()?),
+            "--flow" => asked.flow = Some(value()?),
             "--pad" => asked.pad = Some(value()?),
             "--panel" => {
                 asked.panel = match value()?.as_str() {
                     "simple" => Some(View::Simple),
                     "band" => Some(View::Band),
                     "advanced" => Some(View::Advanced),
-                    _ => return Err("--panel is simple, band or advanced".into()),
+                    "rate" => Some(View::Rate),
+                    _ => return Err("--panel is simple, band, advanced or rate".into()),
                 }
             }
             "--state" => {
@@ -364,6 +368,10 @@ pub(crate) fn main() -> ExitCode {
     }
     if let Some(state) = asked.truekeys.as_deref().filter(|&state| !settings::show_truekeys(state)) {
         eprintln!("Error: no state `{state}` of TrueKeys");
+        return ExitCode::from(1);
+    }
+    if let Some(stopped) = asked.flow.as_deref().filter(|&stopped| !settings::show_extra_image(stopped)) {
+        eprintln!("Error: nothing called `{stopped}` stops Indica Flow");
         return ExitCode::from(1);
     }
     overlay_shot::set_output(asked.title_size.unwrap_or(asked.size));

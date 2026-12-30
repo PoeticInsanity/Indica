@@ -5,6 +5,7 @@ use std::cell::{Cell, RefCell};
 
 use super::super::bitcode::emulated::Plan;
 use super::super::bitcode::{Attr, Bin, Cast, V, code, pred};
+use super::super::lower::with_helpers_waiting;
 use super::super::shader::{Shader, flags};
 use super::super::{HostShader, mesh_fold, translate as native};
 use super::{Form, corners_gs, elements, samples, translate, wants_corners};
@@ -25,6 +26,7 @@ thread_local! {
     static REFUSED: RefCell<Option<String>> = const { RefCell::new(None) };
     static ENDS: Cell<bool> = const { Cell::new(true) };
     static PLAN: RefCell<Option<Plan>> = const { RefCell::new(None) };
+    static LISTS: Cell<Option<Lists>> = const { Cell::new(None) };
 }
 
 const NO_END: &str = "a loop that no way out ends at each turn";
@@ -33,7 +35,12 @@ pub(super) fn settle_ahead(s: &mut Shader) {
     let Some(seed) = ALONE.get() else { return };
     if s.pixel {
         super::optimised(s);
-        PLAN.set(Some(s.m.plan_of_answers()));
+        let mut plan = s.m.plan_of_answers();
+        plan.lists = LISTS.get().is_some();
+        PLAN.set(Some(plan));
+        if LISTS.get() == Some(Lists::CutShort) {
+            s.m.end_lists_at_once();
+        }
     }
     if s.mesh.is_some() {
         let plan = s.m.plan_of_answers();
@@ -209,8 +216,36 @@ pub(super) fn alone(container: &[u8], form: Option<Form>, seed: u32) -> Result<H
     REFUSED.take().map_or_else(|| made.map_err(|e| e.to_string()), Err)
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Lists {
+    OfEachPixel,
+    WaitedFor,
+    CutShort,
+}
+
+impl Lists {
+    fn within<T>(self, f: impl FnOnce() -> T) -> T {
+        if self == Lists::WaitedFor { with_helpers_waiting(f) } else { f() }
+    }
+}
+
+pub fn has_lists(container: &[u8]) -> Result<bool, String> {
+    let made = |lists: Lists| lists.within(|| native(container)).map(|made| made.dxil).map_err(|e| e.to_string());
+    Ok(made(Lists::OfEachPixel)? != made(Lists::WaitedFor)?)
+}
+
+pub fn with_lists(container: &[u8], lists: Lists, seed: u32) -> Result<Drawable, String> {
+    LISTS.set(Some(lists));
+    let made = lists.within(|| alone(container, None, seed));
+    LISTS.set(None);
+    drawable(made?.dxil)
+}
+
 pub fn pixel(container: &[u8], without_weights: bool, seed: u32) -> Result<Drawable, String> {
-    let dxil = alone(container, without_weights.then_some(Form::Weights), seed)?.dxil;
+    drawable(alone(container, without_weights.then_some(Form::Weights), seed)?.dxil)
+}
+
+fn drawable(dxil: Vec<u8>) -> Result<Drawable, String> {
     let outputs = elements(&dxil, FourCC::OSG1).map_err(|e| e.to_string())?;
     let targets = outputs
         .iter()

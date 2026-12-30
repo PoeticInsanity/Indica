@@ -2,9 +2,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 mod abi;
+mod behind;
 mod frame_time;
 pub(crate) mod low_latency;
+mod middle;
 mod numbers;
+#[cfg(test)]
+pub(crate) mod on_card;
 mod said;
 
 use std::any::Any;
@@ -24,6 +28,14 @@ use windows::Win32::Graphics::Dxgi::{
 use windows::core::Interface;
 
 use crate::presentation::framegen::dlssfg;
+use behind::Place;
+pub(crate) use behind::paces;
+#[cfg(test)]
+pub(crate) use middle::{GENERATES_FOR_TEST, REFUSES_ONE_FOR_TEST};
+pub(crate) use middle::{
+    auto_does_without, before_present_middle, follows_the_middle, generated_with_the_middle, goes_with_the_middle,
+    may_take_the_middle, serves_the_middle, takes_the_middle,
+};
 
 struct Runtime {
     fg: abi::Fg,
@@ -76,6 +88,8 @@ struct Generation {
     seen: Seen,
     confirmed: super::confirmed::Tally,
     frame_time: frame_time::FrameTime,
+    middle: middle::Middle,
+    again: Again,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -88,14 +102,73 @@ enum Pause {
     Generating,
     Off,
     Menu,
+    Loading,
 }
 
 impl Pause {
-    const ALL: [Pause; 7] =
-        [Pause::None, Pause::NoInputs, Pause::Mismatch, Pause::Tagging, Pause::Generating, Pause::Off, Pause::Menu];
+    const ALL: [Pause; 8] = [
+        Pause::None,
+        Pause::NoInputs,
+        Pause::Mismatch,
+        Pause::Tagging,
+        Pause::Generating,
+        Pause::Off,
+        Pause::Menu,
+        Pause::Loading,
+    ];
 
     fn of(v: u8) -> Pause {
         Pause::ALL.get(usize::from(v)).copied().unwrap_or(Pause::None)
+    }
+
+    fn words(self) -> &'static str {
+        match self {
+            Pause::None => "a change of its multiplier or of the window",
+            Pause::NoInputs => "a frame that came without its inputs",
+            Pause::Mismatch => "a frame whose inputs are of another kind",
+            Pause::Tagging => "a frame whose inputs it refused",
+            Pause::Generating => "a frame it could not generate",
+            Pause::Off => "the setting was off",
+            Pause::Menu => "a menu of the title",
+            Pause::Loading => "a loading screen",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct Again {
+    turned_off: bool,
+    times: u32,
+    why: Option<&'static str>,
+}
+
+impl Again {
+    fn off(&mut self) {
+        self.turned_off = true;
+    }
+
+    fn on(&mut self, why: Pause) {
+        if std::mem::take(&mut self.turned_off) {
+            self.times += 1;
+            self.why = Some(why.words());
+        }
+    }
+
+    fn told(&mut self) -> String {
+        let (times, why) = (std::mem::take(&mut self.times), self.why.take());
+        match why {
+            Some(why) => format!("turned on again: {times}, the last one after {why}"),
+            None => "never turned on again".to_owned(),
+        }
+    }
+}
+
+fn in_force(on: bool, hundredths: Option<u32>) -> String {
+    match hundredths {
+        _ if !on => "off".to_owned(),
+        None | Some(0) => "nothing generated".to_owned(),
+        Some(n) if (n + 5) % 100 <= 10 => format!("{}x", (n + 50) / 100 + 1),
+        Some(n) => format!("{:.2}x", f64::from(n + 100) / 100.0),
     }
 }
 
@@ -175,6 +248,8 @@ impl Generation {
             },
             confirmed: super::confirmed::Tally::new(),
             frame_time: frame_time::FrameTime::new(),
+            middle: middle::Middle::NONE,
+            again: Again { turned_off: false, times: 0, why: None },
         }
     }
 }
@@ -187,6 +262,7 @@ static CHOSEN: AtomicBool = AtomicBool::new(false);
 
 pub fn choose(xess: bool) {
     CHOSEN.store(xess, Relaxed);
+    super::losses::picked(super::swap_maker::picked_now());
 }
 
 pub fn chosen() -> bool {
@@ -271,6 +347,14 @@ pub(crate) fn live() -> bool {
 
 pub(crate) fn on() -> bool {
     live() && held(&GENERATION).on
+}
+
+pub(crate) fn lacks_buffers() -> bool {
+    live() && behind::lacks_buffers()
+}
+
+pub(crate) fn asks_for_buffers<R>(lacked: bool, resizes: impl FnOnce() -> R) -> R {
+    behind::asks_for_buffers(lacked, resizes)
 }
 
 pub(crate) fn generates() -> bool {
@@ -358,6 +442,7 @@ fn status_of(f: &Facts<'_>) -> String {
         }
         Pause::Off => "XeSS: paused (frame generation off).".to_owned(),
         Pause::Menu => "XeSS: paused while a menu of the title is open.".to_owned(),
+        Pause::Loading => "XeSS: paused after a loading screen, for as long as COROQ_GENERATOR_WORLD_S says.".to_owned(),
         Pause::Mismatch => {
             "XeSS: paused, the frame's depth or motion vectors are of another kind than its swap chain takes.".to_owned()
         }
@@ -484,6 +569,7 @@ pub(crate) fn swap_chain(
     desc: &DXGI_SWAP_CHAIN_DESC1,
 ) -> Option<IDXGISwapChain3> {
     if PROXIED.load(Relaxed) {
+        behind::ends();
         give_up("the swap chain was made again".to_owned());
         return None;
     }
@@ -506,6 +592,14 @@ pub(crate) fn swap_chain(
     };
     let handle = rt.fg_handle as abi::Handle;
     let began = std::time::Instant::now();
+    let way = match super::xefg_mfg::pace() {
+        Some(super::xefg_mfg::Pace::Screen) => behind::Way::ByScreen,
+        Some(super::xefg_mfg::Pace::Card) => behind::Way::ByCard,
+        None if middle::paced_by_us() => behind::Way::WithTheMiddle,
+        _ => behind::Way::Watches,
+    };
+    let paced = way != behind::Way::Watches;
+    let under = (paced || crate::diag::present_times::asked()).then(|| behind::under(factory, queue, way));
     let made = unsafe {
         (rt.fg.init_from_desc)(
             handle,
@@ -518,7 +612,10 @@ pub(crate) fn swap_chain(
         )
     };
     let made_ms = began.elapsed().as_secs_f64() * 1e3;
+    let unpaced = paced && !behind::there();
+    drop(under);
     if !abi::succeeded(made) {
+        behind::ends();
         not_taken(format!(
             "the proxy of the swap chain was not made: {} ({made})",
             abi::fg_words(made)
@@ -537,6 +634,7 @@ pub(crate) fn swap_chain(
         )
     };
     if !abi::succeeded(got) || proxy.is_null() {
+        behind::ends();
         not_taken(format!(
             "the runtime gave no proxy of the swap chain: {} ({got})",
             abi::fg_words(got)
@@ -548,7 +646,7 @@ pub(crate) fn swap_chain(
     } else {
         1
     };
-    let most = held_within(offered_of(reported), super::xefg_mfg::ceiling());
+    let most = held_within(offered_of(reported), if unpaced { Some(1) } else { super::xefg_mfg::ceiling() });
     if super::xefg_mfg::unlocked() && reported < super::xefg_mfg::MOST_GENERATED {
         tracing::warn!(
             reported,
@@ -643,13 +741,27 @@ pub(crate) fn before_present(frame: u64, trace: &mut super::trace::Frame, shown:
     if !live() {
         return;
     }
+    super::runtime_middle::one_comes_after_the_title(trace.around.one_after);
+    hands_over(frame, trace, shown);
+    let (generated, place) = {
+        let g = held(&GENERATION);
+        (published(g.on, g.count), if g.middle.follows() { Place::First } else { Place::Alone })
+    };
+    behind::begins(generated, place);
+    middle::presenting(false);
+}
+
+fn hands_over(frame: u64, trace: &mut super::trace::Frame, shown: Shown) {
     let Some(rt) = RUNTIME.get().and_then(|r| r.as_ref().ok()) else {
         return;
     };
     let _zone = coroq_telemetry::zone!("XeSS frame generation: the frame handed over");
     let mut g = held(&GENERATION);
     g.frames += 1;
-    let frame_ms = g.frame_time.tick(std::time::Instant::now());
+    let now = std::time::Instant::now();
+    let after_one = g.middle.title_comes(now);
+    let interval_ms = g.frame_time.tick(now);
+    let frame_ms = if after_one { interval_ms / 2.0 } else { interval_ms };
     g.requested = dlssfg::asked_for_streamline().1;
     let title_menu = super::title_menu_paused();
     let count = if title_menu { 0 } else { within_most(g.requested, MOST.load(Relaxed)) };
@@ -671,6 +783,7 @@ pub(crate) fn before_present(frame: u64, trace: &mut super::trace::Frame, shown:
     }
     if id == 0 || count == 0 || crate::presentation::reflex::xell_held_the_ticks() {
         let (why, said) = match count {
+            0 if title_menu && super::waits_after_loading() => (super::pause_of_the_title().0, Pause::Loading),
             0 if title_menu => ("paused_menu", Pause::Menu),
             0 => ("bypass", Pause::Off),
             _ => ("no_frame_id", Pause::NoInputs),
@@ -697,6 +810,58 @@ pub(crate) fn before_present(frame: u64, trace: &mut super::trace::Frame, shown:
         switch(rt, &mut g, 0);
         return;
     }
+    let mut f = f;
+    f.reset = f.reset || super::runtime_middle::begins_anew(trace.around, after_one);
+    if let Some(result) = tags(rt, id, &f, &shown, frame_ms, trace) {
+        trace.note(|d| d.decision = "tags_refused");
+        g.seen.refused += 1;
+        g.strikes += 1;
+        static SAID: AtomicU64 = AtomicU64::new(0);
+        if SAID.fetch_add(1, Relaxed) < 8 {
+            tracing::warn!(
+                frame,
+                result,
+                "XeSS frame generation: a frame's tags or constants refused ({}): off for this present",
+                abi::fg_words(result)
+            );
+        }
+        pause(Pause::Tagging);
+        switch(rt, &mut g, 0);
+        if g.strikes >= STRIKES {
+            drop(g);
+            give_up(format!(
+                "{STRIKES} frames' tags or constants refused in a row"
+            ));
+        }
+        return;
+    }
+    g.strikes = 0;
+    switch(rt, &mut g, count);
+    pause(if g.on { Pause::None } else { Pause::Tagging });
+    trace.note(|d| d.decision = if g.on { "handed" } else { "enable_failed" });
+    g.handed += 1;
+    if g.on {
+        super::world_first::given("XeSS", g.count, f.reset);
+        crate::host::middle::given_to_the_generator();
+    }
+    keeps(&mut g, Arc::new((f.keep.clone(), shown.hudless.clone())));
+    if trace.around.one_after && g.on {
+        let number = held(&NUMBERS).after(id);
+        g.middle.goes_on_from(number.map(|number| middle::GoesOn { handed: f, hudless: shown.hudless, number, interval_ms }));
+    }
+}
+
+fn keeps(g: &mut Generation, keep: Arc<dyn Any + Send + Sync>) {
+    g.kept.push_back(keep);
+    while g.kept.len() > KEPT {
+        if let Some(old) = g.kept.pop_front() {
+            crate::host::retire(old);
+        }
+    }
+}
+
+fn tags(rt: &Runtime, id: u32, f: &dlssfg::Handed, shown: &Shown, frame_ms: f32, trace: &mut super::trace::Frame) -> Option<i32> {
+    let handle = rt.fg_handle as abi::Handle;
     let hudless = shown.hudless.as_ref().map(|p| p.texture.as_raw());
     let mut refused = None;
     for (kind, [left, top, width, height]) in tags_of(
@@ -731,46 +896,12 @@ pub(crate) fn before_present(frame: u64, trace: &mut super::trace::Frame, shown:
             refused.get_or_insert(result);
         }
     }
-    let constants = constants(&f, frame_ms);
+    let constants = constants(f, frame_ms);
     let set = unsafe { (rt.fg.constants)(handle, id, &constants) };
     if !abi::succeeded(set) {
         refused.get_or_insert(set);
     }
-    if let Some(result) = refused {
-        trace.note(|d| d.decision = "tags_refused");
-        g.seen.refused += 1;
-        g.strikes += 1;
-        static SAID: AtomicU64 = AtomicU64::new(0);
-        if SAID.fetch_add(1, Relaxed) < 8 {
-            tracing::warn!(
-                frame,
-                result,
-                "XeSS frame generation: a frame's tags or constants refused ({}): off for this present",
-                abi::fg_words(result)
-            );
-        }
-        pause(Pause::Tagging);
-        switch(rt, &mut g, 0);
-        if g.strikes >= STRIKES {
-            drop(g);
-            give_up(format!(
-                "{STRIKES} frames' tags or constants refused in a row"
-            ));
-        }
-        return;
-    }
-    g.strikes = 0;
-    switch(rt, &mut g, count);
-    pause(if g.on { Pause::None } else { Pause::Tagging });
-    trace.note(|d| d.decision = if g.on { "handed" } else { "enable_failed" });
-    g.handed += 1;
-    let keep: Arc<dyn Any + Send + Sync> = Arc::new((f.keep, shown.hudless));
-    g.kept.push_back(keep);
-    while g.kept.len() > KEPT {
-        if let Some(old) = g.kept.pop_front() {
-            crate::host::retire(old);
-        }
-    }
+    refused
 }
 
 pub(super) const KEPT: usize = 6;
@@ -796,6 +927,7 @@ fn turn(rt: &Runtime, g: &mut Generation, count: u32) {
             unsafe { (rt.fg.enabled)(handle, 0) };
             g.on = false;
             g.owed = 0;
+            g.again.off();
         }
         return;
     }
@@ -814,7 +946,10 @@ fn turn(rt: &Runtime, g: &mut Generation, count: u32) {
     if !g.on {
         let set = unsafe { (rt.fg.enabled)(handle, 1) };
         g.on = abi::succeeded(set);
-        if !g.on {
+        if g.on {
+            super::world_first::made("XeSS");
+            g.again.on(Pause::of(PAUSED.load(Relaxed)));
+        } else {
             g.seen.refused += 1;
             refused_once(count, set, "turning it on");
         }
@@ -859,6 +994,7 @@ pub(crate) fn after_present(shown: bool, trace: &mut super::trace::Frame) {
     if !live() {
         return;
     }
+    middle::returned();
     let Some(rt) = RUNTIME.get().and_then(|r| r.as_ref().ok()) else {
         return;
     };
@@ -873,6 +1009,7 @@ pub(crate) fn after_present(shown: bool, trace: &mut super::trace::Frame) {
     let count = g.count;
     let extra = g.seen.confirm(shown, read, status, count);
     if shown {
+        g.middle.made(extra);
         g.confirmed.push(extra);
         super::confirmed::publish(Some(&g.confirmed));
     }
@@ -901,6 +1038,14 @@ pub(crate) fn after_present(shown: bool, trace: &mut super::trace::Frame) {
     }
 }
 
+pub(crate) fn leaving() {
+    behind::ends();
+}
+
+pub(crate) fn watched() -> bool {
+    behind::there()
+}
+
 pub(crate) fn swap_chain_changing() {
     if !live() {
         return;
@@ -912,6 +1057,7 @@ pub(crate) fn swap_chain_changing() {
     for old in g.kept.drain(..) {
         crate::host::retire(old);
     }
+    g.middle = middle::Middle::NONE;
     g.frame_time.forget();
     SHOWN_EACH.store(0, Relaxed);
 }
@@ -939,12 +1085,13 @@ pub(crate) fn line() {
         shown_per_frame = format_args!("{shown:.2}"),
         "XeSS frame generation: the last 5 s (frames handed over; pictures shown per frame handed over)"
     );
-    let seen = g.seen;
+    let (seen, confirmed) = (g.seen, g.confirmed.hundredths());
+    let (force, again) = (in_force(g.on, confirmed), g.again.told());
     tracing::info!(
         requested = g.requested,
         most = MOST.load(Relaxed),
         set = g.count,
-        confirmed = format_args!("{:.2}", g.confirmed.hundredths().map_or(0.0, |n| f64::from(n) / 100.0)),
+        confirmed = format_args!("{:.2}", confirmed.map_or(0.0, |n| f64::from(n) / 100.0)),
         generated = seen.generated,
         hidden = seen.hidden,
         failed = seen.failed,
@@ -953,11 +1100,17 @@ pub(crate) fn line() {
         no_id = seen.no_id,
         refused = seen.refused,
         unlocked = super::xefg_mfg::unlocked(),
-        "XeSS frame generation: count asked, most, count set and generated pictures confirmed per title frame shown; \
-         the runtime's word on the last 5 s"
+        "XeSS frame generation: {force} in force, {}x asked, {}x at most; {again}. The counts are of generated pictures: asked, \
+         most, set and confirmed for each of the title's; the runtime's word on the last 5 s",
+        g.requested + 1,
+        MOST.load(Relaxed) + 1
     );
     (g.frames, g.handed, g.without_inputs, g.other_flags, g.shown) = (0, 0, 0, 0, 0);
     g.seen = Seen::default();
+    middle::line();
+    if let Some(told) = behind::told() {
+        tracing::info!("XeSS frame generation: its pictures, the last 5 s: {told}");
+    }
 }
 
 pub(crate) fn xell_ready() -> bool {
@@ -1005,13 +1158,23 @@ pub(crate) fn xell_mode(mode: u32) -> bool {
 
 static NUMBERS: Mutex<numbers::Numbers> = Mutex::new(numbers::Numbers::new());
 
+#[cfg(test)]
+pub(crate) static XELL_SLEEPS_MS_FOR_TEST: AtomicU64 = AtomicU64::new(0);
+
 pub(crate) fn xell_sleep(frame: u64) -> bool {
+    #[cfg(test)]
+    if let ms @ 1.. = XELL_SLEEPS_MS_FOR_TEST.load(Relaxed) {
+        std::thread::sleep(Duration::from_millis(ms));
+        return true;
+    }
     let Some((xell, handle)) = xell_context() else { return false };
-    let id = held(&NUMBERS).next();
-    let result = unsafe { (xell.sleep)(handle, id) };
+    let sleeps = |id: u32| unsafe { (xell.sleep)(handle, id) };
+    let (left_to_the_middle, id) = held(&NUMBERS).next();
+    left_to_the_middle.map(sleeps);
+    let result = sleeps(id);
     let slept = abi::succeeded(result);
     if slept {
-        held(&NUMBERS).slept(frame, id);
+        held(&NUMBERS).slept(frame, id, middle::may_come());
     } else {
         static SAID: AtomicU64 = AtomicU64::new(0);
         if SAID.fetch_add(1, Relaxed) < 8 {
@@ -1117,6 +1280,32 @@ mod tests {
     }
 
     #[test]
+    fn the_log_says_the_multiplier_in_force_and_why_it_was_turned_on_again() {
+        for (on, hundredths, words) in [
+            (false, Some(200), "off"),
+            (true, None, "nothing generated"),
+            (true, Some(0), "nothing generated"),
+            (true, Some(100), "2x"),
+            (true, Some(200), "3x"),
+            (true, Some(198), "3x"),
+            (true, Some(300), "4x"),
+            (true, Some(150), "2.50x"),
+        ] {
+            assert_eq!(in_force(on, hundredths), words, "{on} {hundredths:?}");
+        }
+        let mut again = Again::default();
+        again.on(Pause::None);
+        assert_eq!(again.told(), "never turned on again", "the first time is not another time");
+        for why in [Pause::NoInputs, Pause::Menu] {
+            again.off();
+            again.on(why);
+        }
+        again.on(Pause::Off);
+        assert_eq!(again.told(), "turned on again: 2, the last one after a menu of the title");
+        assert_eq!(again.told(), "never turned on again", "each 5 seconds stand alone");
+    }
+
+    #[test]
     fn the_status_says_what_xess_does_and_what_stands_in() {
         let running = |shown, pause| Facts {
             why: None,
@@ -1136,6 +1325,8 @@ mod tests {
         assert!(waiting.contains("waiting for frames") && !waiting.contains("generates 1"), "{waiting}");
         assert!(status_of(&Facts { on: false, ..running(0, Pause::Off) }).contains("paused"));
         assert!(status_of(&Facts { on: false, ..running(0, Pause::Menu) }).contains("a menu of the title is open"));
+        assert!(status_of(&Facts { on: false, ..running(0, Pause::Loading) }).contains("after a loading screen"));
+        assert!(Pause::ALL.iter().enumerate().all(|(at, &pause)| pause as usize == at && Pause::of(at as u8) == pause));
         assert!(status_of(&running(1, Pause::Mismatch)).contains("motion vectors"));
         assert!(status_of(&running(1, Pause::Tagging)).contains("refused"));
         assert!(status_of(&running(1, Pause::Generating)).contains("asked again"));

@@ -11,7 +11,8 @@ using System.Windows.Media;
 namespace Coroq {
 internal sealed partial class Shell {
     static readonly Dictionary<string,string[]> NewsButtons = new Dictionary<string,string[]> { { "", new[]{ "updateCheckNow","newsSettings" } }, { "waiting", new[]{ "updateDownload" } }, { "ready", new[]{ "updateRestart" } },
-        { "downloading", new[]{ "cancel" } }, { "refused", new[]{ "updateCheckNow","newsSettings" } }, { "login", new[]{ "updateOpenPage","updateCheckNow","newsSettings" } }, { "closed", new[]{ "updateOpenPage","updateCheckNow" } } };
+        { "downloading", new[]{ "cancel" } }, { "refused", new[]{ "updateCheckNow","newsSettings" } }, { "login", new[]{ "updateOpenPage","updateCheckNow","newsSettings" } }, { "closed", new[]{ "updateOpenPage","updateCheckNow" } },
+        { "blocked", new[]{ "updateOpenDirect","updateDownload" } } };
 
     internal static void NewsPageChecks(string root) {
         UiContext();

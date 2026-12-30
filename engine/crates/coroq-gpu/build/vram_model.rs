@@ -6,11 +6,13 @@ use std::path::PathBuf;
 
 use crate::design::{self, Json};
 
-const WHOLE: [&str; 27] = [
+const WHOLE: [&str; 29] = [
     "reserve_percent",
     "reserve_min",
     "reserve_max",
     "split",
+    "rays_s",
+    "rays_x",
     "output_min",
     "output_max",
     "internal_min",

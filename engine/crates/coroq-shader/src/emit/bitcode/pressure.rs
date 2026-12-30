@@ -3,42 +3,19 @@
 
 use super::{Module, Op, Term, Ty, TypeDef, V, for_each_operand};
 
-#[derive(Clone, PartialEq, Eq)]
-struct Bits(Vec<u64>);
+struct Crossing {
+    numbers: Vec<u32>,
+    values: Vec<u32>,
+}
 
-impl Bits {
-    fn new(n: usize) -> Self {
-        Bits(vec![0; n.div_ceil(64)])
-    }
-
-    fn set(&mut self, i: u32) -> bool {
-        let (w, b) = (i as usize / 64, 1u64 << (i % 64));
-        let was = self.0[w] & b != 0;
-        self.0[w] |= b;
-        !was
-    }
-
-    fn clear(&mut self, i: u32) -> bool {
-        let (w, b) = (i as usize / 64, 1u64 << (i % 64));
-        let was = self.0[w] & b != 0;
-        self.0[w] &= !b;
-        was
-    }
-
-    fn union(&mut self, o: &Bits) -> bool {
-        let mut changed = false;
-        for (a, b) in self.0.iter_mut().zip(&o.0) {
-            let n = *a | b;
-            changed |= n != *a;
-            *a = n;
+impl Crossing {
+    fn number(&mut self, value: u32) -> u32 {
+        let known = &mut self.numbers[value as usize];
+        if *known == u32::MAX {
+            *known = self.values.len() as u32;
+            self.values.push(value);
         }
-        changed
-    }
-
-    fn members(&self) -> impl Iterator<Item = u32> + '_ {
-        self.0.iter().enumerate().flat_map(|(w, &x)| {
-            (0..64).filter(move |b| x >> b & 1 != 0).map(move |b| (w * 64 + b) as u32)
-        })
+        *known
     }
 }
 
@@ -57,103 +34,113 @@ impl Module {
 
     pub(crate) fn peak_live(&self) -> u32 {
         let reached = self.reached();
-        let n = self.insts.len();
         let used = self.live();
+        let n = self.insts.len();
         let weight: Vec<u32> = (0..n).map(|i| if used[i] { self.dwords(self.insts[i].ty) } else { 0 }).collect();
         let counted = |v: V| match v {
             V::Inst(j) if weight[j as usize] > 0 => Some(j),
             _ => None,
         };
         let blocks = self.blocks.len();
-        let succ = |b: usize| -> Vec<usize> {
-            match self.blocks[b].term {
-                Some(Term::Br(t)) => vec![t],
-                Some(Term::CondBr(_, t, f)) => vec![t, f],
-                Some(Term::Ret) | None => Vec::new(),
-            }
-        };
-        let mut reads = vec![Bits::new(n); blocks];
-        let mut makes = vec![Bits::new(n); blocks];
-        let mut out_joins = vec![Bits::new(n); blocks];
+        let mut crossing = Crossing { numbers: vec![u32::MAX; n], values: Vec::new() };
+        let mut reads: Vec<Vec<u32>> = vec![Vec::new(); blocks];
+        let mut joins: Vec<Vec<u32>> = vec![Vec::new(); blocks];
+        let mut made = vec![usize::MAX; n];
         for b in (0..blocks).filter(|&b| reached[b]) {
             let blk = &self.blocks[b];
             for &p in &blk.phis {
-                makes[b].set(p);
+                made[p as usize] = b;
                 if let Op::Phi(incoming) = &self.insts[p as usize].op
                     && used[p as usize]
                 {
-                    for &(v, from) in incoming {
-                        if let Some(j) = counted(v)
-                            && from < blocks
-                        {
-                            out_joins[from].set(j);
-                        }
+                    for &(v, from) in incoming.iter().filter(|(_, from)| *from < blocks) {
+                        joins[from].extend(counted(v).map(|j| crossing.number(j)));
                     }
                 }
             }
-            let (made, read) = (&mut makes[b], &mut reads[b]);
-            let mut first_read = |v: V, made: &Bits| {
-                if let Some(j) = counted(v)
-                    && made.0[j as usize / 64] >> (j % 64) & 1 == 0
-                {
-                    read.set(j);
-                }
-            };
             for &i in &blk.body {
-                for_each_operand(&self.insts[i as usize].op, |v| first_read(v, made));
-                made.set(i);
+                for_each_operand(&self.insts[i as usize].op, |v| {
+                    reads[b].extend(counted(v).filter(|&j| made[j as usize] != b).map(|j| crossing.number(j)));
+                });
+                made[i as usize] = b;
             }
             if let Some(Term::CondBr(c, ..)) = blk.term {
-                first_read(c, made);
+                reads[b].extend(counted(c).filter(|&j| made[j as usize] != b).map(|j| crossing.number(j)));
             }
         }
-        let mut live_in = vec![Bits::new(n); blocks];
-        let mut live_out = vec![Bits::new(n); blocks];
+        let words = crossing.values.len().div_ceil(64);
+        let mut live_in = vec![0u64; blocks * words];
+        let after = |live_in: &[u64], b: usize, row: &mut Vec<u64>| {
+            row.clear();
+            row.resize(words, 0);
+            let next = match self.blocks[b].term {
+                Some(Term::Br(t)) => [Some(t), None],
+                Some(Term::CondBr(_, t, f)) => [Some(t), Some(f)],
+                Some(Term::Ret) | None => [None; 2],
+            };
+            for s in next.into_iter().flatten() {
+                row.iter_mut().zip(&live_in[s * words..][..words]).for_each(|(a, b)| *a |= b);
+            }
+            for &k in &joins[b] {
+                row[k as usize / 64] |= 1 << (k % 64);
+            }
+        };
+        let mut row = Vec::with_capacity(words);
         let mut changed = true;
         while changed {
             changed = false;
             for b in (0..blocks).rev().filter(|&b| reached[b]) {
-                let mut out = out_joins[b].clone();
-                for s in succ(b) {
-                    let mut through = live_in[s].clone();
-                    for &p in &self.blocks[s].phis {
-                        through.clear(p);
+                after(&live_in, b, &mut row);
+                let blk = &self.blocks[b];
+                for &i in blk.phis.iter().chain(&blk.body) {
+                    let k = crossing.numbers[i as usize];
+                    if k != u32::MAX {
+                        row[k as usize / 64] &= !(1 << (k % 64));
                     }
-                    out.union(&through);
                 }
-                let mut inn = out.clone();
-                for j in makes[b].members() {
-                    inn.clear(j);
+                for &k in &reads[b] {
+                    row[k as usize / 64] |= 1 << (k % 64);
                 }
-                inn.union(&reads[b]);
-                changed |= live_out[b] != out || live_in[b] != inn;
-                live_out[b] = out;
-                live_in[b] = inn;
+                let held = &mut live_in[b * words..][..words];
+                if *held != row[..] {
+                    held.copy_from_slice(&row);
+                    changed = true;
+                }
             }
         }
         let mut peak = 0u32;
+        let mut live = vec![usize::MAX; n];
         for b in (0..blocks).filter(|&b| reached[b]) {
             let blk = &self.blocks[b];
-            let mut live = live_out[b].clone();
-            let mut total: u32 = live.members().map(|j| weight[j as usize]).sum();
-            if let Some(Term::CondBr(c, ..)) = blk.term
-                && let Some(j) = counted(c)
-                && live.set(j)
-            {
-                total += weight[j as usize];
+            let mut total = 0u32;
+            after(&live_in, b, &mut row);
+            for (w, &word) in row.iter().enumerate() {
+                let mut left = word;
+                while left != 0 {
+                    let j = crossing.values[w * 64 + left.trailing_zeros() as usize] as usize;
+                    left &= left - 1;
+                    live[j] = b;
+                    total += weight[j];
+                }
+            }
+            let read = |v: V, live: &mut Vec<usize>, total: &mut u32| {
+                if let Some(j) = counted(v)
+                    && live[j as usize] != b
+                {
+                    live[j as usize] = b;
+                    *total += weight[j as usize];
+                }
+            };
+            if let Some(Term::CondBr(c, ..)) = blk.term {
+                read(c, &mut live, &mut total);
             }
             for &i in blk.body.iter().rev() {
                 peak = peak.max(total);
-                if live.clear(i) {
+                if live[i as usize] == b {
+                    live[i as usize] = usize::MAX;
                     total -= weight[i as usize];
                 }
-                for_each_operand(&self.insts[i as usize].op, |v| {
-                    if let Some(j) = counted(v)
-                        && live.set(j)
-                    {
-                        total += weight[j as usize];
-                    }
-                });
+                for_each_operand(&self.insts[i as usize].op, |v| read(v, &mut live, &mut total));
             }
             peak = peak.max(total);
         }

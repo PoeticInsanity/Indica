@@ -178,9 +178,9 @@ internal sealed class Tuning {
     }
     internal static string RaiseToFloor(Preferences p) {
         int raised = Floored(p.streamBudget,p.console);
-        if (raised == p.streamBudget) return null;
+        if (p.streamPicked || raised == p.streamBudget) return null;
         string line = "Streaming budget " + Megabytes(p.streamBudget) + " raised to " + Megabytes(raised) + ": the Series S floor";
-        if (!p.streamPicked && p.streamTuned == p.streamBudget) p.streamTuned = raised;
+        if (p.streamTuned == p.streamBudget) p.streamTuned = raised;
         p.streamBudget = raised;
         return line;
     }
@@ -206,7 +206,7 @@ internal sealed class Tuning {
                 p.TakeStream(table);
             }
         }
-        if (p.streamPicked || p.streamTuned.HasValue) {
+        if (p.streamTuned.HasValue) {
             string raised = RaiseToFloor(p);
             if (raised != null) said.Add(raised);
         }

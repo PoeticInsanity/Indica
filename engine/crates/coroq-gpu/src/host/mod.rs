@@ -29,6 +29,8 @@ mod fence_state;
 pub(crate) mod indirect;
 mod issue;
 pub(crate) use issue::ahead;
+#[cfg(test)]
+pub(crate) use issue::Ran;
 mod flights;
 pub(crate) mod frame_time;
 pub(crate) mod gpu_upload;
@@ -38,6 +40,8 @@ mod igdext;
 mod in_turn;
 mod kill_exits;
 mod landing;
+#[cfg(test)]
+pub(crate) mod layer_for_test;
 mod lists;
 mod list_census;
 pub(crate) mod list_fence;
@@ -46,8 +50,10 @@ pub(crate) mod mesh_order;
 pub(crate) mod mesh_park;
 pub(crate) mod mesh_trail;
 mod meter;
+pub(crate) mod middle;
 mod objects;
 pub(crate) mod own_queue;
+pub(crate) mod pass_order;
 pub(crate) mod pgo_reset;
 mod present;
 mod present_queue;
@@ -62,6 +68,10 @@ mod removal_watch;
 mod retirement;
 #[cfg(test)]
 pub(crate) mod runtime_for_test;
+#[cfg(test)]
+mod software_for_test;
+#[cfg(test)]
+pub(crate) use software_for_test::{Alone, SoftwareDevice, software_device, software_device_alone};
 mod scatter;
 mod scratch;
 mod sends;
@@ -95,8 +105,12 @@ use asked_device::Asked;
 
 use crate::diag::refresh_asks::{Ask, Who};
 use crate::memory::host_pools::Pool;
+use crate::pipeline::driver_cache::places;
 
+pub use copy_queue::send_by_plain_copies;
 pub use present::menu_pointer;
+pub use present::other_screen::plays as plays_on_the_other_screen;
+pub use present_queue::elsewhere::try_other_screen;
 pub(crate) use present::warm_release::release as release_warm_pipeline;
 pub(crate) use behind_flights::{CARD_CONSTANTS, CONSTANTS_IN_PLACE};
 pub(crate) use bind_trim::bind_trimmed;
@@ -104,25 +118,46 @@ pub(crate) use capabilities::{Compute, compute_features, log as log_capabilities
 pub(crate) use clock::{long_ago, moment, note_used, now_ms, now_us, tick};
 pub(crate) use copy_queue::{CopiesSent, CopyClass, CopyLent, CopyUp, copy_pieces, execute_timed, presenting};
 pub(crate) use deferred::StepFrom;
+#[cfg(test)]
+pub(crate) use deferred::done_together_for_test;
+pub(crate) use half_probe::{buffer as probe_buffer, read_back};
 pub(crate) use flights::{
-    SignalSent, flights_write, flights_write_only, flying, late, late_met, late_signal, settle_for_fence, settle_for_sync,
-    signal_sent,
+    SignalSent, flights_write, flights_write_only, flying, late, late_met, late_signal, once_the_card_rests,
+    settle_for_fence, settle_for_sync, signal_sent,
 };
 pub(crate) use landing::after_copies::told as fences_after_copies;
+pub(crate) use landing::slots as landed_slots;
 pub(crate) use lists::touched::minute_line as list_resets_line;
 pub(crate) use lists::{ALIVE, FastMap, FastSet, HostList, KeptByList, REUSE_CAP_BYTES, Repeat, Reuse, range_names};
 pub(crate) use objects::{
     desc_of, let_go_apart, lists_open_now, name, names_on, note_buffer, note_texture, references, retire, retire_apart,
     retire_aside, retire_sent, retired_waiting,
 };
+pub(crate) use present::room::why_not_shown;
+pub(crate) use present::{one_at_a_time, stuck};
 pub(crate) use present::{
-    SwapChain, exclusive_window_event, held_by_the_screen, match_display_format as display_format,
+    SwapChain, exclusive_window_event, held_by_the_screen, images_are_generated, match_display_format as display_format,
     presented, refresh_waited_for, screen_interval, shown_client, shown_dpi, shown_how, shown_window,
 };
-pub(crate) use present_queue::{Place, PresentQueue, swap_chain_queue, wrote_buffer};
+#[cfg(test)]
+pub(crate) use present::middle::{chosen_for_test as middle_image_chosen_for_test, tests::Screen};
+#[cfg(test)]
+pub(crate) use present::{back_buffers, generator_lets_go};
+pub(crate) use present::middle::{
+    Refused as MiddleImageRefused, costs_steps as middle_image_costs_steps, refused as middle_image_refused, title_presents,
+    turn_waited, update_waited,
+};
+pub(crate) use present_queue::halfway::followed as pictures_are_followed;
+pub(crate) use adapter::screen::window_on_a_virtual_one;
+pub(crate) use present_queue::elsewhere::ends_well as other_screen_ended_well;
+#[cfg(test)]
+pub(crate) use present_queue::elsewhere::tests::shown_on_for_test;
+pub(crate) use present_queue::{Place, PresentQueue, kept_from_the_screen, swap_chain_queue, wrote_buffer};
+pub use removal::{gave_way_to_a_loss, traced_now};
 pub(crate) use removal::{
-    diagnostics_after_trouble, dred_by_card, ended_well, log_removal_context, lost_before, submitting_now,
-    submitting_phase, thread_id, trail, try_snapshot,
+    Slower, card_goes_on, card_stands, dred_by_card, ended_well, flow_gave_way, flow_rests, log_removal_context, lost_before,
+    our_shaders_gave_way, our_shaders_rest, slower, submitting_now, submitting_phase, thread_id, traced_after_a_loss, trail,
+    try_snapshot,
 };
 #[cfg(test)]
 pub(crate) use removal::submitting_for_test;
@@ -130,12 +165,15 @@ pub(crate) use shaders::{
     compile, root_param_constants, root_param_descriptor, root_signature_from_params,
 };
 pub(crate) use states::{compute_state, legal_for, texture_state, transition, use_class};
+pub(crate) use submit::early::sends_early;
 pub(crate) use submit::turn::call_over as submission_call_over;
-pub(crate) use submit::{finished, send_early_said, started, submissions};
+pub(crate) use submit::{done_on_card, finished, send_early_said, started, submissions};
 #[cfg(test)]
-pub(crate) use sends::{LEAST_FOR_TEST, LISTS_FOR_TEST, SHOWN_APART_FOR_TEST};
+pub(crate) use sends::{LEAST_FOR_TEST, LISTS_FOR_TEST, SHOWN_APART_FOR_TEST, order_for_test};
 #[cfg(test)]
-pub(crate) use submit::SAID_LATE_FOR_TEST;
+pub(crate) use submit::{SAID_LATE_FOR_TEST, said_done_for_test};
+#[cfg(test)]
+pub(crate) use submit::early::{LEAST_FOR_TEST as LEAST_IN_GROUPS_FOR_TEST, told_for_test as sent_in_groups_for_test};
 pub(crate) use submit_check::early_slot;
 pub(crate) use title_memory::{copy_mapped, copy_title, read_into, read_title, write_mapped};
 pub(crate) use video_memory::{
@@ -144,9 +182,11 @@ pub(crate) use video_memory::{
 #[cfg(test)]
 pub(crate) use buffers::pc_upload_heap;
 pub(crate) use buffers::upload_heap;
-pub(crate) use buffers::{FILL_ON_CPU, FILL_WAITED, fill_line, fill_way};
+pub(crate) use buffers::{FILL_ON_CPU, FILL_WAITED, fill_line, fill_way, fill_ways};
 #[cfg(feature = "diagnostics")]
 pub(crate) use buffers::MADE;
+#[cfg(test)]
+pub(crate) use depth_twins::IN_PACKETS_FORCED as TWINS_IN_PACKETS_FORCED;
 #[cfg(test)]
 pub(crate) use lists::{AskedOfList, late_open};
 #[cfg(test)]
@@ -333,6 +373,7 @@ pub(crate) fn close_refused(e: &windows::core::Error, what: &str) -> bool {
     if close_outcome(e.code(), removed, close_give_up_on()) != CloseOutcome::GiveUp {
         return false;
     }
+    crate::submission::indirect::whole::left_out();
     #[cfg(not(test))]
     crate::memory::commit::wake();
     let n = CLOSES_GIVEN_UP.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
@@ -357,6 +398,18 @@ pub(crate) fn fail_hr(code: windows::core::HRESULT, what: std::fmt::Arguments) -
     };
     let status = fence_state::removed_reason(&host.device).map_or(Ok(()), Err);
     finish_failure(Some(host), what.to_string(), removal::removal_reason(status, code), &[], mesh_trail::Scope::Flights(&[]))
+}
+
+fn asked_at_a_refusal() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| std::env::var("COROQ_LOST_CARD_READS").map_or(true, |value| value.trim() != "0"))
+}
+
+#[cold]
+pub(crate) fn ends_if_the_card_is_gone(found: std::fmt::Arguments) {
+    if asked_at_a_refusal() && made().is_some_and(|host| fence_state::removed_reason(&host.device).is_some()) {
+        fail(format_args!("host GPU device removed, found as {found}"));
+    }
 }
 
 fn finish_failure(
@@ -411,6 +464,7 @@ fn finish_with(
             }
             log_removal_context();
             context = removal::removal_context();
+            context.push_str(&flights::oldest::told());
         }
         match host.log_messages() {
             Some(first) => text.push_str(&format!("; debug layer: {first}")),
@@ -473,12 +527,6 @@ pub(crate) fn stop_if_lost(device: &ID3D12Device, doing: &str) {
         println!("{doing}\tTHE CARD WAS LOST\t{}; {}", why.message(), dred_fallback::read(device).unwrap_or_default());
         std::process::exit(9);
     }
-}
-
-#[cfg(test)]
-pub(crate) fn software_device_alone() -> std::sync::MutexGuard<'static, ()> {
-    static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
-    ONE.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 #[cfg(any(test, feature = "menu-captures", feature = "overlay-shot"))]
@@ -563,6 +611,12 @@ pub(crate) fn made() -> Option<&'static Host> {
     HOST.get().and_then(Option::as_ref)
 }
 
+pub(crate) fn ask_sampler_places() {
+    if let Some(host) = made().filter(|host| host.static_samplers.is_some()) {
+        places::settle(&host.device, &host.queues[0], host.adapter.as_ref());
+    }
+}
+
 pub(crate) fn host_error() -> Option<&'static (i32, String)> {
     HOST_ERROR.get()
 }
@@ -614,14 +668,15 @@ pub(crate) fn adapter_name() -> Option<String> {
 
 pub(crate) fn adapter_identity() -> Option<String> {
     let host = host()?;
-    unsafe {
-        if let Some(adapter) = &host.adapter
-            && let (Ok(desc), Ok(driver)) = (adapter.GetDesc1(), adapter.CheckInterfaceSupport(&IDXGIDevice::IID)) {
-            return Some(format!("{:x}-{:x}-{:x}-{:x}-{driver:x}", desc.VendorId, desc.DeviceId, desc.SubSysId, desc.Revision));
-        }
-        let luid = host.device.GetAdapterLuid();
+    host.adapter.as_ref().and_then(identity_of).or_else(|| {
+        let luid = unsafe { host.device.GetAdapterLuid() };
         Some(format!("{:x}-{:x}", luid.HighPart, luid.LowPart))
-    }
+    })
+}
+
+pub(crate) fn identity_of(adapter: &IDXGIAdapter3) -> Option<String> {
+    let (desc, driver) = unsafe { (adapter.GetDesc1().ok()?, adapter.CheckInterfaceSupport(&IDXGIDevice::IID).ok()?) };
+    Some(format!("{:x}-{:x}-{:x}-{:x}-{driver:x}", desc.VendorId, desc.DeviceId, desc.SubSysId, desc.Revision))
 }
 
 impl Host {
@@ -663,11 +718,14 @@ pub fn exit_with_gpu_idle(exit: fn() -> !) -> ! {
         crate::presentation::window::shutdown_trace(&format!("GPU queues drained: {drained}"));
         if drained {
             crate::presentation::window::shutdown_trace("stopping Streamline frame generation");
-            crate::presentation::framegen::streamline::swap_chain_changing();
+            crate::presentation::framegen::streamline::leaving();
             crate::presentation::window::shutdown_trace("stopping XeSS frame generation");
             crate::presentation::framegen::xefg::swap_chain_changing();
             crate::presentation::window::shutdown_trace("releasing the presenter and swap chain");
+            crate::diag::present_intervals::detach();
+            crate::diag::long_present::detach();
             drop(presenter.take());
+            crate::presentation::framegen::xefg::leaving();
             crate::presentation::antilag::shutdown();
             crate::presentation::window::shutdown_trace("presenter and swap chain released");
         }
@@ -695,6 +753,8 @@ fn create(choose: impl FnOnce() -> Option<IDXGIAdapter1>) -> windows::core::Resu
     unsafe {
         let debug = std::env::var_os("COROQ_D3D12_DEBUG").is_some();
         if debug {
+            #[cfg(test)]
+            use layer_for_test::D3D12GetDebugInterface;
             let mut layer: Option<ID3D12Debug> = None;
             match D3D12GetDebugInterface(&mut layer) {
                 Ok(()) => layer.iter().for_each(|l| l.EnableDebugLayer()),
@@ -750,12 +810,15 @@ fn create(choose: impl FnOnce() -> Option<IDXGIAdapter1>) -> windows::core::Resu
              (COROQ_OPENED_CARD_HELD=0: let go first, and made anew)"
         );
         card_as::device(&device)?;
+        #[cfg(test)]
+        layer_for_test::tells(&device);
         if asked_device::asked() == Asked::Software {
             crate::tape::software_device_made(&device);
         }
         crate::diag::tdr::log();
         dred::say(&device, dred_on(), page_faults_on());
         dred::remove_after();
+        places::ahead(&device);
         let static_samplers = crate::pipeline::sampler_order::make_first(&device);
         #[cfg(feature = "aftermath")]
         crate::diag::aftermath::enable_device_features(&device);
@@ -825,6 +888,9 @@ fn create(choose: impl FnOnce() -> Option<IDXGIAdapter1>) -> windows::core::Resu
         }
         native_half(&device, &queue, description.map(|d| d.VendorId));
         zeros_ordered(&device, &queue, description.map(|d| d.VendorId));
+        if static_samplers.is_some() {
+            places::settle(&device, &queue, adapter.as_ref());
+        }
         let translator = crate::pipeline::translator::chosen();
         tracing::info!(
             ?vendor,
@@ -858,6 +924,11 @@ fn create(choose: impl FnOnce() -> Option<IDXGIAdapter1>) -> windows::core::Resu
             places_values = translator.places_values(),
             "host device: a compute shader that repeats much of its arithmetic in several branches makes it once \
              (COROQ_AMD_PLACE_VALUES: auto on AMD cards, off on others; 0 off, 1 on)"
+        );
+        tracing::info!(
+            whole_lane_reads = translator.whole_lane_reads(),
+            "host device: a number of 16 bits read from another pixel or thread is read with the whole word it comes from \
+             (COROQ_AMD_WHOLE_LANE_READS: auto on AMD cards, off on others; 0 off, 1 on)"
         );
         let parks = mesh_park::settle(std::env::var("COROQ_MESH_PARK").ok().as_deref(), translator.host_vendor());
         tracing::info!("host device: {parks} (COROQ_MESH_PARK: auto on Intel cards, off on others; 0 off, 1 on)");
@@ -1097,6 +1168,8 @@ impl Host {
     }
 
     pub(crate) fn log_messages(&self) -> Option<String> {
+        #[cfg(test)]
+        submit::early::says_for_test();
         let Some(queue) = &self.messages else {
             return None;
         };

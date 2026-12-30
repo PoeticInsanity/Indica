@@ -12,6 +12,8 @@ pub const RT_OPAQUE_TEMPORAL_RESOLVE: u64 = RT_OPAQUE[0];
 pub const RT_OPAQUE_SPATIAL_FILTER_STD: u64 = RT_OPAQUE[1];
 pub const RT_OPAQUE_SPATIAL_FILTER: u64 = RT_OPAQUE[2];
 
+pub const RAW_FOR_EVERY_POINT: &str = "sharp";
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum RrRtBlend {
     Off,
@@ -39,7 +41,7 @@ pub fn parse_rr_rt_blend(value: Option<&str>) -> RrRtBlend {
     let Some(raw) = value.map(str::trim).filter(|v| !v.is_empty()) else {
         return RrRtBlend::Off;
     };
-    if raw.eq_ignore_ascii_case("off") || raw.eq_ignore_ascii_case("stock") {
+    if ["off", "stock", RAW_FOR_EVERY_POINT].iter().any(|word| raw.eq_ignore_ascii_case(word)) {
         return RrRtBlend::Off;
     }
     if raw.eq_ignore_ascii_case("strip") || raw.eq_ignore_ascii_case("auto") {
@@ -143,7 +145,7 @@ mod tests {
         for strip in ["strip", " AUTO "] {
             assert_eq!(parse_rr_rt_blend(Some(strip)), RrRtBlend::Strip(0.0), "{strip}");
         }
-        for off in ["off", "STOCK", "1", "0.999", "4"] {
+        for off in ["off", "STOCK", "1", "0.999", "4", "sharp", " Sharp "] {
             assert_eq!(parse_rr_rt_blend(Some(off)), RrRtBlend::Off, "{off}");
         }
         assert_eq!(parse_rr_rt_blend(Some(" Strip ")), RrRtBlend::Strip(0.0));

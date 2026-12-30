@@ -81,6 +81,7 @@ pub use coroq_gpu::pipeline::{
     phase_wait_ready, wait_until_all_made,
 };
 pub use coroq_gpu::pipeline::prepare;
+pub use coroq_gpu::{every_stack, stack_of_one};
 pub use coroq_gpu::pipeline::shader_cache;
 pub use coroq_gpu::pipeline::shader_cache::use_shader_cache;
 pub use coroq_gpu::pipeline::shader_replace;

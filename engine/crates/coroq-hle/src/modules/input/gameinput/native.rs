@@ -171,6 +171,10 @@ fn read_tables() {
                         named.left.len() + named.right.len(),
                         named.missing,
                     );
+                    let asked = std::env::var("COROQ_ACTION_BUTTONS").unwrap_or_default();
+                    for name in asked.split(',').map(str::trim).filter(|name| !name.is_empty()) {
+                        tracing::info!("controls: {} (COROQ_ACTION_BUTTONS)", table.told(name));
+                    }
                     values::BANK.set_axes(&named.axes());
                     values::VIEW.set(
                         table.actions.base,

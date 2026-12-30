@@ -130,5 +130,5 @@ pub(crate) fn make(
         ..Default::default()
     };
     let pso = unsafe { device.CreateGraphicsPipelineState(&desc) }?;
-    Ok((root, pso))
+    Ok((root, super::compute_queue::first_bind::born(pso)))
 }

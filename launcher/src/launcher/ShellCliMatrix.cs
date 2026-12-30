@@ -85,7 +85,7 @@ internal sealed partial class Shell {
             var start = CliMatrix.PlanJson(head,plan,new AgentPolicy.Settings { Games = maxGames, Minutes = bounds.Minutes },false);
             start["job_id"] = AgentGate.Job; start["id"] = id; start["folder"] = AgentStore.Masked(home,session);
             Cli.Say("plan",start,"Matrix on " + g.Title + " (" + console + "): " + CliMatrix.PlanText(plan) + Environment.NewLine + "  files: " + session);
-            var zonesPlan = CliBench.Plan(r.Zones ?? BenchConfigs.ShortZones,false,route.Zones.Length);
+            var zonesPlan = CliBench.Plan(CliBench.ZonesOf(r,route.Zones.Length),false,route.Zones.Length);
             jobStarted = JobNow;
             var clock = System.Diagnostics.Stopwatch.StartNew();
             Func<bool> fits = () => (agent ? JobElapsed().TotalSeconds : clock.Elapsed.TotalSeconds) + AgentPolicy.SecondsPerGame <= bounds.Minutes * 60;
@@ -96,7 +96,7 @@ internal sealed partial class Shell {
             var stops = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
             stops.Tick += delegate { JobTick(); };
             if (AgentGate.Job != null) stops.Start();
-            Action save = () => SaveMatrix(session,g,console,r,plan,measures,keys,ids,null);
+            Action save = () => SaveMatrix(session,g,console,r,plan,measures,keys,ids,null,route,zonesPlan);
             save();
             try {
                 foreach (var game in plan.Games) {
@@ -116,8 +116,10 @@ internal sealed partial class Shell {
                             "warning: game " + game.Index + ": the driver was busy; played again once");
                         await Pause();
                         if (!JobHalt() && fits()) {
+                            var spoiled = m.Measure;
                             m = await MatrixGame(r,g,plan,game,session,baseFile,zonesPlan,false,measures,keys,ids,route);
                             played++;
+                            if (measures.ContainsKey(game.Index)) measures[game.Index].Replaced = spoiled;
                         }
                     }
                     save();
@@ -147,8 +149,11 @@ internal sealed partial class Shell {
             result["reference"] = CliBench.ReferenceJson(null,noise); result["drift"] = CliMatrix.DriftJson(drift);
             result["comparable"] = !keys.Values.Where(k => k != null).Distinct().Skip(1).Any();
             result["values"] = values.Cast<object>().ToList(); result["possibly_placebo"] = placebo;
-            SaveMatrix(session,g,console,r,plan,measures,keys,ids,result);
-            Cli.Say("result",result,MatrixText(g,status,endReason,noise,drift,values,placebo) + Environment.NewLine + "  files: " + session);
+            var twice = measures.Where(x => x.Value.Replaced != null).OrderBy(x => x.Key).ToList();
+            result["replaced"] = twice.Select(x => { var one = FiguresOf(x.Value.Replaced); one["index"] = x.Key; one["reason"] = "driver_busy"; return (object)one; }).ToList();
+            SaveMatrix(session,g,console,r,plan,measures,keys,ids,result,route,zonesPlan);
+            Cli.Say("result",result,MatrixText(g,status,endReason,noise,drift,values,placebo) + String.Concat(twice.Select(x => Environment.NewLine + "  game " + x.Key + " played twice, the driver was busy: "
+                + FpsText(x.Value.Replaced) + " fps, then " + FpsText(x.Value) + " fps, which counts")) + Environment.NewLine + "  files: " + session);
             if (agentBanner != null) { agentBanner.Summary(T("agentDoneTitle"),T("agentDoneBody",played)); agentBanner.Close(); agentBanner = null; }
             if (status == "done") return Cli.Ok;
             if (endReason == "budget_exceeded" || endReason == "player_wants_to_play" || status == "interrupted") {
@@ -159,6 +164,15 @@ internal sealed partial class Shell {
         } catch (IOException e) {
             return Cli.Fail(Cli.Refused,"outside_root","cannot use the benchmark output: " + e.Message);
         } finally { if (destination != null) destination.Dispose(); }
+    }
+    static string FpsText(CliBench.Measure m) { return m.Fps.HasValue ? m.Fps.Value.ToString("0.0",CultureInfo.InvariantCulture) : "?"; }
+    static Dictionary<string,object> FiguresOf(CliBench.Measure m) {
+        return new Dictionary<string,object> { {"status",m.Status}, {"fps",m.Fps}, {"low1",m.Low1}, {"over100",m.Over100}, {"displayed",m.Displayed} };
+    }
+    static double? RealOf(object v) { return v is int ? (int)v : v is decimal ? (double)(decimal)v : v is double ? (double?)(double)v : null; }
+    static CliBench.Measure MeasureIn(Dictionary<string,object> m) {
+        return new CliBench.Measure { Status = m.Get("status") as string ?? CliBench.NotRun, Fps = RealOf(m.Get("fps")), Low1 = RealOf(m.Get("low1")), Over100 = m.Get("over100") as int?,
+            Displayed = RealOf(m.Get("displayed")) };
     }
     sealed class MatrixEnd {
         internal CliBench.Measure Measure;
@@ -197,13 +211,13 @@ internal sealed partial class Shell {
         }
     }
     void SaveMatrix(string session,GameEntry g,string console,Cli.Request r,CliMatrix.Plan plan,Dictionary<int,CliBench.Measure> measures,Dictionary<int,string> keys,
-            Dictionary<int,string> ids,Dictionary<string,object> result) {
+            Dictionary<int,string> ids,Dictionary<string,object> result,BenchRoute route,List<BenchPass> flown) {
         var planJson = CliMatrix.PlanJson(new Dictionary<string,object>(),plan,new AgentPolicy.Settings(),false);
         var doc = new Dictionary<string,object> { {"format","coroq-cli-matrix"}, {"version",1}, {"launcher",Product.Version}, {"game",g.Title}, {"console",console},
-            {"origin",r.Origin}, {"job_id",AgentGate.Job}, {"started_utc",jobStarted.ToString("o",CultureInfo.InvariantCulture)}, {"plan",planJson},
+            {"route",route.Name}, {"zones",flown.Where(p => !p.Warmup).Select(p => p.Zone).Distinct().ToList()}, {"origin",r.Origin}, {"job_id",AgentGate.Job}, {"started_utc",jobStarted.ToString("o",CultureInfo.InvariantCulture)}, {"plan",planJson},
             {"measures",measures.OrderBy(p => p.Key).Select(p => (object)new Dictionary<string,object> { {"index",p.Key}, {"status",p.Value.Status}, {"fps",p.Value.Fps},
                 {"low1",p.Value.Low1}, {"over100",p.Value.Over100}, {"displayed",p.Value.Displayed}, {"key",keys.ContainsKey(p.Key) ? keys[p.Key] : null},
-                {"id",ids.ContainsKey(p.Key) ? ids[p.Key] : null} }).ToList()},
+                {"id",ids.ContainsKey(p.Key) ? ids[p.Key] : null}, {"replaced",p.Value.Replaced == null ? null : FiguresOf(p.Value.Replaced)} }).ToList()},
             {"result",result} };
         try { Confined.WriteText(home,Path.Combine(session,CliResults.MatrixFile),Files.Json.Serialize(doc)); } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; }
         try { CliResults.WriteMarks(home,session,new Dictionary<string,object> { {"origin",r.Origin}, {"automated",true}, {"sweep",AgentStore.IdOf(home,session)}, {"job_id",AgentGate.Job}, {"sendable",false} }); }
@@ -212,12 +226,12 @@ internal sealed partial class Shell {
     static void ReadMeasures(Dictionary<string,object> doc,Dictionary<int,CliBench.Measure> measures,Dictionary<int,string> keys,Dictionary<int,string> ids) {
         var list = doc.Get("measures") as System.Collections.ArrayList;
         if (list == null) return;
-        Func<object,double?> real = v => v is int ? (int)v : v is decimal ? (double)(decimal)v : v is double ? (double?)(double)v : null;
         foreach (Dictionary<string,object> m in list.Cast<object>().OfType<Dictionary<string,object>>()) {
             if (!(m.Get("index") is int)) continue;
             int i = (int)m["index"];
-            measures[i] = new CliBench.Measure { Status = m.Get("status") as string ?? CliBench.NotRun, Fps = real(m.Get("fps")), Low1 = real(m.Get("low1")),
-                Over100 = m.Get("over100") as int?, Displayed = real(m.Get("displayed")) };
+            measures[i] = MeasureIn(m);
+            var spoiled = m.Get("replaced") as Dictionary<string,object>;
+            if (spoiled != null) measures[i].Replaced = MeasureIn(spoiled);
             keys[i] = m.Get("key") as string; ids[i] = m.Get("id") as string;
         }
     }

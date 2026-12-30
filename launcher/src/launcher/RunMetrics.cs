@@ -60,8 +60,10 @@ internal sealed class RunMetrics {
         Word(data,d,"console_active","series-x","series-s");
         Word(data,d,"active_upscaler","dlss","xess","fsr","off");
         Word(data,d,"generator","dlss","xess","fsr");
+        if (Equals(data.Get("render_moved"),true)) d["render_moved"] = true;
         Size(data,d,"multiplier",8);
         Size(data,d,"compiled_pipelines",Int32.MaxValue);
+        Size(data,d,"paced_share",100);
         foreach (var k in new[]{"render_width","render_height","output_width","output_height"}) Size(data,d,k,65535);
         foreach (var k in new[]{"used_peak_mb","budget_at_peak_mb","card_total_mb"}) Size(data,d,k,BenchMem.MostCard);
         foreach (var k in new[]{"ram_used_mb","ram_total_mb","private_peak_mb","commit_peak_mb","limit_at_peak_mb"}) Size(data,d,k,BenchMem.MostCommit);
@@ -89,6 +91,12 @@ internal sealed class RunMetrics {
         return "unknown";
     }
 
+    internal string RenderSize {
+        get {
+            int? w = Value("render_width"), h = Value("render_height");
+            return w > 0 && h > 0 && !Equals(Values.Get("render_moved"),true) && !Equals(Values.Get("active_upscaler"),"off") ? w.Value.ToString(CultureInfo.InvariantCulture) + "x" + h.Value.ToString(CultureInfo.InvariantCulture) : null;
+        }
+    }
     internal static RunMetrics Observe(string folder,List<BenchPass> plan,Benchmark.Result result,Doc settings) {
         var mem = result.CardMemory;
         var m = new RunMetrics();
@@ -104,6 +112,9 @@ internal sealed class RunMetrics {
             var span = BenchPipelines.Whole(BenchPipelines.Read(folder),plan,result.Round);
             if (span != null) {
                 if (span.Observed != null) foreach (var pair in span.Observed.Values) d[pair.Key] = pair.Value;
+                if (span.Moved) d["render_moved"] = true;
+                else if (span.Render != null && !Object.Equals(d.Get("active_upscaler"),"off") && !Object.Equals(settings.Get("upscaler"),"off")) { d["render_width"] = span.Render[0]; d["render_height"] = span.Render[1]; }
+                if (span.PacedShare.HasValue) d["paced_share"] = span.PacedShare.Value;
                 if (span.Compiled >= 0 && span.Compiled <= Int32.MaxValue) d["compiled_pipelines"] = (int)span.Compiled;
             }
         } catch (Exception e) {

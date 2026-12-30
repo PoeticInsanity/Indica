@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 
 use super::{Shader, pressure};
 use super::host::{GraphicsState, HostPipeline};
+use crate::submission::draw::sheet::Sheet;
 use crate::submission::indirect::unwritten;
 use admission::{Admission, Change, Rule};
 
@@ -21,6 +22,8 @@ pub(in crate::pipeline) mod by_hand;
 
 pub(crate) mod depth_first;
 
+pub(crate) mod lists;
+
 mod preload_card;
 
 pub(super) mod retry;
@@ -33,12 +36,16 @@ mod admission;
 
 mod take;
 
+mod in_play;
+
 mod placement;
 pub(crate) mod zones;
 
 pub(super) mod stalls;
 
 pub(super) mod recent;
+
+mod first_drawn;
 
 mod listed_ahead;
 
@@ -48,10 +55,12 @@ pub(super) mod needed;
 
 mod phases_leave;
 
+mod known_first;
+
 mod undispatched;
 
 #[cfg(test)]
-mod for_test;
+pub(super) mod for_test;
 
 pub(super) mod quad_prewarm;
 
@@ -59,6 +68,8 @@ pub(super) mod quad_prewarm;
 mod cards;
 #[cfg(test)]
 mod dispatched_tests;
+#[cfg(test)]
+mod named_tests;
 #[cfg(test)]
 mod this_pc;
 #[cfg(test)]
@@ -71,6 +82,8 @@ pub(crate) struct Pending {
     made: OnceLock<Option<HostPipeline>>,
     zones: OnceLock<Box<zones::Track>>,
     retried: OnceLock<Box<HostPipeline>>,
+    sheet: OnceLock<Option<Sheet>>,
+    other_sheet: OnceLock<Option<Sheet>>,
     titles: OnceLock<Option<Box<HostPipeline>>>,
     key: String,
     asked: AtomicU64,
@@ -97,6 +110,7 @@ pub(crate) struct Pending {
     slow: AtomicBool,
     later: AtomicU64,
     live: bool,
+    lists: lists::Place,
 }
 
 unsafe impl Send for Pending {}
@@ -131,6 +145,8 @@ impl Pending {
             made: OnceLock::new(),
             zones: OnceLock::new(),
             retried: OnceLock::new(),
+            sheet: OnceLock::new(),
+            other_sheet: OnceLock::new(),
             titles: OnceLock::new(),
             key,
             asked: AtomicU64::new(u64::MAX),
@@ -157,6 +173,7 @@ impl Pending {
             slow: AtomicBool::new(false),
             later: needed::not_later(),
             live: false,
+            lists: lists::Place::default(),
         }
     }
 
@@ -173,6 +190,8 @@ impl Pending {
             made: OnceLock::new(),
             zones: OnceLock::new(),
             retried: OnceLock::new(),
+            sheet: OnceLock::new(),
+            other_sheet: OnceLock::new(),
             titles: OnceLock::new(),
             key: quad_key(&base.key),
             asked: AtomicU64::new(u64::MAX),
@@ -199,11 +218,21 @@ impl Pending {
             slow: AtomicBool::new(false),
             later: needed::not_later(),
             live: base.live,
+            lists: lists::Place::default(),
         }
     }
 
     pub(crate) fn key(&self) -> &str {
         &self.key
+    }
+
+    #[inline]
+    fn sheet(&self, program: &HostPipeline) -> Option<&Sheet> {
+        fn of<'a>(sheet: &'a OnceLock<Option<Sheet>>, program: &HostPipeline) -> Option<&'a Sheet> {
+            sheet.get_or_init(|| Sheet::of(program)).as_ref().filter(|sheet| sheet.is_of(program))
+        }
+        let other = || if HostPipeline::in_two_forms() { of(&self.other_sheet, program) } else { None };
+        of(&self.sheet, program).or_else(other)
     }
 
     pub(super) fn available(&self) -> bool {
@@ -314,14 +343,17 @@ impl Pending {
             made = host();
             blob = super::blobs::named();
         }
+        if let Some(made) = &made {
+            by_hand::was_made(self, made, took);
+        }
         if pressure::take_deferred() {
+            if made.is_some() {
+                self.let_go(made);
+            }
             return false;
         }
         if made.is_some() && !self.computes() && !noted && !self.live {
             warm_skip::note(&self.key, blob.as_deref());
-        }
-        if let Some(made) = &made {
-            by_hand::was_made(self, made, took);
         }
         let refused = made.is_none();
         if refused {
@@ -355,9 +387,7 @@ impl Pending {
             self.publish(made);
         } else {
             RELEASED.fetch_add(1, Ordering::Relaxed);
-            let before = crate::memory::census::made::before();
-            super::shader_gate::release(&self.shaders, made);
-            before.let_go(|| self.sort());
+            self.let_go(made);
         }
         if refused {
             retry::after_refusal(self, refusal, injected);
@@ -378,6 +408,12 @@ impl Pending {
             );
         }
         true
+    }
+
+    fn let_go(&self, made: Option<HostPipeline>) {
+        let before = crate::memory::census::made::before();
+        super::shader_gate::release(&self.shaders, made);
+        before.let_go(|| self.sort());
     }
 
     fn kept_once_made(&self, may_go: bool, over_ceiling: bool, world_dropped: bool) -> bool {
@@ -722,7 +758,7 @@ pub(crate) fn ready(p: &Arc<Pending>) -> Option<&HostPipeline> {
     if made.is_none() {
         goes_without(p);
     }
-    made.map(|made| by_hand::of_this_turn(p, made))
+    made.map(|made| by_hand::of_this_turn(p, made).of_this_turn())
 }
 
 fn waits_for_all() -> bool {
@@ -1414,12 +1450,37 @@ fn share_pending(p: Pending) -> (Arc<Pending>, bool) {
         .clone();
     drop(shared);
     let inserted = new.is_some();
+    if inserted {
+        coroq_base::binds::named_by(tell_name);
+    }
     if let Some(new) = new
         && !live
     {
         ahead::note(&new);
     }
     (p, inserted)
+}
+
+fn tell_name(pipeline: usize, out: &mut dyn std::fmt::Write) -> std::fmt::Result {
+    use windows::core::Interface;
+
+    let of = |made: &HostPipeline| made.pso.as_raw() as usize == pipeline;
+    for map in [&SHARED, &LIVE] {
+        let held = match map.try_lock() {
+            Ok(held) => held,
+            Err(std::sync::TryLockError::Poisoned(e)) => e.into_inner(),
+            Err(std::sync::TryLockError::WouldBlock) => return out.write_str("not named: the list of pipelines is in use"),
+        };
+        for pending in held.iter().flat_map(HashMap::values) {
+            let made = pending.made.get().and_then(Option::as_ref);
+            let retried = pending.retried.get().map(|made| &**made);
+            let title_s = pending.titles.get().and_then(Option::as_deref);
+            if let Some(made) = [made, retried, title_s].into_iter().flatten().find(|&made| of(made)) {
+                return write!(out, "the game's {}, {}", pending.key, made.name);
+            }
+        }
+    }
+    out.write_str("none of the game's as it made them: another form of one, or one of the engine's own")
 }
 
 pub(super) fn live_form(base: &Pending, shaders: Vec<Arc<Shader>>, out: u8) -> Arc<Pending> {
@@ -1501,14 +1562,13 @@ pub(super) fn drawn_here(key: &str) -> bool {
 
 mod dispatched {
     use std::collections::HashSet;
-    use std::io::Write;
     use std::sync::Mutex;
 
     use super::Pending;
 
     struct Noted {
         keys: HashSet<String>,
-        file: Option<std::fs::File>,
+        file: super::first_drawn::Lines,
     }
 
     static NOTED: Mutex<Option<Noted>> = Mutex::new(None);
@@ -1543,13 +1603,10 @@ mod dispatched {
                 .and_then(|p| crate::pipeline::read_key_file(p).ok())
                 .map(|text| text.lines().map(str::trim).filter(|l| !l.is_empty()).map(str::to_owned).collect())
                 .unwrap_or_default();
-            let file = path.and_then(|p| std::fs::OpenOptions::new().create(true).append(true).open(p).ok());
-            Noted { keys, file }
+            Noted { keys, file: super::first_drawn::Lines::of(path) }
         });
-        if noted.keys.insert(p.key.clone())
-            && let Some(f) = noted.file.as_mut()
-        {
-            let _ = writeln!(f, "{}", p.key);
+        if noted.keys.insert(p.key.clone()) {
+            noted.file.add(&p.key);
         }
     }
 }
@@ -1845,8 +1902,9 @@ fn listed() {
         );
         resolution.report("listed", walked);
         let _ = LISTING.set([list.len() as u64, queued, variants, skipped, left, without_shader]);
-        LISTED_QUEUED.store(true, Ordering::Release);
-        if !HOLD.load(Ordering::Relaxed) {
+        let held = HOLD.load(Ordering::SeqCst);
+        LISTED_QUEUED.store(true, Ordering::SeqCst);
+        if !held {
             drawn::queue_after_hold();
         }
     });
@@ -1909,10 +1967,15 @@ pub fn wait_until_all_made() {
     let waiting = WAITING.load(Ordering::Relaxed);
     feeder();
     AT_PHASES.store(true, Ordering::Relaxed);
+    let of_the_lists = drawn::keep_now(lists::waits_for_its_parent);
     let within = phases_leave::within_s();
     let mut pace = phases_leave::Pace::new();
     let mut left_to_the_load = 0;
-    while (WAITING.load(Ordering::Relaxed) > 0 || listed_ahead::feeding() || drawn::still_made())
+    let mut known = known_first::Wait::begin();
+    while (known.for_the_list()
+        || WAITING.load(Ordering::Relaxed) > 0
+        || listed_ahead::feeding()
+        || drawn::still_made())
         && !pressure::background_expired()
         && !needed::leave_the_rest()
     {
@@ -1921,19 +1984,28 @@ pub fn wait_until_all_made() {
             let must_wait = listed_ahead::feeding() || drawn::still_made() || one_must_be_waited_for();
             if pace.may_end(must_wait, began.elapsed(), FINISHED.load(Ordering::Relaxed), left, within) {
                 left_to_the_load = left;
-                phases_leave::left_to_the_load(left);
-                if WAITING.load(Ordering::Relaxed) == 0 {
-                    phases_leave::all_made();
-                }
                 break;
             }
         }
+        if known.may_leave_the_known() {
+            left_to_the_load = WAITING.load(Ordering::Relaxed);
+            break;
+        }
         std::thread::sleep(Duration::from_millis(50));
     }
+    if left_to_the_load > 0 {
+        phases_leave::left_to_the_load(left_to_the_load);
+        if WAITING.load(Ordering::Relaxed) == 0 {
+            phases_leave::all_made();
+        }
+    }
+    known.ended(left_to_the_load);
     if super::driver_cache::adaptive() {
         WARM.call_once(|| super::driver_cache::warm_at_startup(crate::submission::indirect::warm_clamp));
     }
     let _ = crate::submission::indirect::warm_clamp();
+    crate::submission::indirect::bins::warm();
+    lists::before_the_world(of_the_lists, began.elapsed());
     AT_PHASES.store(false, Ordering::Relaxed);
     background::phases_built();
     world_load::phases_built();
@@ -2047,9 +2119,9 @@ fn progress() {
             }
             if HOLD.load(Ordering::Relaxed)
                 && (skip::asked() || (WAITING.load(Ordering::Relaxed) != 0 && pressure::background_expired()))
+                && HOLD.swap(false, Ordering::SeqCst)
             {
                 let made = FINISHED.load(Ordering::Relaxed).saturating_sub(batch_from);
-                HOLD.store(false, Ordering::Relaxed);
                 tracing::info!(
                     made,
                     left = WAITING.load(Ordering::Relaxed),
@@ -2066,11 +2138,12 @@ fn progress() {
             let since = *empty_since.get_or_insert_with(Instant::now);
             if HOLD.load(Ordering::Relaxed) && LISTED_QUEUED.load(Ordering::Relaxed) {
                 if since.elapsed() >= HOLD_EMPTY {
-                    let made = FINISHED.load(Ordering::Relaxed).saturating_sub(batch_from);
-                    HOLD.store(false, Ordering::Relaxed);
-                    tracing::info!(made, "pipelines: every queued one is made, the title gets its input");
-                    warm_skip::hold_ended(made);
-                    drawn::queue_after_hold();
+                    if HOLD.swap(false, Ordering::SeqCst) {
+                        let made = FINISHED.load(Ordering::Relaxed).saturating_sub(batch_from);
+                        tracing::info!(made, "pipelines: every queued one is made, the title gets its input");
+                        warm_skip::hold_ended(made);
+                        drawn::queue_after_hold();
+                    }
                 } else {
                     drawn::start_in_hold();
                 }
@@ -2382,6 +2455,16 @@ impl Queue {
             && self.later.is_empty())
     }
 
+    fn none_behind(&self) -> bool {
+        let waits = |p: &Arc<Pending>| p.queue_state.load(Ordering::Relaxed) == AHEAD;
+        !(self.ahead_now > 0
+            || self.ahead.iter().any(waits)
+            || self.nearby.iter().any(waits)
+            || self.behind.iter().any(waits)
+            || self.ahead_slow.values().any(waits)
+            || self.later.values().any(waits))
+    }
+
     fn holds_one_asked_or_slow(&self) -> bool {
         let waits = |p: &Arc<Pending>, state: u8| p.queue_state.load(Ordering::Relaxed) == state;
         self.requested.iter().any(|p| waits(p, REQUESTED)) || self.slow.values().any(|p| waits(p, NOTED_SLOW))
@@ -2400,16 +2483,19 @@ impl Queue {
             p.queue_state.store(MAKING, Ordering::Relaxed);
             return Some((p, false));
         }
-        let p = if self.ahead_now < background() { self.pop_background() } else { None };
+        let p = if self.ahead_now < background() { self.pop_background(in_play::most()) } else { None };
         let p = p.or_else(|| self.pop_behind(behind))?;
         p.queue_state.store(MAKING, Ordering::Relaxed);
         self.ahead_now += 1;
         Some((p, true))
     }
 
-    fn pop_background(&mut self) -> Option<Arc<Pending>> {
-        std::iter::from_fn(|| self.nearby.pop_front())
-            .find(|p| p.queue_state.load(Ordering::Relaxed) == AHEAD)
+    fn pop_background(&mut self, undispatched: usize) -> Option<Arc<Pending>> {
+        let nearby = std::iter::from_fn(|| self.nearby.pop_front()).find(|p| p.queue_state.load(Ordering::Relaxed) == AHEAD);
+        if self.ahead_now >= undispatched {
+            return nearby;
+        }
+        nearby
             .or_else(|| {
                 std::iter::from_fn(|| self.ahead_slow.pop_first().map(|(_, p)| p))
                     .find(|p| p.queue_state.load(Ordering::Relaxed) == AHEAD)
@@ -3136,9 +3222,12 @@ fn workers() -> bool {
                         CLASS_NS[class].fetch_add(ns(began.elapsed()), Ordering::Relaxed);
                         CLASS_N[class].fetch_add(1, Ordering::Relaxed);
                         crate::diag::hitch::note_us(crate::diag::hitch::Activity::WorkerMakings, began.elapsed().as_micros() as u64);
+                        lists::ahead(&p);
                         if made_ahead {
                             needed::made(&p, began.elapsed());
                             ahead::made();
+                            let none_left = QUEUE.lock().unwrap_or_else(|e| e.into_inner()).none_behind();
+                            in_play::made(began.elapsed(), none_left);
                         } else {
                             start_made(&p, began.elapsed());
                             finished();
@@ -3453,6 +3542,16 @@ mod drawn {
         true
     }
 
+    pub(super) fn keep_now(which: impl Fn(&str) -> bool) -> usize {
+        let now: Vec<Arc<Pending>> = {
+            let mut later = LATER.lock().unwrap_or_else(|e| e.into_inner());
+            let Some(waiting) = later.waiting.as_mut() else { return 0 };
+            waiting.extract_if(|key, _| which(key)).map(|(_, p)| p).collect()
+        };
+        now.iter().for_each(keep);
+        now.len()
+    }
+
     static QUEUED: AtomicU64 = AtomicU64::new(0);
     static LEFT_TO_DRAW: AtomicU64 = AtomicU64::new(0);
 
@@ -3631,6 +3730,29 @@ mod drawn {
         }
 
         #[test]
+        fn those_wanted_now_leave_the_others_to_the_end_of_the_hold_and_are_kept_once() {
+            use crate::submission::draw::title_for_test::{in_a_process_of_its_own, is_the_child};
+            const NAME: &str = "those_wanted_now_leave_the_others_to_the_end_of_the_hold_and_are_kept_once";
+            if !is_the_child() {
+                return in_a_process_of_its_own(module_path!(), NAME, true);
+            }
+            let wanted = |key: &str| key == "wanted";
+            assert_eq!(keep_now(wanted), 0, "nothing waits");
+            let all = ["wanted", "another"].map(|key| {
+                let p = Arc::new(Pending { key: key.to_owned(), ..Pending::new(Vec::new(), None) });
+                LATER.lock().unwrap().waiting.get_or_insert_with(HashMap::new).insert(p.key.clone(), p.clone());
+                p
+            });
+            let kept = || all.each_ref().map(|p| p.kept_drawn.load(Ordering::Relaxed));
+            assert_eq!([keep_now(wanted), keep_now(wanted)], [1, 0]);
+            assert_eq!(kept(), [true, false]);
+            LATER.lock().unwrap().waiting.as_mut().unwrap().insert("wanted".to_owned(), all[0].clone());
+            assert_eq!(keep_now(|_| true), 2);
+            assert_eq!(kept(), [true, true]);
+            assert_eq!(KEPT.lock().unwrap().len(), 2, "one that comes back is not kept twice");
+        }
+
+        #[test]
         fn only_those_not_made_are_waited_for_again() {
             let of = |key: &str, state: u8| {
                 let p = Arc::new(Pending { key: key.to_owned(), ..Pending::new(Vec::new(), None) });
@@ -3745,8 +3867,7 @@ mod drawn {
         }
     }
 
-    static WRITER: Mutex<Option<std::fs::File>> = Mutex::new(None);
-    static OPENED: AtomicBool = AtomicBool::new(false);
+    static FILE: OnceLock<super::first_drawn::Lines> = OnceLock::new();
     static SEEN: Mutex<Option<HashSet<String>>> = Mutex::new(None);
 
     pub(super) fn note(p: &Pending) {
@@ -3756,13 +3877,7 @@ mod drawn {
         if !SEEN.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashSet::new).insert(p.key.clone()) {
             return;
         }
-        let mut w = WRITER.lock().unwrap_or_else(|e| e.into_inner());
-        if w.is_none() && !OPENED.swap(true, Ordering::Relaxed) {
-            *w = path().and_then(|p| std::fs::OpenOptions::new().create(true).append(true).open(p).ok());
-        }
-        if let Some(f) = w.as_mut() {
-            let _ = writeln!(f, "{}", p.key);
-        }
+        FILE.get_or_init(|| super::first_drawn::Lines::of(path())).add(&p.key);
     }
 
     static HERE: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];

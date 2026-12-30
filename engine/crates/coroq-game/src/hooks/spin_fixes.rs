@@ -29,7 +29,6 @@ pub struct JobWaits {
     pub run_rva: usize,
     pub run: &'static [u8],
     pub steps: &'static [JobStep],
-    pub system_step: usize,
     pub loop_piece: usize,
 }
 
@@ -93,7 +92,6 @@ pub(super) const JOB_WAITS: JobWaits = JobWaits {
         JobStep { rva: 0x256_FB75, arguments: LOOP_ARGUMENTS, call: LOOP_CALL },
         JobStep { rva: 0x256_FBD1, arguments: LOOP_ARGUMENTS, call: LOOP_CALL },
     ],
-    system_step: 1,
     loop_piece: 0x512_9810,
 };
 

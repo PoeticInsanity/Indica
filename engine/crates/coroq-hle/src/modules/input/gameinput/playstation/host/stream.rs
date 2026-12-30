@@ -20,8 +20,8 @@ pub(super) struct Stream {
 }
 
 impl Stream {
-    pub fn start(device: &OwnedHandle, longest_output: usize) -> Option<Stream> {
-        let radio = Arc::new(Radio::default());
+    pub fn start(device: &OwnedHandle, longest_output: usize, radio: Radio) -> Option<Stream> {
+        let radio = Arc::new(radio);
         let writes = radio.clone();
         let started = device.try_clone().and_then(|device| {
             std::thread::Builder::new()
@@ -45,7 +45,7 @@ impl Stream {
                 return None;
             }
         }
-        let check = (haptics::feel() == Feel::Auto).then(LinkCheck::default);
+        let check = (haptics::feel() != Feel::On).then(LinkCheck::default);
         if check.is_none() {
             radio.ready();
         }
@@ -59,23 +59,25 @@ impl Stream {
         self.check = None;
         if rate >= LINK_LEAST {
             self.radio.ready();
-            tracing::info!(
-                rate,
-                "DualSense vibration: the Bluetooth link carries the samples for the pad's actuators"
-            );
+            tracing::info!(rate, "DualSense: the Bluetooth link carries the samples for the pad's actuators and speaker");
         } else {
             self.radio.close();
             tracing::info!(
                 rate,
                 least = LINK_LEAST,
-                "DualSense vibration: the pad's emulation plays the motors: this Bluetooth link brings too few input \
-                 reports a second to carry samples as well"
+                "DualSense: the pad's emulation plays the motors, and the PC the speaker's sounds: this Bluetooth link brings \
+                 too few input reports a second to carry samples as well"
             );
         }
     }
 
     pub fn stalled(&self) {
-        if self.radio.streaming() {
+        if self.radio.speaking() {
+            self.radio.hush();
+            tracing::info!(
+                "DualSense speaker: the PC plays everything: the pad's input stopped while its sounds went out over Bluetooth"
+            );
+        } else if self.radio.streaming() {
             self.radio.close();
             tracing::info!(
                 "DualSense vibration: the pad's emulation plays the motors: the pad's input stopped while its samples \

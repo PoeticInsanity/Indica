@@ -1,16 +1,27 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashMap};
 use std::fmt;
 
 use super::opt::{Effect, effect};
 use super::{Attr, Bin, Cast, Const, Md, MdDef, Module, Op, Rmw, Term, Ty, TypeDef, V, pred};
+use crate::emit::{
+    BYTES_IN_HEAP, PROMOTED_TABLE_SRV_SPACE, ROOT_CBV_SPACE, SHIFT_PACK_SHIFT, SLOT_SHIFTS, SLOT_STRIDES_COUNT, SLOT_TABLES,
+    USER_DATA_SPACE, ZERO_WORD_SPACE,
+};
 
+pub(in crate::emit) mod groups;
 #[cfg(feature = "test-kernels")]
 pub(in crate::emit) mod lanes;
+mod waves;
+#[cfg(test)]
+mod lists_tests;
 
 pub(crate) const STEPS: u64 = 1_000_000;
+
+const LIGHT_STEPS: u64 = 32 * STEPS;
 
 pub(crate) const EVENTS: usize = 1 << 16;
 
@@ -22,8 +33,112 @@ const SKIP_PROCEDURAL: u64 = 0x200;
 const PTR: u64 = 1 << 62;
 
 const DRAW_CALL: u64 = 1;
+const MINUS_ZERO: u64 = 0x8000_0000;
+const HALF_ENDS: u32 = 0x7C00;
+const HALF_LOWEST_EXPONENT_BIT: u32 = 0x0400;
+const TINY: [u32; 4] = [0x2834_24DC, 0xA834_24DC, 0x2180_0000, 0xA180_0000];
+
+thread_local! {
+    static BY_VALUE: Cell<bool> = const { Cell::new(false) };
+}
+
+pub(crate) fn by_value<T>(f: impl FnOnce() -> T) -> T {
+    let was = BY_VALUE.replace(true);
+    let made = f();
+    BY_VALUE.set(was);
+    made
+}
+
+thread_local! {
+    static SCENES: Cell<Option<u64>> = const { Cell::new(None) };
+}
+
+pub(crate) fn with_scenes<T>(f: impl FnOnce() -> T) -> T {
+    one_scene_in(2, f)
+}
+
+pub(crate) fn with_scenes_alone<T>(f: impl FnOnce() -> T) -> T {
+    one_scene_in(1, f)
+}
+
+pub(crate) fn scenes_alone() -> bool {
+    SCENES.get() == Some(1)
+}
+
+thread_local! {
+    static ENDS_AT_A_LOSS: Cell<bool> = const { Cell::new(false) };
+}
+
+pub(crate) fn until_a_product_vanishes<T>(f: impl FnOnce() -> T) -> T {
+    crate::emit::held_while(&ENDS_AT_A_LOSS, f)
+}
+
+fn one_scene_in<T>(draws: u64, f: impl FnOnce() -> T) -> T {
+    let was = SCENES.replace(Some(draws));
+    let made = f();
+    SCENES.set(was);
+    made
+}
+
+thread_local! {
+    static WORDS: RefCell<Vec<(u64, u32)>> = const { RefCell::new(Vec::new()) };
+}
+
+pub(crate) fn with_words<T>(words: Vec<(u64, u32)>, f: impl FnOnce() -> T) -> T {
+    let was = WORDS.replace(words);
+    let made = f();
+    WORDS.set(was);
+    made
+}
+
+thread_local! {
+    static VIEWS: RefCell<Vec<(u64, u64)>> = const { RefCell::new(Vec::new()) };
+}
+
+pub(crate) fn with_views<T>(views: Vec<(u64, u64)>, f: impl FnOnce() -> T) -> T {
+    let was = VIEWS.replace(views);
+    let made = f();
+    VIEWS.set(was);
+    made
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Lists {
+    #[default]
+    Drawn,
+    Agreeing,
+    Apart,
+    Plain,
+}
+
+thread_local! {
+    static LISTS: Cell<Lists> = const { Cell::new(Lists::Drawn) };
+}
+
+pub(crate) fn with_lists<T>(lists: Lists, f: impl FnOnce() -> T) -> T {
+    let was = LISTS.replace(lists);
+    let made = f();
+    LISTS.set(was);
+    made
+}
+
+pub(crate) fn with_lists_of<T>(packed: bool, f: impl FnOnce() -> T) -> T {
+    match LISTS.get() {
+        Lists::Agreeing | Lists::Apart if !packed => with_lists(Lists::Plain, f),
+        lists => with_lists(lists, f),
+    }
+}
+
+fn told(vals: &[Val]) -> Vec<Val> {
+    let by_value = BY_VALUE.get();
+    let one = |v: &Val| if by_value && matches!(v, Val::S(MINUS_ZERO)) { Val::S(0) } else { v.clone() };
+    vals.iter().map(one).collect()
+}
+
 const DRAW_EFFECT: u64 = 2;
 const DRAW_CELL: u64 = 3;
+const DRAW_LIST: u64 = 4;
+const DRAW_SHIFT: u64 = 5;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Val {
@@ -106,7 +221,30 @@ pub(crate) struct Trace {
 }
 
 pub(crate) fn run(m: &Module, seed: u64) -> Trace {
-    let mut r = Run::new(m, seed);
+    traced(Run::new(m, seed))
+}
+
+pub(crate) fn run_as_first_lane(m: &Module, seed: u64) -> Trace {
+    traced(Run { first_lane: true, ..Run::new(m, seed) })
+}
+
+pub(crate) fn run_with_lane_reads(m: &Module, seed: u64) -> Trace {
+    traced(Run { first_lane: true, lane_reads: true, ..Run::new(m, seed) })
+}
+
+pub(crate) fn run_with_lanes_alike(m: &Module, seed: u64) -> Trace {
+    traced(Run { lanes_alike: true, ..Run::new(m, seed) })
+}
+
+pub(crate) fn run_by_own_lights(m: &Module, seed: u64) -> Trace {
+    traced(Run { first_lane: true, more_lights: true, most: LIGHT_STEPS, ..Run::new(m, seed) })
+}
+
+pub(crate) fn run_telling_reads(m: &Module, seed: u64) -> Trace {
+    traced(Run { tells_reads: true, likely: true, ..Run::new(m, seed) })
+}
+
+fn traced(mut r: Run) -> Trace {
     let end = match r.go() {
         Ok(()) => End::Ret,
         Err(Stop::Running) => End::Running,
@@ -231,6 +369,27 @@ fn word(h: u64) -> u32 {
     }
 }
 
+fn likely(h: u64) -> u32 {
+    let part = ((h >> 8) % 65_536) as f32 / 65_536.0;
+    match h & 31 {
+        0 => 0,
+        1 | 2 => 1.0f32.to_bits(),
+        3 => (h >> 40) as u32 % 4,
+        4..=6 => (48.0 * part).to_bits(),
+        7..=10 => (-part).to_bits(),
+        _ => part.to_bits(),
+    }
+}
+
+fn ordinary(h: u64, tiny: bool) -> u32 {
+    let drawn = match h >> 5 & 63 {
+        0 => MINUS_ZERO as u32,
+        1 if tiny => TINY[(h >> 11) as usize % TINY.len()],
+        _ => likely(h),
+    };
+    if drawn & HALF_ENDS == HALF_ENDS { drawn ^ HALF_LOWEST_EXPONENT_BIT } else { drawn }
+}
+
 fn dword(h: u64) -> u64 {
     let g = mix(h ^ 0x6A09_E667_F3BC_C908);
     let lo = word(h);
@@ -275,6 +434,15 @@ fn f16_nearest(bits: u32) -> u16 {
     let mid = 1 << (shift - 1);
     let rounded = if rest > mid || (rest == mid && kept & 1 == 1) { kept + 1 } else { kept };
     sign | rounded as u16
+}
+
+fn f32_of_half(bits: u16) -> f32 {
+    let (sign, exponent, mantissa) = (u32::from(bits & 0x8000) << 16, u32::from(bits >> 10) & 0x1F, u32::from(bits & 0x3FF));
+    f32::from_bits(sign | match exponent {
+        0 => (mantissa as f32 / 16_777_216.0).to_bits(),
+        0x1F => 0x7F80_0000 | mantissa << 13,
+        _ => (exponent + 112) << 23 | mantissa << 13,
+    })
 }
 
 fn half(h: u64) -> u64 {
@@ -351,6 +519,16 @@ fn constant(m: &Module, c: u32) -> Val {
 
 fn ptr(g: u32, off: u64) -> u64 {
     PTR | (u64::from(g) << 32) | (off & 0xFFFF_FFFF)
+}
+
+fn of_level(whole: Val, level: u64) -> Val {
+    let Val::A(mut parts) = whole else { return whole };
+    for part in parts.iter_mut().take(3) {
+        if let Val::S(x) = part {
+            *x = (*x >> level.min(63)).max(u64::from(*x != 0));
+        }
+    }
+    Val::A(parts)
 }
 
 fn md_int(m: &Module, md: Option<Md>) -> Option<i64> {
@@ -567,11 +745,24 @@ struct Run<'a> {
     vals: Vec<Option<Val>>,
     inits: Vec<Option<Vec<u64>>>,
     names: Vec<u64>,
+    wild: Vec<bool>,
     places: Vec<u64>,
     cells: HashMap<(u32, u64), u64>,
     events: Vec<Event>,
     steps: u64,
     outputs: Option<BTreeMap<OutputCell, u64>>,
+    first_lane: bool,
+    lane_reads: bool,
+    lanes_alike: bool,
+    more_lights: bool,
+    tells_reads: bool,
+    likely: bool,
+    most: u64,
+    words: Vec<(u64, u32)>,
+    bound: Vec<(Val, u32)>,
+    views: Vec<(u64, u64)>,
+    lists: Lists,
+    listed: Vec<(Val, u8)>,
 }
 
 impl<'a> Run<'a> {
@@ -599,11 +790,24 @@ impl<'a> Run<'a> {
             vals: vec![None; m.insts.len()],
             inits,
             names: m.funcs.iter().map(|f| text(&f.name)).collect(),
+            wild: if scenes_alone() && seed % 4 == 3 { m.reads_that_may_be_wild() } else { Vec::new() },
             places: m.globals.iter().map(|g| text(&g.name)).collect(),
             cells: HashMap::new(),
             events: Vec::new(),
             steps: 0,
             outputs: None,
+            first_lane: false,
+            lane_reads: false,
+            lanes_alike: false,
+            more_lights: false,
+            tells_reads: false,
+            likely: SCENES.get().is_some_and(|draws| seed % draws == draws - 1),
+            most: STEPS,
+            words: WORDS.with_borrow(Vec::clone),
+            bound: Vec::new(),
+            views: VIEWS.with_borrow(Vec::clone),
+            lists: LISTS.get(),
+            listed: Vec::new(),
         }
     }
 
@@ -655,7 +859,7 @@ impl<'a> Run<'a> {
 
     fn step(&mut self) -> R<()> {
         self.steps += 1;
-        if self.steps > STEPS { Err(Stop::Running) } else { Ok(()) }
+        if self.steps > self.most { Err(Stop::Running) } else { Ok(()) }
     }
 
     fn push(&mut self, e: Event) -> R<()> {
@@ -697,6 +901,16 @@ impl<'a> Run<'a> {
         u64::from(if r.is_nan() { QNAN32 } else { self.flush(r.to_bits()) })
     }
 
+    fn left_the_range(&self, ty: Ty, made: u64, factors: &[u64], more: Option<u64>) -> bool {
+        let float = |x: &u64| f32::from_bits(*x as u32);
+        let grown = || float(&made).is_infinite() && factors.iter().chain(&more).all(|x| float(x).is_finite());
+        let nothing = |x: &u64| self.f32_in(*x) == 0.0;
+        let vanished = || nothing(&made) && more.iter().all(nothing) && !factors.iter().any(nothing);
+        scenes_alone()
+            && matches!(kind(self.m, ty), TypeDef::Float)
+            && (grown() || ENDS_AT_A_LOSS.get() && vanished())
+    }
+
     fn float(&self, ty: Ty, x: u64) -> R<f64> {
         match kind(self.m, ty) {
             TypeDef::Float => Ok(f64::from(self.f32_in(x))),
@@ -713,7 +927,16 @@ impl<'a> Run<'a> {
         match &inst.op {
             Op::Bin(op, a, b) => {
                 let (x, y) = (self.scalar(*a)?, self.scalar(*b)?);
-                s(self.bin(ty, *op, x, y)?)
+                let made = self.bin(ty, *op, x, y)?;
+                let left = match op {
+                    Bin::Mul => self.left_the_range(ty, made, &[x, y], None),
+                    Bin::Add | Bin::Sub => self.left_the_range(ty, made, &[x], Some(y)),
+                    _ => false,
+                };
+                if left {
+                    return Err(Stop::Running);
+                }
+                s(made)
             }
             Op::Cmp(p, a, b) => {
                 let (x, y) = (self.scalar(*a)?, self.scalar(*b)?);
@@ -735,7 +958,20 @@ impl<'a> Run<'a> {
                 let asked = self.scalar(args[1])? & 1;
                 s(asked | (mix(self.seed ^ self.steps) & 1))
             }
-            Op::Call(f, args) => self.call(*f, args, ty),
+            Op::Call(f, args) if self.words.is_empty() && self.lists == Lists::Drawn => {
+                let made = self.call(*f, args, ty)?;
+                Ok(made.map(|made| if self.wild.get(i as usize) == Some(&true) { self.with_marks(made) } else { made }))
+            }
+            Op::Call(f, args) => {
+                let Some(mut made) = self.call(*f, args, ty)? else { return Ok(None) };
+                if self.lists != Lists::Drawn {
+                    made = self.with_lists_filled(*f, args, made)?;
+                }
+                if !self.words.is_empty() {
+                    made = self.with_known_words(*f, args, made)?;
+                }
+                Ok(Some(made))
+            }
             Op::Phi(_) => fault(format!("%{i}, a phi, among a block's instructions")),
             Op::Gep(src, p, idx) => {
                 let (g, mut off) = self.at(self.scalar(*p)?)?;
@@ -930,10 +1166,21 @@ impl<'a> Run<'a> {
             self.push(Event::Shared {
                 global: global.name.clone(),
                 index: off,
-                value: x,
+                value: if BY_VALUE.get() && x == MINUS_ZERO { 0 } else { x },
             })?;
         }
         Ok(())
+    }
+
+    fn with_marks(&self, read: Val) -> Val {
+        let all = Mix::new(self.seed, DRAW_CALL).val(&read).0;
+        let Val::A(parts) = read else { return read };
+        let mark = |(k, part)| match all.rotate_right(8 * k as u32) % 16 {
+            0 if k < 4 => Val::S(0x7F80_0000),
+            1 if k < 4 => Val::S(QNAN32.into()),
+            _ => part,
+        };
+        Val::A(parts.into_iter().enumerate().map(mark).collect())
     }
 
     fn input(&self, h: u64, ty: Ty) -> Val {
@@ -941,6 +1188,9 @@ impl<'a> Run<'a> {
         match kind(m, ty) {
             TypeDef::Int(1) => Val::S(mix(h) & 1),
             TypeDef::Int(16) => Val::S(half(h)),
+            &TypeDef::Int(32) | TypeDef::Float if self.likely => {
+                Val::S(u64::from(if scenes_alone() { ordinary(h, self.seed % 4 == 1) } else { likely(h) }))
+            }
             &TypeDef::Int(b) if b <= 32 => Val::S(u64::from(word(h)) & mask(b)),
             &TypeDef::Int(b) => Val::S(dword(h) & mask(b)),
             TypeDef::Float => Val::S(u64::from(word(h))),
@@ -971,9 +1221,93 @@ impl<'a> Run<'a> {
             96 => g.iter().product::<u64>().min(1024),
             111 => u64::from(self.wave.unwrap_or(128)),
             112 => return Some(Val::S(u64::from(self.wave.unwrap_or(4 << ((h >> 8) % 6))))),
+            130 => 65_536,
             _ => return None,
         };
         Some(Val::S(below(h, n)))
+    }
+
+    fn with_known_words(&mut self, f: u32, args: &[V], mut made: Val) -> R<Val> {
+        let m = self.m;
+        let code = m.funcs[f as usize].name.starts_with("dx.op.").then(|| m.int_value(args[0])).flatten();
+        let of = |run: &Self, handle: &Val| run.bound.iter().find(|bound| bound.0 == *handle).map(|bound| bound.1);
+        match code {
+            Some(217) => {
+                let range = self.get(args[1])?;
+                let first_of = |space: u32| Val::A([0, 0, space, 2].map(|x| Val::S(x.into())).to_vec());
+                let space = [USER_DATA_SPACE, ZERO_WORD_SPACE].into_iter().find(|&space| range == first_of(space));
+                self.bound.extend(space.map(|space| (made.clone(), space)));
+            }
+            Some(216) => {
+                let space = of(self, &self.get(args[1])?);
+                self.bound.extend(space.map(|space| (made.clone(), space)));
+            }
+            Some(59) => {
+                let (space, row) = (of(self, &self.get(args[1])?), self.scalar(args[2])?);
+                let Val::A(words) = &mut made else { return fault("a row of constants that is no row") };
+                match space {
+                    Some(USER_DATA_SPACE) => {
+                        for &(index, bits) in self.words.iter().filter(|word| word.0 / 4 == row) {
+                            words[index as usize % 4] = Val::S(bits.into());
+                        }
+                    }
+                    Some(_) if row == 0 => words[0] = Val::S(0),
+                    _ => {}
+                }
+            }
+            _ => {}
+        }
+        Ok(made)
+    }
+
+    fn with_lists_filled(&mut self, f: u32, args: &[V], mut made: Val) -> R<Val> {
+        let m = self.m;
+        let code = m.funcs[f as usize].name.starts_with("dx.op.").then(|| m.int_value(args[0])).flatten();
+        let of = |run: &Self, handle: &Val| run.listed.iter().find(|listed| listed.0 == *handle).map(|listed| listed.1);
+        match code {
+            Some(217) => {
+                let range = self.get(args[1])?;
+                let root = |slot: u8| Val::A([slot.into(), slot.into(), ROOT_CBV_SPACE, 0].map(|x: u32| Val::S(x.into())).to_vec());
+                let slot = [SLOT_TABLES, SLOT_SHIFTS].into_iter().find(|&slot| range == root(slot));
+                self.listed.extend(slot.map(|slot| (made.clone(), slot)));
+            }
+            Some(216) => {
+                let slot = of(self, &self.get(args[1])?);
+                self.listed.extend(slot.map(|slot| (made.clone(), slot)));
+            }
+            Some(139) => {
+                let Some(slot) = of(self, &self.get(args[1])?) else { return Ok(made) };
+                let first = self.scalar(args[2])? as u32;
+                let Val::A(words) = &mut made else { return fault("a read of a list that gives no words") };
+                for (at, word) in (0u32..).zip(words.iter_mut().take(4)) {
+                    let index = first.wrapping_add(4 * at) / 4;
+                    if slot == SLOT_TABLES {
+                        *word = Val::S(self.word_of_a_list(index).into());
+                    } else if index < SLOT_STRIDES_COUNT {
+                        *word = Val::S(self.shift_of(index).into());
+                    }
+                }
+            }
+            _ => {}
+        }
+        Ok(made)
+    }
+
+    fn shift_of(&self, slot: u32) -> u32 {
+        4 * (Mix::new(self.seed, DRAW_SHIFT).word(slot.into()).0 as u32 % 4)
+    }
+
+    fn word_of_a_list(&self, index: u32) -> u32 {
+        let h = Mix::new(self.seed, DRAW_LIST).word(index.into()).0;
+        if h % 8 == 0 {
+            return BYTES_IN_HEAP | (h >> 32) as u32;
+        }
+        let slot = (h >> 32) as u32 % SLOT_STRIDES_COUNT;
+        if self.lists == Lists::Plain {
+            return slot;
+        }
+        let shift = self.shift_of(slot) ^ if self.lists == Lists::Apart { 4 } else { 0 };
+        slot | (shift >> 2) << SHIFT_PACK_SHIFT
     }
 
     fn call(&mut self, f: u32, args: &[V], ty: Ty) -> R<Option<Val>> {
@@ -987,6 +1321,28 @@ impl<'a> Run<'a> {
         }
         let void = m.is_void(ty);
         let code = if func.name.starts_with("dx.op.") { args.first().and_then(|&v| m.int_value(v)) } else { None };
+        if let (Some(217), [_, Val::A(range), at, ..]) = (code, &mut a[..])
+            && range[2..] == [Val::S(PROMOTED_TABLE_SRV_SPACE.into()), Val::S(0)]
+            && let Some(&(_, place)) = self.views.iter().find(|view| range[0] == Val::S(view.0))
+        {
+            *range = vec![Val::S(place)];
+            *at = Val::S(place);
+        }
+        if self.lanes_alike && matches!(code, Some(117 | 118 | 122 | 123)) {
+            return Ok(a.into_iter().nth(1));
+        }
+        if self.first_lane && code == Some(118) {
+            return Ok(a.into_iter().nth(1));
+        }
+        if self.lane_reads && code == Some(117) {
+            let h = Mix::new(self.seed, DRAW_EFFECT).word(self.names[f as usize]).vals(&a).0;
+            return Ok(Some(self.input(h, ty)));
+        }
+        if let (true, Some(120), [_, Val::S(own), Val::S(1)]) = (self.more_lights, code, &a[..]) {
+            let h = Mix::new(self.seed, DRAW_EFFECT).word(self.names[f as usize]).vals(&a).0;
+            let others = h & mix(h) & mask(int_bits(m, ty).unwrap_or(32));
+            return Ok(Some(Val::S(own | others)));
+        }
         if let Some(code) = code {
             if let (Some(cells), 171 | 172) = (&mut self.outputs, code) {
                 let bits = |k: usize| a.get(k).and_then(Val::bits);
@@ -998,12 +1354,25 @@ impl<'a> Run<'a> {
                 return Ok(None);
             }
             if let Some(r) = self.dx_op(code, ty, args, &a) {
+                let from: Vec<u64> = a.iter().skip(1).filter_map(Val::bits).collect();
+                let left = |made: u64| match (code, &from[..]) {
+                    (21, &[power]) => self.left_the_range(ty, made, &[], Some(power)),
+                    (46, &[x, y, more]) => self.left_the_range(ty, made, &[x, y], Some(more)),
+                    _ => false,
+                };
+                if r.bits().is_some_and(left) {
+                    return Err(Stop::Running);
+                }
                 return Ok(Some(r));
             }
-            let h = Mix::new(self.seed, DRAW_CALL).word(self.names[f as usize]).vals(&a).0;
+            let h = Mix::new(self.seed, DRAW_CALL).word(self.names[f as usize]).vals(&told(&a)).0;
             if let Some(r) = self.ranged(code, &a, h) {
                 return Ok(Some(r));
             }
+        }
+        if let (Some(72), Some(&Val::S(level))) = (code, a.get(2)) {
+            let h = Mix::new(self.seed, DRAW_CALL).word(self.names[f as usize]).vals(&told(&a[..2])).0;
+            return Ok(Some(of_level(self.input(h, ty), level)));
         }
         let flags = match code {
             Some(178) => Some(1),
@@ -1016,15 +1385,20 @@ impl<'a> Run<'a> {
             *x &= !SKIP_PROCEDURAL;
         }
         match effect(func) {
-            Effect::Pure | Effect::Reads => {
+            class @ (Effect::Pure | Effect::Reads) => {
                 let key = match code {
                     Some(57 | 217 | 218) if a.len() > 1 => &a[..a.len() - 1],
                     _ => &a[..],
                 };
-                let h = Mix::new(self.seed, DRAW_CALL).word(self.names[f as usize]).vals(key).0;
+                let key = told(key);
+                let h = Mix::new(self.seed, DRAW_CALL).word(self.names[f as usize]).vals(&key).0;
+                if self.tells_reads && class == Effect::Reads {
+                    self.push(Event::Call { name: func.name.clone(), args: key })?;
+                }
                 Ok((!void).then(|| self.input(h, ty)))
             }
-            Effect::Lanes | Effect::Writes => {
+            class @ (Effect::Lanes | Effect::Writes) => {
+                let a = if class == Effect::Lanes { told(&a) } else { a };
                 let rank = self.events.len() as u64;
                 let h = Mix::new(self.seed, DRAW_EFFECT).word(self.names[f as usize]).vals(&a).word(rank).0;
                 self.push(Event::Call {
@@ -1057,6 +1431,15 @@ impl<'a> Run<'a> {
                     12 => v.cos(),
                     13 => v.sin(),
                     _ => v - v.floor(),
+                }))
+            }
+            21 | 23..=25 if BY_VALUE.get() && matches!(kind(m, ty), TypeDef::Float) => {
+                let v = self.f32_in(x(1)?);
+                s(self.f32_out(match code {
+                    21 => v.exp2(),
+                    23 => v.log2(),
+                    24 => v.sqrt(),
+                    _ => v.sqrt().recip(),
                 }))
             }
             8..=11 => {
@@ -1168,7 +1551,59 @@ impl<'a> Run<'a> {
             48 | 49 => s(x(1)?.wrapping_mul(x(2)?).wrapping_add(x(3)?) & mask(ret_bits?)),
             51 | 52 => s(bfe(ret_bits?, x(1)?, x(2)?, x(3)?, code == 51)),
             53 => s(bfi(ret_bits?, x(1)?, x(2)?, x(3)?, x(4)?)),
+            130 if scenes_alone() => s(f16_nearest(self.flush(x(1)? as u32)).into()),
+            131 => s(self.f32_out(f32_of_half(x(1)? as u16))),
             _ => None,
         }
     }
+}
+
+#[test]
+fn a_half_goes_to_a_float_and_back() {
+    for bits in 0..=u16::MAX {
+        let whole = f32_of_half(bits);
+        assert_eq!(whole.is_nan(), bits & 0x7FFF > 0x7C00, "{bits:#x}");
+        assert!(whole.is_nan() || f16_nearest(whole.to_bits()) == bits, "{bits:#x}: {whole}");
+    }
+}
+
+#[test]
+fn every_other_run_of_a_scene_reads_what_a_picture_could_hold() {
+    const DRAWN: u64 = 4096;
+    let s = crate::emit::shader::Shader::new(false);
+    let read = |seed: u64, k: u64| Run::new(&s.m, seed).input(mix(k), s.t.f32).bits().unwrap() as u32;
+    let fits = |x: u32| {
+        let held = f32::from_bits(x);
+        x < 4 || ((-1.0..48.0).contains(&held) && (held == 0.0 || held.abs() >= 1.0 / 65_536.0))
+    };
+    let fitting = |seed: u64| (0..DRAWN).filter(|&k| fits(with_scenes(|| read(seed, k)))).count() as u64;
+    assert_eq!([1, 3].map(fitting), [DRAWN; 2]);
+    assert!(fitting(0) < DRAWN / 2);
+    for k in 0..DRAWN {
+        assert_eq!(with_scenes(|| read(0, k)), read(0, k));
+        assert_eq!(read(1, k), read(0, k), "a scene is asked for");
+    }
+}
+
+#[test]
+fn a_view_is_told_by_the_place_it_is_read_from() {
+    let made = |registers: [u8; 2]| {
+        let mut s = crate::emit::shader::Shader::new(false);
+        let (b, void, res) = (s.entry, s.t.void, s.t.res_ret);
+        let (none, one, four) = (s.m.i32(0), s.m.i8(1), s.m.i32(4));
+        for register in registers {
+            let view = s.table_srv_handle(register, (11, 0));
+            let read = s.op(b, "rawBufferLoad.f32", Attr::ReadOnly, res, 139, &[view, none, none, one, four]);
+            let x = s.m.extract(b, read, 0);
+            s.op(b, "storeOutput.f32", Attr::NoUnwind, void, 5, &[none, none, one, x]);
+        }
+        s.m.terminate(b, Term::Ret);
+        s.m
+    };
+    let [a, b] = [[0, 1], [1, 0]].map(made);
+    let told = |m: &Module, places: [u64; 2]| with_views(vec![(0, places[0]), (1, places[1])], || run(m, 3));
+    let alike = |a: &Trace, b: &Trace| a.end == End::Ret && a.events.len() == 2 && first_difference(a, b).is_none();
+    assert!(!alike(&run(&a, 3), &run(&b, 3)));
+    assert!(alike(&told(&a, [40, 50]), &told(&b, [50, 40])));
+    assert!(!alike(&told(&a, [40, 50]), &told(&b, [40, 50])));
 }

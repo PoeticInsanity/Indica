@@ -5,25 +5,20 @@ use std::collections::{BTreeMap, HashMap};
 
 pub(super) mod emulated;
 pub(super) mod interp;
-#[cfg(test)]
-mod interp_tests;
 pub(super) mod lds_cas;
-#[cfg(test)]
-mod lds_cas_tests;
 pub(super) mod amd;
 mod fastfp;
 mod halves;
+mod handles;
 mod meetings;
 pub(super) mod mesh_fold;
 pub mod opt;
 pub(super) mod pairs;
 mod pressure;
 pub(crate) mod sig_ids;
-#[cfg(test)]
-pub(super) mod simt;
 mod tails;
 
-pub(crate) use fastfp::strict_kind;
+pub(crate) use fastfp::{strict_kind, target_kind};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub(crate) struct Ty(u32);
@@ -249,6 +244,7 @@ pub(crate) struct Module {
     fast_fp: bool,
     round_limits: Vec<u32>,
     strict_outputs: Vec<u32>,
+    targets: Vec<u32>,
     exact_fp: Vec<u32>,
     loop_guards: Vec<u32>,
     skip_votes: Vec<u32>,
@@ -441,6 +437,17 @@ impl Module {
             Op::Call(_, args) => args.clone(),
             _ => Vec::new(),
         }
+    }
+
+    #[cfg(any(test, feature = "test-kernels"))]
+    pub(crate) fn call_named(&self, wanted: i64) -> Vec<(u32, Vec<V>)> {
+        self.analyze()
+            .0
+            .into_iter()
+            .flat_map(|b| self.blocks[b].body.iter())
+            .filter(|&&i| self.op_code(i) == Some(wanted))
+            .map(|&i| (i, self.op_args(i)))
+            .collect()
     }
 
     pub fn replace_const(&mut self, old: V, new: V) {
@@ -792,7 +799,6 @@ impl Module {
         out
     }
 
-    #[cfg(test)]
     pub(crate) fn blocks_reached(&self) -> usize {
         self.analyze().0.len()
     }

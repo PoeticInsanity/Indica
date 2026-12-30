@@ -6,7 +6,6 @@ use std::sync::Weak;
 use windows::core::Interface;
 
 use super::*;
-use crate::memory::alias_pool::left::LOOKS_ARE_OVER;
 
 fn until(what: &str, meanwhile: impl Fn(), done: impl Fn() -> bool) {
     let began = std::time::Instant::now();
@@ -93,6 +92,42 @@ fn a_slot_seen_with_a_new_view_at_a_draw_waits_for_that_view() {
         );
     }
     written_again(true);
+}
+
+#[test]
+fn a_slot_whose_buffer_is_gone_waits_for_the_lists_open_when_it_is_seen() {
+    if !is_the_child() {
+        return in_a_process_of_its_own(
+            module_path!(),
+            "a_slot_whose_buffer_is_gone_waits_for_the_lists_open_when_it_is_seen",
+            true,
+        );
+    }
+    crate::host::install_warp();
+    begun_for_test(9);
+    let Heaped { title: shown, objects: mut others, parts, .. } = Heaped::new();
+    let heap = title::heap(shown.heap as This);
+    let host = heap.host().expect("a host heap");
+    let (slot, from) = (5, (parts + PARTS * PART) as u64);
+    let at = heap.handle(slot).expect("a slot of the heap");
+    placed_buffer_read(&mut others.dice, from, 4096, at);
+    assert!(host.mirror(slot, at, true).is_some() && host.keeps(slot));
+    let look = |lists: &OpenLists| resolve_slot(host, slot, Some(at), false, Was::Buffer, lists);
+    assert!(matches!(look(&OpenLists::default()), Resolved::Now(Some(_))), "its buffer is there");
+    (0..AHEAD_OF_THE_CARD).for_each(|_| list_sent(list_opened()));
+    let names_it = list_opened();
+    shadow::unregister(PARTS, from);
+    assert!(matches!(look(&OpenLists::default()), Resolved::Dropped(_)), "its buffer is gone");
+    let sent = crate::host::started();
+    until("the card is done with what was sent before", a_list_sent_as_a_title_does, || crate::host::finished() >= sent);
+    let clear = || host.unmake_due(|index| heap.handle(index));
+    clear();
+    assert!(host.keeps(slot), "a list not sent yet may name it");
+    list_sent(names_it);
+    until("the card is done with that list too", a_list_sent_as_a_title_does, || {
+        clear();
+        !host.keeps(slot)
+    });
 }
 
 #[derive(PartialEq)]

@@ -9,15 +9,15 @@ use coroq_game::hooks::GuestFunction;
 const IMAGE: &str = "b99f876b74d4a77f03af5f878223b27bd647b5c35a79d5decd9f716504239e93";
 
 const WEATHER_TYPE_COUNT: usize = 0x0AB4_5E80;
-const WEATHER_TYPES_PTR: usize = 0x0AB4_5EB8;
-const PREV_TYPE_IDX: usize = 0x0AB4_6190;
-const NEXT_TYPE_IDX: usize = 0x0AB4_6194;
-const INTERP: usize = 0x0AB4_6198;
+pub(super) const WEATHER_TYPES_PTR: usize = 0x0AB4_5EB8;
+pub(super) const PREV_TYPE_IDX: usize = 0x0AB4_6190;
+pub(super) const NEXT_TYPE_IDX: usize = 0x0AB4_6194;
+pub(super) const INTERP: usize = 0x0AB4_6198;
 const RAIN_FX_OVERRIDE: usize = 0x09E6_FFD0;
 const ON_MISSION_FLAG: usize = 0x09E4_0E38;
 const ATMOS_PRESET_MGR_PTR: usize = 0x0856_E340;
-const FORCE_TYPE_IDX: usize = 0x0AB4_61CC;
-const OVERRIDE_TYPE_IDX: usize = 0x0AB4_6418;
+pub(super) const FORCE_TYPE_IDX: usize = 0x0AB4_61CC;
+pub(super) const OVERRIDE_TYPE_IDX: usize = 0x0AB4_6418;
 
 #[derive(Clone, Copy, Debug)]
 struct WeatherGlobals {
@@ -40,8 +40,8 @@ struct Weather {
     globals: WeatherGlobals,
 }
 
-const TYPE_STRIDE: usize = 0x38;
-const TYPE_ATMOSPHERE: usize = 0x04;
+pub(super) const TYPE_STRIDE: usize = 0x38;
+pub(super) const TYPE_ATMOSPHERE: usize = 0x04;
 const TYPE_PARTICLES: usize = 0x0C;
 const TYPE_PRESET: usize = 0x28;
 const TYPE_KIND: usize = 0x30;

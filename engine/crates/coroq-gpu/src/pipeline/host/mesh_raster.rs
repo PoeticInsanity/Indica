@@ -11,13 +11,14 @@ pub(super) fn conservative_kept() -> bool {
     static KEPT: OnceLock<bool> = OnceLock::new();
     *KEPT.get_or_init(|| {
         let switch = Lever::MeshConservative.switch();
-        let kept = vendor_profile::state_on(Lever::MeshConservative, std::env::var(switch).ok().as_deref(), vendor_profile::card())
-            != Some(false);
+        let kept = vendor_profile::mesh_conservative(vendor_profile::card());
         if !kept {
             tracing::info!(
+                wires_widened = coroq_shader::emit::wires_widened(),
                 "mesh pipelines: made without conservative rasterization on this card, the title's other rasterizer \
                  state kept; the pipeline's description and key keep the title's state ({switch}=1 keeps it in the \
-                 pipeline too; RDNA 3 cards make it without by default)"
+                 pipeline too; RDNA 3 cards make it without by default). The wires that needed it are half a pixel \
+                 wider on each side instead (COROQ_WHOLE_WIRES=0 keeps their width)"
             );
         }
         kept

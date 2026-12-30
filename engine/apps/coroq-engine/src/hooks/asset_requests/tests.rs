@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 use super::super::title_image::{self, aims_at};
 use super::full::{Keys, Refusals};
 use super::*;
-use coroq_game::hooks::PatchedLoad;
+use coroq_game::hooks::{ObjectRecords, PatchedLoad};
 
 const MAKES_THE_RESERVES: usize = 0x5B1_3A00;
 const MAKES_A_REQUEST: usize = 0x3E4_29C0;
@@ -24,7 +24,9 @@ const TAKES_FROM_A_HEAP: usize = 0x6_9D80;
 const GIVES_BACK_TO_A_HEAP: usize = 0x1_87B0;
 const COUNTS_IN_A_HEAP: usize = 0x13_9780;
 const READS_THE_SIZES: usize = 0x1E1_CED0;
-const CODE: [(usize, usize); 42] = [
+const ASKS_FOR_A_RECORD: usize = 0x4B_DD74;
+const MAKES_A_RECORD: usize = 0x515_5340;
+const CODE: [(usize, usize); 44] = [
     (MAKES_THE_RESERVES, 0x204),
     (0x1D4_B840, 0x90),
     (0x5DC_1000, 0x7F),
@@ -66,6 +68,8 @@ const CODE: [(usize, usize); 42] = [
     (0x4D9_F9D0, 0x20),
     (0x615_9E40, 0x20),
     (READS_THE_SIZES, 0x88),
+    (ASKS_FOR_A_RECORD, 0x34),
+    (MAKES_A_RECORD, 0x3DD),
     (0x618_6250, 0xA0),
 ];
 const HEAP_OF: usize = 0x4FC_99C0;
@@ -93,7 +97,8 @@ const STREAMER: usize = 0x9C3_E110;
 const COUNTING_OF_HEAPS: usize = 0x618_7FF8;
 const HEAP_BYTES: usize = 0x1298;
 const SIZES: usize = 0x71B_F9B0;
-const DATA: [usize; 11] = [
+const RECORDS: usize = 0x98F_1478;
+const DATA: [usize; 12] = [
     LISTED,
     NEW_ENTRIES,
     ASSET_KINDS,
@@ -104,6 +109,7 @@ const DATA: [usize; 11] = [
     0x6E0_8B2C,
     COUNTING_OF_HEAPS,
     SIZES,
+    RECORDS,
     IS_THE_SMALLER_CONSOLE,
 ];
 
@@ -135,6 +141,10 @@ extern "system" fn sized_here(table: usize, buckets: u32, hash: u32, default: u3
 
 extern "system" fn request_here(keys: *const Keys, first: u32, second: u32, third: u8) -> usize {
     REFUSING.get().expect("placed").request(keys, first, second, third)
+}
+
+extern "system" fn record_here(of: usize, made: *mut u32) {
+    REFUSING.get().expect("placed").record(of, made);
 }
 
 extern "system" fn heap_of(_: u32, heap: u8) -> usize {
@@ -274,7 +284,7 @@ impl Title {
     fn refuses(&self) -> &'static Refusals {
         let refusals: &'static Refusals = Box::leak(Box::new(Refusals::of(self.base, &self.table)));
         REFUSING.set(Some(refusals));
-        unsafe { full::place(self.base, &self.table, request_here, &refusals.original) }.expect("placed");
+        unsafe { full::place(self.base, &self.table, request_here, record_here, &refusals.original) }.expect("placed");
         refusals
     }
 
@@ -634,6 +644,37 @@ fn a_full_reserve_refuses_and_what_was_asked_before_stays() {
 }
 
 #[test]
+fn an_object_goes_without_a_record_once_their_reserve_is_full() {
+    let Some(title) = a_title([6, 4, 8], false) else { return };
+    let refusals = title.refuses();
+    let reserve = room(0x38);
+    [0xC, 0x10].into_iter().for_each(|at| write(reserve + at, 4_000u32));
+    write(reserve + 0x20, 0x386C_0001_FFFEu64);
+    write(title.base + RECORDS, reserve);
+    for objects in 1..=3 {
+        let mut made = [7u32; 6];
+        refusals.record(0x1000, made.as_mut_ptr());
+        assert_eq!((made[..3].to_vec(), made[4..].to_vec()), (vec![0, 0, 0x1_FFFE], vec![7; 2]));
+        assert_eq!(refusals.unrecorded.load(Ordering::Relaxed), objects);
+    }
+    assert_eq!([0xC, 0x10].map(|at| read::<u32>(reserve + at)), [4_000; 2]);
+    assert_eq!(read::<u64>(reserve + 0x20), 0x386C_0001_FFFE);
+    let routed: [u8; 5] = read(title.base + ASKS_FOR_A_RECORD);
+    assert!(routed[0] == 0xE8 && routed != title.table.records.make.bytes);
+}
+
+#[test]
+fn a_record_numbered_nought_is_a_record_all_the_same() {
+    extern "system" fn the_first_place(_: usize, made: *mut u32) {
+        unsafe { made.cast::<[u32; 3]>().write([0; 3]) };
+    }
+    let mut refusals = Refusals::of(0, &known());
+    refusals.record = the_first_place as *const () as usize;
+    refusals.record(0x1000, [7u32; 4].as_mut_ptr());
+    assert_eq!(refusals.unrecorded.load(Ordering::Relaxed), 0);
+}
+
+#[test]
 fn nodes_given_back_are_asked_for_again() {
     let Some(title) = a_title([100, 100, 8], false) else { return };
     let refusals = title.refuses();
@@ -685,14 +726,16 @@ fn requests_made_at_once_never_take_more_nodes_than_are_left() {
 fn the_title_stops_where_it_was_read_and_the_ways_out_are_its_own() {
     let table = known();
     title_image::assert_holds(table.request.rva, table.request.entry);
-    let [assets, requests] = table.full;
-    for trap in [assets, requests] {
+    let ([assets, requests], records) = (table.full, table.records.full);
+    for trap in [assets, requests, records] {
         title_image::assert_holds(trap.rva, trap.old);
         assert_eq!((trap.old[0], trap.old.len()), (0xCC, trap.new.len()));
     }
-    let taken_when_empty: [(usize, [u8; 6], PatchedLoad); 2] = [
+    let taken_when_empty: [(usize, [u8; 6], PatchedLoad); 4] = [
         (0x3E4_2553, [0x0F, 0x84, 0x81, 0x00, 0x00, 0x00], assets),
         (0x3E4_29E7, [0x0F, 0x84, 0xA0, 0x00, 0x00, 0x00], requests),
+        (0x515_5372, [0x0F, 0x84, 0xF3, 0x02, 0x00, 0x00], records),
+        (0x515_53B2, [0x0F, 0x84, 0xB3, 0x02, 0x00, 0x00], records),
     ];
     for (rva, bytes, trap) in taken_when_empty {
         title_image::assert_holds(rva, &bytes);
@@ -702,6 +745,23 @@ fn the_title_stops_where_it_was_read_and_the_ways_out_are_its_own() {
     title_image::assert_holds(way_out, &[0xC5, 0xF8, 0x28, 0x74, 0x24, 0x30]);
     let way_out = (requests.rva + 2).wrapping_add_signed(requests.new[1] as i8 as isize);
     title_image::assert_holds(way_out, &[0x31, 0xF6, 0xE9, 0xC9, 0x00, 0x00, 0x00]);
+    let way_out = (records.rva + 4).wrapping_add_signed(records.new[3] as i8 as isize);
+    title_image::assert_holds(way_out, &[0x48, 0x89, 0x0E, 0x89, 0x46, 0x08, 0xC6, 0x46, 0x0C, 0x01, 0x48, 0x83, 0xC4, 0x38]);
+}
+
+#[test]
+fn the_title_goes_on_without_a_record_where_it_was_read() {
+    let ObjectRecords { reserve, make, makes, .. } = known().records;
+    assert_eq!((make.rva, makes, reserve), (ASKS_FOR_A_RECORD, MAKES_A_RECORD, RECORDS));
+    title_image::assert_holds(make.rva, &make.bytes);
+    assert_eq!(aims_at(make.rva, &make.bytes, 1, 0), makes);
+    let read_from = [0x48, 0x8B, 0x0D, 0x1C, 0xC1, 0x79, 0x04];
+    title_image::assert_holds(0x515_5355, &read_from);
+    assert_eq!(aims_at(0x515_5355, &read_from, 3, 0), reserve);
+    let none = [0x8B, 0x17, 0x85, 0xD2, 0x0F, 0x84, 0x71, 0x01, 0x00, 0x00];
+    title_image::assert_holds(make.rva + 5, &none);
+    let without = aims_at(make.rva + 5, &none, 6, 0);
+    title_image::assert_holds(without, &[0x31, 0xC9, 0xE8, 0x85, 0xB0, 0xB3, 0x04, 0x48, 0x85, 0xC0, 0x0F, 0x84]);
 }
 
 #[test]

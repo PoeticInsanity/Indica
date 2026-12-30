@@ -57,15 +57,20 @@ internal static class GameFilesChecks {
         }
         File.Delete(ttpf);
         c = GameFolder.Inspect(game);
+        need(c.Missing.Count == 0 && c.TtpfLength == null && c.Lacking.SequenceEqual(new[]{ GameFolder.Ttpf }),"the main data file missing");
         foreach (string code in Locale.Codes) {
             var l = new Locale(code,code);
             var rows = GameFolder.Rows(c,l);
-            need(c.TtpfLength == null && rows.Count == 1 && rows[0].Key == "gameBuild" && rows[0].Value == l.T("gameBuildOther")
-                && rows[0].Advice == l.T("adviceGameBuildMissing",GameFolder.Ttpf,GameFolder.TtpfBytes.ToString("N0",l.Culture)),"no build file: a warning in " + code);
+            need(rows.Count == 1 && rows[0].Key == "gameFiles" && rows[0].State == CheckState.Fail && rows[0].Value == l.T("gameFilesMissing",GameFolder.Ttpf)
+                && rows[0].Advice == l.T("adviceGameFiles"),"the main data file missing: the row that stops the game in " + code);
         }
-        need(GameFolder.Report(c).Contains(GameFolder.Ttpf + " missing"),"the log line without the build file");
+        need(GameFolder.Report(c).Contains("the GDK files present, " + GameFolder.Ttpf + " missing"),"the log line without the main data file");
+        File.Delete(Path.Combine(game,"XboxBvhBuilder.dll"));
+        c = GameFolder.Inspect(game);
+        var both = GameFolder.Rows(c,new Locale("en","en"));
+        need(both.Count == 1 && both[0].Value == "Missing: XboxBvhBuilder.dll, " + GameFolder.Ttpf,"two files missing in one row: " + String.Join(" | ",both.Select(r => r.Value)));
         TextManifest(root,need);
-        Console.WriteLine("gameFiles: the folder of the manifest; the four GDK files whatever their case, a missing one a row that stops the game; the build file's size, another or none a warning; nine languages; the log line; the text copy of the manifest");
+        Console.WriteLine("gameFiles: the folder of the manifest; the four GDK files whatever their case and the main data file, a missing one a row that stops the game; the main data file's size, another a warning; nine languages; the log line; the text copy of the manifest");
     }
     static void TextManifest(string root,Action<bool,string> need) {
         string top = Directory.CreateDirectory(Path.Combine(root,"gameFilesText")).FullName;

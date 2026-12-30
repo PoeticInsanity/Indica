@@ -187,9 +187,9 @@ internal sealed partial class Shell {
         return sheet;
     }
     static Control FirstIn(Panel part,Sheet sheet) { return Below<Control>(part).FirstOrDefault(c => c.Focusable && c.IsTabStop && c.IsVisible && c.IsEnabled) ?? sheet.Enter; }
-    void Ask(string title,string message,string confirm,Action yes,bool danger = false,Action no = null,string keep = null,string glyph = null,bool closing = false) {
+    void Ask(string title,string message,string confirm,Action yes,bool danger = false,Action no = null,string keep = null,string glyph = null,bool closing = false,double width = 480) {
         if (overlay == null) return;
-        var sheet = OpenSheet(title,message);
+        var sheet = OpenSheet(title,message,width);
         if (keep == null) closing = true;
         if (closing) sheet.Closed = no;
         var cancel = Btn(keep ?? T("cancel"),delegate { sheet.Close(); if (!closing && no != null) no(); },"Ghost");

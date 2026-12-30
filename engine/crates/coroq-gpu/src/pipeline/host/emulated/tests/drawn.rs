@@ -7,7 +7,7 @@ use std::mem::ManuallyDrop;
 use std::sync::Mutex;
 
 use coroq_shader::emit::emulated as forms;
-use coroq_shader::emit::emulated::drawable::{self, Ahead, Corners, Drawable, Written};
+use coroq_shader::emit::emulated::drawable::{self, Ahead, Corners, Drawable, Lists, Written};
 use coroq_shader::emit::emulated::samples::{Meshes, Pixels, TRIANGLES};
 use coroq_shader::emit::key;
 use coroq_shader::HwStage;
@@ -33,6 +33,10 @@ const WAYS: [(Corners, &str); 3] =
 const ROUNDED: f32 = 1.0 / 256.0;
 const GROUPS: u32 = 8;
 const STACK: usize = 64 << 20;
+
+fn in_software() -> bool {
+    std::env::var(ADAPTER).map_or(true, |asked| asked == WARP)
+}
 
 fn adapter() -> (IDXGIAdapter1, ID3D12Device, String) {
     let asked = std::env::var(ADAPTER).unwrap_or_else(|_| WARP.to_owned());
@@ -150,7 +154,7 @@ impl<'a> Board<'a> {
                 device.CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, &allocator, None).expect("a list");
             list.Close().expect("closed");
             Board {
-                warp: std::env::var(ADAPTER).map_or(true, |asked| asked == WARP),
+                warp: in_software(),
                 device,
                 queue: device.CreateCommandQueue(&D3D12_COMMAND_QUEUE_DESC::default()).expect("a queue"),
                 allocator,
@@ -416,19 +420,84 @@ fn every_pixel_program_of_a_file_draws_alike_without_the_cards_weights() {
             }
         }
     };
-    on_threads(one);
+    on_threads(threads_asked_for(), one);
     let Sums { programs, failed, unlike, empty, ways } = sums.into_inner().expect("sums");
     println!("{programs} programs drawn, {unlike} of them unlike, {empty} without a pixel one way, {failed} not drawn{}", told(&ways));
     assert_ne!(programs, 0);
     assert_eq!(unlike, 0);
 }
 
+#[test]
+#[ignore = "draws the pixel programs of the file named by COROQ_TEST_PROGRAMS that go through lists, helper pixels waiting or not"]
+fn every_pixel_program_with_lists_draws_alike_when_its_helper_pixels_do_not_wait() {
+    let file = File::open(std::env::var_os(PROGRAMS).expect(PROGRAMS)).expect("the programs");
+    let (_adapter, device, name) = adapter();
+    println!("drawn by {name}");
+    let programs = Mutex::new(Programs { file: BufReader::new(file), next: 0, slice: slice_asked_for() });
+    let seeds = seeds_asked_for();
+    let sums = Mutex::new([0usize; 4]);
+    let one = || {
+        as_the_card_asked_for();
+        let mut board = Board::new(&device);
+        loop {
+            let Some(container) = programs.lock().expect("the programs").next() else { return };
+            if key::translation_stage(&container) != Some(HwStage::Ps) || drawable::has_lists(&container) != Ok(true) {
+                continue;
+            }
+            let name = crate::pipeline::containers::short_hash(blake3::hash(&container));
+            let said = drawn_with_lists(&mut board, &container, seeds);
+            crate::host::stop_if_lost(&device, &format!("{name}\t{:?}", said.as_ref().err()));
+            let kind = match &said {
+                Ok([waiting, _]) if waiting.apart() > 0 => 1,
+                Ok([_, cut]) if cut.apart() == 0 => 2,
+                Ok(_) => 0,
+                Err(_) => 3,
+            };
+            sums.lock().expect("sums")[kind] += 1;
+            let said = said.map_or_else(
+                |why| why.replace('\n', " | "),
+                |[waiting, cut]| format!("helper pixels waiting: {}\tlists cut short: {}", waiting.text(), cut.text()),
+            );
+            println!("{name}\t{}\t{said}", ["same", "UNLIKE", "LISTS NOT SEEN", "FAILED"][kind]);
+        }
+    };
+    on_threads(if in_software() { 1 } else { threads_asked_for() }, one);
+    let [same, apart, unseen, failed] = sums.into_inner().expect("sums");
+    println!("programs with lists: {same} alike, {apart} unlike, {unseen} whose lists do not show, {failed} not drawn");
+    assert_ne!(same, 0);
+    assert_eq!([apart, unseen, failed], [0; 3]);
+}
+
+fn drawn_with_lists(board: &mut Board, container: &[u8], seeds: u32) -> Result<[Unlike; 2], String> {
+    let mut sums = [Unlike::default(); 2];
+    for seed in 0..seeds {
+        let own = drawable::with_lists(container, Lists::OfEachPixel, seed)?;
+        if !own.ends && !board.warp {
+            return Err("a loop that nothing of ours ends: for WARP alone".to_owned());
+        }
+        let mut drawn = |pixel: &Drawable| {
+            let ahead = drawable::ahead_of(&own, pixel, seed, Corners::Apart)?;
+            let pipeline = board.pipeline(&ahead, pixel).map_err(|e| format!("no pipeline: {e}"))?;
+            board.drawn(Drawn::Triangles(&pipeline), pixel)
+        };
+        let picture = drawn(&own)?;
+        for (lists, sum) in [Lists::WaitedFor, Lists::CutShort].into_iter().zip(&mut sums) {
+            let other = drawn(&drawable::with_lists(container, lists, seed)?)?;
+            sum.add(unlike(&picture, &other, 0.0));
+        }
+    }
+    Ok(sums)
+}
+
 fn told(ways: &[Unlike; 3]) -> String {
     ways.iter().zip(WAYS).map(|(u, (_, way))| format!("\t{way}: {}", u.text())).collect()
 }
 
-fn on_threads(one: impl Fn() + Sync) {
-    let threads = std::env::var("COROQ_TEST_THREADS").map_or(4, |n| n.parse().expect("a number of threads"));
+fn threads_asked_for() -> usize {
+    std::env::var("COROQ_TEST_THREADS").map_or(4, |n| n.parse().expect("a number of threads"))
+}
+
+fn on_threads(threads: usize, one: impl Fn() + Sync) {
     std::thread::scope(|scope| {
         for _ in 0..threads {
             std::thread::Builder::new().stack_size(STACK).spawn_scoped(scope, &one).expect("a thread");
@@ -478,6 +547,7 @@ pub(super) const FULL: Meshes = Meshes {
     quads: false,
     shared: false,
     voted: false,
+    in_parts: false,
 };
 
 fn drawn_as_vertices(board: &mut Board, container: &[u8]) -> Result<Unlike, String> {
@@ -537,7 +607,7 @@ fn every_mesh_program_of_a_file_draws_alike_as_vertices() {
             }
         }
     };
-    on_threads(one);
+    on_threads(threads_asked_for(), one);
     let ([same, apart, blank, not_drawn], all) = sums.into_inner().expect("sums");
     println!(
         "mesh programs drawn both ways: {same} alike, {apart} unlike, {blank} without a pixel, {not_drawn} not drawn; {}",

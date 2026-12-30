@@ -39,7 +39,7 @@ const MANIFEST: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?
 </assembly>
 "#;
 
-pub fn run() {
+pub fn run(release: &str) {
     println!("cargo:rerun-if-changed=assets/indica.ico");
     println!("cargo:rerun-if-changed=assets/coroq.ico");
     println!("cargo:rerun-if-changed=build.rs");
@@ -51,11 +51,14 @@ pub fn run() {
     }
     let icon = if std::path::Path::new("assets/indica.ico").exists() { "assets/indica.ico" } else { "assets/coroq.ico" };
     let ico = std::fs::read(icon).expect("the engine icon");
-    // Display version 0.3.3 while the workspace package metadata stays 0.3.1 for PGO profile symbol compatibility.
-    let version = "0.3.3".to_string();
+    // Legacy 0.3.1 workspace metadata maps to the 0.3.3 display for the old PGO-compat line.
+    // A semantic prerelease such as 0.4.0-alpha.1 keeps the engine PE ProductVersion semantic
+    // (parity expects 0.4.0-alpha.1 / FileVersion 0.4.0.0); the human display form
+    // (0.4.0 Alpha 1) is produced by coroq-base::DISPLAY_VERSION from the same package version.
+    let version = if release == "0.3.1" { "0.3.3" } else { release };
     let display = match version.split_once("-rc.") {
         Some((core, number)) => format!("{core} RC.{number}"),
-        None => version.clone(),
+        None => version.to_owned(),
     };
     let description = if std::env::var_os("COROQ_RES_BREAK").is_some() { "Engine" } else { "Indica" };
     let folder = PathBuf::from(std::env::var_os("OUT_DIR").expect("OUT_DIR"));

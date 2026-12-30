@@ -10,7 +10,10 @@ use std::sync::atomic::{
 };
 
 use super::Event;
+use super::image_heaps::in_card as heaps;
 use super::lasting::in_card as lasting;
+use super::tally::Tally;
+use crate::presentation::middle_image;
 
 pub(super) mod mark;
 mod sample;
@@ -42,7 +45,7 @@ fn asked_in(value: Option<&str>) -> Asked {
 fn asked() -> Asked {
     static ASKED: OnceLock<Asked> = OnceLock::new();
     *ASKED.get_or_init(|| {
-        let asked = asked_in(std::env::var(SWITCH).ok().as_deref());
+        let asked = asked_in(middle_image::given(SWITCH).as_deref());
         tracing::info!(
             on = asked != Asked::No,
             watched = asked == Asked::Watched,
@@ -69,6 +72,7 @@ pub struct Sides {
     title: AtomicUsize,
 }
 
+pub static BLOCK: Sides = Sides::new();
 pub static SIDES: Sides = Sides::new();
 pub static LASTING: Sides = Sides::new();
 pub const CARD_AT: usize = offset_of!(Sides, card);
@@ -110,6 +114,14 @@ impl Sides {
         let title = self.title.load(Relaxed);
         let part = (from.max(title), to.min(title + len));
         (part.0 < part.1).then_some(part)
+    }
+
+    fn sent_again(&self, at: usize, len: usize) {
+        if let Some((from, to)) = self.part_inside(at, at.saturating_add(len))
+            && let Some(card) = self.card_side(from, to - from)
+        {
+            unsafe { std::ptr::copy_nonoverlapping(from as *const u8, card as *mut u8, to - from) };
+        }
     }
 }
 
@@ -153,11 +165,10 @@ const LOST: usize = WAYS + 6;
 const OUTSIDE: usize = WAYS + 7;
 const COUNTS_LEN: usize = WAYS + 8;
 
-static COUNTS: [AtomicU64; COUNTS_LEN] = [const { AtomicU64::new(0) }; COUNTS_LEN];
-static SO_FAR: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
+static COUNTS: Tally<COUNTS_LEN> = Tally::new();
 
 fn count(at: usize, n: u64) {
-    COUNTS[at].fetch_add(n, Relaxed);
+    COUNTS.add(at, n);
 }
 
 #[inline]
@@ -167,28 +178,44 @@ pub fn handed_over() -> bool {
 
 #[inline]
 pub(crate) fn some_in_card() -> bool {
-    SIDES.handed_over() || LASTING.handed_over()
+    BLOCK.handed_over()
 }
 
 #[inline]
-fn on_card(address: usize, bytes: usize) -> Option<usize> {
-    SIDES.card_side(address, bytes).or_else(|| LASTING.card_side(address, bytes))
+pub fn on_the_cards_side(address: usize) -> bool {
+    BLOCK.title_side(address).is_some()
+}
+
+pub fn on_either_side(address: usize) -> bool {
+    on_the_cards_side(address) || on_card(address, 1).is_some()
+}
+
+#[inline]
+pub(crate) fn on_card(address: usize, bytes: usize) -> Option<usize> {
+    SIDES.card_side(address, bytes).or_else(|| LASTING.card_side(address, bytes)).or_else(|| heaps::card_side(address, bytes))
+}
+
+fn part_on_card(from: usize, to: usize) -> Option<(usize, usize)> {
+    let part = [&SIDES, &LASTING].iter().find_map(|sides| sides.part_inside(from, to));
+    part.or_else(|| heaps::part_inside(from, to))
 }
 
 #[inline]
 pub fn title_side(address: usize) -> usize {
-    SIDES.title_side(address).or_else(|| LASTING.title_side(address)).unwrap_or(address)
+    BLOCK.title_side(address).unwrap_or(address)
 }
 
 #[inline]
 pub(crate) fn given(address: u64, way: Way) -> u64 {
-    match SIDES.title_side(address as usize) {
-        Some(title) => {
-            count(way as usize, 1);
-            title as u64
-        }
-        None => lasting::given(address as usize).map_or(address, |title| title as u64),
+    let Some(title) = BLOCK.title_side(address as usize) else { return address };
+    if SIDES.card_side(title, 1).is_some() {
+        count(way as usize, 1);
+    } else if LASTING.card_side(title, 1).is_some() {
+        lasting::given();
+    } else {
+        heaps::given();
     }
+    title as u64
 }
 
 pub(crate) fn offset_given(buffer: u64, offset: u64) -> u64 {
@@ -202,6 +229,10 @@ pub(crate) fn placed_given(mut desc: [u32; 16]) -> [u32; 16] {
         (desc[10], desc[11]) = (address as u32, (address >> 32) as u32);
     }
     desc
+}
+
+pub(super) fn meets(at: usize, len: usize) -> bool {
+    some_in_card() && part_on_card(at, at + len).is_some()
 }
 
 #[inline]
@@ -242,6 +273,14 @@ pub fn hand_over(title: usize, len: usize) -> Option<usize> {
 }
 
 pub(super) fn card_window(title: usize, len: usize, auto: bool, mark: &str) -> Result<usize, String> {
+    let (card, from) = block_window(title, len, auto, mark)?;
+    if !super::direct::copies_landed(from, from + len) {
+        return Err("copies into them have not landed".to_owned());
+    }
+    Ok(card)
+}
+
+pub(super) fn block_window(title: usize, len: usize, auto: bool, mark: &str) -> Result<(usize, usize), String> {
     if crate::tape::on() {
         return Err("images are being recorded".to_owned());
     }
@@ -258,10 +297,9 @@ pub(super) fn card_window(title: usize, len: usize, auto: bool, mark: &str) -> R
         return Err(format!("in an earlier session {what}"));
     }
     let from = shadow.offset(title as u64) as usize;
-    if !super::direct::copies_landed(from, from + len) {
-        return Err("copies into them have not landed".to_owned());
-    }
-    Ok(mapped as usize + from)
+    let (start, bytes) = shadow.span();
+    BLOCK.set(start as usize, mapped as usize + shadow.offset(start) as usize, bytes as usize);
+    Ok((mapped as usize + from, from))
 }
 
 pub fn table(at: usize, bytes: usize) -> usize {
@@ -307,9 +345,6 @@ pub fn kept(memory: usize, len: usize) {
 pub(super) fn told((at, len): (usize, usize), event: Event, beside: impl Fn(usize, usize)) -> bool {
     if !handed_over() {
         return false;
-    }
-    if SIDES.title_side(at).is_some() {
-        return true;
     }
     if let Some(watched) = WATCHED.get() {
         let (from, to) = match super::published() {
@@ -366,8 +401,12 @@ pub(crate) fn written_again(at: usize, bytes: &[u8]) {
     }
 }
 
+pub(super) fn sent_again(at: usize, len: usize) {
+    [&SIDES, &LASTING].iter().for_each(|sides| sides.sent_again(at, len));
+}
+
 pub(crate) fn layer_wrote_in(at: usize, (first, end): (usize, usize), runs: impl Iterator<Item = (usize, usize)>) {
-    if [&SIDES, &LASTING].iter().any(|sides| sides.part_inside(at + first, at + end).is_some()) {
+    if part_on_card(at + first, at + end).is_some() {
         runs.for_each(|(from, to)| super::layer_wrote(at + from, to - from));
     } else {
         super::layer_wrote(at + first, end - first);
@@ -400,7 +439,11 @@ pub(crate) fn read(src: usize, dst: *mut u8, len: usize) -> bool {
             lasting::read(card, dst, len);
             return true;
         }
-        return match [&SIDES, &LASTING].iter().find_map(|sides| sides.part_inside(src, src.saturating_add(len))) {
+        if let Some(card) = heaps::card_side(src, len) {
+            heaps::read(card, dst, len);
+            return true;
+        }
+        return match part_on_card(src, src.saturating_add(len)) {
             Some(inside) => unsafe { read_across(src, dst, len, inside) },
             None => false,
         };
@@ -559,12 +602,15 @@ pub(crate) fn landed() {
 #[track_caller]
 #[inline]
 pub(crate) fn asked_for(address: u64) -> Option<u64> {
-    let Some(title) = SIDES.title_side(address as usize) else {
-        let title = LASTING.title_side(address as usize)?;
-        lasting::lost(address, Location::caller());
-        return Some(title as u64);
-    };
-    lost(address, Location::caller());
+    let title = BLOCK.title_side(address as usize)?;
+    let by = Location::caller();
+    if SIDES.card_side(title, 1).is_some() {
+        lost(address, by);
+    } else if LASTING.card_side(title, 1).is_some() {
+        lasting::lost(address, by);
+    } else {
+        heaps::lost(address, by);
+    }
     Some(title as u64)
 }
 
@@ -582,16 +628,15 @@ fn lost(address: u64, by: &Location<'_>) {
 }
 
 pub(super) fn line(frames: f64) {
-    let c: [u64; COUNTS_LEN] = std::array::from_fn(|i| COUNTS[i].swap(0, Relaxed));
-    #[cfg(test)]
-    SAID.iter().zip(c).for_each(|(said, n)| _ = said.fetch_add(n, Relaxed));
+    static SAID: [AtomicU64; COUNTS_LEN] = [const { AtomicU64::new(0) }; COUNTS_LEN];
     if !handed_over() {
         return;
     }
+    let so_far: [u64; COUNTS_LEN] = std::array::from_fn(|i| COUNTS.total(i));
+    let c: [u64; COUNTS_LEN] = std::array::from_fn(|i| so_far[i] - SAID[i].swap(so_far[i], Relaxed));
     let n = |i: usize| c[i] as f64 / frames;
     let kb = |i: usize| c[i] as f64 / 1e3 / frames;
     let by = |way: Way| n(way as usize);
-    let so_far = |place: usize, i: usize| SO_FAR[place].fetch_add(c[i], Relaxed) + c[i];
     tracing::info!(
         "the title's pages of constants, in the card's own memory, per frame: {:.0} tables of views ({:.0} KB) left in the \
          title's; addresses the title gave as it writes them: root views {:.1}, vertices and indices {:.1}, constants {:.1}, \
@@ -608,18 +653,15 @@ pub(super) fn line(frames: f64) {
         n(READS),
         kb(READS + 1),
         n(OURS),
-        so_far(0, OURS + 1),
-        so_far(1, LOST),
-        so_far(2, OUTSIDE),
+        so_far[OURS + 1],
+        so_far[LOST],
+        so_far[OUTSIDE],
         SAMPLE.compared(),
     );
     if let Some(watched) = WATCHED.get() {
         watched.line(frames);
     }
 }
-
-#[cfg(test)]
-static SAID: [AtomicU64; COUNTS_LEN] = [const { AtomicU64::new(0) }; COUNTS_LEN];
 
 #[cfg(test)]
 #[derive(Debug)]
@@ -633,7 +675,7 @@ pub(crate) struct Told {
 #[cfg(test)]
 pub(crate) fn told_for_test() -> Option<Told> {
     let [compared, differing] = WATCHED.get()?.differing();
-    let sum = |of: std::ops::Range<usize>| [&COUNTS, &SAID].iter().flat_map(|all| &all[of.clone()]).map(|n| n.load(Relaxed)).sum();
+    let sum = |of: std::ops::Range<usize>| of.map(|what| COUNTS.total(what)).sum();
     Some(Told { given: sum(0..WAYS), astray: sum(LOST..COUNTS_LEN), compared, differing })
 }
 

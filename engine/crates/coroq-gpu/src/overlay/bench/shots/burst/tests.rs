@@ -4,9 +4,7 @@
 use std::collections::HashSet;
 use std::path::PathBuf;
 
-use windows::Win32::Graphics::Direct3D::D3D_FEATURE_LEVEL_11_0;
 use windows::Win32::Graphics::Dxgi::Common::*;
-use windows::Win32::Graphics::Dxgi::*;
 
 use super::super::{Follow, Step};
 use super::*;
@@ -16,13 +14,13 @@ const OUTPUT: [u32; 2] = [90, 50];
 const PICTURE: [u32; 4] = [7, 5, 70, 40];
 
 struct Screen {
-    device: ID3D12Device,
     queue: ID3D12CommandQueue,
     fence: ID3D12Fence,
     back: ID3D12Resource,
     presents: u64,
+    generated: fn(u64) -> bool,
     held: Vec<(ID3D12CommandAllocator, ID3D12GraphicsCommandList, ID3D12Resource)>,
-    _alone: MutexGuard<'static, ()>,
+    device: crate::host::SoftwareDevice,
 }
 
 fn of_buffer(bytes: u64) -> D3D12_RESOURCE_DESC {
@@ -72,21 +70,16 @@ fn texel(format: DXGI_FORMAT, [r, g, b]: [u8; 3]) -> [u8; 4] {
 
 impl Screen {
     fn new(size: [u32; 2], format: DXGI_FORMAT) -> Screen {
-        let alone = crate::host::software_device_alone();
         unsafe {
-            let factory: IDXGIFactory4 = CreateDXGIFactory2(DXGI_CREATE_FACTORY_FLAGS(0)).expect("factory");
-            let adapter: IDXGIAdapter = factory.EnumWarpAdapter().expect("WARP");
-            let mut device: Option<ID3D12Device> = None;
-            D3D12CreateDevice(&adapter, D3D_FEATURE_LEVEL_11_0, &mut device).expect("WARP device");
-            let device = device.expect("WARP device");
+            let device = crate::host::software_device();
             Screen {
                 queue: device.CreateCommandQueue(&D3D12_COMMAND_QUEUE_DESC::default()).expect("queue"),
                 fence: device.CreateFence(0, D3D12_FENCE_FLAG_NONE).expect("fence"),
                 back: made(&device, D3D12_HEAP_TYPE_DEFAULT, &of_one(size, format), D3D12_RESOURCE_STATE_COMMON),
                 device,
                 presents: 0,
+                generated: |_| false,
                 held: Vec::new(),
-                _alone: alone,
             }
         }
     }
@@ -125,7 +118,7 @@ impl Screen {
             };
             list.CopyTextureRegion(&to, 0, 0, 0, &from, None);
             list.ResourceBarrier(&[crate::host::transition(&self.back, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_COPY_SOURCE)]);
-            let copied = bursts.copy(&self.device, &list, &self.back, picture, self.presents);
+            let copied = bursts.copy(&self.device, &list, &self.back, picture, (self.presents, (self.generated)(self.presents)));
             list.ResourceBarrier(&[crate::host::transition(&self.back, D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_COMMON)]);
             list.Close().expect("closed");
             self.queue.ExecuteCommandLists(&[Some(windows::core::Interface::cast(&list).expect("a list"))]);
@@ -244,6 +237,24 @@ fn a_burst_holds_the_pictures_of_the_presents_that_follow_in_their_order() {
 }
 
 #[test]
+fn the_generated_pictures_of_a_burst_are_told_from_the_rendered_ones() {
+    let bursts = Bursts::new();
+    let mut screen = Screen::new(OUTPUT, DXGI_FORMAT_R8G8B8A8_UNORM);
+    screen.generated = |present| present % 2 == 0;
+    let folder = Folder::new("generated");
+    bursts.begin(&wanted(), 4);
+    let burst = screen.burst(&bursts, PICTURE);
+    assert_eq!(burst.taken.iter().map(|t| (t.present, t.generated)).collect::<Vec<_>>(), [(1, false), (2, true), (3, false), (4, true)]);
+    bursts.write(burst, &folder.0);
+    let listing = String::from_utf8(folder.read("burst.json")).expect("text");
+    for (told, times) in [("\"generated\":true}", 2), ("\"present\":1},", 1), ("\"present\":2,\"generated\":true},", 1)] {
+        assert_eq!(listing.matches(told).count(), times, "{told}");
+    }
+    let (_, seen) = pixels(&folder.read(&file(1)));
+    assert!(seen == shown(2, PICTURE), "the generated picture itself");
+}
+
+#[test]
 fn a_picture_that_was_not_sent_begins_the_burst_again() {
     let bursts = Bursts::new();
     let mut screen = Screen::new(OUTPUT, DXGI_FORMAT_R8G8B8A8_UNORM);
@@ -316,7 +327,7 @@ fn a_format_that_is_not_read_ends_the_burst() {
         let allocator: ID3D12CommandAllocator = screen.device.CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT).expect("allocator");
         let list: ID3D12GraphicsCommandList =
             screen.device.CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, &allocator, None).expect("list");
-        assert!(bursts.copy(&screen.device, &list, &screen.back, PICTURE, 9).is_none());
+        assert!(bursts.copy(&screen.device, &list, &screen.back, PICTURE, (9, false)).is_none());
         list.Close().expect("closed");
     }
     screen.back = back;

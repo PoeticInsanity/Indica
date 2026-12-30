@@ -1,0 +1,340 @@
+{
+  "schema": 1,
+  "kind": "indica-purple-haze-theme-contract",
+  "status": "implemented",
+  "phase_gate": "Implemented for Indica 0.4.0; stable 0.3.3 payload cache and public release remain untouched.",
+  "target_release": "0.4.0",
+  "not_shipped_in": "0.3.3",
+  "theme": {
+    "id": "indica-purple-haze",
+    "display_name": "Indica Purple Haze",
+    "filename": "indica-purple-haze.ini",
+    "base": "Vice Violet",
+    "requires_kerosene": "0.13.5",
+    "target_packaged_kerosene": "0.14.1-alpha",
+    "accent": "#B45CFF",
+    "accent2": "#7CF27A",
+    "branding": {
+      "stock_kerosene_logo_required": true,
+      "logo_image_allowed": false,
+      "show_site": 1,
+      "show_version": 1,
+      "kerosene_brand_must_remain_visible": true,
+      "indica_artwork_role": "banner particles as particle_image; never a logo replacement"
+    },
+    "artwork": {
+      "particle_image": "indica-logo.png",
+      "particles": "image",
+      "particle_area": "banner",
+      "particle_count": 16,
+      "particle_speed": 0.45,
+      "particle_size": 20,
+      "particle_direction": "auto",
+      "animation_fps": 20
+    },
+    "required_keys": {
+      "name": "Indica Purple Haze",
+      "base": "Vice Violet",
+      "requires_kerosene": "0.13.5",
+      "accent": "#B45CFF",
+      "accent2": "#7CF27A",
+      "show_site": "1",
+      "show_version": "1",
+      "particles": "image",
+      "particle_image": "indica-logo.png",
+      "particle_area": "banner",
+      "particle_count": "16",
+      "particle_speed": "0.45",
+      "particle_size": "20",
+      "particle_direction": "auto",
+      "animation_fps": "20"
+    },
+    "allowed_keys": [
+      "name", "base", "requires_kerosene", "accent", "accent2",
+      "banner_top", "banner_bottom", "banner_lines", "show_site", "show_version",
+      "particles", "particle_image", "particle_area", "particle_count", "particle_speed",
+      "particle_size", "particle_direction", "animation_fps",
+      "corner_radius", "menu_radius", "menu_border_color", "menu_border_width",
+      "menu_shadow_color", "menu_shadow_size", "backdrop_color",
+      "title_left", "title_right", "title_text", "crumb_color", "crumb_text", "crumb_case",
+      "panel_top", "panel_bottom", "row_alt_color",
+      "select_left", "select_right", "select_border_color", "select_border_width", "select_text",
+      "selection_color", "selection_bar", "indicator_visible", "indicator_color",
+      "scrollbar_color", "thumb_color", "desc_color", "desc_text",
+      "footer_top", "footer_bottom", "footer_text",
+      "text", "text_selected", "text_dim", "text_muted", "text_shadow",
+      "toggle_on", "toggle_off", "toggle_track",
+      "badge_exp", "badge_na", "badge_new", "border_color", "border_width",
+      "glow_color", "glow_size", "row_stripes", "snow", "candy_cane", "page_title_images"
+    ],
+    "forbidden_keys": [
+      "logo_image", "logo_visible", "logo_alpha", "logo_scale", "import",
+      "sound_nav", "sound_select", "sound_back", "sound_toggle", "sound_open", "sound_close", "sound_error",
+      "font", "font_headers", "font_body", "font_small",
+      "menu_key", "update_check", "workshop_consent", "workshop_enabled", "workshop_check_start", "workshop_auto_themes"
+    ],
+    "forbidden_prefixes": ["sound_", "particle_tint", "menu_key", "workshop_"],
+    "documented_in": "Kerosene 0.14.1-alpha Kerosene/themes/README.txt and Kerosene/themes/keys.json (pinned, unmodified)"
+  },
+  "provenance": {
+    "archive": {
+      "label": "prior Indica v0.1.2 release archive (read-only)",
+      "bytes": 452146908,
+      "entry_count": 495,
+      "unique_names": 495,
+      "allowed_entries_only_read": true,
+      "other_entries_read": false,
+      "no_user_settings_or_state_copied": true
+    },
+    "prior_entries": {
+      "mods/Kerosene/themes/indica.ini": {
+        "bytes": 1970,
+        "sha256": "fcf3cecb9a65f63b12844d32b4714a475b1fe8e62d49232165e11c0f35de0762",
+        "expected_prefix": "fcf3cecb9a65",
+        "prefix_ok": true,
+        "compress_type": 8,
+        "date_time": [2026, 12, 20, 0, 42, 26]
+      },
+      "mods/Kerosene/themes/indica-logo.png": {
+        "bytes": 56998,
+        "sha256": "e846a0eecc0078c395d2835f101261d319647d150cca4d8e55437a6abec12ba7",
+        "expected_prefix": "e846a0eecc00",
+        "prefix_ok": true,
+        "compress_type": 8,
+        "date_time": [2026, 12, 19, 22, 45, 14],
+        "png": {"signature": "89504e470d0a1a0a", "width": 256, "height": 256, "bit_depth": 8, "color_type": 6}
+      }
+    },
+    "prior_theme_behavior_observed": {
+      "name": "Indica Purple Haze",
+      "base": "Vice Violet",
+      "requires_kerosene": "0.13.5",
+      "logo_image": "indica-logo.png",
+      "logo_scale": "1.0",
+      "show_site": "0",
+      "show_version": "0",
+      "palette_reused": true,
+      "adaptation": "Keep palette and artwork; do not replace stock KEROSENE logo; keep show_site=1 and show_version=1; reuse indica-logo.png as banner particles."
+    }
+  },
+  "draft_files": {
+    "tools/indica-qol/indica-purple-haze/indica-purple-haze.ini": {
+      "bytes": 2753,
+      "sha256": "5365cc4379a1a0e798683ff2ee6572dc2a9401521ace6ad2a554ebafce21c609",
+      "lines": 95,
+      "role": "theme definition adapted from prior indica.ini"
+    },
+    "tools/indica-qol/indica-purple-haze/indica-logo.png": {
+      "bytes": 56998,
+      "sha256": "e846a0eecc0078c395d2835f101261d319647d150cca4d8e55437a6abec12ba7",
+      "role": "allowed prior Indica leaf artwork reused byte-identical as particle_image"
+    },
+    "tools/indica-qol/indica-purple-haze/indica-purple-haze-credits.txt": {
+      "bytes": 2032,
+      "sha256": "bd16b4f9eac739167caa44656e182ffa1830439d8b5ec050bc3c4f72a9efe076",
+      "lines": 34,
+      "role": "user-visible credits, provenance, branding and licence notice"
+    }
+  },
+  "shipped_baseline": {
+    "manifest_path": "tools/indica-qol/qol-manifest.json",
+    "manifest_bytes": 77804,
+    "manifest_sha256": "4833565b93f8138542e62e7ea50ce98bef6038a7af5ab0d11337dfdb0dc0faa9",
+    "file_count": 262,
+    "total_bytes": 27759037,
+    "live_files": 249,
+    "license_files": 13,
+    "release_tree_files_including_manifest": 263,
+    "cache_verified_in_isolated_temp": true,
+    "cache_verification_note": "Verified by rebuilding a temporary isolated cache from read-only pinned raw archives; the shared stable 0.3.3 cache was not written.",
+    "indica_theme_present_in_manifest": true,
+    "prior_stable_baseline": {
+      "manifest_bytes": 76051,
+      "manifest_sha256": "943d1e732d6b0e1dec05a354a1c8189e0c3281dc2a4053681de28c0833147c7a",
+      "file_count": 258,
+      "total_bytes": 27695222,
+      "live_files": 246,
+      "license_files": 12,
+      "release_tree_files_including_manifest": 259,
+      "stable_cache_modified": false
+    },
+    "kerosene_component": {
+      "version": "0.14.1-alpha",
+      "license": "MIT",
+      "copyright": "Copyright (c) 2026 ACDevkit and the Kerosene contributors",
+      "repository": "https://github.com/ACDevkit/Kerosene",
+      "release_page": "https://github.com/ACDevkit/Kerosene/releases/tag/v0.14.1-alpha",
+      "default_enabled": true
+    },
+    "assets": {
+      "live/Kerosene.asi": {"bytes": 7918080, "sha256": "9c786545d6342fbc806b66e545f13c6aee26d98b61270a4c347f7d7d977e6e1c"},
+      "live/Kerosene/settings.ini": {"bytes": 844, "sha256": "4f2f8ea00e825fcee29ebd3dfb413f6e27745db1d17a210174d41e6aa4858e82"},
+      "live/Kerosene/themes/README.txt": {"bytes": 22205, "sha256": "64608e507296917a33f20d1a3dbea2f188ef2343446c58890061be1607780137"},
+      "live/Kerosene/themes/keys.json": {"bytes": 4971, "sha256": "6f3a568758b2cba909f825ceae981cec529e1d093e0a011721a54befe56255b2"},
+      "live/Kerosene/themes/midnight_gold.ini": {"bytes": 935, "sha256": "dd6d75a6be96ebed0d2d625dcf317953cff91fea2f9f81e714ff61accc336747"},
+      "live/Kerosene/themes/neon_glass.ini": {"bytes": 1582, "sha256": "72b9c68fd71e4ce759b128b98268cc0ff6faa85798e745f41bfff4552e69e7a3"},
+      "live/Kerosene/themes/indica-purple-haze.ini": {"bytes": 2753, "sha256": "5365cc4379a1a0e798683ff2ee6572dc2a9401521ace6ad2a554ebafce21c609"},
+      "live/Kerosene/themes/indica-logo.png": {"bytes": 56998, "sha256": "e846a0eecc0078c395d2835f101261d319647d150cca4d8e55437a6abec12ba7"},
+      "live/Kerosene/themes/indica-purple-haze-credits.txt": {"bytes": 2032, "sha256": "bd16b4f9eac739167caa44656e182ffa1830439d8b5ec050bc3c4f72a9efe076"},
+      "licenses/Indica-Purple-Haze/CREDITS.txt": {"bytes": 2032, "sha256": "bd16b4f9eac739167caa44656e182ffa1830439d8b5ec050bc3c4f72a9efe076"},
+      "licenses/Kerosene/Kerosene-LICENSE.txt": {"bytes": 1155, "sha256": "b02fe5bfe7a3d44c52223b68621d5455e01a3e0e5694893b59c42a4f1e9ecd18"},
+      "licenses/Kerosene/SDL3-LICENSE.txt": {"bytes": 884, "sha256": "1c040b8271b37e5076359f8fd54240e371114112924d2df81ef87c7d6a1dfdfd"},
+      "licenses/Kerosene/THIRD-PARTY.txt": {"bytes": 23188, "sha256": "7ee8a9b67feb4c2ebcaf5d6a7fce30eac59b770bf822084055d8b021644c1981"},
+      "licenses/Kerosene/ViceHook-LICENSE.txt": {"bytes": 1070, "sha256": "60427ca4ff6796cbc6cb620ceeca02187f6f4e9db3e92bda7119c59fe9a84201"},
+      "licenses/Kerosene/ViceHook-NOTICE.md": {"bytes": 15829, "sha256": "9abe4bd8b4924e838dd43582a05581760c42d617ac3e5cdd3250afa29f646f8c"}
+    }
+  },
+  "settings_and_hotkey_contract": {
+    "seed_path": "live/Kerosene/settings.ini",
+    "seed_bytes": 844,
+    "seed_sha256": "4f2f8ea00e825fcee29ebd3dfb413f6e27745db1d17a210174d41e6aa4858e82",
+    "menu_key": "F4",
+    "other_hotkeys_and_pads": "none",
+    "update_check": "0",
+    "workshop_consent": "0",
+    "workshop_enabled": "0",
+    "workshop_check_start": "0",
+    "workshop_auto_themes": "0",
+    "seed_policy": "seed_if_absent_never_overwrite",
+    "theme_seed_policy": "copy_if_absent_never_overwrite_user_files",
+    "theme_autoselection": false,
+    "writes_user_settings": false,
+    "selection_path": "Kerosene menu > Settings > Appearance > Theme > Indica Purple Haze",
+    "preserve_settings_and_existing_themes": true
+  },
+  "preservation_rules": [
+    "Never overwrite, delete, rename or rewrite an existing user theme, Kerosene/settings.ini, Kerosene/workshop/themes, README.txt, keys.json, midnight_gold.ini, neon_glass.ini or any existing indica.ini.",
+    "A bundled theme file is copied only when absent (File.Exists(dest) wins); user edits to indica-purple-haze.ini, indica-logo.png or indica-purple-haze-credits.txt are preserved.",
+    "Indica never auto-selects, activates or changes the active theme or any Kerosene preference.",
+    "Disabling Kerosene parks and later restores its files; user theme files in the parked tree stay byte-identical.",
+    "No silent normalization or migration of user themes: unknown, modified, old or malformed files are left untouched.",
+    "A legacy indica.ini is left untouched; optional future migration may only offer explicit copy-on-write from the exact prior hash fcf3cecb... to a new path with a backup and explicit user confirmation."
+  ],
+  "normalization_rules": [
+    "Default is no normalization of any theme or settings file.",
+    "Only the exact prior indica.ini hash fcf3cecb9a65f63b12844d32b4714a475b1fe8e62d49232165e11c0f35de0762 may be recognized as the legacy Indica theme; a modified or unknown file is never normalized.",
+    "If migration is offered later, it is copy-only to a new path after backup; the original stays byte-identical and no new theme is auto-selected."
+  ],
+  "licensing_and_credits": {
+    "kerosene_license": "MIT",
+    "kerosene_copyright": "Copyright (c) 2026 ACDevkit and the Kerosene contributors",
+    "kerosene_license_files_preserved_unchanged": [
+      "licenses/Kerosene/Kerosene-LICENSE.txt",
+      "licenses/Kerosene/SDL3-LICENSE.txt",
+      "licenses/Kerosene/THIRD-PARTY.txt",
+      "licenses/Kerosene/ViceHook-LICENSE.txt",
+      "licenses/Kerosene/ViceHook-NOTICE.md"
+    ],
+    "indica_theme_license": "GPL-3.0-or-later",
+    "credits_file": "indica-purple-haze-credits.txt",
+    "shipped_credits_paths": [
+      "live/Kerosene/themes/indica-purple-haze-credits.txt",
+      "licenses/Indica-Purple-Haze/CREDITS.txt"
+    ],
+    "required_credit_terms": [
+      "Kerosene", "ACDevkit", "Kerosene contributors", "MIT", "https://github.com/ACDevkit/Kerosene", "https://kerosene.gg",
+      "Indica contributors", "GPL-3.0-or-later", "prior Vodka Indica", "fcf3cecb9a65f63b12844d32b4714a475b1fe8e62d49232165e11c0f35de0762",
+      "e846a0eecc0078c395d2835f101261d319647d150cca4d8e55437a6abec12ba7", "no affiliation", "endorsement"
+    ],
+    "do_not_claim_kerosene_endorsement": true,
+    "do_not_remove_kerosene_credits_or_logo": true,
+    "prior_artwork_reuse_authorized_by_user": true
+  },
+  "payload_coverage": {
+    "status": "implemented in 0.4.0 source tooling/manifest; shared stable 0.3.3 payload cache untouched",
+    "source_files": [
+      "tools/indica-qol/indica-purple-haze/indica-purple-haze.ini",
+      "tools/indica-qol/indica-purple-haze/indica-logo.png",
+      "tools/indica-qol/indica-purple-haze/indica-purple-haze-credits.txt"
+    ],
+    "entries": [
+      {"source": "tools/indica-qol/indica-purple-haze/indica-purple-haze.ini", "qol_path": "live/Kerosene/themes/indica-purple-haze.ini", "bytes": 2753, "sha256": "5365cc4379a1a0e798683ff2ee6572dc2a9401521ace6ad2a554ebafce21c609"},
+      {"source": "tools/indica-qol/indica-purple-haze/indica-logo.png", "qol_path": "live/Kerosene/themes/indica-logo.png", "bytes": 56998, "sha256": "e846a0eecc0078c395d2835f101261d319647d150cca4d8e55437a6abec12ba7"},
+      {"source": "tools/indica-qol/indica-purple-haze/indica-purple-haze-credits.txt", "qol_path": "live/Kerosene/themes/indica-purple-haze-credits.txt", "bytes": 2032, "sha256": "bd16b4f9eac739167caa44656e182ffa1830439d8b5ec050bc3c4f72a9efe076"},
+      {"source": "tools/indica-qol/indica-purple-haze/indica-purple-haze-credits.txt", "qol_path": "licenses/Indica-Purple-Haze/CREDITS.txt", "bytes": 2032, "sha256": "bd16b4f9eac739167caa44656e182ffa1830439d8b5ec050bc3c4f72a9efe076"}
+    ],
+    "actual_counts": {
+      "file_count": 262,
+      "total_bytes": 27759037,
+      "live_files": 249,
+      "license_files": 13,
+      "release_tree_files_including_manifest": 263
+    },
+    "implementation": [
+      "tools/indica-qol/qol_payload.py copies the four theme paths from the pinned repo source directory, verifies source bytes and manifest pins, and validates indica_theme metadata.",
+      "tools/indica-qol/qol-manifest.json pins the four paths and carries indica_theme metadata; counts updated to 262 files / 27,759,037 bytes / 13 license files / 263 release-tree files.",
+      "Copy-if-absent delivery is provided by the existing launcher seed logic (existing user files win) and unchanged F4 seed; no auto-selection or preference writes.",
+      "Tests derive an isolated cache in temp from read-only raw archives; the shared 0.3.3 payload cache is never written."
+    ],
+    "unmodified_upstream_files": [
+      "live/Kerosene.asi",
+      "live/Kerosene/settings.ini",
+      "live/Kerosene/themes/README.txt",
+      "live/Kerosene/themes/keys.json",
+      "live/Kerosene/themes/midnight_gold.ini",
+      "live/Kerosene/themes/neon_glass.ini",
+      "licenses/Kerosene/Kerosene-LICENSE.txt",
+      "licenses/Kerosene/SDL3-LICENSE.txt",
+      "licenses/Kerosene/THIRD-PARTY.txt",
+      "licenses/Kerosene/ViceHook-LICENSE.txt",
+      "licenses/Kerosene/ViceHook-NOTICE.md"
+    ]
+  },
+  "docs_coverage": {
+    "implemented": [
+      "tools/indica-qol/INDICA_PURPLE_HAZE_CONTRACT.md",
+      "tools/indica-qol/indica-purple-haze.contract.json",
+      "tools/indica-qol/indica-purple-haze/indica-purple-haze.ini",
+      "tools/indica-qol/indica-purple-haze/indica-logo.png",
+      "tools/indica-qol/indica-purple-haze/indica-purple-haze-credits.txt",
+      "tools/indica-qol/README.md",
+      "tools/indica-qol/THIRD_PARTY_NOTICES.md",
+      "launcher/THIRD_PARTY.md",
+      "tools/indica-update/README.md"
+    ],
+    "future_release": [
+      "launcher/RELEASE_NOTES.md, CHANGELOG.md, docs/releases.md — 0.4.0 release notes when a release is built",
+      "bin mirrors if launcher docs change; keep docs parity"
+    ]
+  },
+  "test_coverage": {
+    "static": [
+      "contract JSON structure, status and provenance hashes",
+      "draft theme parse: required values, allowed key whitelist, no forbidden keys or hidden branding keys",
+      "show_site=1/show_version=1 and no logo_image",
+      "KEROSENE branding, author credit and licence terms present in credits and docs",
+      "draft file hashes/sizes and reused logo byte-identity",
+      "settings/F4 seed invariants and preservation/normalization rules",
+      "manifest pins, counts, indica_theme metadata and qol_payload.py theme constants/source checks",
+      "coverage manifests and explicit non-shipped/stable-cache boundaries"
+    ],
+    "runtime_and_packaging": [
+      "qol_payload build/verify-cache/verify-tree with theme files and updated counts using an isolated derived cache",
+      "manifest pins for all four shipped paths and unchanged upstream Kerosene files",
+      "packaging/installer/payload tests include theme files under qol/live/Kerosene/themes and licenses/Indica-Purple-Haze/CREDITS.txt",
+      "synthetic user-theme preservation tests: existing theme/user edits/legacy indica.ini/settings stay byte-identical",
+      "static theme key compatibility against bundled README.txt/keys.json; representative preview artifact is clearly labeled not live validation",
+      "no live game/installer/launcher validation claimed without separate user authorization"
+    ]
+  },
+  "representative_preview": {
+    "kind": "static representative preview artifact generated offscreen",
+    "label": "representative preview only; not live in-game validation",
+    "location": "repository build preview directory",
+    "artifact": "indica-purple-haze-preview.png",
+    "dimensions": [1280, 720],
+    "bytes": 96062,
+    "sha256": "2dc97b5345d03345fd339cd25b34e115a689036cd183d15375f9a4163576e6d3",
+    "metadata_file": "indica-purple-haze-preview.json",
+    "metadata_bytes": 2231,
+    "metadata_sha256": "f94be0777e199db51ad7d62a700431f9d08eb6fc9f57c4e4c20f024610e0f416",
+    "not_shipped": true,
+    "not_live_validation": true
+  },
+  "explicit_non_changes": [
+    "No changes to the shared stable 0.3.3 payload cache, 0.3.3 installer/release tree/package, shipped binaries or public release artifacts.",
+    "No changes to Kerosene.asi, Kerosene settings.ini seed, upstream themes README.txt/keys.json/midnight_gold.ini/neon_glass.ini or the five Kerosene license/notice files; no DLL modification.",
+    "No changes to engine, launcher C#/Rust, PGO, feed, site or stable 0.3.3 release records.",
+    "No downloads, game/launcher/installer runs, profile/save edits or system changes."
+  ]
+}

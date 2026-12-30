@@ -3,11 +3,18 @@
 
 mod abi;
 mod bare;
+mod middle;
 mod options;
+mod reads;
 mod rearm;
 mod recovery;
+mod steady;
 
 pub(crate) use bare::draw as draw_bare;
+pub(crate) use middle::{
+    copy_for_the_middle, follows_the_middle, generated_with_the_middle, goes_with_the_middle, hands_over_the_middle,
+    may_take_the_middle, presents_the_middle, serves_the_middle, takes_the_middle,
+};
 
 use std::any::Any;
 use std::collections::VecDeque;
@@ -853,7 +860,10 @@ fn swap_chain_refused(refused: Refused) {
 }
 
 fn token(sl: &Sl, frame: u64) -> Option<*const abi::FrameToken> {
-    let index = (frame as u32).max(1);
+    token_at(sl, middle::index_of(frame))
+}
+
+fn token_at(sl: &Sl, index: u32) -> Option<*const abi::FrameToken> {
     let mut token = std::ptr::null_mut();
     let result = unsafe { (sl.get_new_frame_token)(&mut token, &index) };
     (recovery::accepted(result) && !token.is_null()).then_some(token.cast_const())
@@ -956,7 +966,7 @@ struct Generation {
     refused_at: Option<Instant>,
     tagged: bool,
     strikes: Strikes,
-    kept: VecDeque<Arc<dyn Any + Send + Sync>>,
+    kept: VecDeque<reads::Given>,
     status: u32,
     switches: u64,
     frames: u64,
@@ -973,6 +983,8 @@ struct Generation {
     watch: rearm::Watch,
     rearm_wait: u32,
     rearm_held: u64,
+    steady: steady::Steady,
+    read_back: u64,
     bare: options::Hints,
     bare_formats: [u32; 2],
     ui_run: u32,
@@ -980,8 +992,12 @@ struct Generation {
     input_sizes: Option<[[u32; 2]; 3]>,
     input_formats: Option<[i32; 2]>,
     retained: bool,
+    rearms_late: bool,
     handed_now: bool,
     history_ok: bool,
+    middle: middle::Middle,
+    title_came: Option<middle::Came>,
+    reads: reads::Reads,
 }
 
 impl Generation {
@@ -1012,6 +1028,8 @@ impl Generation {
             watch: rearm::Watch::new(),
             rearm_wait: 0,
             rearm_held: 0,
+            steady: steady::Steady::new(),
+            read_back: 0,
             bare: options::Hints {
                 hudless_format: 0,
                 ui_format: 0,
@@ -1026,13 +1044,21 @@ impl Generation {
             input_sizes: None,
             input_formats: None,
             retained: false,
+            rearms_late: false,
             handed_now: false,
             history_ok: false,
+            middle: middle::Middle::NONE,
+            title_came: None,
+            reads: reads::Reads::NONE,
         }
     }
 
     fn anew(&self) -> bool {
         !(self.on && self.tagged && self.history_ok)
+    }
+
+    fn rearms(&self) -> bool {
+        if self.on { rearm::needs_rearm() } else { self.rearms_late && self.retained }
     }
 }
 
@@ -1195,6 +1221,8 @@ fn switch_on(features: &Features, g: &mut Generation, asked: u32, buffers: [u32;
     g.confirmed.clear();
     g.on = true;
     g.generated = given;
+    middle::goes_on_with(given);
+    super::world_first::made("Streamline");
     g.status = 0;
     g.owed = 0;
     ON.store(true, Relaxed);
@@ -1224,6 +1252,23 @@ fn switch_off_as(features: &Features, g: &mut Generation, buffers: [u32; 2], why
     if settle_before_off() {
         crate::host::settle_for_sync();
     }
+    let ended = g.reads.end(&g.kept);
+    if ended != reads::Ended::NothingRead && g.switches < 32 {
+        tracing::info!("frame generation through Streamline: going off, {}", ended.said());
+    }
+    let release = release && !g.reads.still_go_on();
+    switch_off_settled(features, g, buffers, why, release);
+}
+
+fn rearms(features: &Features, g: &mut Generation, buffers: [u32; 2]) {
+    if g.on || !g.reads.still_go_on() {
+        switch_off_as(features, g, buffers, "re-armed after a focus return or a stall, its resources let go", true);
+    }
+    g.rearms_late = g.retained;
+    g.watch.force_reset = true;
+}
+
+fn switch_off_settled(features: &Features, g: &mut Generation, buffers: [u32; 2], why: &str, release: bool) {
     let bare = options::Hints { recompose: false, ..g.bare };
     let result = if release {
         let options = options::off_released(g.generated, buffers, bare);
@@ -1238,6 +1283,7 @@ fn switch_off_as(features: &Features, g: &mut Generation, buffers: [u32; 2], why
     g.tagged = false;
     g.history_ok = false;
     g.retained = !release;
+    g.steady.off();
     if release {
         MEMORY.set(Feature::FrameGeneration, 0);
     }
@@ -1479,18 +1525,18 @@ fn give_up(
     *held(&WHY_NOT) = Some(why);
 }
 
-pub(crate) fn prepare(list: &crate::host::HostList, read_now: bool, buffers: [u32; 2], shown: &Shown) {
+pub(crate) fn prepare(list: &crate::host::HostList, trace: &super::trace::Frame, buffers: [u32; 2], shown: &Shown) {
     *held(&PREPARED) = None;
     let repair = dlssfg::motion_repair_on();
     if !live() || !(repair || tags_on_list()) {
         return;
     }
-    let g = held(&GENERATION);
+    let mut g = held(&GENERATION);
     let count = if rearm::menu_pause_active() || rearm::settings_pause_active() { 0 } else { asked_count() };
-    if count == 0 || read_now || (rearm::needs_rearm() && g.on) {
+    if count == 0 || trace.read_now || g.rearms() {
         return;
     }
-    let anew = g.anew();
+    let anew = middle::title_comes(&mut g, trace.around).anew || g.anew();
     drop(g);
     let taken = if repair {
         dlssfg::warm_motion_repair();
@@ -1558,17 +1604,21 @@ pub(crate) fn before_present(frame: u64, buffers: [u32; 2], trace: &mut super::t
     g.handed_now = false;
     g.watch.presenting(Instant::now());
     g.watch.absorb_focus_reset();
+    g.reads.still_go_on();
     let menu_paused = rearm::menu_pause_active();
     let settings_paused = !menu_paused && rearm::settings_pause_active();
     let count = if menu_paused || settings_paused { 0 } else { asked_count() };
+    let came = middle::title_comes(&mut g, trace.around);
+    g.title_came = None;
+    let anew = came.anew || g.anew();
+    super::runtime_middle::one_comes_after_the_title(trace.around.one_after);
     let missed = MISSED.swap(0, Relaxed) > 0 && g.on && g.tagged;
-    let anew = g.anew();
     let taken = prepared.unwrap_or_else(|| dlssfg::handed(anew));
     trace.proxy("Streamline", &taken);
     if count == 0 {
         trace.note(|d| {
             d.decision = if menu_paused {
-                "paused_menu"
+                super::pause_of_the_title().0
             } else if settings_paused {
                 "paused_settings"
             } else {
@@ -1577,9 +1627,9 @@ pub(crate) fn before_present(frame: u64, buffers: [u32; 2], trace: &mut super::t
         });
         let held_off = crate::presentation::framegen::automatic::holding();
         let paused = menu_paused || settings_paused || held_off;
-        if g.on || (g.retained && !paused) {
+        if g.on || (g.retained && !paused && !g.reads.still_go_on()) {
             let why = if menu_paused {
-                "a title menu is open"
+                super::pause_of_the_title().1
             } else if settings_paused {
                 "the settings menu is open"
             } else if held_off {
@@ -1596,18 +1646,19 @@ pub(crate) fn before_present(frame: u64, buffers: [u32; 2], trace: &mut super::t
             g.refused_at = None;
             g.rearm_wait = 0;
         }
-        if !paused {
+        if !paused && !g.reads.still_go_on() {
             let_go_idle(&mut g);
         }
         return;
     }
-    if rearm::needs_rearm() && g.on {
+    if g.rearms() {
         trace.note(|d| d.decision = "rearm");
-        switch_off_as(features, &mut g, buffers, "re-armed after a focus return or a stall, its resources let go", true);
-        g.watch.force_reset = true;
+        rearms(features, &mut g, buffers);
         return;
     }
-    if missed && g.strikes.frame(true, false, strikes_forgiven()) == Step::GiveUp {
+    if missed && came.after_one {
+        g.middle.failed();
+    } else if missed && g.strikes.frame(true, false, strikes_forgiven()) == Step::GiveUp {
         trace.note(|d| d.decision = "missing_tags");
         give_up(
             features,
@@ -1636,7 +1687,10 @@ pub(crate) fn before_present(frame: u64, buffers: [u32; 2], trace: &mut super::t
     };
     let inputs = match taken {
         Ok(f) if !trace.read_now => Some(f),
-        Ok(_) => None,
+        Ok(_) => {
+            g.read_back += 1;
+            None
+        }
         Err(dlssfg::NoFrame::Inputs) => {
             g.without_inputs += 1;
             None
@@ -1651,7 +1705,13 @@ pub(crate) fn before_present(frame: u64, buffers: [u32; 2], trace: &mut super::t
             g.rearm_wait = REARM_AFTER_UNTAGGED;
         }
         if g.on {
-            switch_off(features, &mut g, buffers, "a present without the frame's inputs: none is generated toward it");
+            let why = if trace.read_now {
+                "a present read back at once: none is generated toward it"
+            } else {
+                "a present without the frame's inputs: none is generated toward it"
+            };
+            g.steady.missed(Instant::now());
+            switch_off(features, &mut g, buffers, why);
         }
         return;
     };
@@ -1668,12 +1728,13 @@ pub(crate) fn before_present(frame: u64, buffers: [u32; 2], trace: &mut super::t
             );
         }
         if g.on {
+            g.steady.missed(Instant::now());
             switch_off(features, &mut g, buffers, "the frame's depth or motion vectors outside their texture");
         }
         return;
     }
     let (wait_off, wait_next) = rearm_wait(g.rearm_wait);
-    if wait_off && !rearm::needs_rearm() {
+    if (wait_off || g.steady.holds(Instant::now())) && !rearm::needs_rearm() {
         trace.note(|d| d.decision = "rearm_wait");
         g.rearm_wait = wait_next;
         g.rearm_held += 1;
@@ -1720,6 +1781,7 @@ pub(crate) fn before_present(frame: u64, buffers: [u32; 2], trace: &mut super::t
         }
         return;
     }
+    g.steady.on(Instant::now());
     if !was_on && rearm::needs_rearm() {
         g.watch.rearmed(Instant::now());
         tracing::info!("frame generation through Streamline: re-armed after a focus return or a stall");
@@ -1772,6 +1834,7 @@ pub(crate) fn before_present(frame: u64, buffers: [u32; 2], trace: &mut super::t
         }
         Step::Off => {
             g.rearm_wait = REARM_AFTER_UNTAGGED;
+            g.steady.missed(Instant::now());
             switch_off(features, &mut g, buffers, "the frame's constants or tags refused");
             return;
         }
@@ -1782,11 +1845,18 @@ pub(crate) fn before_present(frame: u64, buffers: [u32; 2], trace: &mut super::t
     g.watch.force_reset = false;
     g.handed += 1;
     g.handed_all += 1;
+    if g.on {
+        super::world_first::given("Streamline", g.generated, false);
+        crate::host::middle::given_to_the_generator();
+    }
     g.repaired += u64::from(f.repaired);
     g.history_resets += u64::from(matches!(
         f.history_reset,
         Some(dlssfg::Reset::InputLayout | dlssfg::Reset::FrameGap | dlssfg::Reset::CameraCut | dlssfg::Reset::FastTurn)
     ));
+    if trace.around.one_after {
+        middle::goes_on_from(&mut g, frame, f.clone(), drawn.as_ref().and_then(Option::as_ref));
+    }
     let keep: Arc<dyn Any + Send + Sync> = Arc::new((f.keep, shown.hudless, drawn.flatten()));
     hold(&mut g.kept, keep, window(self::buffers().unwrap_or(BUFFERS)), crate::host::retire);
     if given_up_for_the_test(g.handed_all, give_up_after()) {
@@ -1806,6 +1876,7 @@ pub(crate) fn after_present(shown: bool, trace: &mut super::trace::Frame) {
         return;
     }
     let Some(state) = state(features) else { return };
+    g.reads.go_on_until(&state);
     MEMORY.set(Feature::FrameGeneration, state.estimated_vram);
     {
         static HELD_MB: AtomicU64 = AtomicU64::new(u64::MAX);
@@ -1826,6 +1897,7 @@ pub(crate) fn after_present(shown: bool, trace: &mut super::trace::Frame) {
         g.most = Some(state.most_generated);
         heard_most(state.most_generated, "after a present", true);
     }
+    let counts = rearm::focused() && super::unlocker::display_elsewhere() != Some(true);
     if shown {
         let more = shown_more(&mut g.owed, state.presented);
         if more > 0 {
@@ -1833,13 +1905,13 @@ pub(crate) fn after_present(shown: bool, trace: &mut super::trace::Frame) {
         }
         g.confirmed.push(more);
         super::confirmed::publish(Some(&g.confirmed));
+        middle::counts(&mut g, more, counts && state.status == 0);
     }
     let now = Instant::now();
     g.watch.absorb_focus_reset();
     let given_on = g.on && g.tagged;
     let w = &mut g.watch;
     let last = w.last_rearm_at;
-    let counts = rearm::focused() && super::unlocker::display_elsewhere() != Some(true);
     if rearm::step_stall_watchdog(given_on, counts, state.presented, state.status, &mut w.stall_frames, &mut w.futile_rearms, last, now) {
         w.force_reset = true;
         w.last_rearm_at = Some(now);
@@ -1893,6 +1965,10 @@ pub(crate) fn title_menu_paused() -> bool {
     rearm::menu_pause_active()
 }
 
+pub(crate) fn waits_after_loading() -> bool {
+    rearm::waits_after_loading()
+}
+
 pub(crate) fn settings_paused() -> bool {
     rearm::settings_pause_active()
 }
@@ -1902,13 +1978,21 @@ pub(crate) fn menu_fg_pause_asked() -> bool {
 }
 
 pub(crate) fn swap_chain_changing() {
+    let_the_chain_go(switch_off_as, "the swap chain's buffers are made again");
+}
+
+pub(crate) fn leaving() {
+    let_the_chain_go(switch_off_settled, "the game ends");
+}
+
+fn let_the_chain_go(off: fn(&Features, &mut Generation, [u32; 2], &str, bool), why: &str) {
     if !live() {
         return;
     }
     let Some(features) = FEATURES.get() else { return };
     let mut g = held(&GENERATION);
     if g.on {
-        switch_off(features, &mut g, [0, 0], "the swap chain's buffers are made again");
+        off(features, &mut g, [0, 0], why, false);
     }
     g.tagged = false;
     g.history_ok = false;
@@ -1917,6 +2001,7 @@ pub(crate) fn swap_chain_changing() {
     g.watch.stall_frames = 0;
     g.watch.force_reset = true;
     g.bare_formats = [0; 2];
+    middle::forgets(&mut g);
     bare::forget();
     rearm::drop_rearm();
     for old in g.kept.drain(..) {
@@ -1942,6 +2027,12 @@ fn let_go_idle(g: &mut Generation) {
 }
 
 pub(crate) fn line() {
+    if GAVE_UP.load(Acquire) {
+        let mut g = held(&GENERATION);
+        if !g.reads.still_go_on() {
+            let_go_idle(&mut g);
+        }
+    }
     if !asked() {
         return;
     }
@@ -1961,15 +2052,16 @@ pub(crate) fn line() {
     tracing::info!(
         target: "coroq_gpu::host",
         "frame generation through Streamline: {mode}; of {} title frames, {} handed over, {} without inputs, {} \
-         without a camera; {per:.2} pictures shown per title frame while on ({:.2} generated; {confirmed} confirmed \
-         per title frame shown over the last {} shown); {} with their motion vectors repaired, {} camera history \
+         without a camera, {} read back at once; {per:.2} pictures shown per title frame while on ({:.2} generated; \
+         {confirmed} confirmed per title frame shown over the last {} shown); {} with their motion vectors repaired, {} camera history \
          resets (cuts, fast turns not repaired, layout changes); Streamline's most {} on this card, the route's {}; \
          status {status}; {} switches on or off, {} strikes, {} re-arms and {} presents held off after one without \
-         inputs since the start",
+         inputs since the start, {} times for {} s as it had just come on",
         g.frames,
         g.handed,
         g.without_inputs,
         g.without_camera,
+        g.read_back,
         (per - 1.0).max(0.0),
         super::confirmed::WINDOW,
         g.repaired,
@@ -1980,16 +2072,22 @@ pub(crate) fn line() {
         g.strikes.faults,
         rearm::rearms(),
         g.rearm_held,
+        g.steady.times,
+        steady::SOON.as_secs(),
     );
     g.frames = 0;
     g.handed = 0;
     g.without_inputs = 0;
     g.without_camera = 0;
+    g.read_back = 0;
     g.repaired = 0;
     g.history_resets = 0;
     g.read = 0;
     g.shown = 0;
     drop(g);
+    if let Some(told) = super::runtime_middle::line(middle::SWITCH) {
+        tracing::info!("frame generation through Streamline, the image in the middle: the last 5 s: {told}");
+    }
     latency_line();
 }
 
@@ -2136,5 +2234,238 @@ mod reflex_option_tests {
         for value in ["1", "on", "ON", "true", "TRUE", " 1 "] {
             assert!(markers_to_optimize_by(Some(value)), "{value:?}");
         }
+    }
+}
+
+#[cfg(test)]
+mod leaving_tests {
+    use super::*;
+    use crate::submission::draw::title_for_test::{in_a_process_of_its_own, in_a_process_with, is_the_child};
+    use std::sync::atomic::AtomicU32;
+    use std::time::Duration;
+    use windows::Win32::Graphics::Direct3D12::{D3D12_FENCE_FLAG_NONE, ID3D12Fence};
+
+    static MODE: AtomicU32 = AtomicU32::new(u32::MAX);
+    static LEFT: AtomicBool = AtomicBool::new(false);
+    static READS: OnceLock<Reads> = OnceLock::new();
+    static READ_WHEN_OFF: AtomicU64 = AtomicU64::new(u64::MAX);
+    const READ_UNTIL: u64 = 5;
+
+    struct Reads(ID3D12Fence);
+
+    unsafe impl Send for Reads {}
+    unsafe impl Sync for Reads {}
+
+    unsafe extern "C" fn options(_: *const abi::Viewport, options: *const abi::DlssgOptions) -> i32 {
+        MODE.store(unsafe { (*options).mode }, Relaxed);
+        if let Some(Reads(fence)) = READS.get() {
+            READ_WHEN_OFF.store(unsafe { fence.GetCompletedValue() }, Relaxed);
+        }
+        abi::OK
+    }
+
+    unsafe extern "C" fn state(_: *const abi::Viewport, state: *mut abi::DlssgState, _: *const abi::DlssgOptions) -> i32 {
+        if let Some(Reads(fence)) = READS.get() {
+            unsafe { ((*state).inputs_fence, (*state).inputs_fence_value) = (fence.as_raw(), READ_UNTIL) };
+        }
+        abi::OK
+    }
+
+    unsafe extern "C" fn reflex(_: *const abi::ReflexOptions) -> i32 {
+        abi::OK
+    }
+
+    unsafe extern "C" fn sleep(_: *const abi::FrameToken) -> i32 {
+        abi::OK
+    }
+
+    unsafe extern "C" fn reflex_state(_: *mut abi::ReflexState) -> i32 {
+        abi::OK
+    }
+
+    unsafe extern "C" fn marker(_: u32, _: *const abi::FrameToken) -> i32 {
+        abi::OK
+    }
+
+    fn left() -> ! {
+        LEFT.store(true, Release);
+        loop {
+            std::thread::park();
+        }
+    }
+
+    fn generates() -> &'static crate::host::Host {
+        crate::host::install_warp();
+        let host = crate::host::host().expect("the software card");
+        let stand_in = Features {
+            dlssg_set_options: options,
+            dlssg_get_state: state,
+            reflex_set_options: reflex,
+            reflex_sleep: sleep,
+            reflex_get_state: reflex_state,
+            pcl_set_marker: marker,
+        };
+        assert!(FEATURES.set(stand_in).is_ok());
+        HANDED.store(true, Release);
+        PROXIED.store(true, Release);
+        ON.store(true, Release);
+        held(&GENERATION).on = true;
+        host
+    }
+
+    #[test]
+    fn what_streamline_still_reads_is_over_before_it_goes_off_and_its_images_are_let_go() {
+        let name = "what_streamline_still_reads_is_over_before_it_goes_off_and_its_images_are_let_go";
+        if !is_the_child() {
+            return in_a_process_of_its_own(module_path!(), name, true);
+        }
+        let host = generates();
+        let fence = unsafe { host.device.CreateFence::<ID3D12Fence>(READ_UNTIL - 1, D3D12_FENCE_FLAG_NONE) }.expect("a fence");
+        assert!(READS.set(Reads(fence)).is_ok());
+        let mut trace = crate::presentation::framegen::trace::Frame::begin(1, [64, 64], 28, 0);
+        after_present(true, &mut trace);
+        assert_eq!(MODE.load(Relaxed), u32::MAX, "still on");
+        let ends = std::thread::spawn(|| {
+            std::thread::sleep(reads::AT_MOST / 2);
+            unsafe { READS.get().expect("its fence").0.Signal(READ_UNTIL) }.expect("the end of its reads");
+        });
+        swap_chain_changing();
+        assert_eq!((MODE.load(Relaxed), READ_WHEN_OFF.load(Relaxed)), (abi::DLSSG_OFF, READ_UNTIL));
+        ends.join().expect("its reads ended");
+    }
+
+    #[test]
+    fn what_streamline_reads_longer_than_the_wait_lives_until_it_has_ended() {
+        let name = "what_streamline_reads_longer_than_the_wait_lives_until_it_has_ended";
+        if !is_the_child() {
+            return ["1", "0"].into_iter().for_each(|kept| in_a_process_with(module_path!(), name, true, &[(reads::LATE_SWITCH, kept)]));
+        }
+        let kept = std::env::var(reads::LATE_SWITCH).as_deref() != Ok("0");
+        let host = generates();
+        let fence = unsafe { host.device.CreateFence::<ID3D12Fence>(READ_UNTIL - 1, D3D12_FENCE_FLAG_NONE) }.expect("a fence");
+        assert!(READS.set(Reads(fence)).is_ok());
+        after_present(true, &mut crate::presentation::framegen::trace::Frame::begin(1, [64, 64], 28, 0));
+        let picture: Arc<dyn Any + Send + Sync> = Arc::new([0u8; 64]);
+        let read = Arc::downgrade(&picture);
+        held(&GENERATION).kept.push_back(picture);
+        swap_chain_changing();
+        assert_eq!((MODE.load(Relaxed), READ_WHEN_OFF.load(Relaxed)), (abi::DLSSG_OFF, READ_UNTIL - 1), "off while it still reads");
+        crate::host::settle_for_sync();
+        assert!(held(&GENERATION).kept.is_empty());
+        assert_eq!((read.upgrade().is_some(), held(&GENERATION).reads.still_go_on()), (kept, kept), "{}={kept}", reads::LATE_SWITCH);
+        unsafe { READS.get().expect("its fence").0.Signal(READ_UNTIL) }.expect("the end of its reads");
+        assert!(!held(&GENERATION).reads.still_go_on() && read.upgrade().is_none(), "let go once it has ended");
+    }
+
+    fn reads_on() -> std::sync::Weak<dyn Any + Send + Sync> {
+        let host = generates();
+        let fence = unsafe { host.device.CreateFence::<ID3D12Fence>(READ_UNTIL - 1, D3D12_FENCE_FLAG_NONE) }.expect("a fence");
+        assert!(READS.set(Reads(fence)).is_ok());
+        after_present(true, &mut crate::presentation::framegen::trace::Frame::begin(1, [64, 64], 28, 0));
+        let picture: Arc<dyn Any + Send + Sync> = Arc::new([0u8; 64]);
+        let read = Arc::downgrade(&picture);
+        held(&GENERATION).kept.push_back(picture);
+        read
+    }
+
+    fn ends() {
+        unsafe { READS.get().expect("its fence").0.Signal(READ_UNTIL) }.expect("the end of its reads");
+    }
+
+    #[test]
+    fn it_starts_again_once_it_reads_nothing_and_has_let_its_memory_go() {
+        let name = "it_starts_again_once_it_reads_nothing_and_has_let_its_memory_go";
+        if !is_the_child() {
+            return ["1", "0"].into_iter().for_each(|kept| in_a_process_with(module_path!(), name, true, &[(reads::LATE_SWITCH, kept)]));
+        }
+        let waits = std::env::var(reads::LATE_SWITCH).as_deref() != Ok("0");
+        let _read = reads_on();
+        rearm::arm();
+        let mut g = held(&GENERATION);
+        let image = |g: &mut Generation| {
+            let stays_off = g.rearms();
+            if stays_off {
+                rearms(FEATURES.get().expect("a stand-in"), g, [64; 2]);
+            }
+            (stays_off, g.on, g.retained)
+        };
+        assert_eq!(image(&mut g), (true, false, waits), "off, and its memory with it unless it still reads");
+        assert_eq!([image(&mut g), image(&mut g)], [(waits, false, waits); 2], "not on again while it reads");
+        ends();
+        assert_eq!(image(&mut g), (waits, false, false), "its memory goes once it has ended");
+        assert_eq!(image(&mut g), (false, false, false), "then it may start again");
+    }
+
+    #[test]
+    fn given_up_it_lets_go_of_what_it_read_once_it_has_ended() {
+        let name = "given_up_it_lets_go_of_what_it_read_once_it_has_ended";
+        if !is_the_child() {
+            return in_a_process_of_its_own(module_path!(), name, true);
+        }
+        let read = reads_on();
+        give_up(FEATURES.get().expect("a stand-in"), &mut held(&GENERATION), [64; 2], "a trial".to_owned(), None);
+        assert!(!live());
+        let kept = || {
+            line();
+            crate::host::settle_for_sync();
+            (read.upgrade().is_some(), held(&GENERATION).kept.len())
+        };
+        assert_eq!(kept(), (true, 1), "it still reads");
+        ends();
+        assert_eq!(kept(), (false, 0));
+    }
+
+    #[test]
+    fn a_list_sent_while_streamline_goes_off_does_not_wait_for_it() {
+        static SENDS: AtomicBool = AtomicBool::new(false);
+        static ENDED: AtomicU32 = AtomicU32::new(0);
+        let name = "a_list_sent_while_streamline_goes_off_does_not_wait_for_it";
+        if !is_the_child() {
+            return in_a_process_with(module_path!(), name, true, &[("COROQ_MIDDLE_IMAGE", "1"), (middle::SWITCH, "1")]);
+        }
+        let host = generates();
+        dlssfg::ask(1);
+        assert!(settle_before_off() && crate::host::late() && follows_the_middle());
+        std::thread::spawn(move || {
+            host.a_title_list_begins_for_test(|| {
+                SENDS.store(true, Release);
+                while GENERATION.try_lock().is_ok() {
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+            });
+            ENDED.fetch_add(1, Release);
+        });
+        std::thread::spawn(|| {
+            while !SENDS.load(Acquire) {
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            swap_chain_changing();
+            ENDED.fetch_add(1, Release);
+        });
+        let since = Instant::now();
+        while ENDED.load(Acquire) < 2 {
+            assert!(since.elapsed() < Duration::from_secs(20), "each waits for what the other holds");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(MODE.load(Relaxed), abi::DLSSG_OFF);
+        assert!(!follows_the_middle() && generated_with_the_middle() == 0);
+    }
+
+    #[test]
+    fn a_game_that_ends_while_streamline_generates_does_not_wait_for_itself() {
+        let name = "a_game_that_ends_while_streamline_generates_does_not_wait_for_itself";
+        if !is_the_child() {
+            return in_a_process_of_its_own(module_path!(), name, true);
+        }
+        generates();
+        assert!(live() && settle_before_off() && crate::host::late());
+        std::thread::spawn(|| -> () { crate::host::exit_with_gpu_idle(left) });
+        let since = Instant::now();
+        while !LEFT.load(Acquire) {
+            assert!(since.elapsed() < Duration::from_secs(20), "the end of the game waits for itself");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(MODE.load(Relaxed), abi::DLSSG_OFF);
+        assert!(!ON.load(Relaxed) && !held(&GENERATION).on);
     }
 }

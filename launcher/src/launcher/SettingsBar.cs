@@ -75,7 +75,7 @@ internal sealed partial class Shell {
         var rows = new HashSet<string>();
         if (!playing || playGame != n.Game || launchedNext == null) return rows;
         bool offAtOnce = n.G.Reflex == "off" && LowLatency.Beside(LatencyMaker());
-        foreach (string key in NextLaunch.Changed(launchedNext,NextLaunch.Of(n.G,n.Text),NeuralWaits(n))) {
+        foreach (string key in NextLaunch.Changed(launchedNext,NextLaunch.Of(n.G,n.Text),key => OpenedAtStart(n,key))) {
             if (key == "vendor_latency" && offAtOnce) continue;
             rows.Add(MenuMap.RowOf(key));
             if (key == "vendor_latency") rows.Add(AntiLagRow);

@@ -315,16 +315,20 @@ pub(super) fn limit() -> usize {
 
 #[cfg(test)]
 thread_local! {
-    static DRIVER_SAMPLE: Cell<Option<Sample>> = const { Cell::new(None) };
+    static ROOM_FOR: Cell<Option<usize>> = const { Cell::new(None) };
+}
+
+#[cfg(test)]
+pub(super) fn room_for(programs: Option<usize>) {
+    ROOM_FOR.set(programs);
 }
 
 pub(super) fn driver_limit() -> Option<usize> {
     let asked = MADE_FOR.get();
     #[cfg(test)]
-    if let Some(sample) = DRIVER_SAMPLE.get() {
-        let mut state = State::default();
-        let (_, slots) = state.step(sample, Instant::now());
-        return Some(state.kept(slots, asked));
+    if let Some(programs) = ROOM_FOR.get() {
+        room_for(Some(programs.saturating_sub(1)));
+        return Some(programs);
     }
     on().then(|| {
         let slots = measure(true);

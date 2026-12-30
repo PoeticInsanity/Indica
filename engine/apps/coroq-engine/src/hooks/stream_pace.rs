@@ -133,8 +133,9 @@ extern "system" fn stage() {
         }
         step
     };
-    if step != Step::Rest {
-        original();
+    match step {
+        Step::Rest => unsafe { title.say_done() },
+        Step::Run(_) => original(),
     }
 }
 
@@ -212,8 +213,10 @@ mod tests {
         unsafe { place(base, 30) }.expect("a title that is as it was read");
         let picture = || {
             let before = title::fake::begun(base);
+            title::fake::the_next_awaits_two(base);
             let code: extern "system" fn() = unsafe { std::mem::transmute(base + STAGE) };
             code();
+            assert_eq!(title::fake::still_awaited(base), 1, "the graph after it waits for the scripts only");
             title::fake::begun(base) - before
         };
         assert_eq!([picture(), picture()], [1, 1], "the start: two calm seconds");

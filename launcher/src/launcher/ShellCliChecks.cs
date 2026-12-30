@@ -37,7 +37,7 @@ internal sealed partial class Shell {
             && Cli.Parse(new[]{ "bench", "1", "--values", "on" },out error) == null && Cli.Parse(new[]{ "bench", "1", "--sweep", "reflex", "--reference-runs", "0" },out error) == null
             && Cli.Parse(new[]{ "bench", "1", "--sweep", "reflex", "--warm" },out error) == null && Cli.Parse(new[]{ "bench", "1", "--zones", "0" },out error) == null
             && Cli.Parse(new[]{ "bench", "1", "--zones", "17" },out error) == null && Cli.Parse(new[]{ "prepare", "1", "--profile", "x" },out error) == null
-            && Cli.Parse(new[]{ "launch", "1", "--zones", "1" },out error) == null && Cli.Parse(new[]{ "settings", "1" },out error) == null
+            && Cli.Parse(new[]{ "launch", "1", "--zones", "1" },out error) == null && Cli.Parse(new[]{ "launch", "1", "--zones", "all" },out error) == null && Cli.Parse(new[]{ "settings", "1" },out error) == null
             && Cli.Parse(new[]{ "bench" },out error) == null,"phase 2's wrong arguments refused");
         need(new[]{"warmup","bench <game> --sweep","settings","--profile","--reference-runs"}.All(w => Cli.Help("en").Contains(w))
             && new[]{"warmup","bench <jeu> --sweep","settings","--profile","sans effet mesurable"}.All(w => Cli.Help("fr").Contains(w)),"phase 2 in both helps");
@@ -79,6 +79,7 @@ internal sealed partial class Shell {
             need(GraphicsSettings.LoadFile(copy).Reflex == "boost","the profile in its own copy");
             string titleHome = shell.TitleHome(g);
             GraphicsSettings.Ensure(titleHome,"en");
+            GraphicsSettings.Defaults().Save(titleHome,"launcher");
             var seen = new List<string>();
             var fps = new Dictionary<string,double[]> { {"on#1",new[]{59.7,45.0}}, {"off",new[]{60.3,45.2}}, {"boost",new[]{66.0,50.0}}, {"on#2",new[]{60.3,45.4}} };
             shell.CliBenchProbe = job => {
@@ -121,6 +122,63 @@ internal sealed partial class Shell {
             need(File.Exists(Path.Combine(swept,CliResults.MarksFile)) && File.Exists(Path.Combine(swept,"step-1",CliResults.MarksFile))
                 && (bool)CliResults.Marks(Path.Combine(swept,"step-2"))["automated"],
                 "the sweep and its games marked automated (cli-marks.json)");
+            need(Cli.Parse(new[]{ "bench", "1", "--sweep", "middle_image", "--values", "off,maybe" },out error) == null && error.Contains("maybe") && Cli.Parse(new[]{ "bench", "1", "--sweep", "display.width" },out error) == null && error.Contains("settings set")
+                && Cli.Parse(new[]{ "bench", "1", "--sweep", "COROQ_MIDDLE_IMAGE" },out error) == null,"a switch's wrong value, a setting without words and a variable refused");
+            var flow = Cli.Parse(new[]{ "bench", "1", "--sweep", "middle_image", "--values", "off,on", "--json" },out error);
+            need(flow != null,"Indica Flow swept: " + error);
+            var games = new List<string>(); var folders = new List<string>();
+            string mine = File.ReadAllText(GraphicsSettings.PathIn(titleHome));
+            shell.CliBenchProbe = job => {
+                var written = Files.Json.Deserialize<Dictionary<string,object>>(File.ReadAllText(job.Graphics));
+                string word = written.Get("middle_image") as string ?? "auto";
+                games.Add(word); folders.Add(job.Folder);
+                need(GraphicsSettings.LoadFile(job.Graphics).Reflex == GraphicsSettings.LoadFile(GraphicsSettings.PathIn(titleHome)).Reflex,"the player's own settings beside Indica Flow");
+                var played = CliChecksResult(job.Plan,word == "off" ? 60 : 59 + games.Count * 0.1,45);
+                if (word != "off") { played.Overall.Extra = played.Overall.Fps; played.Overall.Rendered = new Benchmark.Stats { Samples = 7000, Fps = played.Overall.Fps * 2, Low1 = 80 }; }
+                return Task.FromResult(new CliRunEnd { Folder = job.Folder, Result = played });
+            };
+            lines.Clear();
+            var flown = shell.CliSweepRun(flow,g,"series-x",Benchmark.Builtin,null,"20261209-123000-sweep",GraphicsSettings.PathIn(titleHome));
+            need(flown.Wait(TimeSpan.FromSeconds(30)) && flown.Result == Cli.Ok && games.SequenceEqual(new[]{ "auto", "off", "on", "auto" }) && folders.Distinct().Count() == 4,
+                "one game a value, each with its own settings: " + String.Join(",",games));
+            need(File.ReadAllText(GraphicsSettings.PathIn(titleHome)) == mine,"the player's file untouched");
+            var gain = Docs(lines).Last();
+            var gained = ((System.Collections.ArrayList)gain["values"]).Cast<Dictionary<string,object>>().ToList();
+            Func<object,double> real = v => Convert.ToDouble(v,CultureInfo.InvariantCulture);
+            need(gain["setting"] as string == "middle_image" && gained.Select(v => v["value"] as string).SequenceEqual(new[]{ "off", "on" }) && gained.All(v => v.Keys.SequenceEqual(CliBench.ValueKeys))
+                && gained[0]["verdict"] as string == CliBench.Effect && gained[1]["verdict"] as string == CliBench.NoEffect,"off then on, against the player's own Auto");
+            need(real(gained[0]["rendered_fps"]) == 60 && real(gained[0]["fps"]) == 60 && real(gained[1]["rendered_fps"]) == 118.6 && real(gained[1]["fps"]) == 59.3 && real(gained[1]["rendered_low_1pct_fps"]) == 80
+                && real(gained[0]["rendered_fps_pct"]) < -49,"the frames rendered, their 1 % low and the game's own: " + Files.Json.Serialize(gained));
+            Func<string,Action<GraphicsSettings>,string> rests = (key,change) => { var with = GraphicsSettings.LoadFile(GraphicsSettings.PathIn(titleHome)); if (change != null) change(with);
+                string why; CliBench.Values(GameMenu.Swept(key),with,null,shell.CliSweepLock(GameMenu.Swept(key),with,"series-x"),v => null,out why); return why; };
+            need(rests("middle_image_steps",null) == null && (rests("middle_image_steps",x => x.SetSwitch("middle_image","on")) ?? "").Contains("because of middle_image")
+                && (rests("middle_image_steps",x => x.SetSwitch("middle_image","off")) ?? "").Contains("because of middle_image"),"what only counts on Auto is refused beside On and Off: " + rests("middle_image_steps",x => x.SetSwitch("middle_image","on")));
+            need((rests("dlss_nr_tone",null) ?? "").Contains("no value of dlss_nr_tone") && (rests("amd_wave32",null) ?? "").Contains("not offered on this card")
+                && (rests("hdr_refresh",x => x.Put("display.hdr","off")) ?? "").Contains("does nothing") && rests("middle_image",x => x.SetSwitch("middle_image","on")) == null,
+                "a switch that does nothing with the reference's settings refused: " + rests("dlss_nr_tone",null) + " / " + rests("amd_wave32",null) + " / " + rests("hdr_refresh",x => x.Put("display.hdr","off")));
+            var both = GraphicsSettings.LoadFile(GraphicsSettings.PathIn(titleHome));
+            foreach (var pick in SwitchKeys.All) {
+                bool shown = shell.SwitchLine(shell.RowsFor(null,both),pick) != null;
+                need((shell.CliSweepLock(GameMenu.Swept(pick.Key),both,"series-x") == null) == shown,pick.Key + ": swept exactly when the settings page offers it");
+            }
+            shell.CliBenchProbe = job => Task.FromResult(new CliRunEnd { Folder = job.Folder, Result = CliChecksResult(job.Plan,60,48) });
+            var idle = Cli.Parse(new[]{ "bench", "1", "--sweep", "middle_image", "--values", "off", "--json" },out error);
+            lines.Clear();
+            var undrawn = shell.CliSweepRun(idle,g,"series-x",Benchmark.Builtin,null,"20261209-124500-sweep",GraphicsSettings.PathIn(titleHome));
+            need(undrawn.Wait(TimeSpan.FromSeconds(30)) && undrawn.Result == Cli.Ok && Docs(lines).Last()["possibly_placebo"] == null,"Indica Flow never drawn by the reference: off beside it is no proof of a placebo");
+            string copied = null;
+            shell.CliBenchProbe = job => { copied = job.Graphics; return Task.FromResult(new CliRunEnd { Folder = job.Folder, Result = CliChecksResult(job.Plan,60,48) }); };
+            string standIn = Confined.CardStandIns[0], cardWas = Environment.GetEnvironmentVariable(standIn);
+            foreach (string card in new[]{ "rtx4060", null }) {
+                Environment.SetEnvironmentVariable(standIn,card);
+                try {
+                    var alone = shell.CliBenchFrom(Cli.Parse(new[]{ "bench", "1", "--json" },out error),g,"series-x",Benchmark.Builtin,null,GraphicsSettings.PathIn(titleHome));
+                    need(alone.Wait(TimeSpan.FromSeconds(30)) && alone.Result == Cli.Ok && (copied != null) == (card != null) && (card == null || copied != GraphicsSettings.PathIn(titleHome)),
+                        "a run without a profile: on the player's settings, on a copy with a card that stands in for this one (" + (card ?? "none") + ")");
+                } finally { Environment.SetEnvironmentVariable(standIn,cardWas); }
+            }
+            string planned, plannedWhy;
+            need(CliPlanner.Spec(flow,home,out planned,out plannedWhy) == null && planned.Contains("typed by a person"),"a sweep of a switch planned for an agent or with --dry-run: " + planned);
             int launched = 0;
             shell.CliBenchProbe = job => { launched++; return Task.FromResult(new CliRunEnd { Folder = job.Folder, Result = CliChecksResult(job.Plan,60,48) }); };
             var wide = Cli.Parse(new[]{ "bench", "1", "--sweep", "gamma", "--json" },out error);
@@ -130,7 +188,7 @@ internal sealed partial class Shell {
             need(refusedSweep.Wait(TimeSpan.FromSeconds(30)) && refusedSweep.Result == Cli.Refused && Cli.LastReason == "budget_exceeded" && launched == 0 && !Directory.Exists(wideFolder),
                 "a sweep of gamma over the games a job may play: refused, budget_exceeded, nothing started (" + launched + " games)");
         } finally { EnginePidsProbe = null; Cli.Sink = null; Cli.AsJson = false; }
-        Console.WriteLine("cliCommands: arguments of every command, help in English and French, exit codes, a game by number, title and path, the busy refusal, profiles, a simulated sweep, a sweep over the games a job may play refused");
+        Console.WriteLine("cliCommands: arguments of every command, help in English and French, exit codes, a game by number, title and path, the busy refusal, profiles, a simulated sweep, Indica Flow off then on with its frames counted, a sweep over the games a job may play refused");
     }
     internal static Benchmark.Result CliChecksResult(List<BenchPass> plan,double fps,double low1) {
         var r = new Benchmark.Result { Status = "complete", Measured = plan.Count(p => !p.Warmup) };

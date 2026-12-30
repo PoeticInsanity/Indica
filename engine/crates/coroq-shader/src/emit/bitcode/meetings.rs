@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use super::pairs::{
-    FLAT_THREAD_ID, GROUP_SPACE, THREAD_ID, THREAD_ID_IN_GROUP, WAVE_ACTIVE_BIT, WAVE_ACTIVE_OP, WAVE_ALL_BIT_COUNT, WAVE_BALLOT,
-    WAVE_IS_FIRST_LANE, WAVE_LANE_INDEX, WAVE_PREFIX_BIT_COUNT, WAVE_PREFIX_OP, WAVE_READ_AT, idoms,
+    FLAT_THREAD_ID, GROUP_SPACE, THREAD_ID, THREAD_ID_IN_GROUP, WAVE_ACTIVE_BIT, WAVE_ACTIVE_OP, WAVE_ALL, WAVE_ALL_BIT_COUNT,
+    WAVE_ANY, WAVE_BALLOT, WAVE_IS_FIRST_LANE, WAVE_LANE_INDEX, WAVE_PREFIX_BIT_COUNT, WAVE_PREFIX_OP, WAVE_READ_AT, idoms,
 };
-use super::{Bin, Module, Op, Term, V, for_each_operand, successors};
+use super::{Attr, Bin, Module, Op, Term, V, for_each_operand, successors};
 
 #[cfg(test)]
 #[path = "meetings_tests.rs"]
@@ -22,7 +22,7 @@ const RAY_QUERY: std::ops::RangeInclusive<i64> = 179..=215;
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Meetings {
     pub syncs: usize,
-    pub ends: usize,
+    pub ends: Vec<usize>,
     pub apart: Vec<Apart>,
 }
 
@@ -90,11 +90,11 @@ impl Module {
         let waits = Waits::left(of, &next, &spread.rpo);
         for &b in &spread.rpo {
             let Some((c, on)) = &spread.paths[b] else { continue };
-            let again = next[b].iter().filter(|&&x| waits.reached(x)).count();
+            let again: Vec<usize> = next[b].iter().copied().filter(|&x| waits.reached(x)).collect();
             let syncs = (0..on.len()).filter(|&x| on[x]).map(|x| waits.of[x]).sum();
-            if again < 2 {
-                found.ends += again;
-            } else if waits.after(b) == Count::Apart {
+            if let [on] = again[..] {
+                found.ends.extend((!self.a_lane_goes_on(b, on, &spread.preds)).then_some(b));
+            } else if again.len() > 1 && waits.after(b) == Count::Apart {
                 found.apart.push(Apart { block: b, syncs, from: spread.source(*c) });
             }
         }
@@ -109,6 +109,119 @@ impl Module {
             added += syncs;
         }
         added
+    }
+
+    pub(crate) fn wait_to_the_end(&mut self, threads: u32) -> usize {
+        if !self.meetings(threads).apart.is_empty() {
+            return 0;
+        }
+        let mut held = 0;
+        for _ in 0..self.blocks.len() {
+            let Some((from, out, syncs)) = self.leaving(threads) else { break };
+            self.wait_before_leaving(from, out, syncs);
+            held += 1;
+        }
+        held
+    }
+
+    fn leaving(&self, threads: u32) -> Option<(usize, usize, usize)> {
+        let Group { of, next, spread } = self.group(threads)?;
+        let waits = Waits::left(of, &next, &spread.rpo);
+        let mut inside = vec![false; next.len()];
+        for &b in &spread.rpo {
+            if spread.paths[b].is_some() && waits.next[b].len() > 1 && !self.voted(b) {
+                waits.between(b).into_iter().for_each(|x| inside[x] = true);
+            }
+        }
+        spread.rpo.iter().find_map(|&b| {
+            spread.paths[b].as_ref()?;
+            let &[x, y] = &next[b][..] else { return None };
+            let (out, on) = match [x, y].map(|x| waits.reached(x)) {
+                [false, true] => (x, y),
+                [true, false] => (y, x),
+                _ => return None,
+            };
+            if inside[b] || self.a_lane_goes_on(b, on, &spread.preds) || !self.only_ends(out) {
+                return None;
+            }
+            match waits.until(on, next.len(), &mut vec![None; next.len()]) {
+                Count::Is(syncs) => Some((b, out, syncs)),
+                _ => None,
+            }
+        })
+    }
+
+    fn only_ends(&self, from: usize) -> bool {
+        let mut seen = vec![false; self.blocks.len()];
+        let mut stack = vec![from];
+        while let Some(b) = stack.pop() {
+            if std::mem::replace(&mut seen[b], true) {
+                continue;
+            }
+            if self.blocks[b].body.iter().any(|&i| self.effect(i)) {
+                return false;
+            }
+            stack.extend(successors(self.blocks[b].term).iter());
+        }
+        true
+    }
+
+    fn voted(&self, b: usize) -> bool {
+        matches!(self.blocks[b].term, Some(Term::CondBr(V::Inst(c), ..))
+            if matches!(self.dx_code(c), Some(WAVE_ANY | WAVE_ALL)) && self.blocks[b].body.contains(&c))
+    }
+
+    fn a_lane_goes_on(&self, b: usize, on: usize, preds: &[Vec<usize>]) -> bool {
+        let (&[p], Some(Term::CondBr(c, t, _))) = (&preds[b][..], self.blocks[b].term) else { return false };
+        let Some(Term::CondBr(V::Inst(vote), some, _)) = self.blocks[p].term else { return false };
+        if some != b || !self.voted(p) || self.dx_code(vote) != Some(WAVE_ANY) {
+            return false;
+        }
+        let Op::Call(_, args) = &self.insts[vote as usize].op else { return false };
+        if t == on {
+            return args[1] == c;
+        }
+        let V::Inst(i) = args[1] else { return false };
+        let Op::Bin(Bin::Xor, x, one) = self.insts[i as usize].op else { return false };
+        x == c && self.int_value(one).is_some_and(|k| k & 1 == 1)
+    }
+
+    fn wait_before_leaving(&mut self, b: usize, out: usize, syncs: usize) {
+        let (Some((f, code)), Some(Term::CondBr(c, x, y))) = (self.a_sync(), self.blocks[b].term) else { return };
+        let (go, wait) = (self.new_block(), self.new_block());
+        let stays = if x == out {
+            let one = self.bool(true);
+            self.bin(b, Bin::Xor, c, one)
+        } else {
+            c
+        };
+        let (bit, any) = (self.type_of(c), self.i32(WAVE_ANY as u32));
+        let vote = self.dx_func("waveAnyTrue", Attr::NoUnwind, bit, &[bit]);
+        let some = self.call(b, V::Func(vote), vec![any, stays]);
+        let mode = self.i32(SYNC_MODE);
+        for _ in 0..syncs {
+            self.call(wait, V::Func(f), vec![code, mode]);
+        }
+        self.terminate(b, Term::CondBr(some, go, wait));
+        self.terminate(go, Term::CondBr(c, x, y));
+        self.terminate(wait, Term::Br(out));
+        for to in [x, y] {
+            for p in self.blocks[to].phis.clone() {
+                let Op::Phi(edges) = &mut self.insts[p as usize].op else { continue };
+                let from: Vec<V> = edges.iter().filter(|e| e.1 == b).map(|e| e.0).collect();
+                edges.iter_mut().filter(|e| e.1 == b).for_each(|e| e.1 = go);
+                if to == out {
+                    edges.extend(from.into_iter().map(|v| (v, wait)));
+                }
+            }
+        }
+    }
+
+    fn a_sync(&self) -> Option<(u32, V)> {
+        self.blocks.iter().flat_map(|b| &b.body).find_map(|&i| match &self.insts[i as usize].op {
+            Op::Call(f, args) if self.group_sync(i) => Some((*f, args[0])),
+            _ => None,
+        })
     }
 
     fn uneven(&self, threads: u32) -> Option<(usize, usize, usize)> {
@@ -134,11 +247,7 @@ impl Module {
     }
 
     fn sync_between(&mut self, from: usize, to: usize, syncs: usize) {
-        let sync = self.blocks.iter().flat_map(|b| &b.body).find_map(|&i| match &self.insts[i as usize].op {
-            Op::Call(f, args) if self.group_sync(i) => Some((*f, args[0])),
-            _ => None,
-        });
-        let (Some((f, code)), Some(Term::CondBr(c, x, y))) = (sync, self.blocks[from].term) else { return };
+        let (Some((f, code)), Some(Term::CondBr(c, x, y))) = (self.a_sync(), self.blocks[from].term) else { return };
         let between = self.new_block();
         let mode = self.i32(SYNC_MODE);
         for _ in 0..syncs {
@@ -340,6 +449,19 @@ impl Waits {
         };
         seen[b] = Some(k);
         k
+    }
+
+    fn between(&self, b: usize) -> Vec<usize> {
+        let stop = self.ipdom[b];
+        let mut on = vec![false; self.next.len()];
+        let (mut found, mut stack) = (Vec::new(), self.next[b].clone());
+        while let Some(x) = stack.pop() {
+            if x != stop && !std::mem::replace(&mut on[x], true) {
+                found.push(x);
+                stack.extend(self.next[x].iter().copied());
+            }
+        }
+        found
     }
 
     fn turns(&self, b: usize, stop: usize) -> bool {

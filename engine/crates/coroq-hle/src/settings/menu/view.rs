@@ -1,5 +1,9 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
+// IndicaFX and CandyBody integration adapted from Candy v1.5.1 source stand
+// be98f993ba31daf14b76654d35b8aee0ebde0852 (archive SHA-256
+// 82321c38155c4743efe7db6423adbe64db52c33305745cf5e59459c7e6652936). Candy credits its
+// Candy-LARP build, larp-more-better v0.8.1 and Beer by Foxhound via larp-more-better.
 
 use coroq_gpu::overlay::menu::{
     Button, Control, Entry, Foot, Help, Hint, Kind, List, Passage, Row, Search, Sheet, Spot, Tab, Timing, Weight, view_height,
@@ -63,6 +67,12 @@ fn control(s: &State, item: Item, names: &Names, focused: bool) -> Control {
     let p = profile::current();
     match item {
         Item::Title(_) | Item::Fold(_) => Control::None,
+        Item::AchFilter => Control::Segments {
+            names: super::achievements::filter_names(),
+            picked: Some(usize::from(s.menu.ach_filter.min(3))),
+            lists: true,
+        },
+        Item::AchTrophy | Item::AchEntry(_) | Item::AchInfo(_) => Control::None,
         Item::Picker => {
             let picker = presets::picker(s);
             let buttons = if picker.custom {
@@ -114,7 +124,7 @@ fn control(s: &State, item: Item, names: &Names, focused: bool) -> Control {
             };
             Control::Keys { keys: vec![name], at: waiting.then_some(0), waiting }
         }
-        Item::ResetKeys | Item::ResetPad => Control::Action { word: tr("menu.action.reset") },
+        Item::ResetKeys | Item::ResetPad | Item::BodyReset => Control::Action { word: tr("menu.action.reset") },
         Item::Restart => Control::Action { word: tr("menu.changes.restart") },
         _ => model::choices(s, item).map_or(Control::None, |choices| of_choices(s, item, choices)),
     }
@@ -149,6 +159,9 @@ fn waits_in(s: &State, group: usize) -> Timing {
 fn row(s: &State, laid: &Laid, at: usize, focus: Option<usize>, names: &Names) -> Row {
     let slot = laid.slots[at];
     let item = slot.item;
+    if super::achievements::is_item(item) {
+        return super::achievements::row(s, at, focus, slot);
+    }
     let waits = match item {
         Item::Title(_) | Item::Picker => Timing::None,
         Item::Fold(fold) => waits_in(s, usize::from(fold)),
@@ -217,6 +230,9 @@ fn help(s: &State, slot: Option<&Slot>) -> Help {
     }
     let Some(slot) = slot else { return Help::default() };
     let item = slot.item;
+    if super::achievements::is_item(item) {
+        return super::achievements::help(s, item);
+    }
     let listed = m.list.as_ref().filter(|open| open.item == item);
     let barred = listed.and_then(|open| {
         let own = usize::from(pick::own_rate(s, item).is_some());
@@ -355,6 +371,7 @@ fn hints(s: &State, slot: Option<&Slot>, names: &Names) -> Vec<Hint> {
             }
             let item = slot.map(|slot| slot.item);
             let kind = slot.map(|slot| slot.kind);
+            let readonly_ach = matches!(item, Some(Item::AchTrophy | Item::AchEntry(_) | Item::AchInfo(_)));
             let bind = matches!(item, Some(Item::Bind(_)));
             let waits = bind || matches!(item, Some(Item::PadButton(_) | Item::CycleKey | Item::Hotkey));
             let valued = waits || item.is_some_and(|item| item == Item::Picker || model::choices(s, item).is_some());
@@ -362,16 +379,20 @@ fn hints(s: &State, slot: Option<&Slot>, names: &Names) -> Vec<Hint> {
                 said.push(hint(&[left, right], if bind { "menu.hint.slot" } else { "menu.hint.change" }));
             }
             let told = matches!(item, Some(Item::Limiter | Item::About(_)));
-            let act = match kind {
-                Some(Kind::Fold { open: true }) => Some("menu.hint.close"),
-                Some(Kind::Fold { .. } | Kind::Found) => Some("menu.hint.open"),
-                Some(_) if waits => Some("menu.hint.change"),
-                Some(_) if !told => Some("menu.hint.choose"),
-                _ => None,
+            let act = if readonly_ach {
+                None
+            } else {
+                match kind {
+                    Some(Kind::Fold { open: true }) => Some("menu.hint.close"),
+                    Some(Kind::Fold { .. } | Kind::Found) => Some("menu.hint.open"),
+                    Some(_) if waits => Some("menu.hint.change"),
+                    Some(_) if !told => Some("menu.hint.choose"),
+                    _ => None,
+                }
             };
             said.extend(act.map(|word| hint(&[confirm], word)));
             said.push(hint(&[back], if nav::deeper(s, slot) { "back" } else { "menu.hint.close" }));
-            if valued && !matches!(kind, Some(Kind::Found)) && item != Some(Item::Picker) {
+            if valued && !matches!(kind, Some(Kind::Found)) && item != Some(Item::Picker) && item != Some(Item::AchFilter) {
                 if m.pad || !bind {
                     said.push(hint(&[if m.pad { &names.y } else { &names.x }], "menu.hint.default"));
                 }
@@ -397,7 +418,10 @@ pub(super) fn see_offered(s: &State) -> bool {
     s.menu.zone == Zone::Page
         && s.menu.search.is_none()
         && s.menu.list.is_none()
-        && matches!(placement::table().pages.get(s.menu.page), Some(&("menu.tab.graphics" | "menu.tab.display" | "menu.tab.overlay")))
+        && matches!(
+            placement::page_label(s.menu.ach_gate, s.menu.page),
+            "menu.tab.graphics" | "menu.tab.display" | "menu.tab.overlay"
+        )
         && s.menu.focus.is_some_and(|item| !matches!(item, Item::Fold(_) | Item::Picker) && model::choices(s, item).is_some())
 }
 
@@ -421,13 +445,17 @@ pub(super) fn sheet(s: &State) -> Sheet {
     let bar = changes::bar(s, names.changes.clone());
     let table = placement::table();
     let waits: Vec<Timing> = (0..table.groups.len()).map(|group| waits_in(s, group)).collect();
-    let tabs = table
-        .pages
-        .iter()
-        .enumerate()
-        .map(|(page, label)| Tab {
-            label: tr(label),
-            waits: model::timing::latest(table.groups.iter().zip(&waits).filter(|(group, _)| group.page == page).map(|(_, &w)| w)),
+    let tabs = (0..placement::page_count(m.ach_gate))
+        .map(|page| Tab {
+            label: tr(placement::page_label(m.ach_gate, page)),
+            waits: model::timing::latest(
+                table
+                    .groups
+                    .iter()
+                    .zip(&waits)
+                    .filter(|(group, _)| placement::display_page(m.ach_gate, group.page) == page)
+                    .map(|(_, &w)| w),
+            ),
         })
         .collect();
     let view = view_height(bar.is_some());
@@ -440,7 +468,7 @@ pub(super) fn sheet(s: &State) -> Sheet {
     let quitting = m.question == Some(Question::Quit);
     let searching = m.search.as_ref();
     let over = m.over.filter(|_| m.list.is_none());
-    let sets_panel = searching.is_none() && table.pages[m.page] == "menu.tab.overlay";
+    let sets_panel = searching.is_none() && placement::page_label(m.ach_gate, m.page) == "menu.tab.overlay";
     Sheet {
         opening: m.opening,
         view: m.view,
@@ -459,7 +487,7 @@ pub(super) fn sheet(s: &State) -> Sheet {
             restart: m.by_quit.then(|| tr("menu.restart")),
             question: quitting.then(|| ["menu.quit.question", "menu.quit.now", "menu.quit.stay"].map(tr)),
         },
-        title: if searching.is_some() { tr("search.title") } else { tr(table.pages[m.page]) },
+        title: if searching.is_some() { tr("search.title") } else { tr(placement::page_label(m.ach_gate, m.page)) },
         readout: if searching.is_none() && m.page == GRAPHICS { readout() } else { String::new() },
         rows,
         wells: laid.wells.clone(),

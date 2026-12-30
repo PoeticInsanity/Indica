@@ -9,6 +9,7 @@ use windows::core::Interface;
 
 use super::*;
 use crate::presentation::upscale::scene::{self, CASES, Card, Case, EXACT, FRAMES, OUTPUT, RENDER, SMALLER, Seen, TITLE_FLAGS};
+use crate::presentation::upscale::sharpen::{self, Sharpener};
 use crate::submission::draw::city::Said;
 
 const TERMS: Terms = Terms { flags: TITLE_FLAGS, max_render: RENDER, max_upscale: OUTPUT, headers: None };
@@ -34,6 +35,32 @@ fn drawing(version: &ffx::Offered, coming: Coming) -> Result<Drawing, u32> {
     Ok(Drawing { handle, terms: TERMS, coming })
 }
 
+fn asked(frame: &scene::Frame) -> DispatchUpscale {
+    let mut resources = [ffx::Resource::NONE; 7];
+    for (slot, texture) in INPUT_SLOTS.into_iter().zip(frame.inputs) {
+        resources[slot] = ffx::resource(&texture.texture, ffx::STATE_COMPUTE_READ);
+    }
+    resources[OUTPUT_SLOT] = ffx::resource(&frame.output.texture, ffx::STATE_UNORDERED_ACCESS);
+    DispatchUpscale {
+        header: Header::new(ffx::DISPATCH_UPSCALE),
+        command_list: frame.list.as_raw(),
+        resources,
+        jitter: frame.jitter,
+        vectors_scale: [1.0; 2],
+        render: frame.render,
+        upscale: OUTPUT,
+        sharpen: 0,
+        sharpness: 0.0,
+        frame_ms: 16.7,
+        pre_exposure: 1.0,
+        reset: u8::from(frame.reset),
+        planes: [0.1, 10_000.0],
+        fov: 1.0,
+        meters: 1.0,
+        flags: 0,
+    }
+}
+
 fn play(
     card: &Card,
     drawing: &mut Drawing,
@@ -44,29 +71,7 @@ fn play(
     let api = ffx::api().expect("the runtime");
     let (mut each_ms, mut let_go) = (Vec::new(), Vec::new());
     let seen = scene::play(card, case, name, |frame| {
-        let mut resources = [ffx::Resource::NONE; 7];
-        for (slot, texture) in INPUT_SLOTS.into_iter().zip(frame.inputs) {
-            resources[slot] = ffx::resource(&texture.texture, ffx::STATE_COMPUTE_READ);
-        }
-        resources[OUTPUT_SLOT] = ffx::resource(&frame.output.texture, ffx::STATE_UNORDERED_ACCESS);
-        let mut dispatch = DispatchUpscale {
-            header: Header::new(ffx::DISPATCH_UPSCALE),
-            command_list: frame.list.as_raw(),
-            resources,
-            jitter: frame.jitter,
-            vectors_scale: [1.0; 2],
-            render: frame.render,
-            upscale: OUTPUT,
-            sharpen: 0,
-            sharpness: 0.0,
-            frame_ms: 16.7,
-            pre_exposure: 1.0,
-            reset: u8::from(frame.reset),
-            planes: [0.1, 10_000.0],
-            fov: 1.0,
-            meters: 1.0,
-            flags: 0,
-        };
+        let mut dispatch = asked(frame);
         before(each_ms.len() as u32, drawing);
         let began = Instant::now();
         let (code, former) = drawing.record(api, &mut dispatch);
@@ -364,4 +369,120 @@ fn fsr_4_that_nobody_watches_is_made_ready_too() {
     drawn_alike("made ready", &[&seen], std::array::from_fn(|_| alone(&card, &four, &EXACT, "4-alone")));
     unsafe { host.device.GetDeviceRemovedReason() }.expect("the card is still there");
     say(format!("messages of the debug layer: {:?}", by_the_debug_layer()));
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Sharpened {
+    ByNobody,
+    ByItself(f32),
+    ByUs(f32),
+}
+
+fn sharpened(card: &Card, three: &ffx::Offered, hdr: bool, by: Sharpened, name: &str) -> Seen {
+    const OF_LINEAR_HDR: u32 = 0x21;
+    let api = ffx::api().expect("the runtime");
+    let terms = Terms { flags: if hdr { TITLE_FLAGS } else { TITLE_FLAGS & !OF_LINEAR_HDR }, ..TERMS };
+    let handle = make(api, &terms, std::slice::from_ref(three), vec![Some(three.id)]).expect("a context");
+    let mut drawing = Drawing { handle, terms, coming: Coming::of(None) };
+    let mut frames = 0;
+    let seen = scene::play(card, &EXACT, name, |frame| {
+        frames += 1;
+        let mut dispatch = asked(frame);
+        if let Sharpened::ByItself(strength) = by {
+            (dispatch.sharpen, dispatch.sharpness) = (1, strength);
+        }
+        let (code, _) = drawing.record(api, &mut dispatch);
+        if let (Sharpened::ByUs(strength), FRAMES) = (by, frames) {
+            sharpen::draw_on(frame.list, &frame.output.texture, Sharpener::Rcas, hdr, strength);
+        }
+        if code == ffx::OK { Ok(()) } else { Err(code) }
+    });
+    seen.expect("drawn")
+}
+
+fn cross(at: usize) -> [usize; 5] {
+    let row = OUTPUT[0] as usize;
+    [at - row, at - 1, at, at + 1, at + row]
+}
+
+#[test]
+#[ignore = "draws with the FSR 3 of COROQ_FSR_PATH, sharpened by itself then by our RCAS, on the card of COROQ_PREFERRED_PCI"]
+fn our_rcas_draws_the_picture_of_fsrs_own() {
+    const LEVEL: f32 = 1.0 / 255.0;
+    let host = crate::host::host().expect("a card");
+    let offered = offered();
+    let three = offered.iter().find(|o| o.label().starts_with('3')).expect("FSR 3");
+    let card = Card::new(&host.device);
+    let asked = std::env::var("COROQ_TEST_CASE").unwrap_or_default();
+    let [width, height] = OUTPUT.map(|side| side as usize);
+    let inside: Vec<usize> = (1..height - 1).flat_map(|y| (1..width - 1).map(move |x| y * width + x)).collect();
+    for (hdr, range) in [(false, "sdr"), (true, "hdr")].into_iter().filter(|(_, range)| range.starts_with(&asked)) {
+        let drawn = |by, name: &str| sharpened(&card, three, hdr, by, &format!("rcas-{range}-{name}")).colors;
+        let plain = drawn(Sharpened::ByNobody, "plain");
+        let within_one = |&&at: &&usize| cross(at).iter().all(|&tap| plain[tap].iter().all(|v| (0.0..=1.0).contains(v)));
+        let compared: Vec<usize> = inside.iter().filter(within_one).copied().collect();
+        for strength in [0.1, 0.5, 1.0] {
+            let theirs = drawn(Sharpened::ByItself(strength), &format!("{strength}-fsr"));
+            let ours = drawn(Sharpened::ByUs(strength), &format!("{strength}-ours"));
+            let apart = |a: &[[f32; 3]], b: &[[f32; 3]]| {
+                let off = |&at: &usize| (0..3).map(|i| (a[at][i] - b[at][i]).abs() / LEVEL).fold(0.0, f32::max);
+                let off: Vec<f32> = compared.iter().map(off).collect();
+                (off.iter().copied().fold(0.0, f32::max), off.iter().sum::<f32>() / off.len() as f32)
+            };
+            let detail = |picture: &[[f32; 3]]| {
+                let one = |&at: &usize| {
+                    let [up, left, here, right, down] = cross(at).map(|tap| scene::shown(picture[tap][1]));
+                    f64::from((here - (up + left + right + down) / 4.0).abs())
+                };
+                inside.iter().map(one).sum::<f64>()
+            };
+            let [most, mean] = <[f32; 2]>::from(apart(&theirs, &ours));
+            let [moved, moved_mean] = <[f32; 2]>::from(apart(&plain, &theirs));
+            let [by_fsr, by_us] = [&theirs, &ours].map(|picture| detail(picture) / detail(&plain));
+            say(format!(
+                "{range} {strength}: ours {most:.3} levels at most from FSR's own, {mean:.4} on average, over {:.1} % of the pixels; \
+                 the sharpening moves {moved:.1} at most, {moved_mean:.2} on average; detail x{by_fsr:.3} by FSR, x{by_us:.3} by us",
+                compared.len() as f64 * 100.0 / inside.len() as f64
+            ));
+            assert!(hdr || most <= 1.0 && moved > 4.0 * most, "one level at most, of a sharpening that moves many");
+        }
+    }
+    say(format!("messages of the debug layer: {:?}", by_the_debug_layer()));
+}
+
+#[test]
+#[ignore = "upscales with the FSR 3 of COROQ_FSR_PATH, on the card named by COROQ_PREFERRED_PCI or the software card"]
+fn its_answers_are_the_same_however_many_wait_for_the_card() {
+    const AT_ONCE: [u32; 9] = [2, 3, 4, 6, 8, 12, 16, 24, 32];
+    const AT_ONCE_IN_THE_GAME: u32 = 8;
+    let offered = offered();
+    let three = ffx::before_fsr4(&offered)[0];
+    let version = offered.iter().find(|o| Some(o.id) == three).expect("FSR 3");
+    let (api, card) = (ffx::api().expect("the runtime"), Card::new(&crate::host::host().expect("a card").device));
+    let answers = |count: u32, held: bool| {
+        let mut drawing = drawing(version, Coming::of(None)).expect("a context");
+        scene::answered(&card, count, held, |n, frame| {
+            let mut dispatch = asked(frame);
+            dispatch.vectors_scale = [[1.0, 0.5][n as usize % 2]; 2];
+            dispatch.pre_exposure = 1.0 + 0.25 * (n % 3) as f32;
+            let (code, former) = drawing.record(api, &mut dispatch);
+            assert!(former.is_empty(), "one context all along");
+            if code == ffx::OK { Ok(()) } else { Err(code) }
+        })
+        .expect("every answer")
+    };
+    let mut wrong = Vec::new();
+    for count in AT_ONCE {
+        let [alone, at_once] = [false, true].map(|held| answers(count, held));
+        assert!(alone.windows(2).all(|two| two[0] != two[1]), "nothing moves");
+        let apart = alone.iter().zip(&at_once).position(|(alone, at_once)| alone != at_once);
+        say(format!("== {count} answers wait for the card at once: {}", match apart {
+            None => "the same as one at a time".to_owned(),
+            Some(first) => format!("number {} is the first that is not the same", first + 1),
+        }));
+        wrong.extend(apart.map(|_| count));
+    }
+    let (messages, first_error) = by_the_debug_layer();
+    say(format!("== Direct3D's debug layer: {messages} messages, the first error: {first_error:?}"));
+    assert!(wrong.iter().all(|&count| count > AT_ONCE_IN_THE_GAME), "{wrong:?}");
 }

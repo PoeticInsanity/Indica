@@ -1455,7 +1455,7 @@ internal sealed partial class Shell {
                 var fixturePins = QolCatalog.TestPins; QolCatalog.TestPins = null;
                 Qol.ManifestOverride = realManifest; QolCatalog.ResetCache();
                 var real = QolCatalog.Load();
-                QolNeed(real.ManifestOk,"A3 qol-manifest.json parses");
+                QolNeed(real.ManifestOk,"qol-manifest.json parses");
                 var rm = real.ById[Qol.MotelsId]; var rh = real.ById[Qol.HomesteadId];
                 QolNeed(rm.AssetUrl == QolCatalog.MotelsOfficialUrl && rm.AssetSize == 184562 && rm.AssetSha256 == "981a59f82daa270d7e3c24122f5b961b7ec1e59f2d59ddb1c07078afe57a8990"
                     && rm.RuntimeDll == Qol.MotelsDll && rm.RuntimeDllSize == 369664 && rm.RuntimeDllSha256 == "44c54683eeb0594d08f971ec6a44d2458cb07ef1e2aa6badd1f46171e75e66a0" && rm.RuntimePinValid,

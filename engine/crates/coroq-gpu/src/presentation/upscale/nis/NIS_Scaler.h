@@ -156,7 +156,7 @@ NVF getY(NVF3 rgba)
     return NVF(0.262f) * rgba.x + NVF(0.678f) * rgba.y + NVF(0.0593f) * rgba.z;
 #else
     const NVF y = NVF(0.2126f) * rgba.x + NVF(0.7152f) * rgba.y + NVF(0.0722f) * rgba.z;
-    const NVF safeY = isfinite(y) ? max(y, 0.0f) : 0.0f;
+    const NVF safeY = y > 0.0f ? min(y, 65504.0f) : 0.0f;
 #if NIS_HDR_MODE == NIS_HDR_MODE_LINEAR
     return sqrt(safeY) * kHDRCompressionFactor;
 #else

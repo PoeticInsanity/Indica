@@ -14,7 +14,7 @@ type Size = unsafe extern "C" fn(Handle, *mut usize) -> i32;
 type Fill = unsafe extern "C" fn(Handle, *mut c_char) -> i32;
 type Destroy = unsafe extern "C" fn(*mut Handle) -> i32;
 
-pub(super) struct Compiler {
+pub(in crate::presentation::upscale) struct Compiler {
     create: Create,
     compile: Compile,
     program_size: Size,
@@ -58,7 +58,7 @@ impl Program<'_> {
 }
 
 impl Compiler {
-    pub(super) fn open(folders: &[String]) -> Result<Self, String> {
+    pub(in crate::presentation::upscale) fn open(folders: &[String]) -> Result<Self, String> {
         use windows_sys::Win32::System::LibraryLoader::{
             GetProcAddress, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW,
         };
@@ -95,7 +95,7 @@ impl Compiler {
         Ok(compiler)
     }
 
-    pub(super) fn machine_code(&self, text: String, options: &[CString]) -> Result<Vec<u8>, String> {
+    pub(in crate::presentation::upscale) fn machine_code(&self, text: String, options: &[CString]) -> Result<Vec<u8>, String> {
         let text = CString::new(text).map_err(|_| "a text with a zero byte".to_owned())?;
         let options: Vec<*const c_char> = options.iter().map(|option| option.as_ptr()).collect();
         let mut program = Program { compiler: self, handle: std::ptr::null_mut() };

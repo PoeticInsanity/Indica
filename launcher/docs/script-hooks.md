@@ -6,7 +6,9 @@ The entry point Indica calls in a script hook, its rules, and how to test a hook
 
 **On this page:** [The entry point](#the-entry-point) · [When it is called](#when-it-is-called) · [Rules](#rules) · [Test a hook](#test-a-hook) · [Without the launcher](#without-the-launcher)
 
-A script hook is a 64-bit DLL that Indica loads after the mods and calls once with the game, before the game's first code. Players add it in a game's **Mods** tab with **Add a mod…**, like any mod: Indica sees the entry point below and marks it **Script hook**; see [Mods](mods.md).
+A script hook is a 64-bit DLL (`.dll` or `.asi`) that Indica loads after the `.dll` mods and calls once with the game, before the game's first code. Players add it in a game's **Mods** tab with **Add a mod…**, like any mod: Indica sees the entry point below and marks it **Script hook**; see [Mods](mods.md).
+
+To turn a mod written for another loader into a script hook, follow [the skill](mcp.md#the-skill) that comes with Indica, by yourself or with an AI: what changes, the traps, and an example in C and in Rust.
 
 ## The entry point
 
@@ -38,9 +40,10 @@ __declspec(dllexport) int32_t coroq_on_title_mapped(const CoroqTitleInfo *info);
 
 1. Indica maps the game and binds its imports.
 2. Indica sets its own hooks.
-3. The mods load.
+3. The `.dll` mods load.
 4. Each script hook loads, in the order of the list, and its `coroq_on_title_mapped` is called at once, on the engine's start-up thread.
-5. The game's own DLLs start, then its TLS callbacks and its entry point run.
+5. The `.asi` scripts of the mods folder load: they find the libraries of the script hooks already in memory.
+6. The game's own DLLs start, then its TLS callbacks and its entry point run.
 
 ## Rules
 
@@ -50,6 +53,7 @@ __declspec(dllexport) int32_t coroq_on_title_mapped(const CoroqTitleInfo *info);
 - Return quickly. The game has not started yet: do not wait for it in the call, start a thread of your own.
 - Keep `DllMain` short: the Windows loader lock is held.
 - Build for x64. A 32-bit DLL is refused (`os error 193`).
+- If your hook loads `.asi` scripts itself, read them from the `plugins` folder beside its DLL: when a script of the mods folder has the same name as one there, Indica leaves it to your hook.
 - The game is the console build. Addresses taken from another version do not apply: check the build you target, for example its executable's PE timestamp, and stay inert on any other.
 
 > [!NOTE]
@@ -62,8 +66,8 @@ __declspec(dllexport) int32_t coroq_on_title_mapped(const CoroqTitleInfo *info);
 3. Open the Log window (Settings › Privacy) and start the game. The engine writes one line per hook:
 
    ```
-   host dll       "D:\\Mods\\my-hook\\my-hook.dll" loaded
-   host dll       "D:\\Mods\\other\\other.dll" refused: missing mapped-title callback
+   host dll       "C:\\Mods\\my-hook\\my-hook.dll" loaded
+   host dll       "C:\\Mods\\other\\other.dll" refused: missing mapped-title callback
    ```
 
 4. After the game, the Mods tab says nothing when the hook loaded, and **Not loaded last time** with the reason otherwise; the engine's lines are in `%APPDATA%\Indica\session.log`.
@@ -77,4 +81,4 @@ Scripts that start `native\coroq-engine.exe` themselves pass the lists in two va
 | Variable | Value |
 | --- | --- |
 | `COROQ_LOAD_DLLS` | full paths of the script hooks, separated by `;`, in load order |
-| `COROQ_MODS` | file names from the mods folder, separated by `;`, in load order (`all`: every DLL there) |
+| `COROQ_MODS` | file names from the mods folder, separated by `;`, in load order (`all`: every `.dll` and `.asi` there); the `.asi` load after the script hooks |

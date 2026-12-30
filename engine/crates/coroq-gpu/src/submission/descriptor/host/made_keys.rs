@@ -50,6 +50,12 @@ impl MadeKeys {
         }
     }
 
+    pub(super) fn ask_for(&self, index: usize) {
+        let keys = [&self.keys, &self.finished].map(|keys| keys.get(index));
+        keys.into_iter().flatten().for_each(crate::submission::draw::prefetch_all);
+        crate::submission::draw::prefetch_all(&self.stripes[self.stripe_of(index)]);
+    }
+
     pub(super) fn lock(&self, index: usize) -> MadeGuard<'_> {
         let stripe = self.stripe_of(index);
         self.guard(

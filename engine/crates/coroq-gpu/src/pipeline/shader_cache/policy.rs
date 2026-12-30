@@ -21,7 +21,7 @@ pub struct TranslatorPolicy {
 }
 
 impl TranslatorPolicy {
-    fn publish(self) {
+    pub(crate) fn publish(self) {
         let (min, max) = self.wave_lanes;
         translator::set_host_max_wave(max);
         amd::set_wave_lanes(min, max);
@@ -71,10 +71,18 @@ pub fn host_switches() -> Vec<&'static str> {
             Lever::ArcPermBytes,
             Lever::ArcMedianBits,
             Lever::ArcTexelMax,
+            Lever::ArcWideForms,
+            Lever::ArcLastWaits,
+            Lever::ArcAnyWidth,
+            Lever::MeshConservative,
         ]
         .map(Lever::switch),
     );
     names
+}
+
+pub(crate) fn host_custom() -> bool {
+    host_switches().iter().any(|name| std::env::var_os(name).is_some())
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -156,11 +164,11 @@ mod tests {
         assert!(!translation_supported(0x1234, 0, "RTX"));
     }
 
-    fn taken(card: TranslatorPolicy) -> (u32, u8, u8, u32, bool) {
+    fn taken(card: TranslatorPolicy) -> (u32, u8, u8, u32, [bool; 2]) {
         let TranslatorPolicy { vendor_id, device_id, wave_lanes, doubles, typed_atomics64, .. } = card;
         let amd = amd::default_profile(vendor_id, device_id).key();
         let intel = intel::default_profile(vendor_id, amd != 0, typed_atomics64).key();
-        (vendor_id, amd, intel, wave_lanes.1, doubles)
+        (vendor_id, amd, intel, wave_lanes.1, [doubles, vendor_profile::mesh_conservative((vendor_id, device_id))])
     }
 
     #[test]
@@ -200,5 +208,15 @@ mod tests {
             assert_eq!(profile.fixture().zeros_ordered, profile == TranslationProfile::Nvidia, "{}", profile.name());
         }
         assert!(host_switches().contains(&"COROQ_NATIVE_ZERO_ORDER"));
+    }
+
+    #[test]
+    fn only_the_table_of_rdna_3_has_the_wires_drawn_without_the_mode_the_title_asks_for() {
+        for profile in TranslationProfile::ALL {
+            let TranslatorPolicy { vendor_id, device_id, .. } = profile.fixture();
+            let kept = vendor_profile::state_in(Lever::MeshConservative, None, (vendor_id, device_id), None);
+            assert_eq!(kept, Some(profile != TranslationProfile::AmdRdna3), "{}", profile.name());
+        }
+        assert!(host_switches().contains(&"COROQ_MESH_CONSERVATIVE"));
     }
 }

@@ -104,6 +104,9 @@ fn the_card_reads_the_items_the_title_writes_and_whatever_goes_astray() {
     let handed_over = hand_over(lasting, LEN, &items, 0);
     assert_eq!(handed_over, wanted && mapped, "refused, on a small card or without Resizable BAR, nothing is handed over");
     assert_eq!(on_card(lasting) != lasting, handed_over);
+    let either = [lasting, lasting + LEN - 1, on_card(lasting), on_card(lasting) + LEN - 1].map(frame_pages::on_either_side);
+    assert_eq!(either, [handed_over; 4], "whichever address the title tells it from");
+    assert!(![lasting - 1, lasting + LEN].into_iter().any(frame_pages::on_either_side));
     println!("handed over: {handed_over}, with the pages of constants: {}", pages.is_some());
     for items in items {
         for at in [items.at, items.at + items.size * (items.count - 1)] {
@@ -166,7 +169,7 @@ fn the_card_reads_the_items_the_title_writes_and_whatever_goes_astray() {
     let turns = std::env::var("COROQ_TURNS").is_ok_and(|turns| !turns.is_empty());
     assert_eq!(COUNTS[AS_BEFORE].load(Relaxed), if handed_over && turns { u64::from(ROUNDS) / 2 } else { 0 });
     let watched = u64::from(asked() == Asked::Watched);
-    assert_eq!(COUNTS[ADDRESSES].load(Relaxed) + COUNTS[LOST].load(Relaxed), 0);
+    assert_eq!(look_alikes::found() + COUNTS[LOST].load(Relaxed), 0);
 
     if handed_over {
         let item = on_card(lasting + 864_064 + 1_580);
@@ -178,12 +181,12 @@ fn the_card_reads_the_items_the_title_writes_and_whatever_goes_astray() {
         unsafe { ((title + BLOCK - 64) as *mut u64).write_volatile(item as u64) };
         expected.0[BLOCK - 64..BLOCK - 56].copy_from_slice(&(item as u64).to_le_bytes());
         told(title + BLOCK - 128, 128);
-        assert_eq!(COUNTS[ADDRESSES].load(Relaxed), watched, "one where the card reads it");
+        assert_eq!(look_alikes::found(), watched, "one where the card reads it");
         let (at, word) = (864_064 + 1_580 * 9 + 8, (item as u64).to_le_bytes());
         unsafe { ((on_card(lasting) + at) as *mut u64).write_volatile(item as u64) };
         expected.0[FROM + at..][..8].copy_from_slice(&word);
         (0..PARTS).for_each(|_| told(lasting, LEN));
-        assert_eq!(COUNTS[ADDRESSES].load(Relaxed), 2 * watched, "one more in the data themselves");
+        assert_eq!(look_alikes::found(), 2 * watched, "one more in the data themselves");
         the_card_holds(&expected, "with addresses in them");
         line(1.0);
         assert!(!hand_over(lasting, LEN, &items, 0), "laid out again");

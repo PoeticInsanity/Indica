@@ -152,9 +152,9 @@ fn in_force(s: &State, key: &str) -> Value {
         }
         "ray_tracing_mode" => json!(if l.rt_off { "off" } else { "dxr" }),
         "rt_off_light" => json!(editor::RT_OFF_LIGHTS[usize::from(l.light_off)]),
-        "mfg_unlocker" => both(!l.mfg_unlocker_off, unlocker::setting()),
+        "mfg_unlocker" => both(l.mfg_unlocker, unlocker::setting()),
         "dlss_fg_rtx2030" => both(l.fg_route, unlocker::route_setting()),
-        "xefg_mfg" => both(!l.xefg_mfg_off, xefg_mfg::setting()),
+        "xefg_mfg" => both(l.xefg_mfg, xefg_mfg::setting()),
         "process_priority" => json!(priority::setting().word()),
         "cpu_placement" => json!(editor::PLACEMENTS[l.placement]),
         "efficient_cores" => json!(editor::ECORES[l.ecores]),
@@ -172,6 +172,8 @@ fn in_force(s: &State, key: &str) -> Value {
         "display.refresh" => json!(shown().refresh),
         "display.tearing" => json!(shown().tearing.unwrap_or(true)),
         "display.hdr" => json!(shown().hdr.unwrap_or(coroq_gpu::presentation::hdr::DEFAULT_MODE).word()),
+        "display.color_filter" => json!(coroq_gpu::presentation::color_filter::percent()),
+        "display.hdr_look" => json!(coroq_gpu::presentation::hdr::look().word()),
         "display.hdr_peak" => json!(shown().hdr_peak.unwrap_or(0)),
         "display.hdr_paper_white" => json!(shown().hdr_paper_white.unwrap_or(coroq_gpu::presentation::hdr::DEFAULT_PAPER)),
         "display.hdr_black" => json!(shown().hdr_black.unwrap_or(0)),
@@ -346,6 +348,8 @@ fn values_of_a_first_start() {
     let mut read = whole["read"].as_object().unwrap().clone();
     for (key, value) in [
         ("display.hdr", json!("on")),
+        ("display.color_filter", json!(75)),
+        ("display.hdr_look", json!("contrast")),
         ("display.hdr_peak", json!(1000)),
         ("display.hdr_paper_white", json!(250)),
         ("display.hdr_black", json!(50)),
@@ -390,8 +394,13 @@ fn modes_advised_one_after_the_other() {
         });
         json_text(file.as_object().unwrap())
     };
-    let mut modes = Vec::new();
-    let mut look = |bench: &Bench| modes.push(in_force(&bench.s, "dlss_mode"));
+    let (mut modes, mut said) = (Vec::new(), Vec::new());
+    let mut look = |bench: &Bench| {
+        modes.push(in_force(&bench.s, "dlss_mode"));
+        let mode = Item::Setting(model::option(&bench.s, "upscaler_mode").unwrap());
+        let advised = model::tr("menu.mode.advised").replace("{0}", "");
+        said.push(model::facts(&bench.s, mode).iter().any(|fact| fact.ends_with(&advised)));
+    };
     bench.start(&file(Value::Null, "balanced"), "");
     look(&bench);
     bench.given(&file(Value::Null, "dlaa"), "");
@@ -402,7 +411,7 @@ fn modes_advised_one_after_the_other() {
     assert!(pick::reset(&mut bench.s, &[mode]) && pick::commit(&mut bench.s, "the test"), "{:?}", bench.s.menu.note);
     look(&bench);
     modes.push(graphics::read_fields().unwrap().remove("dlss_mode").unwrap_or(json!("absent")));
-    fs::write(home.join("modes.json"), json!(modes).to_string()).unwrap();
+    fs::write(home.join("modes.json"), json!([modes, said]).to_string()).unwrap();
 }
 
 #[test]
@@ -413,8 +422,9 @@ fn the_mode_left_alone_follows_the_advice_for_the_card() {
         let _ = fs::remove_dir_all(home);
         modes
     };
-    assert_eq!(of(&[]), json!(["balanced", "dlaa", "quality", "performance", null]));
-    assert_eq!(of(&[("COROQ_MODE_ADVISED", "0")]), json!(["quality", "quality", "quality", "quality", null]));
+    let (followed, chosen) = (json!([true, true, false, true]), json!([false, false, false, false]));
+    assert_eq!(of(&[]), json!([["balanced", "dlaa", "quality", "performance", null], followed]));
+    assert_eq!(of(&[("COROQ_MODE_ADVISED", "0")]), json!([["quality", "quality", "quality", "quality", null], chosen]));
 }
 
 fn asked_of_the_game() -> String {

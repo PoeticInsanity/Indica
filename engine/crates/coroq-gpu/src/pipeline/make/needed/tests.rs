@@ -315,6 +315,7 @@ fn a_dispatch_that_shades_what_the_rays_hit_goes_on_without_its_own_which_is_mad
     until("the one a dispatch went without", || ready(&asked).is_some());
     std::thread::sleep(Duration::from_millis(200));
     assert!(!often.finished(), "one no dispatch asked for waits for the world");
+    crate::pipeline::blobs::end();
     let noted = std::fs::read_to_string(root.join("series-s").join(DISPATCHED_FILE)).expect("those dispatched here");
     assert!(noted.lines().any(|line| line == asked.key));
     let _ = std::fs::remove_dir_all(root);

@@ -268,7 +268,7 @@ internal static class FileRepairChecks {
             p.AsShipped(null,"waits for its turn"); p.Clean("waits for its turn");
 
             // Recovery of cut swaps (local FileSwap mechanics), with and without hard links.
-            Action<Place> harm = q => Lose(q);
+            Action<Place> harm = q => { Lose(q); File.WriteAllText(q.At(Guide),"changed"); File.WriteAllBytes(q.At(Library),new byte[0]); };
             Cuts(p,source,harm,"after the cuts");
             UpdateResumeChecks.Linkless(() => Cuts(p,source,harm,"after the cuts on a disk that makes no hard link"));
         }
@@ -343,8 +343,8 @@ internal sealed partial class Shell {
                         shell.repairs = new RepairState(); shell.toastHost.Children.Clear(); lay(false); absent = true;
                         shell.RepairFiles(); settle();
                         need(shell.Repairs.Phase == RepairPhase.Failed && shell.Repairs.Reason != null && shell.Repairs.Reason.Message == "repairAbsent","a missing feed reports repairAbsent: " + shell.Repairs.Phase + " " + (shell.Repairs.Reason == null ? "" : shell.Repairs.Reason.Message));
-                        string portable = "The update server does not offer this version. Download Indica from the release page and extract it again over its folder. Your games, saves and settings stay.",
-                            installed = "The update server does not offer this version. Download Indica Setup from the release page and run it again. Your games, saves and settings stay.",
+                        string portable = shell.T("repairAbsent") + " " + shell.T("repairPackage"),
+                            installed = shell.T("repairAbsent") + " " + shell.T("repairInstaller"),
                             broken = "Files missing: 1, changed: 1\n", names = "coroq_simd.dll\ndocs\\guide.md";
                         Func<string,Button> offered = text => Logical(shell.toastHost).OfType<Button>().LastOrDefault(b => NameOf(b) == text);
                         Action<Button> press = b => b.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));

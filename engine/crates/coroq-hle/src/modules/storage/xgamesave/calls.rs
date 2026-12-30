@@ -20,15 +20,36 @@ fn asked(value: Option<&OsStr>) -> bool {
     value == Some(OsStr::new("1"))
 }
 
-fn sizes(blobs: &[(String, usize)]) -> String {
-    blobs.iter().map(|(name, size)| format!("{name}:{size}")).collect::<Vec<_>>().join(" ")
+pub(super) struct Blob {
+    name: String,
+    size: usize,
+    print: Option<u32>,
 }
 
-pub(super) fn say(call: &'static str, container: &str, hr: HRESULT, blobs: impl FnOnce() -> Vec<(String, usize)>) {
+impl Blob {
+    pub(super) fn sized(name: &str, size: usize) -> Self {
+        Self { name: name.to_owned(), size, print: None }
+    }
+
+    pub(super) fn whole(name: &str, data: &[u8]) -> Self {
+        Self { print: Some(zlib_rs::crc32::crc32(0, data)), ..Self::sized(name, data.len()) }
+    }
+
+    fn said(&self) -> String {
+        let print = self.print.map_or_else(String::new, |print| format!(":{print:08x}"));
+        format!("{}:{}{print}", self.name, self.size)
+    }
+}
+
+fn told(blobs: &[Blob]) -> String {
+    blobs.iter().map(Blob::said).collect::<Vec<_>>().join(" ")
+}
+
+pub(super) fn say(call: &'static str, container: &str, hr: HRESULT, blobs: impl FnOnce() -> Vec<Blob>) {
     if *ON {
         tracing::info!(
             container,
-            blobs = %sizes(&blobs()),
+            blobs = %told(&blobs()),
             result = format_args!("0x{:08X}", hr as u32),
             "save call: {call}"
         );
@@ -48,8 +69,9 @@ mod tests {
     }
 
     #[test]
-    fn a_line_gives_each_blob_with_its_size() {
-        assert_eq!(sizes(&[]), "");
-        assert_eq!(sizes(&[("data".into(), 7), ("meta".into(), 0)]), "data:7 meta:0");
+    fn a_line_gives_each_blob_with_its_size_and_the_print_of_what_it_holds() {
+        assert_eq!(told(&[]), "");
+        assert_eq!(told(&[Blob::sized("data", 7), Blob::sized("meta", 0)]), "data:7 meta:0");
+        assert_eq!(told(&[Blob::whole("data", b"123456789"), Blob::sized("gone", 0)]), "data:9:cbf43926 gone:0");
     }
 }

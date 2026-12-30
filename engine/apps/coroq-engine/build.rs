@@ -7,6 +7,8 @@ use std::path::{Path, PathBuf};
 mod branding;
 #[path = "build_files.rs"]
 mod files;
+#[path = "../../crates/coroq-gpu/release.rs"]
+mod release;
 use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, PoisonError};
@@ -20,7 +22,7 @@ fn main() {
         println!("cargo:rustc-link-arg-bin=coroq-engine=/EXPORT:D3D12SDKPath,DATA");
     }
     replacements();
-    branding::run();
+    branding::run(&release::tell());
     commit();
 }
 

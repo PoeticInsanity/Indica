@@ -17,18 +17,9 @@ thread_local! {
     static TAKEN: Cell<bool> = const { Cell::new(false) };
 }
 
-#[cfg(test)]
-thread_local! {
-    pub(crate) static TEST_MESH_EXACT_COUNTS: Cell<Option<bool>> = const { Cell::new(None) };
-}
-
 pub(crate) fn mesh_exact_counts() -> bool {
     if OFF.get() {
         return false;
-    }
-    #[cfg(test)]
-    if let Some(on) = TEST_MESH_EXACT_COUNTS.get() {
-        return on;
     }
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| parse(std::env::var("COROQ_MESH_EXACT_COUNTS").ok().as_deref()))

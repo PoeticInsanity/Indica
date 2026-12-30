@@ -61,6 +61,7 @@ fn super_mask_by(value: Option<&str>) -> SuperMask {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum RrMask {
     Fireflies,
+    Smooth,
     Bias,
     Responsivity,
     Reactive,
@@ -81,8 +82,9 @@ pub(super) fn rr_mask() -> RrMask {
         tracing::info!(
             ?mode,
             "DLSS Ray Reconstruction: its mask (COROQ_DLSS_RR_MASK: fireflies by default, them alone as the \
-             current-colour bias; bias, the title's reactive and transparency masks too; responsivity, the same as its \
-             responsivity mask; reactive, the title's reactive mask alone, as COROQ_RR_BIAS_MASK=1; off)"
+             current-colour bias; smooth, the same, but none on a smooth surface while beer's reflections are drawn; bias, \
+             the title's reactive and transparency masks too; responsivity, the same as its responsivity mask; reactive, \
+             the title's reactive mask alone, as COROQ_RR_BIAS_MASK=1; off)"
         );
         mode
     })
@@ -94,6 +96,7 @@ fn rr_mask_by(value: Option<&str>, reactive: bool) -> RrMask {
         Some("bias" | "1" | "on" | "true") => RrMask::Bias,
         Some("responsivity" | "resp" | "r16f") => RrMask::Responsivity,
         Some("reactive" | "title") => RrMask::Reactive,
+        Some("smooth") => RrMask::Smooth,
         None | Some("") if reactive => RrMask::Reactive,
         _ => RrMask::Fireflies,
     }
@@ -215,7 +218,13 @@ fn one_typed_channel(format: DXGI_FORMAT) -> bool {
 
 pub(crate) struct Lent<'a> {
     pub(crate) texture: Option<&'a ID3D12Resource>,
-    _back: Back<'a>,
+    back: Back<'a>,
+}
+
+impl<'a> Lent<'a> {
+    pub(crate) fn given_back_on(mut self, list: &'a HostList) {
+        self.back.list = list;
+    }
 }
 
 pub(crate) fn lend<'a>(list: &'a HostList, resource: This, render: [u32; 2]) -> Lent<'a> {
@@ -223,7 +232,7 @@ pub(crate) fn lend<'a>(list: &'a HostList, resource: This, render: [u32; 2]) -> 
     let texture = crate::textures::resource::host_resource(resource)
         .filter(|t| one_typed_channel(unsafe { t.GetDesc() }.Format))
         .and_then(|_| take_checked(list, resource, render, &mut back.barriers));
-    Lent { texture, _back: back }
+    Lent { texture, back }
 }
 
 pub(super) fn reads_the_title_s(sr: bool, rr: bool) -> bool {
@@ -243,6 +252,7 @@ pub(super) struct Asked<'a> {
     pub(super) alloc: [u32; 2],
     pub(super) sr: bool,
     pub(super) rr: bool,
+    pub(super) roughness: Option<&'a ID3D12Resource>,
 }
 
 pub(super) struct Masks<'a> {
@@ -253,7 +263,11 @@ pub(super) struct Masks<'a> {
     pub(super) rr_color: Option<ID3D12Resource>,
 }
 
-impl Masks<'_> {
+impl<'a> Masks<'a> {
+    pub(super) fn given_back_on(mut self, list: &'a HostList) {
+        self.back.list = list;
+    }
+
     pub(super) fn bound(&self) -> bool {
         self.sr.is_some() || self.rr.is_some()
     }
@@ -265,7 +279,7 @@ impl Masks<'_> {
     pub(super) fn reconstruction(&self) -> (*mut c_void, *mut c_void) {
         let mask = self.rr.unwrap_or(std::ptr::null_mut());
         match self.rr_mode {
-            RrMask::Fireflies | RrMask::Bias | RrMask::Reactive => (mask, std::ptr::null_mut()),
+            RrMask::Fireflies | RrMask::Smooth | RrMask::Bias | RrMask::Reactive => (mask, std::ptr::null_mut()),
             RrMask::Responsivity => (std::ptr::null_mut(), mask),
             RrMask::Off => (std::ptr::null_mut(), std::ptr::null_mut()),
         }
@@ -302,20 +316,37 @@ pub(super) fn prepare<'a>(list: &'a HostList, state: &mut crate::submission::dra
         masks.rr = reactive.map(Interface::as_raw);
     }
     let format = match rr_mode {
-        RrMask::Fireflies | RrMask::Bias => Some(combine::RrFormat::Bias),
+        RrMask::Fireflies | RrMask::Smooth | RrMask::Bias => Some(combine::RrFormat::Bias),
         RrMask::Responsivity => Some(combine::RrFormat::Responsivity),
         RrMask::Reactive | RrMask::Off => None,
     };
     if format.is_some() || clamp {
         let [reactive, transparency] = [reactive, transparency].map(|m| m.filter(|_| rr_mode.reads_the_title_s()));
         let (color, as_given) = (asked.color, asked.as_given);
-        let prep =
-            combine::record_rr(list, state, reactive, transparency, color, as_given, format, clamp, asked.render, asked.alloc);
+        let roughness = asked.roughness.filter(|_| rr_mode == RrMask::Smooth);
+        let prep = combine::record_rr(
+            list, state, reactive, transparency, color, roughness, as_given, format, clamp, asked.render, asked.alloc,
+        );
+        said_smooth(rr_mode, roughness.is_some());
         masks.rr = masks.rr.or(prep.mask);
         masks.rr_color = prep.color;
     }
     said(&masks, reactive.is_some(), transparency.is_some(), asked);
     masks
+}
+
+fn said_smooth(mode: RrMask, by_roughness: bool) {
+    use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+    static SAID: [AtomicBool; 2] = [const { AtomicBool::new(false) }; 2];
+    if mode != RrMask::Smooth || SAID[usize::from(by_roughness)].swap(true, Relaxed) {
+        return;
+    }
+    let marked = if by_roughness {
+        "beer's reflections are drawn, a lone bright point is marked on a rough surface alone"
+    } else {
+        "beer's reflections are not drawn, every lone bright point is marked"
+    };
+    tracing::info!("DLSS Ray Reconstruction: its mask by roughness (COROQ_DLSS_RR_MASK=smooth): {marked} (said once)");
 }
 
 fn said(masks: &Masks<'_>, reactive: bool, transparency: bool, asked: &Asked<'_>) {
@@ -406,7 +437,8 @@ mod mode_tests {
         assert_eq!(rr_mask_by(Some("R16F"), false), RrMask::Responsivity);
         assert_eq!(rr_mask_by(Some(" off "), true), RrMask::Off);
         assert_eq!(rr_mask_by(Some("reactive"), false), RrMask::Reactive);
-        assert!(!RrMask::Fireflies.reads_the_title_s() && !RrMask::Off.reads_the_title_s());
+        assert_eq!(rr_mask_by(Some(" Smooth "), false), RrMask::Smooth);
+        assert!([RrMask::Fireflies, RrMask::Smooth, RrMask::Off].into_iter().all(|mode| !mode.reads_the_title_s()));
         assert!([RrMask::Bias, RrMask::Responsivity, RrMask::Reactive].into_iter().all(RrMask::reads_the_title_s));
         assert!(needs(true, None) && needs(true, Some(RrMask::Off)) && needs(false, Some(RrMask::Bias)));
         assert!(!needs(false, None) && !needs(false, Some(RrMask::Fireflies)));

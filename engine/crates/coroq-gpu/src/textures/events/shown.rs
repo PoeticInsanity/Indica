@@ -1,12 +1,14 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use std::collections::BTreeMap;
-use std::collections::btree_map::Entry;
+use std::collections::{BTreeMap, btree_map, hash_map};
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU16, Ordering};
 
+use crate::host::FastMap;
+
 const BITS: u32 = 15;
+const TOLD_EVERY: usize = 1 << 13;
 
 pub(super) struct Filter([AtomicU16; 1 << BITS]);
 
@@ -72,60 +74,161 @@ fn enabled() -> bool {
     })
 }
 
+enum Table<V> {
+    Ordered(BTreeMap<u64, V>),
+    Hashed(FastMap<u64, V>),
+}
+
+impl<V> Table<V> {
+    fn insert(&mut self, handle: u64, value: V, new: impl FnOnce()) -> Option<V> {
+        match self {
+            Table::Ordered(map) => match map.entry(handle) {
+                btree_map::Entry::Occupied(mut at) => return Some(at.insert(value)),
+                btree_map::Entry::Vacant(at) => {
+                    new();
+                    at.insert(value);
+                }
+            },
+            Table::Hashed(map) => match map.entry(handle) {
+                hash_map::Entry::Occupied(mut at) => return Some(at.insert(value)),
+                hash_map::Entry::Vacant(at) => {
+                    new();
+                    at.insert(value);
+                }
+            },
+        }
+        None
+    }
+
+    fn remove(&mut self, handle: &u64) -> Option<V> {
+        match self {
+            Table::Ordered(map) => map.remove(handle),
+            Table::Hashed(map) => map.remove(handle),
+        }
+    }
+}
+
 pub(super) struct Counted<V> {
-    map: BTreeMap<u64, V>,
+    table: Table<V>,
     filter: Option<&'static Filter>,
+    told_from: usize,
 }
 
 impl<V> Default for Counted<V> {
     fn default() -> Self {
-        Self { map: BTreeMap::new(), filter: None }
-    }
-}
-
-impl<V> std::ops::Deref for Counted<V> {
-    type Target = BTreeMap<u64, V>;
-    fn deref(&self) -> &Self::Target {
-        &self.map
+        Self { table: Table::Ordered(BTreeMap::new()), filter: None, told_from: usize::MAX }
     }
 }
 
 impl<V> Counted<V> {
-    pub(super) fn new(filter: &'static Filter) -> Self {
-        Self { map: BTreeMap::new(), filter: Some(filter) }
+    pub(super) fn new(filter: &'static Filter, by_place: bool, room: usize) -> Self {
+        let table = if by_place {
+            Table::Hashed(FastMap::with_capacity_and_hasher(room, Default::default()))
+        } else {
+            Table::Ordered(BTreeMap::new())
+        };
+        Self { table, filter: Some(filter), told_from: if by_place && room != 0 { TOLD_EVERY } else { usize::MAX } }
+    }
+
+    pub(super) fn get(&self, handle: &u64) -> Option<&V> {
+        match &self.table {
+            Table::Ordered(map) => map.get(handle),
+            Table::Hashed(map) => map.get(handle),
+        }
+    }
+
+    pub(super) fn contains_key(&self, handle: &u64) -> bool {
+        self.get(handle).is_some()
+    }
+
+    pub(super) fn len(&self) -> usize {
+        match &self.table {
+            Table::Ordered(map) => map.len(),
+            Table::Hashed(map) => map.len(),
+        }
+    }
+
+    #[cfg(test)]
+    pub(super) fn all(&self) -> Vec<(u64, &V)> {
+        let mut all: Vec<(u64, &V)> = match &self.table {
+            Table::Ordered(map) => map.iter().map(|(handle, value)| (*handle, value)).collect(),
+            Table::Hashed(map) => map.iter().map(|(handle, value)| (*handle, value)).collect(),
+        };
+        all.sort_unstable_by_key(|(handle, _)| *handle);
+        all
     }
 
     pub(super) fn insert(&mut self, handle: u64, value: V) -> Option<V> {
-        if let Some(filter) = self.filter {
-            filter.change(handle, one_more);
-        }
-        let old = self.map.insert(handle, value);
-        if let (Some(_), Some(filter)) = (&old, self.filter) {
-            filter.change(handle, one_less);
+        let filter = self.filter;
+        let old = self.table.insert(handle, value, || {
+            if let Some(filter) = filter {
+                filter.change(handle, one_more);
+            }
+        });
+        if old.is_none() && self.len() >= self.told_from {
+            self.tell();
         }
         old
     }
 
+    #[cold]
+    fn tell(&mut self) {
+        self.told_from += TOLD_EVERY;
+        tracing::info!(
+            slots = self.len(),
+            room = if let Table::Hashed(map) = &self.table { map.capacity() } else { 0 },
+            "texture registry: the view slots that show its textures are more than ever, said once every {TOLD_EVERY}; \
+             past its room the table moves under the registry's lock"
+        );
+    }
+
     pub(super) fn remove(&mut self, handle: &u64) -> Option<V> {
-        let old = self.map.remove(handle);
+        let old = self.table.remove(handle);
         if let (Some(_), Some(filter)) = (&old, self.filter) {
             filter.change(*handle, one_less);
         }
         old
     }
 
-    pub(super) fn hand_over<W>(&mut self, handle: u64, to: &mut Counted<W>, made: impl FnOnce(V) -> W) {
-        let Some(value) = self.map.remove(&handle) else { return };
-        match to.map.entry(handle) {
-            Entry::Vacant(at) => {
-                at.insert(made(value));
-            }
-            Entry::Occupied(mut at) => {
-                at.insert(made(value));
-                if let Some(filter) = self.filter {
-                    filter.change(handle, one_less);
-                }
-            }
+    pub(super) fn hand_over(&mut self, handle: u64, to: &mut Self) {
+        let Some(value) = self.table.remove(&handle) else { return };
+        let old = to.table.insert(handle, value, || {});
+        if let (Some(_), Some(filter)) = (&old, self.filter) {
+            filter.change(handle, one_less);
+        }
+    }
+}
+
+#[derive(Default)]
+pub(super) enum Slots {
+    #[default]
+    Empty,
+    One(u64),
+    Many(Vec<u64>),
+}
+
+impl Slots {
+    pub(super) fn all(&self) -> &[u64] {
+        match self {
+            Slots::Empty => &[],
+            Slots::One(slot) => std::slice::from_ref(slot),
+            Slots::Many(slots) => slots,
+        }
+    }
+
+    pub(super) fn push(&mut self, slot: u64) {
+        match self {
+            Slots::Empty => *self = Slots::One(slot),
+            Slots::One(first) => *self = Slots::Many(vec![*first, slot]),
+            Slots::Many(slots) => slots.push(slot),
+        }
+    }
+
+    pub(super) fn remove(&mut self, slot: u64) {
+        match self {
+            Slots::Many(slots) => slots.retain(|one| *one != slot),
+            Slots::One(only) if *only == slot => *self = Slots::Empty,
+            _ => {}
         }
     }
 }

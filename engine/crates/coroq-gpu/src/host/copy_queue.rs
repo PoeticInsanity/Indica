@@ -27,7 +27,7 @@ pub(crate) fn feed_scatter() -> bool {
     }
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
-        let on = scatter_wanted(std::env::var_os("COROQ_FEED_SCATTER").as_deref());
+        let on = scatter_wanted(std::env::var_os("COROQ_FEED_SCATTER").as_deref(), PLAIN.load(Ordering::Relaxed));
         tracing::info!(
             target: "coroq_gpu::host",
             on,
@@ -38,8 +38,14 @@ pub(crate) fn feed_scatter() -> bool {
     })
 }
 
-fn scatter_wanted(value: Option<&std::ffi::OsStr>) -> bool {
-    value.is_none_or(|v| v != "0")
+static PLAIN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn send_by_plain_copies(plain: bool) {
+    PLAIN.store(plain, Ordering::Relaxed);
+}
+
+fn scatter_wanted(value: Option<&std::ffi::OsStr>, plain: bool) -> bool {
+    value.map_or(!plain, |v| v != "0")
 }
 
 struct ScatterSlot {
@@ -498,9 +504,16 @@ impl Host {
             (groups, copies.iter().map(|c| c.len).sum::<u64>())
         });
         let into = copies.iter().map(|c| c.to.as_raw() as usize);
+        let places = || copies.iter().filter(|c| matches!(c.class, CopyClass::Heap)).map(|c| (c.at, c.len));
         match scatter {
-            Some(s) => self.behind_writers(&s.queue, &s.behind, into),
-            None => self.copies_behind_writers(into),
+            Some(s) => {
+                self.behind_writers(&s.queue, &s.behind, into);
+                self.behind_what_goes_back(&s.queue, &s.behind, places());
+            }
+            None => {
+                self.copies_behind_writers(into);
+                self.behind_what_goes_back(&self.copy_queue, &COPIES_BEHIND, places());
+            }
         }
         let sent = if super::ahead::available()
             && prepare::eligible(copies)
@@ -651,6 +664,8 @@ impl Host {
         let _zone = coroq_telemetry::zone!("copy_send");
         let began = std::time::Instant::now();
         self.copies_behind_writers(copies.iter().map(|c| c.to.as_raw() as usize));
+        let places = copies.iter().filter(|c| matches!(c.class, CopyClass::Heap)).map(|c| (c.at, c.len));
+        self.behind_what_goes_back(&self.copy_queue, &COPIES_BEHIND, places);
         let places: Vec<(usize, u64, u64)> = copies.iter().map(|c| (c.to.as_raw() as usize, c.at, c.len)).collect();
         let runs = super::copy_plan::runs(&places);
         let planned = std::time::Instant::now();
@@ -694,23 +709,44 @@ impl Host {
                     .map(|&(fence, _)| fence)
                     .max()
             });
-            let Some(Some(value)) = newest else { continue };
-            let mut behind = behind.lock().unwrap_or_else(|e| e.into_inner());
-            if value <= behind[queue] {
-                continue;
+            if let Some(Some(value)) = newest {
+                self.behind_a_flight(target, behind, (queue, value));
             }
-            behind[queue] = value;
-            match self.reach(&self.fences[queue], value) {
-                Reach::Reached => continue,
-                Reach::Running => {}
-                Reach::Lost => {
-                    drop(behind);
-                    fence_state::stop("the copy queue's order after a host queue");
-                }
-            }
-            super::issue::wait(self, target, &self.fences[queue], value, "the copy queue could not be told to wait for a host queue");
-            WRITER_WAITS.fetch_add(1, Ordering::Relaxed);
         }
+    }
+
+    fn behind_what_goes_back(
+        &self, target: &ID3D12CommandQueue, behind: &Mutex<[u64; 2]>, places: impl Iterator<Item = (u64, u64)>,
+    ) {
+        let queue = crate::submission::queue::host_queues::GRAPHICS;
+        let Some(number) = crate::memory::fed_heap::shut::goes_behind(places) else { return };
+        let newest = super::flights::line()
+            .line
+            .iter()
+            .filter_map(|late| match late {
+                super::flights::Late::Run(flight) if flight.queue == queue && flight.number <= number => Some(flight.fence),
+                _ => None,
+            })
+            .max();
+        newest.into_iter().for_each(|value| self.behind_a_flight(target, behind, (queue, value)));
+    }
+
+    fn behind_a_flight(&self, target: &ID3D12CommandQueue, behind: &Mutex<[u64; 2]>, (queue, value): (usize, u64)) {
+        let mut behind = behind.lock().unwrap_or_else(|e| e.into_inner());
+        if value <= behind[queue] {
+            return;
+        }
+        behind[queue] = value;
+        match self.reach(&self.fences[queue], value) {
+            Reach::Reached => return,
+            Reach::Running => {}
+            Reach::Lost => {
+                drop(behind);
+                fence_state::stop("the copy queue's order after a host queue");
+            }
+        }
+        super::issue::wait(self, target, &self.fences[queue], value, "the copy queue could not be told to wait for a host queue");
+        WRITER_WAITS.fetch_add(1, Ordering::Relaxed);
     }
 
     fn scatter_send(&self, s: &ScatterQueue, number: u64, copies: &[CopyLent<'_>], pieces: &[Piece]) -> u64 {
@@ -1013,5 +1049,17 @@ impl Host {
         let done = [&self.copy_fence, &self.tiles_fence].map(|fence| self.completed(fence).expect("a card that answers"));
         println!("copies: {} of {} done; moves of geometry: {} of {}", done[0], sent[0], done[1], sent[1]);
         [done[0] >= sent[0], done[1] >= sent[1]]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::scatter_wanted;
+
+    #[test]
+    fn the_variable_goes_before_the_setting_of_the_player() {
+        let asked = |value: Option<&str>, plain| scatter_wanted(value.map(std::ffi::OsStr::new), plain);
+        assert_eq!([asked(None, false), asked(None, true)], [true, false]);
+        assert_eq!([asked(Some("0"), false), asked(Some("1"), true), asked(Some(""), true)], [false, true, true]);
     }
 }

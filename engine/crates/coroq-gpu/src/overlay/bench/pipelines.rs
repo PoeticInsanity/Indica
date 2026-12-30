@@ -64,6 +64,9 @@ fn line(
     if let Some(([rw, rh, ow, oh], moved)) = crate::presentation::upscale::dlss::last_sizes() {
         text.push_str(&format!(",\"render\":[{rw},{rh}],\"output\":[{ow},{oh}],\"render_moved\":{moved}"));
     }
+    if let Some([pictures, rested]) = crate::diag::rested_frames::paced() {
+        text.push_str(&format!(",\"paced\":[{pictures},{rested}]"));
+    }
     if let Some(limit) = limiter::benchmark(sample.and_then(|s| s.limit)) {
         text.push_str(&format!(",\"limiter_index\":{}", limit.index()));
     }

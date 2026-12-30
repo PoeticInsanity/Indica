@@ -4,7 +4,7 @@ use std::sync::atomic::{
 };
 
 use self::units::{Held, Units};
-use super::{EVENTS, Event, image_heaps};
+use super::{EVENTS, Event, image_heaps, shut};
 use crate::diag::lock_waits::{self, Lock};
 use crate::diag::turns::Turns;
 use crate::platform::processors;
@@ -134,6 +134,9 @@ impl Marks {
             if c.load(Relaxed) > finished {
                 return Verdict::CopyPending;
             }
+        }
+        if shut::shut(from, to, finished) {
+            return Verdict::CopyPending;
         }
         for s in stripes_of(from, to) {
             let Some(d) = self.direct.get(s) else { return Verdict::CopyPending };
@@ -399,6 +402,7 @@ pub(super) fn may(from: usize, to: usize) -> bool {
     match verdict {
         Verdict::InPlace => {}
         Verdict::CopyPending => {
+            shut::may_keep_out(from, to);
             COUNTS[2].fetch_add(1, Relaxed);
             COUNTS[3].fetch_add(bytes, Relaxed);
         }
@@ -412,6 +416,7 @@ pub(super) fn may(from: usize, to: usize) -> bool {
 
 pub(super) fn copies_landed(from: usize, to: usize) -> bool {
     !super::fetched::waiting(from, to)
+        && !shut::shut(from, to, crate::host::finished())
         && MARKS.get().is_some_and(|m| m.copies_landed(from, to, crate::host::finished()))
 }
 

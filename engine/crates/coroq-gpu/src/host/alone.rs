@@ -22,6 +22,9 @@ const REMEMBERED: usize = 6;
 const LOOKED_AT_EVERY: Duration = Duration::from_micros(500);
 const SETTLED_AFTER: Duration = Duration::from_micros(500);
 const SAID_AFTER: Duration = Duration::from_secs(10);
+const JUDGED_AFTER: Duration = Duration::from_secs(5);
+const TOLD_WITHIN: Duration = Duration::from_secs(30);
+const STANDS_LOOKED_AT_EVERY: Duration = Duration::from_millis(250);
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Sends {
@@ -90,6 +93,10 @@ impl Trail {
         }
     }
 
+    fn stands(&self, most: Duration, now: Instant) -> Option<&One> {
+        self.last.back().filter(|one| one.took.is_none() && now.saturating_duration_since(one.began) > most)
+    }
+
     fn told(&self, now: Instant) -> String {
         let mut text = String::new();
         let ms = |time: Duration| time.as_secs_f64() * 1e3;
@@ -144,6 +151,14 @@ fn limit() -> Option<Duration> {
     })
 }
 
+pub(super) fn on() -> bool {
+    limit().is_some()
+}
+
+fn patience(limit: Duration) -> Duration {
+    PATIENCE.max(limit * 2)
+}
+
 fn judged(
     done: u64,
     value: u64,
@@ -155,7 +170,7 @@ fn judged(
         u64::MAX => Some(Err(Fault::Lost)),
         _ if done >= value && lost() => Some(Err(Fault::Lost)),
         _ if done >= value => Some(if took > limit { Err(Fault::TooLong) } else { Ok(()) }),
-        _ if took > PATIENCE.max(limit * 2) => Some(Err(Fault::Endless)),
+        _ if took > patience(limit) => Some(Err(Fault::Endless)),
         _ => None,
     }
 }
@@ -199,8 +214,13 @@ fn watched(gate: &'static Gate) {
             faults::watch();
         }
         let watch = move || {
+            let (mut looked, mut before) = (Instant::now(), None);
             while !gate.lost() {
                 std::thread::sleep(LOOKED_AT_EVERY);
+                if looked.elapsed() > STANDS_LOOKED_AT_EVERY {
+                    ends_what_stands(&mut before);
+                    looked = Instant::now();
+                }
             }
             while STOPPED.load(Ordering::Acquire) {
                 std::thread::sleep(PATIENCE);
@@ -209,6 +229,44 @@ fn watched(gate: &'static Gate) {
         };
         if let Err(error) = std::thread::Builder::new().name("coroq-sends-alone".into()).spawn(watch) {
             tracing::warn!(target: "coroq_gpu::host", %error, "sends alone: a card lost between two lists goes unseen");
+        }
+    });
+}
+
+type Standing = (usize, u64);
+
+fn still_stands(before: &mut Option<Standing>, now: Option<Standing>) -> bool {
+    std::mem::replace(before, now) == now && now.is_some()
+}
+
+fn ends_what_stands(before: &mut Option<Standing>) {
+    let Some(most) = limit().map(|limit| patience(limit) + JUDGED_AFTER) else { return };
+    let now = Instant::now();
+    let gates = lock(&GATES).clone();
+    let stands = gates.iter().find_map(|gate| {
+        let trail = lock(&gate.trail);
+        trail.stands(most, now).map(|one| ((gate.queue, one.number), one.began, one.of.clone()))
+    });
+    if !still_stands(before, stands.as_ref().map(|(at, ..)| *at)) {
+        return;
+    }
+    if let Some((_, began, of)) = stands {
+        ends_within(TOLD_WITHIN, Fault::Endless as u32);
+        let since = now.saturating_duration_since(began).as_secs_f64();
+        let what = format!("a list was neither sent nor ended after {since:.1} s: a thread waits for another");
+        ended(Fault::Endless as u32, &format!("sends alone: {what}; nothing more is sent. The list: {of}{}", last_sends()))
+    }
+}
+
+fn ends_within(most: Duration, code: u32) {
+    static ONCE: Once = Once::new();
+    ONCE.call_once(|| {
+        let ends = move || {
+            std::thread::sleep(most);
+            unsafe { TerminateProcess(GetCurrentProcess(), code) };
+        };
+        if std::thread::Builder::new().name("coroq-sends-alone-end".into()).spawn(ends).is_err() {
+            unsafe { TerminateProcess(GetCurrentProcess(), code) };
         }
     });
 }
@@ -243,6 +301,7 @@ fn settled_lost(gate: &Gate) -> bool {
 }
 
 fn ended(code: u32, said: &str) -> ! {
+    ends_within(TOLD_WITHIN, code);
     static ENDING: AtomicBool = AtomicBool::new(false);
     while ENDING.swap(true, Ordering::AcqRel) {
         std::thread::sleep(PATIENCE);
@@ -258,6 +317,7 @@ fn ended(code: u32, said: &str) -> ! {
 }
 
 fn ended_lost(what: &str) -> ! {
+    ends_within(TOLD_WITHIN, Fault::Lost as u32);
     let sends = last_sends();
     let found = crate::host::made()
         .map_or_else(String::new, |host| host.removal_data(&[], super::mesh_trail::Scope::Flights(&[])));
@@ -380,6 +440,94 @@ mod tests {
         assert_eq!(judged(6, PATIENCE + short, limit), Some(Err(Fault::Endless)));
         assert_eq!(judged(6, PATIENCE + short, PATIENCE), None, "a longer limit gives more time");
         assert_eq!(super::judged(7, 7, short, limit, || true), Some(Err(Fault::Lost)), "its fence may be reached all the same");
+    }
+
+    #[test]
+    fn a_list_that_stands_is_the_last_one_begun_seen_twice() {
+        let (mut trail, began) = (Trail::default(), Instant::now());
+        let (most, later) = (Duration::from_secs(25), began + Duration::from_secs(30));
+        let stands = |trail: &Trail, now| trail.stands(most, now).map(|one| (7, one.number));
+        assert_eq!(stands(&trail, later), None);
+        trail.begun("a", began);
+        assert_eq!((stands(&trail, began + most), stands(&trail, later)), (None, Some((7, 1))));
+        let mut before = None;
+        assert!(!still_stands(&mut before, stands(&trail, later)), "the program may just have been let go on after a rest");
+        trail.ended(Duration::from_millis(1));
+        assert!(!still_stands(&mut before, stands(&trail, later)));
+        trail.begun("b", began);
+        assert!(!still_stands(&mut before, stands(&trail, later)));
+        trail.ended(Duration::from_millis(1));
+        trail.begun("c", began);
+        assert!(!still_stands(&mut before, stands(&trail, later)), "another list than the one seen before");
+        assert!(still_stands(&mut before, stands(&trail, later)));
+    }
+
+    #[test]
+    fn the_program_ends_by_itself_when_a_send_waits_for_a_lock_for_ever() {
+        use crate::submission::draw::title_for_test::{a_process_for, is_the_child};
+
+        if !is_the_child() {
+            let name = "the_program_ends_by_itself_when_a_send_waits_for_a_lock_for_ever";
+            let output = a_process_for(module_path!(), name, true).env(SWITCH, "1000").output().expect("a process of its own");
+            let said = String::from_utf8_lossy(&output.stderr);
+            assert_eq!(output.status.code(), Some(Fault::Endless as i32), "{said}");
+            assert!(said.contains("neither sent nor ended after") && said.contains("a thread waits for another"), "{said}");
+            return;
+        }
+        crate::host::install_warp();
+        let host = crate::host::host().expect("a card");
+        let list = host.new_list().expect("a list");
+        list.close();
+        host.execute(&[&list]);
+        let gate = lock(&GATES)[0];
+        std::thread::spawn(move || {
+            let queue = host.graphics().0;
+            drop(ran(queue, Duration::from_secs(1), "the one that stands", || loop {
+                std::thread::park();
+            }));
+        });
+        std::thread::sleep(patience(Duration::from_secs(1)) + JUDGED_AFTER * 4);
+        panic!("the program still runs: {}", lock(&gate.trail).told(Instant::now()));
+    }
+
+    #[test]
+    fn a_list_of_the_title_and_one_of_ours_sent_together_do_not_wait_for_each_other() {
+        use crate::submission::draw::title_for_test::{in_a_process_with, is_the_child};
+        use windows::Win32::Graphics::Direct3D12::*;
+
+        const NAME: &str = "a_list_of_the_title_and_one_of_ours_sent_together_do_not_wait_for_each_other";
+        const TIMES: u64 = 400;
+        if !is_the_child() {
+            return in_a_process_with(module_path!(), NAME, true, &[(SWITCH, "10000")]);
+        }
+        crate::host::install_warp();
+        let host = crate::host::host().expect("a card");
+        let (the_title, ended) = std::sync::mpsc::channel();
+        let ours = the_title.clone();
+        std::thread::spawn(move || {
+            for _ in 0..TIMES {
+                let list = host.new_list().expect("a list");
+                list.close();
+                host.execute(&[&list]);
+            }
+            the_title.send(()).expect("heard");
+        });
+        std::thread::spawn(move || unsafe {
+            let kind = D3D12_COMMAND_LIST_TYPE_DIRECT;
+            let allocator: ID3D12CommandAllocator = host.device.CreateCommandAllocator(kind).expect("an allocator");
+            let list: ID3D12GraphicsCommandList = host.device.CreateCommandList(0, kind, &allocator, None).expect("a list");
+            list.Close().expect("closed");
+            let fence: ID3D12Fence = host.device.CreateFence(0, D3D12_FENCE_FLAG_NONE).expect("a fence");
+            for value in 1..=TIMES {
+                host.run_own(&list, &fence, value).expect("sent");
+                fence.SetEventOnCompletion(value, Default::default()).expect("it ends");
+            }
+            ours.send(()).expect("heard");
+        });
+        for _ in 0..2 {
+            ended.recv_timeout(PATIENCE * 2).expect("one thread holds the queue's turn, the other the lever's");
+        }
+        assert!(sends().expect("the lever is on").lists >= 2 * TIMES);
     }
 
     #[test]

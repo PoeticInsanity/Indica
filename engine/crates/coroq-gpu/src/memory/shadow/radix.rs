@@ -460,7 +460,6 @@ impl RadixWriter {
             }
             RadixHandle::Indexed { slot_id, word, g_lo, g_hi } => {
                 radix.header.change(g_lo, g_hi);
-                radix.header.let_go(word);
                 let mut g = g_lo;
                 while g <= g_hi {
                     let top_ix = (g >> LEAF_LOG2) as usize;
@@ -531,6 +530,7 @@ impl RadixWriter {
                     let mut guard = radix.slot_shards[shard_ix].entries.write().unwrap_or_else(|e| e.into_inner());
                     std::mem::replace(&mut guard[local_ix], SlotRecord::empty()).shadow
                 };
+                radix.header.let_go(word);
                 self.slot_free.push(slot_id);
                 old_shadow
             }
@@ -548,7 +548,6 @@ impl RadixWriter {
             return None;
         };
         radix.header.change(g_lo, g_hi);
-        radix.header.let_go(word);
         let slot_gen = self.alloc_slot_gen();
         let new_word = pack_direct(slot_id, slot_gen, true, fed_kept);
 
@@ -561,6 +560,7 @@ impl RadixWriter {
             rec.word = new_word;
             rec.shadow.replace(copy)
         };
+        radix.header.let_go(word);
 
         let mut g = g_lo;
         while g <= g_hi {
@@ -611,7 +611,6 @@ impl RadixWriter {
             return None;
         };
         radix.header.change(g_lo, g_hi);
-        radix.header.let_go(word);
         let slot_gen = self.alloc_slot_gen();
         let new_word = pack_direct(slot_id, slot_gen, false, false);
 
@@ -624,6 +623,7 @@ impl RadixWriter {
             rec.word = new_word;
             rec.shadow.take()
         };
+        radix.header.let_go(word);
 
         let mut g = g_lo;
         while g <= g_hi {

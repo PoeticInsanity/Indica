@@ -121,6 +121,7 @@ internal sealed partial class Shell {
         bool mfgOn = MfgUnlocker.Effective(g,Environment.GetEnvironmentVariable(MfgUnlocker.Env));
         bool mfgPackaged = demo || MfgUnlocker.Packaged(Engine.Folder);
         bool routeOn = DlssFgRtx2030.On(g);
+        bool xefgOn = XefgMfg.On(g);
         string xefgVariable = Environment.GetEnvironmentVariable(XefgMfg.Env);
         bool xess = demo || Engine.HasXess(Engine.Folder);
         if (!demo || demoCapabilities != null) {
@@ -139,7 +140,7 @@ internal sealed partial class Shell {
                 engine.MfgNext(mfgOn,mfgPackaged);
                 RouteNextOf(engine,routeOn && !g.FrameWarp,fsr);
                 engine.XessNext(xess);
-                engine.XefgNext(xefgVariable);
+                engine.XefgNext(xefgOn,xefgVariable);
                 if (AdapterSettings.Enabled) AdapterSettings.Restrict(engine,SettingsGpu,demo || Engine.HasDlss(Engine.Folder));
                 return Warped(engine,g);
             }
@@ -152,7 +153,7 @@ internal sealed partial class Shell {
         f.MfgNext(mfgOn,mfgPackaged);
         RouteNextOf(f,routeOn && !g.FrameWarp,fsr);
         f.XessNext(xess);
-        f.XefgNext(xefgVariable);
+        f.XefgNext(xefgOn,xefgVariable);
         if (AdapterSettings.Enabled) AdapterSettings.Restrict(f,gpu,demo || Engine.HasDlss(Engine.Folder));
         return Warped(f,g);
     }
@@ -243,6 +244,22 @@ internal sealed partial class Shell {
         if ((pressed & 0x0200) != 0 && free) NextSection(1);
     }
     void Move(UIElement focused,FocusNavigationDirection direction) {
+        // Gamepad / focus traversal on the game details tab strip: cycle through
+        // the visible tabs (including Achievements when supported) and activate
+        // the focused tab, keeping the keyboard/gamepad position on the strip.
+        if (page == "details" && detailsSwitch != null && focused is RadioButton && detailsSwitch.IsAncestorOf(focused)
+            && (direction == FocusNavigationDirection.Left || direction == FocusNavigationDirection.Right
+                || direction == FocusNavigationDirection.Up || direction == FocusNavigationDirection.Down)) {
+            var options = Options(detailsSwitch);
+            int at = options.IndexOf((RadioButton)focused);
+            if (at >= 0 && options.Count > 1) {
+                int step = direction == FocusNavigationDirection.Left || direction == FocusNavigationDirection.Up ? -1 : 1;
+                var next = options[(at + step + options.Count) % options.Count];
+                next.Focus();
+                next.IsChecked = true;
+                return;
+            }
+        }
         if (SettingByPad(focused,direction)) return;
         if (DropdownOpen(focused)) {
             var over = PresentationSource.FromVisual(focused);

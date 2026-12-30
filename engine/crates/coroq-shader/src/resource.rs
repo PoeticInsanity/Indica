@@ -59,6 +59,16 @@ impl Source {
             s => vec![s],
         }
     }
+
+    pub fn each_leaf<'a>(&'a self, see: &mut dyn FnMut(&'a Source)) {
+        match self {
+            Source::Phi { args, .. } | Source::Select { args, .. } | Source::Lanes { args, .. } => {
+                args.iter().for_each(|a| a.each_leaf(see));
+            }
+            Source::LanePhi { args, .. } => args.iter().flatten().for_each(|a| a.each_leaf(see)),
+            s => see(s),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -2455,7 +2465,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    #[ignore = "vue brute d'une entrée de table chargée (d2ef2a70) : le tronc refuse le descripteur rendu brut avant l'accès sans index (« a descriptor changed after loading »)"]
+    #[ignore = "the descriptor turned into a raw view is refused before the access without an index is read"]
     fn a_raw_view_of_a_loaded_entry_is_that_entry_without_an_index() {
         for access in [0xE070_1000, 0xE070_0000] {
             let r = track_words(

@@ -133,7 +133,7 @@ fn location<'a>(
 }
 
 impl Scope<'_> {
-    fn location(&self, host: usize) -> Option<String> {
+    pub(super) fn location(&self, host: usize) -> Option<String> {
         match self {
             Self::Direct(number) => Some(format!("submission={number} queue=graphics list={host}")),
             Self::Flights(flights) => location(
@@ -211,7 +211,7 @@ impl Report {
 
     pub(super) fn append(self, runs: &[&HostList], scope: Scope<'_>, sections: &mut Vec<String>) {
         self.append_with(
-            runs.iter().map(|r| (r.list.breadcrumb_id(), &r.notes)),
+            runs.iter().map(|r| (r.list.breadcrumb_id(), &*r.notes)),
             |i| scope.location(i),
             sections,
         );

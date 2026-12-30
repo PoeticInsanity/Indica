@@ -77,6 +77,11 @@ pub(crate) fn offer(id: &str, key: &str, args: &[&str]) {
     toast::offer(Notice { id: id.to_owned(), version: String::new(), texts: in_every_language(key, args) });
 }
 
+pub(crate) fn answer(id: &str, text: &str) {
+    let texts = vec![(super::lang::current().code().to_owned(), clean(text))];
+    toast::answer(Notice { id: id.to_owned(), version: String::new(), texts });
+}
+
 pub(crate) fn withdraw(id: &str) {
     toast::withdraw(id);
 }

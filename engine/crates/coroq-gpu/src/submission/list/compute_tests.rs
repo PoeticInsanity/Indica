@@ -11,10 +11,17 @@ use windows::core::{Interface, PCSTR};
 
 use super::*;
 use crate::memory::alias_pool::tiles::tests::{Card, HALF, colour_at, every_word, one_memory_at_two_addresses, target_at};
-use crate::submission::draw::title_for_test::{in_a_process_of_its_own, is_the_child};
+use crate::submission::draw::title_for_test::{in_a_process_of_its_own, in_a_process_with, is_the_child};
 use crate::submission::queue::host_queues::{COMPUTE, GRAPHICS};
 use crate::submission::queue::waits_given_to_the_card;
 use crate::textures::resource;
+
+mod behind;
+mod beside;
+pub(in crate::submission) mod driver_calls;
+mod gone;
+mod shown;
+mod twins;
 
 const GRAPHICS_KIND: u32 = 0;
 const COMPUTE_KIND: u32 = 2;
@@ -78,6 +85,11 @@ static MET: u64 = 1;
 
 static SAID: Mutex<Vec<String>> = Mutex::new(Vec::new());
 const LISTS_OF_BARRIERS_ALONE: D3D12_MESSAGE_ID = D3D12_MESSAGE_ID(1356);
+const ADVICE: [D3D12_MESSAGE_ID; 3] = [
+    LISTS_OF_BARRIERS_ALONE,
+    D3D12_MESSAGE_ID_CLEARRENDERTARGETVIEW_MISMATCHINGCLEARVALUE,
+    D3D12_MESSAGE_ID_HEAP_ADDRESS_RANGE_INTERSECTS_MULTIPLE_BUFFERS,
+];
 static TILES_MOVE_BEHIND_WAITS: AtomicBool = AtomicBool::new(false);
 
 unsafe extern "system" fn say(
@@ -87,7 +99,7 @@ unsafe extern "system" fn say(
     text: PCSTR,
     _: *mut core::ffi::c_void,
 ) {
-    if severity.0 > D3D12_MESSAGE_SEVERITY_WARNING.0 || id == LISTS_OF_BARRIERS_ALONE {
+    if severity.0 > D3D12_MESSAGE_SEVERITY_WARNING.0 || ADVICE.contains(&id) {
         return;
     }
     let text = unsafe { text.to_string() }.unwrap_or_default();
@@ -137,13 +149,19 @@ pub(crate) fn compute_list() -> This {
     list_of(COMPUTE_KIND)
 }
 
-fn list_of(kind: u32) -> This {
+pub(crate) fn list_of(kind: u32) -> This {
     let mut allocator: This = std::ptr::null();
     assert_eq!(create_allocator(std::ptr::null(), kind, &ALLOCATOR_IIDS[0], &mut allocator), S_OK);
     let mut list: This = std::ptr::null();
     let made = create_list(std::ptr::null(), 0, kind, allocator, std::ptr::null(), &LIST_IIDS[0], &mut list);
     assert!(made == S_OK && !list.is_null());
     list
+}
+
+pub(crate) fn moves_a_texture(list: This) {
+    static SHARED: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+    let shared = *SHARED.get_or_init(|| texture(R32_UINT, UNORDERED, 0) as usize);
+    moves(list, &[entry(shared as This, [3, 3], [ACCESS_UAV, ACCESS_UAV])]);
 }
 
 fn moves(list: This, entries: &[TextureEntry]) {
@@ -183,6 +201,11 @@ pub(crate) fn sent(list: This, queue: usize, what: &str) -> u64 {
 pub(crate) fn landed(sent: u64, what: &str) {
     let said = said_of(sent, what);
     assert!(said.is_empty(), "{what}:\n{}", said.join("\n"));
+}
+
+pub(crate) fn set_aside(id: D3D12_MESSAGE_ID) {
+    let warning = format!("{} (severity {}): ", id.0, D3D12_MESSAGE_SEVERITY_WARNING.0);
+    SAID.lock().unwrap_or_else(|e| e.into_inner()).retain(|said| !said.starts_with(&warning));
 }
 
 fn said_of(sent: u64, what: &str) -> Vec<String> {
@@ -230,14 +253,14 @@ impl TitleQueue {
     }
 }
 
-struct Frames {
+pub(crate) struct Frames {
     allocator: This,
     lists: Vec<This>,
     next: usize,
 }
 
 impl Frames {
-    fn new(kind: u32, lists: usize) -> Self {
+    pub(crate) fn new(kind: u32, lists: usize) -> Self {
         let mut allocator: This = std::ptr::null();
         assert_eq!(create_allocator(std::ptr::null(), kind, &ALLOCATOR_IIDS[0], &mut allocator), S_OK);
         let lists = (0..lists)
@@ -251,7 +274,7 @@ impl Frames {
         Self { allocator, lists, next: 0 }
     }
 
-    fn record(&mut self, record: impl FnOnce(This)) -> This {
+    pub(crate) fn record(&mut self, record: impl FnOnce(This)) -> This {
         let list = self.lists[self.next];
         self.next = (self.next + 1) % self.lists.len();
         assert_eq!(reset(list, self.allocator, std::ptr::null()), S_OK);
@@ -330,6 +353,40 @@ fn queues_that_wait_for_each_other() {
 }
 
 #[test]
+fn the_card_is_known_to_be_done_when_the_title_hears_it() {
+    const NAME: &str = "the_card_is_known_to_be_done_when_the_title_hears_it";
+    const FRAMES: u64 = 2_000;
+    if !is_the_child() {
+        return in_a_process_of_its_own(module_path!(), NAME, true);
+    }
+    crate::host::install_warp();
+    let queue = TitleQueue::new(GRAPHICS_KIND);
+    let mut ended: This = std::ptr::null();
+    let made = crate::device::fence::create(std::ptr::null(), 0, 0, &crate::device::fence::FENCE_INTERFACES[0], &mut ended);
+    assert!(made == S_OK && !ended.is_null());
+    let target = texture(R32_UINT, UNORDERED | TARGET, 0);
+    let mut lists = Frames::new(GRAPHICS_KIND, 12);
+    let mut before_the_landing = 0;
+    for frame in 1..=FRAMES {
+        let list = lists.record(|list| {
+            moves(list, &[entry(target, [0, 2], [ACCESS_COMMON, 0x8])]);
+            moves(list, &[entry(target, [2, 0], [0x8, ACCESS_COMMON])]);
+        });
+        queue.execute(&[list]);
+        queue.signal(ended, frame);
+        let since = Instant::now();
+        while crate::device::fence::value(ended) < frame {
+            assert!(since.elapsed() < Duration::from_secs(20), "frame {frame}");
+            std::hint::spin_loop();
+        }
+        let (done, landed, sent) = (crate::host::done_on_card(), crate::host::finished(), crate::host::started());
+        assert!(done >= sent && sent >= frame, "frame {frame}: {done} known of {sent}");
+        before_the_landing += u64::from(landed < sent);
+    }
+    println!("the title heard {before_the_landing} times of {FRAMES} before the landing was counted");
+}
+
+#[test]
 fn the_parts_of_a_cut_list_are_one_recording() {
     if !is_the_child() {
         return in_a_process_of_its_own(module_path!(), "the_parts_of_a_cut_list_are_one_recording", true);
@@ -359,6 +416,32 @@ fn the_parts_of_a_cut_list_are_one_recording() {
         recordings.push(own[0]);
     }
     assert_ne!(recordings[0], recordings[1], "a list begun again is another recording");
+}
+
+#[test]
+fn mesh_draws_that_count_for_more_cut_a_list_whose_calls_are_counted() {
+    const NAME: &str = "mesh_draws_that_count_for_more_cut_a_list_whose_calls_are_counted";
+    const MOST: u64 = 1024;
+    const EACH: u64 = 4 * crate::host::arc::commands::MESH;
+    static MARK: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    if !is_the_child() {
+        return in_a_process_of_its_own(module_path!(), NAME, true);
+    }
+    unsafe { std::env::set_var("COROQ_ARC_LIST_UNITS", MOST.to_string()) };
+    crate::host::arc::commands::TEST_ON.set(Some(true));
+    crate::host::arc::commands::TEST_BY_CALL.set(Some(true));
+    crate::host::install_warp();
+    let mut lists = Frames::new(0, 1);
+    lists.record(|list| {
+        let mut parts = Vec::new();
+        for _ in 0..64 {
+            cut_when_long(list, EACH);
+            parts.push(host_list(list).expect("a host list").id());
+            write32(list, MARK.as_ptr() as u64, 1, 0, 0);
+        }
+        let longest = parts.chunk_by(|a, b| a == b).map(<[u64]>::len).max().expect("a part");
+        assert!(longest <= 21, "{longest} mesh draws in one host list");
+    });
 }
 
 #[test]
@@ -1027,6 +1110,46 @@ fn a_texture_the_title_goes_on_with_keeps_its_contents_on_shared_pages_until_ano
 }
 
 #[test]
+fn a_texture_an_earlier_list_of_its_submission_used_is_taken_in_a_call_of_its_own() {
+    use crate::host::compute_queue::tally::calls_and_signals;
+    const NAME: &str = "a_texture_an_earlier_list_of_its_submission_used_is_taken_in_a_call_of_its_own";
+    if !is_the_child() {
+        return in_a_process_of_its_own(module_path!(), NAME, true);
+    }
+    unsafe { std::env::remove_var("COROQ_CARD_TIMES") };
+    let host = host_that_says_what_is_wrong(&[&SHARED_PAGES[..], &["COROQ_KEEP_TITLE_SCOPE"]].concat());
+    let base = one_memory_at_two_addresses();
+    let [often, once] = [0, 4 << 20].map(|at| colour_at(base + at, 1024, 1024));
+    let _over_both = target_at(base + HALF, 2048, 1024);
+    let taken = |texture: This, layout: u32| {
+        let used = [[UNDEFINED, layout], [layout, UNDEFINED]].map(|layout| of_the_pool(texture, layout, false));
+        [at_the_ends(used[0], [true, false]), at_the_ends(used[1], [false, true])]
+    };
+    let list_with = |entries: &[TextureEntry]| {
+        let list = compute_list();
+        entries.iter().for_each(|entry| moves(list, &[*entry]));
+        list
+    };
+    run(list_with(&[taken(often, READ), taken(once, READ)].concat()), "read before they are written");
+    let kept = |texture: This| resource::host_side(texture).is_some_and(|(copy, _)| copy.keeps_on_shared_pages());
+    assert!(kept(often) && kept(once));
+    let mut calls = Vec::new();
+    for round in 0..4 {
+        let what = format!("round {round}");
+        let first = if round == 2 { &[often, once][..] } else { &[often] };
+        let first = list_with(&first.iter().flat_map(|&texture| taken(texture, WRITTEN)).collect::<Vec<_>>());
+        let second = list_with(&[taken(often, WRITTEN), taken(once, WRITTEN)].concat());
+        assert_eq!([first, second].map(|list| close(list)), [S_OK; 2]);
+        let before = calls_and_signals(COMPUTE)[0];
+        let (lists, order) = detach(&[first, second]);
+        host.execute_late(lists, order, COMPUTE, [0; 2]);
+        landed(crate::host::started(), &what);
+        calls.push(calls_and_signals(COMPUTE)[0] - before);
+    }
+    assert_eq!(calls, [2, 1, 2, 1], "a call of its own the first time each is taken again, then the wait for all earlier work");
+}
+
+#[test]
 fn a_pool_laid_out_again_for_another_size_takes_its_pages_again_with_nothing_wrong() {
     const NAME: &str = "a_pool_laid_out_again_for_another_size_takes_its_pages_again_with_nothing_wrong";
     const MB: usize = 1 << 20;
@@ -1250,6 +1373,41 @@ fn a_texture_the_title_goes_on_with_is_followed_in_the_order_the_lists_are_sent_
         assert_eq!(crate::memory::alias_pool::seats::taken(), wanted, "round {round}: with what they held, and without");
     }
     assert!(wanted.iter().all(|&n| n > 50), "{wanted:?}");
+}
+
+#[test]
+fn the_small_copies_a_title_asks_for_in_a_row_go_to_the_card_behind_one_wait() {
+    use windows_sys::Win32::System::Memory::{MEM_COMMIT, MEM_RESERVE, PAGE_READWRITE, VirtualAlloc};
+    const NAME: &str = "the_small_copies_a_title_asks_for_in_a_row_go_to_the_card_behind_one_wait";
+    const BLOCK: usize = 64 << 10;
+    const COPIES: usize = 35;
+    const RECORD: usize = 240;
+    if !is_the_child() {
+        return in_a_process_with(module_path!(), NAME, true, &[("COROQ_CARD_TIMES", "0")]);
+    }
+    let host = host_that_says_what_is_wrong(&["COROQ_D3D12_DEBUG"]);
+    let title = unsafe { VirtualAlloc(std::ptr::null(), 4 * BLOCK, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE) } as usize;
+    assert!(title != 0);
+    let (numbers, records) = (title, title + 2 * BLOCK);
+    let written: Vec<u64> = (1..=COPIES as u64).map(|n| n * 0x0101_0101_0101_0101).collect();
+    unsafe { std::ptr::copy_nonoverlapping(written.as_ptr(), numbers as *mut u64, COPIES) };
+    assert!(crate::memory::regions::take(records, BLOCK));
+
+    let list = list_of(GRAPHICS_KIND);
+    for n in 0..COPIES {
+        copy_memory(list, (records + 16 + n * RECORD) as u64, (numbers + 8 * n) as u64, 8, 0);
+    }
+    landed(sent(list, GRAPHICS, "the title's copies"), "the title's copies");
+    assert_eq!(copy_rows::answered(), [COPIES as u64 - 1, 1, 0], "all of them but the first join its row");
+
+    let held = crate::memory::shadow::find(records as u64, BLOCK as u64).expect("the card's records");
+    let read = host.read_back_buffer(crate::memory::host_pools::Pool::ReadBack, BLOCK as u64).expect("a read-back buffer");
+    let from = held.offset(records as u64);
+    Card::new(host).run(host, |list| unsafe { list.CopyBufferRegion(&read, 0, &held.buffer, from, BLOCK as u64) });
+    let mut data = std::ptr::null_mut();
+    unsafe { read.Map(0, None, Some(&mut data)) }.expect("the bytes read");
+    let there = |n: usize| unsafe { data.cast::<u8>().add(16 + n * RECORD).cast::<u64>().read_unaligned() };
+    assert_eq!((0..COPIES).map(there).collect::<Vec<_>>(), written, "each number in its own record");
 }
 
 #[test]

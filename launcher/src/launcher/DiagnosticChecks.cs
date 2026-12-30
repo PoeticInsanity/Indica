@@ -67,6 +67,8 @@ internal static class DiagnosticChecks {
         Require(refused.StartsWith("Session: the launch stopped on an error: ",StringComparison.Ordinal) && refused.Contains("engine.exe") && refused.Contains("access denied")
             && refused.IndexOf('\n') < 0,"a refused start in English words (" + refused + ")");
         Diagnostics.LauncherLog(home,stopped);
+        string pace = ThreadPace.Ended(false,11099,13215,new ThreadPace.Trial { Best = 22.04, Whole = 250 });
+        Diagnostics.LauncherLog(home,pace);
         File.WriteAllText(Path.Combine(home,"precompile.log"),"precompile total=14");
         string zip = Diagnostics.Write(home,p,dest,profile.Replace('\\','/') + " sample-host",privacy,4096);
         Require(zip != first && File.Exists(first),"no replacement on collision");
@@ -77,6 +79,7 @@ internal static class DiagnosticChecks {
         Require(all.Contains("exception 0xc0000005"),"diagnostic values");
         Require(files["logs/launcher.log"].Contains("COROQ_WIDE_THREADS=7"),"profile at launch");
         Require(files["logs/launcher.log"].Contains("Session: the launch stopped on an error: InvalidOperationException: worker stopped"),"a session's work stopped on an error, kept with its launch");
+        Require(files["logs/launcher.log"].Contains(pace),"the pace of a preparation, for another processor's times");
         Require(all.Contains("LoadLibrary failed: nvngx_dlss.dll not found in [folder]\\nvngx_dlss.dll"),"engine words kept");
         Require(all.Contains("\nunknownOpaqueValue\n"),"unknown words kept");
         foreach (string secret in new[]{"SampleAccount","sample-host","sample-secret","192.0.2.1","private-save","private.exe","731946285",

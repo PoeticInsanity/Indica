@@ -75,16 +75,6 @@ impl Module {
         free
     }
 
-    fn made_in(&self, tree: &Tree) -> Vec<usize> {
-        let mut made = vec![usize::MAX; self.insts.len()];
-        for &b in &tree.order {
-            for &i in self.blocks[b].phis.iter().chain(&self.blocks[b].body) {
-                made[i as usize] = b;
-            }
-        }
-        made
-    }
-
     fn raise_values(&mut self, tree: &Tree, loops: &[u64]) -> bool {
         let free = self.placeable(tree);
         let mut made = self.made_in(tree);

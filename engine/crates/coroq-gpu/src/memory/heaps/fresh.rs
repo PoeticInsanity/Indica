@@ -397,9 +397,10 @@ fn heap_make(device: &ID3D12Device, kind: Kind, slot: usize, size: u64, made_as:
     };
     let started = std::time::Instant::now();
     let mut heap = if gated { super::later::heap(device, &desc) } else { None };
+    heap = heap.or_else(|| super::later::apart(device, &desc));
     let made = if heap.is_some() { Ok(()) } else { unsafe { device.CreateHeap(&desc, &mut heap) } };
     FRESH_COUNTS[slot][2].fetch_add(started.elapsed().as_micros() as u64, Ordering::Relaxed);
-    crate::host::create_times::note(crate::host::create_times::Kind::CopiesHeap, started);
+    crate::host::create_times::heap(started, size, kind.place());
     let Some(heap) = made.as_ref().ok().and(heap) else {
         if gated {
             crate::memory::card_budget::ungrow(size);
@@ -683,7 +684,8 @@ pub(crate) fn fresh_line() {
 
 fn slab_line() -> String {
     use super::slabs::{PC_SLABS, SLABS, Where, pc_reuse_on, released_since, reuse_on};
-    let mut line = format!("; card heaps for buffers made ready later={}", super::later::made_since());
+    let [later, apart] = super::later::made_since();
+    let mut line = format!("; card heaps for buffers made ready later={later}; heaps made apart from the card's work={apart}");
     for (on, name, slabs, lies) in
         [(reuse_on(), "", &SLABS, Where::Card), (pc_reuse_on(), "in the PC's memory, ", &PC_SLABS, Where::Pc)]
     {

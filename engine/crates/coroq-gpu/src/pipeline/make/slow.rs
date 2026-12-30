@@ -11,6 +11,8 @@ use super::Pending;
 
 pub(in crate::pipeline) const SLOW: Duration = Duration::from_secs(1);
 
+pub(super) static THIS_RUN: AtomicU64 = AtomicU64::new(0);
+
 #[derive(Clone, Copy)]
 pub(in crate::pipeline) struct Memory {
     pub(in crate::pipeline) working_set: u64,
@@ -42,6 +44,13 @@ pub(in crate::pipeline) struct Began {
 pub(in crate::pipeline) fn began() -> Began {
     let _ = super::super::blobs::how();
     Began { at: Instant::now(), memory: memory() }
+}
+
+#[cfg(test)]
+impl Began {
+    pub(super) fn earlier(self, by: Duration) -> Began {
+        Began { at: self.at.checked_sub(by).expect("a clock older than that"), ..self }
+    }
 }
 
 pub(in crate::pipeline) fn place() -> &'static str {
@@ -91,6 +100,7 @@ pub(in crate::pipeline) fn after<'a>(
         );
         return;
     }
+    THIS_RUN.fetch_add(1, Ordering::Relaxed);
     tracing::info!(
         ms,
         place,

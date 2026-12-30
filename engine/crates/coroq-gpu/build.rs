@@ -15,10 +15,12 @@ mod position_copy;
 mod shadow_tiles;
 #[path = "build/vram_model.rs"]
 mod vram_model;
+mod release;
 
 fn main() {
     println!("cargo:rerun-if-changed=d3d12ma");
     println!("cargo:rerun-if-changed=native");
+    release::tell();
     code_digests();
     design_tokens();
     vram_model::generate();
@@ -51,31 +53,41 @@ fn code_digests() {
     println!("cargo:rerun-if-changed={}", code_only.display());
     println!("cargo:rerun-if-changed=build/adapter.rs");
     let mut text = String::new();
+    let mut counted = Vec::new();
     for (name, file) in [
+        ("TRANSLATOR", "src/pipeline/translator.rs"),
         ("SHADER_CACHE", "src/pipeline/shader_cache.rs"),
         ("PIPELINE_HOST", "src/pipeline/host.rs"),
         ("SAMPLER_TABLE", "src/pipeline/sampler_table.rs"),
         ("SAMPLER_ORDER", "src/pipeline/sampler_order.rs"),
         ("EMULATED", "src/pipeline/host/emulated.rs"),
+        ("AMD_FORMS", "src/pipeline/amd.rs"),
+        ("INTEL_FORMS", "src/pipeline/intel.rs"),
     ] {
         let path = root.join(file);
         println!("cargo:rerun-if-changed={}", path.display());
-        text += &format!(
-            "pub(crate) const {name}: [u8; 32] = {:?};\n",
-            if name == "PIPELINE_HOST" {
-                adapter::host(&root, &path)
-            } else if name == "SHADER_CACHE" {
-                digest_with_folder(&path)
-            } else {
-                digest(&path)
+        let digest = match name {
+            "PIPELINE_HOST" => adapter::host(&root, &path),
+            "EMULATED" => adapter::emulated(&path),
+            "SHADER_CACHE" | "TRANSLATOR" => {
+                let folder = in_folder_of(&path);
+                counted.extend(folder.iter().map(|path| under(&root, path)));
+                digest_with(&path, &folder)
             }
-        );
+            _ => digest(&path),
+        };
+        counted.push(file.to_owned());
+        text += &format!("pub(crate) const {name}: [u8; 32] = {digest:?};\n");
     }
+    text += &format!("#[cfg(test)]\npub(crate) const COUNTED_FILES: &[&str] = &{counted:?};\n");
     for (name, label, paths) in [
         ("TRANSLATION_PATH", "coroq translation path\0", &TRANSLATION_PATH[..]),
         ("PIPELINE_PATH", "coroq pipeline path\0", &PIPELINE_PATH[..]),
     ] {
-        text += &format!("pub(crate) const {name}: [u8; 32] = {:?};\n", sources_of(&root, label, paths));
+        let files = sources_of(&root, paths);
+        let counted: Vec<&str> = files.iter().map(|(rel, _)| rel.as_str()).collect();
+        text += &format!("#[cfg(test)]\npub(crate) const {name}_FILES: &[&str] = &{counted:?};\n");
+        text += &format!("pub(crate) const {name}: [u8; 32] = {:?};\n", digest_of(label, &files));
     }
     let out = PathBuf::from(std::env::var("OUT_DIR").expect("cargo sets OUT_DIR")).join("code_digest.rs");
     std::fs::write(&out, text).unwrap_or_else(|e| panic!("{}: {e}", out.display()));
@@ -90,11 +102,13 @@ const TRANSLATION_PATH: [&str; 6] = [
     "src/pipeline/shader_cache",
 ];
 
-const PIPELINE_PATH: [&str; 10] = [
+const PIPELINE_PATH: [&str; 12] = [
     "src/pipeline.rs",
     "src/pipeline/cull_first.rs",
     "src/pipeline/direct_guard.rs",
     "src/pipeline/effect_forms.rs",
+    "src/pipeline/generation.rs",
+    "src/pipeline/generation",
     "src/pipeline/host",
     "src/pipeline/rr_strip.rs",
     "src/pipeline/screen_effects.rs",
@@ -106,8 +120,19 @@ const PIPELINE_PATH: [&str; 10] = [
 const DIGESTED_APART: [&str; 3] =
     ["src/pipeline/host/amd_roots.rs", "src/pipeline/host/emulated", "src/pipeline/host/mesh_fold"];
 
-fn sources_of(root: &Path, label: &str, paths: &[&str]) -> [u8; 32] {
+fn is_test(path: &Path) -> bool {
+    path.file_stem().and_then(|name| name.to_str()).is_some_and(|name| name == "tests" || name.ends_with("_tests"))
+}
+
+fn under(root: &Path, path: &Path) -> String {
+    path.strip_prefix(root).expect("under the crate").to_string_lossy().replace('\\', "/")
+}
+
+fn sources_of(root: &Path, paths: &[&str]) -> Vec<(String, PathBuf)> {
     fn walk(path: &Path, files: &mut Vec<PathBuf>) {
+        if is_test(path) {
+            return;
+        }
         if path.is_dir() {
             let entries = std::fs::read_dir(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
             for entry in entries {
@@ -125,22 +150,24 @@ fn sources_of(root: &Path, label: &str, paths: &[&str]) -> [u8; 32] {
     }
     let mut named: Vec<(String, PathBuf)> = files
         .into_iter()
-        .map(|path| {
-            let rel = path.strip_prefix(root).expect("under the crate").to_string_lossy().replace('\\', "/");
-            (rel, path)
-        })
+        .map(|path| (under(root, &path), path))
         .filter(|(rel, _)| !DIGESTED_APART.iter().any(|apart| rel.starts_with(apart)))
         .collect();
     named.sort();
+    named
+}
+
+fn digest_of(label: &str, files: &[(String, PathBuf)]) -> [u8; 32] {
     let mut hash = blake3::Hasher::new();
     hash.update(label.as_bytes());
-    for (rel, path) in named {
-        let raw = std::fs::read(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    for (rel, path) in files {
+        let raw = std::fs::read(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
         let content: Vec<u8> = raw
             .iter()
             .enumerate()
             .filter_map(|(i, &b)| (!(b == b'\r' && raw.get(i + 1) == Some(&b'\n'))).then_some(b))
             .collect();
+        let content = adapter::as_on_every_card(rel, content);
         for bytes in [rel.as_bytes(), &content] {
             hash.update(&(bytes.len() as u64).to_le_bytes());
             hash.update(bytes);
@@ -161,16 +188,21 @@ fn design_tokens() {
     std::fs::write(&out, code).unwrap_or_else(|e| panic!("{}: {e}", out.display()));
 }
 
-fn digest_with_folder(path: &Path) -> [u8; 32] {
+fn in_folder_of(path: &Path) -> Vec<PathBuf> {
     let folder = path.with_extension("");
     println!("cargo:rerun-if-changed={}", folder.display());
+    let counts = |path: &PathBuf| path.extension().is_some_and(|x| x == "rs") && !is_test(path);
     let mut files: Vec<PathBuf> = std::fs::read_dir(&folder)
-        .map(|entries| entries.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "rs")).collect())
+        .map(|entries| entries.flatten().map(|e| e.path()).filter(counts).collect())
         .unwrap_or_default();
     files.sort();
+    files
+}
+
+fn digest_with(path: &Path, folder: &[PathBuf]) -> [u8; 32] {
     let mut hash = blake3::Hasher::new();
-    for file in std::iter::once(path.to_path_buf()).chain(files) {
-        hash.update(&digest(&file));
+    for file in std::iter::once(path).chain(folder.iter().map(PathBuf::as_path)) {
+        hash.update(&digest(file));
     }
     *hash.finalize().as_bytes()
 }

@@ -30,6 +30,7 @@ fn barrier(before: Before) -> GlobalBarrier {
     }
 }
 
+#[track_caller]
 pub(crate) fn finish(list: &ID3D12GraphicsCommandList, before: Before) {
     match list.cast::<ID3D12GraphicsCommandList7>() {
         Ok(list7) => super::issue_barriers(&list7, &[barrier(before)], &[]),

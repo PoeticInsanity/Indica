@@ -1,8 +1,81 @@
 Indica — Copyright (C) 2026 the Indica contributors. Indica is an Indica-branded fork derived from
-Coroq 1.5.0 (commit 1310262253fb54141a884a5586e1d89a81fd2211), canonical project
+Coroq 1.6.1 (commit 169824f2a324403f9921888d823331c2b6419e31), canonical project
 https://oak.radicle.garden/z4UZCHMaBaq3yLXwHoG1q5DXVQL5U, Copyright (C) 2026 the Coroq contributors,
 licensed under the GNU General Public License v3.0 or later. The Coroq notice, the section 7(e) terms for
 the Coroq name, logo and visual identity, and every upstream credit and licence notice below are preserved.
+
+Indica 0.4.0 RC.1 - credits and provenance
+=============================================
+Indica is the custom experience and integration built by the Indica contributors on the
+Coroq engine and launcher. Indica does not claim upstream, ported or adapted features as
+its own inventions. Original authors, projects and licences are credited here and in the
+upstream notices below; all upstream notices, licence texts and modification history are
+preserved.
+
+Direct source ports and adaptations in 0.4.0 RC.1:
+- Candy (Candy project, source stand be98f993ba31daf14b76654d35b8aee0ebde0852; source
+  archive SHA-256 82321c38155c4743efe7db6423adbe64db52c33305745cf5e59459c7e6652936):
+  selective IndicaFX port of CandyFX pre-FG processing and F10 controls, CandyBody,
+  road/frame-generation detail, smooth-lamp shadow filter and
+  shader fixes, F11 DLSS 5 toggle, NR tuning defaults, and local benchmark tooling.
+  Candy's own NOTICE, README and licences remain the reference for its contributors and
+  provenance (including LMB / larp-more-better and Beer by Foxhound where credited by
+  Candy). No undocumented individual author name for Candy is asserted here.
+- Candy-LARP / larp-more-better v0.8.1 and Beer by Foxhound: raw-reflection lineage for
+  the Ray Reconstruction paint/glass paths (GPL-3.0-or-later, as credited in Candy and in
+  the retained source headers).
+- Darner (https://github.com/tyr0nsur/Darner; tag v2026.12.26.01, commit
+  152ae6a23800b91e039241df7e32b7eddcfc1a79; GPL-3.0-or-later; TrustNo1, readmet3xt-lab,
+  Marvisak, fxceless, avatarmanz, codec-d, DexNom, Belobug and the Darner contributors):
+  direct source of the selective specular motion-vector port for DLSS Ray Reconstruction
+  (`rr/motion.rs`, `rr/objects.rs`, wiring in `rr.rs` and `dlss.rs`, shaders
+  `rr_motion.hlsl` and `rr_objects.hlsl`), the optional behind-glass reflector depth guide
+  (upstream `rr/glass.rs`, `shaders/rr_glass.hlsl`; companion in Indica's `rr/glass.rs`
+  and `rr/glass.hlsl`), the optional raw-reflection energy reweighting (upstream
+  `rr/energy.rs`, `shaders/rr_energy.hlsl`; covered in Indica's `rr/paint.rs` and
+  `rr/paint.hlsl`) and the optional water own-ray raw resolve (upstream `rr/own.rs`,
+  `shaders/rr_own.hlsl`; Indica's `rr/own.rs` and `rr/rr_own.hlsl`). All are opt-in and
+  off by default: specular motion via `COROQ_RR_SPECULAR_MV=1`, energy coverage via
+  `COROQ_RR_ENERGY=1`, own-ray water via `COROQ_RR_OWN=1` (energy/own also require the raw
+  reflection blend). Adapted to Indica's row-vector cameras, guides/depth conventions and
+  NGX bindings; Darner's own notice, RTXPT references and lineage are preserved in the
+  adapted source headers and the upstream notice below.
+- VODKA and Vodka Continued (https://git.gtahub.st/ClemEsBot1/vodka-continued;
+  GPL-3.0-or-later; ClemEsBot1 and the Vodka Continued contributors, as added in Candy's
+  NOTICE): lamp shadow filtering, reflection overflows and Bionov's noise cycle; the
+  Vodka Continued 1.1.2 shaders/smooth adaptation (Bionov, larp-more-better #552) is
+  recorded in retained source comments; other VODKA contributions are listed below.
+- Other upstream projects and contributors: Coroq and the Coroq contributors (GPL-3.0-or-later;
+  this release corresponds to Coroq 1.6.1, 169824f2a324403f9921888d823331c2b6419e31, as noted
+  in the README while the prior historical notice above is preserved), Kelvaroq contributors
+  (Coroq's upstream), larp / larp-more-better / larp-frontier and the projects and
+  contributors listed elsewhere in this NOTICE. All prior credits remain in force.
+
+Behavior references and clean-room material:
+- LMB 60-second achievement quiet sync: behavior reference only (LMB / larp-more-better);
+  no LMB code was copied or imported; the implementation is original Indica C# code.
+- Achievement catalog metadata: clean-room English titles/descriptions/targets/hidden flags
+  derived from VIctory Suspect 2.0.0 engine/launcher sources and credited in the in-app
+  catalog credits/notices; not the game's own localized text and not live-game verified.
+  larp-more-better v0.8.1 and larp-frontier attribution is retained there.
+
+Deferred / not included in this release:
+- Candy keyboard/prompt conflicts (ActionScript PromptLayers movie/compiled ABC and related
+  keyboard/multi-layout prompt changes) are deferred for later TrueKeys evaluation;
+  existing Indica prompt assets, layer behaviour and bindings are retained.
+- The former movement bridge and its external script are not part of this build;
+  CandyBody and CandyFX are retained.
+- The external BCPack table download helper (prepare.py) is not used; no outside downloads.
+
+Supplied achievement unlock sound (Indica 0.4.0 RC.1)
+====================================================
+The embedded achievement unlock chime is a user-supplied 20,826-byte MP3 (SHA-256
+fc91ac82495869b191e70a3bf555f7f5b44ef63704da0bae4106414bb1f40bae) included unchanged in
+coroq-desktop.exe as resource indica-achievement-unlock.mp3 at the user's direction. Its
+redistribution terms are unverified and no licence is claimed for it. A future non-prerelease
+public release requires clearing redistribution rights or replacing it.
+
+
 
 Coroq — Copyright (C) 2026 the Coroq contributors. Licensed under the GNU General Public License v3.0 or later (see LICENSE).
 
@@ -27,6 +100,20 @@ files they touch, or were reported and tested by the people named.
   enzo_frnt                       VIrage's name, logo and link in the launcher
   KernelBloom                     the lighter form of that change, with nothing in
                                   the game
+                                  report and idea: the window that could freeze when
+                                  frame generation was turned off, and what Streamline
+                                  and NGX may still read after it was let go
+  BenchTests                      the idea of a choice of HDR looks, in the launcher
+                                  and in F10
+  tobik                           the native filter of the reference CPU, which runs the
+                                  game's start-up code for `coroq-cli boot`: the idea
+                                  and the first version
+  dev27proton                     measurements on an Arc B580: the traces that stayed on
+                                  for good after the game was closed from outside, the
+                                  wake of the present queue on Battlemage cards, and
+                                  the mesh draws an Arc command list can hold
+  Coalmeow                        the terms and the punctuation of the Simplified
+                                  Chinese texts, in the launcher and in F10
 
 
 Upstream projects
@@ -153,7 +240,8 @@ distributed under GPL-3.0, and so is any build that holds them.
   LarpCity larp                   https://github.com/larpcity/larp
                                   GPL-3.0-or-later; the LarpCity larp contributors, among them vanya890 (with
                                   ambrosia-works, lysergia25 and grading7095 for the limits of loops, and with
-                                  SnakeD and gamingwithhomie), ExzoTikStyle, SergeAx, RomanFama592, conewaffler,
+                                  SnakeD and gamingwithhomie), gamingwithhomie (with ZakME for the end of the
+                                  records of ray hits), ExzoTikStyle, SergeAx, RomanFama592, conewaffler,
                                   Lakanya, Dr.Jumbled, MrHumanRebel, BeegSchmooze, Bud-Open and DanteP
   larp-xmem                       https://github.com/DekompileDisDih/larp-xmem
                                   GPL-3.0-or-later
@@ -258,8 +346,11 @@ distributed under GPL-3.0, and so is any build that holds them.
                                   GPL-3.0-or-later; sh4rron and contributors
   tempo                           https://git.gtahub.st/sethwololo/tempo
                                   GPL-3.0-or-later; sethwololo, mhbzr and contributors
-  Mandy                           no public address (through OceanBay)
-                                  GPL-3.0-or-later; the Mandy contributors
+  Mandy                           https://github.com/MandyFR/mandy
+                                  GPL-3.0-or-later; OreoFR and the Mandy contributors (directly and through
+                                  OceanBay)
+  VODKA Continued                 https://codefloe.com/ClemEsBot1/vodka-continued
+                                  GPL-3.0-or-later; ClemEsBot1, Sanjxz and contributors
   moist_larp                      https://git.gtahub.st/moistman/moist_larp
                                   GPL-3.0-or-later; moistman and contributors
   Vilocity                        https://github.com/Voidopcode/Vilocity
@@ -275,7 +366,8 @@ distributed under GPL-3.0, and so is any build that holds them.
                                   pedrovl97-netizen, 1tsethan, weedude12, SlyWater, jessenic, bmarcnhii1-max,
                                   fantastic-candy, JD-Espinoza, KurepaBoss, hodenbaer, QuantumOracle, asayed18,
                                   Baboi2, fl4rion, rodziggy, JonasGMorsch, Neutralepflaume, ilovetoscam,
-                                  PowerGame2002, R0hl1k, HabibX34, freyandere and Ibn-batutta
+                                  PowerGame2002, R0hl1k, HabibX34, grosterr, freyandere, Ibn-batutta, mihaits and
+                                  somacoder
   VODKA-AMD                       https://git.gtahub.st/pidorpi/vodka-amd
                                   GPL-3.0-or-later; masyaprogg1488-oss and contributors
   larp-frontier (Ketcapp)         no public address (through VODKA-AMD)
@@ -292,8 +384,10 @@ distributed under GPL-3.0, and so is any build that holds them.
                                   GPL-3.0-or-later; crsN and contributors
   Fortuna                         https://git.gtahub.st/TeYroX/Fortuna
                                   GPL-3.0-or-later; TeYroX and contributors
-  Beer by Foxhound                no public address (earlier https://github.com/readmet3xt-lab/Beer-by-Foxhound)
-                                  GPL-3.0-or-later; readmet3xt-lab and contributors (through larp-more-better)
+  Beer by Foxhound                https://git.gtahub.st/Beer-XOF/Beer from 0.14 on (earlier
+                                  https://github.com/readmet3xt-lab/Beer-by-Foxhound, gone)
+                                  GPL-3.0-or-later; readmet3xt-lab and contributors (directly and through
+                                  larp-more-better)
   mothercore                      https://github.com/motherforge/mothercore
                                   GPL-3.0-or-later; ERROR890, motherforge and contributors
   vodka-shot                      https://github.com/zbigniewstefaniuk/vodka-shot
@@ -316,6 +410,15 @@ distributed under GPL-3.0, and so is any build that holds them.
                                   GPL-3.0-or-later; LaVolpeDiPippo and contributors
   larp-weather-fix                https://github.com/sov87/larp-weather-fix
                                   GPL-3.0-or-later; sov87 and contributors
+  VIctory Suspect                 https://github.com/DKSus17/Suspect
+                                  GPL-3.0-or-later; DKSus17 and contributors, based on larp-more-better v0.8.1
+  Beer (the raw reflections)      https://git.gtahub.st/Beer-XOF/Beer
+                                  GPL-3.0-or-later; Beer-XOF (Beer by Foxhound) and contributors, from Beer 0.13
+                                  by way of larp-more-better and Suspect, with the changes of Bionov
+                                  (larp-more-better, pull request 554) and luoshengjin (Darner 1161, through
+                                  Fidelity)
+  QFV                             https://github.com/lewisdoesstuff/qfv
+                                  GPL-3.0-or-later; lewisdoesstuff and contributors
 
 
 Files adapted from these projects
@@ -324,20 +427,106 @@ Files adapted from these projects
 The files below hold code adapted from one project in particular; their own
 header points here.
 
+  engine/apps/coroq-engine/src/hooks/bone_numbers.rs
+  engine/apps/coroq-engine/src/hooks/last_collection.rs
+  engine/apps/coroq-engine/src/hooks/marked_last.rs
+      the places where the title can stop were found by Mandy (GPL-3.0-or-later); the
+      corrections are our own
+  engine/crates/coroq-gpu/src/host/compute_queue/deferred_record/first_bind.rs
+      that first uses share a lock by shader is an idea of Mandy and VODKA Continued
+      (GPL-3.0-or-later)
+  engine/crates/coroq-gpu/src/pipeline/host/record_ends.rs
+      the idea is ZakME's, first written by gamingwithhomie for LarpCity (#1150), through
+      VODKA Continued (GPL-3.0-or-later); no code is taken
   engine/apps/coroq-engine/src/hooks/rain.rs
       the rain fix of Enlil as rebased by kGierek (GPL-3.0-or-later), based on
       Larp-Universal-Rain-Fix by KetcappDev (MIT, see licenses/)
+  engine/apps/coroq-engine/src/hooks/save_wait.rs
+  engine/apps/coroq-engine/src/hooks/save_wait/tests.rs
+      larp-more-better v0.9.0 (GPL-3.0-or-later): the finding that the title counts
+      this wait in images, where it does so, and the cases to test
+  engine/apps/coroq-engine/src/hooks/step_lock.rs
+  engine/apps/coroq-engine/src/hooks/step_lock/ (every file)
+      Tequila by recompdev, commits 41e52f4f and 5dcf377f (GPL-3.0-or-later): the
+      finding that a step can keep its node's lock, the three places where the title
+      asks and the seven where it sleeps, and that such a lock is to be given back;
+      the code is our own
   engine/apps/coroq-engine/src/hooks/weather/schedule.rs
       larp-weather-fix by sov87, commit 4a675df (GPL-3.0-or-later), with the later
       changes of larp-more-better v0.7.0 (GPL-3.0-or-later)
+  engine/crates/coroq-gpu/src/memory/heaps.rs
+      that memory is not given back below normal priority comes from J-BOX by JohnPort,
+      commit 86cd817 (GPL-3.0-or-later); no code is taken
+  engine/crates/coroq-gpu/src/platform/own_threads.rs
+      Tequila by recompdev, commit 633334d0 by mayathaim-hue (GPL-3.0-or-later): the
+      threads of the process asked of Windows one after the other, the list begun again
+      when a thread ends meanwhile, and the test with threads that come and go
+  engine/crates/coroq-gpu/src/platform/processors/slower.rs
+      Tequila by recompdev, commit 891d8c8f by Ememas07 (GPL-3.0-or-later), on a report by
+      leighstappen: the finding that the driver's own compiles take the fast cores of an
+      Intel hybrid, the rule of four slower processors and the cases of its test
+  engine/crates/coroq-gpu/src/presentation/planes/filter.rs
+      the yellow reduction of VODKA by somacoder, pull request 3069
+      (GPL-3.0-or-later)
   engine/crates/coroq-gpu/src/presentation/upscale/raw_shadows.rs
       NEAT-Xbox-compatibility-layer v0.2.0 by clemthohere (GPL-3.0-or-later)
+  engine/crates/coroq-gpu/src/presentation/upscale/rr/beer.rs
+  engine/crates/coroq-gpu/src/presentation/upscale/rr/beer/ (every file)
+  engine/crates/coroq-gpu/src/submission/draw/beer.rs
+  engine/crates/coroq-shader/src/emit/rr_raw.rs
+  engine/crates/coroq-shader/src/emit/rr_raw_sites.rs
+      the raw reflections of Beer, by way of larp-more-better v0.8.1 and VIctory
+      Suspect v2.3.0, commit ec97ca6 (GPL-3.0-or-later); the very bright rays kept
+      bright come from Bionov, the title's own dither kept from luoshengjin; the
+      longer noise of engine/shaders/by-hand/f0c91b4d2578f5bf.compute.hlsl comes from
+      Bionov too (larp-more-better, pull request 552); the
+      edits of the title in engine/crates/coroq-game/src/hooks/reflections.rs are
+      Beer's too
   engine/crates/coroq-hle/src/modules/media/title_priority.rs
   engine/crates/coroq-hle/src/modules/media/title_priority_tests.rs
       Copyright (C) 2026 the OceanBay contributors (GPL-3.0-or-later); the way the
       priority of the audio threads is kept comes from Mandy 2.1.0 (GPL-3.0-or-later)
+  engine/crates/coroq-hle/src/settings/menu.rs
+  launcher/src/launcher/ShellControlExtras.cs
+      the key that turns DLSS 5 on and off while playing is an idea of wilsjo2; no code is
+      taken
+  engine/crates/coroq-loader/src/crash/pool_wait.rs
+      QFV by lewisdoesstuff, commit 64ae0a19 (GPL-3.0-or-later): where the title goes on
+      once a frame pool is there, at both ends, and the second look at a full one. QFV
+      says that the faults were found by EngineHook, LarpSandwich and the forks they
+      credit; the correction is our own
+  engine/crates/coroq-shader/src/emit/by_hash/exact_first_lane.rs
+      Darner, commit 637c992, by way of Tequila v0.8.0 by recompdev (GPL-3.0-or-later): the
+      finding that the title's sorting of the decals' tiles (0e90505eff274aa4) goes wrong in
+      waves of 32; the rule is our own, no code is taken
   engine/crates/coroq-loader/src/console_insn/thunk.rs
       VODKA v0.8.0 and larp-more-better v0.7.0 (GPL-3.0-or-later)
+  engine/crates/coroq-shader/src/emit/lower.rs
+      that a helper pixel of the burning ground goes through a list of its own is an idea
+      of Dagorhir (commit c2516b3), then of Rafx-Nvidia by FaelSemW (commit 5f88fac,
+      GPL-3.0); no code is taken
+  engine/shaders/replace/08e50a381bf0a55d.compute.hlsl
+  engine/shaders/replace/0fa0a1fcb90a8d21.compute.hlsl
+      Tequila by recompdev, commit d3dfe1d3 (GPL-3.0-or-later): the finding that these
+      programs read views that differ between lanes without saying so; the correction is
+      our own, no code is taken
+  engine/shaders/by-hand/34fb51b8a0312e82.compute.hlsl
+      the form that holds the light (HOLD): Beer by Foxhound 0.15.5
+      (GPL-3.0-or-later), its shaders/opt-in/34fb51b8a0312e82.compute.hlsl; how the
+      memory is counted, how soon a brighter light is seen, all of the memory
+      forgotten once a light has changed, and what stands still told from what
+      goes by are changes of our own
+
+
+Data made by others
+===================
+
+The file below is read as data. It is not covered by the licence of Coroq.
+
+  dlssg_for_sm86                  https://github.com/sdli1995/dlssg_for_sm86
+                                  native/dlss-int8/kernels.bin: compute kernels in INT8 and their weights, by
+                                  sdli1995, from release 0.4.3; derived from NVIDIA's DLSS, see
+                                  licenses/DLSS-INT8-NOTICE.md
 
 
 Inspired by
@@ -350,6 +539,7 @@ code from them remains in Coroq.
   deVIant                         https://git.gtahub.st/DanShag/deVIant
   Dolphin                         https://github.com/dolphin-emu/dolphin
   Eden                            https://github.com/eden-emulator/mirror
+  J-BOX                           https://gitlab.com/j-group9013850/J-BOX
   RPCS3                           https://github.com/RPCS3/rpcs3
   Ryujinx                         https://git.ryujinx.app/ryubing/ryujinx
   shadPS4                         https://github.com/shadps4-emu/shadPS4
@@ -367,7 +557,11 @@ code from them remains in Coroq.
   port-gellhorn                   https://github.com/luannzin/port-gellhorn
   victory-rx580                   https://git.gtahub.st/github/bymsec--victory-rx580
   VIctory-xmem                    https://github.com/lobomfz/VIctory-xmem
-  VIctory Suspect                 https://github.com/DKSus17/Suspect
+  dualsense-companion             https://github.com/vingt-2/dualsense-companion
+  dualsense-ps5-parity            https://github.com/Chris346logo/dualsense-ps5-parity
+  DS5_Bridge                      https://github.com/SundayMoments/DS5_Bridge
+  DS5Dongle                       https://github.com/awalol/DS5Dongle
+  SAxense                         https://github.com/egormanga/SAxense
 
 
 Additional terms under GPL-3.0 section 7(e)
@@ -381,5 +575,6 @@ Third-party components
 
 Components embedded or shipped with Coroq under their own licences
 (SDL3, AMD FidelityFX, Intel XeSS, NVIDIA DLSS and Streamline, the D3D12
-Agility SDK, D3D12 Memory Allocator, mimalloc, fonts, icons and others) are
-listed in THIRD_PARTY.md, with their licence texts under licenses/.
+Agility SDK, D3D12 Memory Allocator, mimalloc, MFG Unlocker by dashdogy, fonts,
+icons and others) are listed in THIRD_PARTY.md, with their licence texts under
+licenses/.

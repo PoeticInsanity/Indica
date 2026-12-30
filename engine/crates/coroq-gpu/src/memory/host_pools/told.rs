@@ -26,12 +26,15 @@ pub(super) fn last(object: &ID3D12Pageable) -> Option<Priority> {
 }
 
 fn below(priority: Priority) -> Option<Priority> {
-    let normal = D3D12_RESIDENCY_PRIORITY_NORMAL;
-    match (priority.0 as u32).cmp(&(normal.0 as u32)) {
-        std::cmp::Ordering::Greater => Some(normal),
-        std::cmp::Ordering::Equal => Some(D3D12_RESIDENCY_PRIORITY_LOW),
-        std::cmp::Ordering::Less => None,
-    }
+    use crate::memory::card_budget::Level;
+    let own = priority.0 as u32;
+    let lower = match own {
+        _ if own > Level::Normal.priority() => Level::Normal,
+        _ if own == Level::Normal.priority() => Level::Low,
+        _ if priority == super::shown() => Level::Lower,
+        _ => return None,
+    };
+    Some(D3D12_RESIDENCY_PRIORITY(lower.priority() as i32))
 }
 
 #[derive(Default)]
@@ -114,6 +117,7 @@ mod tests {
     use std::collections::HashMap;
 
     use super::*;
+    use crate::memory::card_budget::{Kind, level_of};
 
     const HIGH: Priority = D3D12_RESIDENCY_PRIORITY_HIGH;
     const NORMAL: Priority = D3D12_RESIDENCY_PRIORITY_NORMAL;
@@ -129,7 +133,10 @@ mod tests {
         assert_eq!(below(D3D12_RESIDENCY_PRIORITY_MAXIMUM), Some(NORMAL));
         assert_eq!(below(middle()), Some(NORMAL));
         assert_eq!(below(NORMAL), Some(LOW));
-        assert_eq!(below(LOW), None);
+        let [shown, kept] = [Kind::StreamedLive, Kind::StreamedCold].map(|kind| level_of(kind, true).priority() as i32);
+        let lower = below(D3D12_RESIDENCY_PRIORITY(shown)).expect("the textures shown come back too").0;
+        assert!(lower < shown && lower >= kept, "a texture shown never goes under those kept aside");
+        assert_eq!(below(D3D12_RESIDENCY_PRIORITY(kept)), None);
         assert_eq!(below(D3D12_RESIDENCY_PRIORITY_MINIMUM), None);
     }
 
@@ -187,16 +194,8 @@ mod tests {
 
     #[test]
     fn a_heap_keeps_the_last_priority_it_was_given() {
-        use windows::Win32::Graphics::Direct3D::D3D_FEATURE_LEVEL_11_0;
-        use windows::Win32::Graphics::Dxgi::*;
 
-        let device = unsafe {
-            let factory: IDXGIFactory4 = CreateDXGIFactory2(DXGI_CREATE_FACTORY_FLAGS(0)).expect("factory");
-            let adapter: IDXGIAdapter = factory.EnumWarpAdapter().expect("WARP");
-            let mut device: Option<ID3D12Device> = None;
-            D3D12CreateDevice(&adapter, D3D_FEATURE_LEVEL_11_0, &mut device).expect("WARP device");
-            device.expect("WARP device")
-        };
+        let device = crate::host::software_device();
         let desc = D3D12_HEAP_DESC {
             SizeInBytes: 1 << 16,
             Properties: D3D12_HEAP_PROPERTIES { Type: D3D12_HEAP_TYPE_DEFAULT, ..Default::default() },

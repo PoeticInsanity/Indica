@@ -166,10 +166,10 @@ internal sealed partial class Shell {
             SmallCard(some,7957);
             Action<string,string> picture = (resolution,made2x) => {
                 var g = GraphicsSettings.Load(some.TitleHome(one));
-                g.Upscaler = "dlss"; g.DlssMode = "performance"; g.TextureDetail = 1; g.Resolution = resolution; g.FrameGeneration = made2x; OutputShapes.SetShape(g,"16:9");
+                g.Upscaler = "dlss"; g.DlssMode = "performance"; g.TextureDetail = 0; OutputShapes.ChooseResolution(g,resolution,null,null); g.FrameGeneration = made2x; OutputShapes.SetShape(g,"16:9");
                 g.Save(some.TitleHome(one),"launcher");
             };
-            picture("2560x1440","2x");
+            picture("3840x2160","2x");
             need(band(told) != null && band(over) == null,"one notice at a time");
             en.seriesXKept = true;
             need(band(over) == null,"Series X kept: told that it does not fit, with nothing that would make it fit");

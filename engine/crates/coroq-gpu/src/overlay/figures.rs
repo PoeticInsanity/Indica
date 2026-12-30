@@ -97,6 +97,10 @@ pub(super) fn base_in(font: &Font, style: Style, top: f32, line: f32) -> f32 {
 pub(super) const UNIT: Style = Style::Mono;
 const UNIT_TRACKING: f32 = 0.1;
 
+pub(super) fn caps_width(font: &Font, text: &str) -> f32 {
+    font.measure(UNIT, &text.to_uppercase(), UNIT_TRACKING * design::tokens::size::LABEL * font.scale)
+}
+
 pub(super) fn caps(out: &mut DrawList, font: &Font, x: f32, base: f32, text: &str, color: Rgba) -> f32 {
     let tracking = UNIT_TRACKING * design::tokens::size::LABEL * font.scale;
     out.text(font, UNIT, x, base, &text.to_uppercase(), color, tracking)

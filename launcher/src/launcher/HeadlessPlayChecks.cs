@@ -136,6 +136,8 @@ internal static class HeadlessPlayChecks {
 
             string titleGraphics = GraphicsSettings.PathIn(titleHome);
             var raceGraphics = GraphicsSettings.Load(titleHome);
+            MfgUnlocker.Set(raceGraphics,true);
+            DlssFgRtx2030.Set(raceGraphics,true);
             raceGraphics.SetSwitch(Fsr4Fallback.Field,Fsr4Fallback.Four);
             raceGraphics.Save(titleHome,"launcher");
             var g0 = prefs.library.Single();

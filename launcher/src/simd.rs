@@ -6,6 +6,9 @@ mod adapters;
 #[cfg(windows)]
 mod hardware;
 
+#[path = "simd_filter.rs"]
+mod simd_filter;
+
 #[cfg(target_arch = "x86_64")]
 #[path = "simd_half.rs"]
 mod simd_half;

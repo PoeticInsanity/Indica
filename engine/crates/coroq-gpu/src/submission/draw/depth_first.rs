@@ -63,7 +63,7 @@ impl Which {
     }
 }
 
-fn number(phase: &str) -> Option<u32> {
+pub(super) fn number(phase: &str) -> Option<u32> {
     phase.strip_prefix("phase ")?.split(':').next()?.parse().ok()
 }
 

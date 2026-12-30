@@ -98,3 +98,20 @@ fn a_finished_compute_program_without_lds_reads_declares_no_group_memory() {
     assert_ne!(kept, stripped);
     assert!(stripped.len() < kept.len());
 }
+
+#[test]
+fn a_program_is_optimised_again_once_its_group_memory_has_left() {
+    for passes in [super::ALL, super::ALL | super::FLOW] {
+        let mut s = compute(256);
+        let e = s.entry;
+        let lds = s.lds();
+        let lane = s.op(e, "waveGetLaneIndex", Attr::ReadOnly, s.t.i32, 111, &[]);
+        let p = s.m.element(e, lds, lane);
+        s.m.store(e, p, lane);
+        s.m.terminate(e, Term::Ret);
+        assert_eq!(s.m.strip_write_only_lds(s.lds_dwords), 0);
+        assert!(s.m.globals.is_empty());
+        s.m.optimise(passes);
+        s.m.write();
+    }
+}

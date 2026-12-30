@@ -1,5 +1,10 @@
+// Copyright (C) 2026 the Coroq contributors.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 use super::{Camera, Inputs};
 use crate::diag::turns::Turns;
+use crate::presentation::between::CameraStep;
+use std::array::from_fn;
 use std::sync::LazyLock;
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use std::time::{Duration, Instant};
@@ -38,6 +43,14 @@ fn mul(a: &M4, b: &M4) -> M4 {
 
 pub(crate) fn single(m: &M4) -> [[f32; 4]; 4] {
     m.map(|row| row.map(|v| v as f32))
+}
+
+fn placed(axes: [[f64; 3]; 3], at: [f64; 3]) -> [M4; 2] {
+    let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    let row = |[x, y, z]: [f64; 3], w: f64| [x, y, z, w];
+    let to_world = [row(axes[0], 0.0), row(axes[1], 0.0), row(axes[2], 0.0), row(at, 1.0)];
+    let from_world = from_fn(|n| if n < 3 { row(axes.map(|axis| axis[n]), 0.0) } else { row(axes.map(|axis| -dot(at, axis)), 1.0) });
+    [to_world, from_world]
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -111,7 +124,7 @@ impl View {
         )
     }
 
-    fn project(
+    pub(super) fn project(
         camera: &Camera,
         planes: [f32; 2],
         vertical: f32,
@@ -169,18 +182,7 @@ impl View {
             return None;
         }
         let (to_clip, from_clip) = perspective(near, far, fov, aspect, inverted)?;
-        let to_world = [
-            [right[0], right[1], right[2], 0.0],
-            [up[0], up[1], up[2], 0.0],
-            [back[0], back[1], back[2], 0.0],
-            [at[0], at[1], at[2], 1.0],
-        ];
-        let from_world = [
-            [right[0], up[0], back[0], 0.0],
-            [right[1], up[1], back[1], 0.0],
-            [right[2], up[2], back[2], 0.0],
-            [-dot(at, right), -dot(at, up), -dot(at, back), 1.0],
-        ];
+        let [to_world, from_world] = placed([right, up, back], at);
         if guarded
             && ![from_world, to_clip, from_clip]
                 .iter()
@@ -200,6 +202,26 @@ impl View {
             fov: fov as f32,
             aspect: aspect as f32,
         })
+    }
+
+    pub(crate) fn after(&self, step: &CameraStep) -> View {
+        let [right, up, back, at] = self.to_world.map(|[x, y, z, _]| [x, y, z]);
+        let turned = |axis: [f64; 3]| step.turned.map(|row| row[0] * axis[0] + row[1] * axis[1] + row[2] * axis[2]);
+        let [to_world, from_world] = placed([right, up, back].map(turned), from_fn(|n| at[n] + step.by[n]));
+        View { to_world, from_world, ..self.through(step.zoom) }
+    }
+
+    fn through(&self, zoom: [f64; 2]) -> View {
+        let mut seen = *self;
+        if zoom == [1.0; 2] {
+            return seen;
+        }
+        for (n, by) in zoom.into_iter().enumerate() {
+            seen.to_clip[n][n] *= by;
+            seen.from_clip[n][n] /= by;
+        }
+        let [across, down] = [0, 1].map(|n| seen.to_clip[n][n]);
+        View { fov: (2.0 * down.recip().atan()) as f32, aspect: (down / across) as f32, ..seen }
     }
 
     pub(super) fn motion(&self, before: Option<View>, reset: bool) -> Option<Motion> {
@@ -312,6 +334,10 @@ impl Sample {
         Sample { generation, view, extents, depth_inverted, vectors_jittered, at, usual: None }
     }
 
+    pub(super) fn seen_from(self, view: View) -> Self {
+        Sample { view, ..self }
+    }
+
     pub(super) fn timed(mut self, previous: Option<Self>) -> Self {
         self.usual = previous.and_then(|old| {
             let mut usual = old.usual;
@@ -413,7 +439,7 @@ pub(super) fn breaks_line() {
 
 #[cfg(test)]
 mod tests {
-    use super::{Camera, History, Reset, Sample, View};
+    use super::{Camera, CameraStep, History, M4, Reset, Sample, View};
     use std::time::{Duration, Instant};
 
     fn view(yaw: f32, x: f32, fov: f32) -> View {
@@ -426,6 +452,26 @@ mod tests {
             aspect: 16.0 / 9.0,
         };
         View::project(&camera, [0.2, 900.0], fov.to_radians(), true, true).unwrap()
+    }
+
+    #[test]
+    fn a_view_after_a_step_is_the_one_the_camera_has_there() {
+        let (sin, cos) = 5f64.to_radians().sin_cos();
+        let turned = [[cos, 0.0, sin], [0.0, 1.0, 0.0], [-sin, 0.0, cos]];
+        let step = CameraStep { by: [0.5, 0.0, 0.0], turned, ..CameraStep::NONE };
+        let (was, there) = (view(20.0, 40.0, 60.0), view(25.0, 40.5, 60.0));
+        let near = |a: M4, b: M4| a.iter().flatten().zip(b.iter().flatten()).all(|(a, b)| (a - b).abs() < 1e-5);
+        let after = was.after(&step);
+        assert!(near(after.to_world, there.to_world), "{:?} {:?}", after.to_world, there.to_world);
+        assert!(near(after.from_world, there.from_world), "{:?} {:?}", after.from_world, there.from_world);
+        assert!(near(after.to_clip, there.to_clip) && near(was.after(&CameraStep::NONE).from_world, was.from_world));
+        assert!(!near(was.to_world, there.to_world));
+
+        let closer = view(25.0, 40.5, 58.0);
+        let zoom = [30.0_f64.to_radians().tan() / 29.0_f64.to_radians().tan(); 2];
+        let after = was.after(&CameraStep { zoom, ..step });
+        assert!(near(after.to_world, closer.to_world) && near(after.to_clip, closer.to_clip) && near(after.from_clip, closer.from_clip));
+        assert!((after.fov - closer.fov).abs() < 1e-6 && (after.aspect - closer.aspect).abs() < 1e-6);
     }
 
     #[test]

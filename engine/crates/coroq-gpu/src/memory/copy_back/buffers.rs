@@ -171,6 +171,8 @@ pub(crate) struct Kept {
     data: usize,
     size: u64,
     footprint: D3D12_PLACED_SUBRESOURCE_FOOTPRINT,
+    rows: u32,
+    row_bytes: u64,
     in_air: Mutex<VecDeque<u64>>,
     ran_sent: AtomicU64,
     #[cfg(feature = "diagnostics")]
@@ -325,11 +327,15 @@ pub fn texture_buffer(resource: usize, case: Case) -> Result<usize, &'static str
         add(AGAIN, 1);
         return Ok(k.data);
     }
-    let made = make_kept(resource, case);
-    if made.is_err() {
+    make_kept(resource, case).or_else(|why| {
         add(REFUSED, 1);
-    }
-    made
+        refused(why)
+    })
+}
+
+fn refused(why: &'static str) -> Result<usize, &'static str> {
+    crate::host::ends_if_the_card_is_gone(format_args!("a texture was read back ({why})"));
+    Err(why)
 }
 
 fn make_kept(resource: usize, case: Case) -> Result<usize, &'static str> {
@@ -364,6 +370,7 @@ fn make_kept(resource: usize, case: Case) -> Result<usize, &'static str> {
     }
     let mut footprint = D3D12_PLACED_SUBRESOURCE_FOOTPRINT::default();
     let mut rows = 0u32;
+    let mut row_bytes = 0u64;
     let mut total = 0u64;
     unsafe {
         host.device.GetCopyableFootprints(
@@ -373,7 +380,7 @@ fn make_kept(resource: usize, case: Case) -> Result<usize, &'static str> {
             0,
             Some(&raw mut footprint),
             Some(&raw mut rows),
-            None,
+            Some(&raw mut row_bytes),
             Some(&raw mut total),
         )
     };
@@ -408,6 +415,8 @@ fn make_kept(resource: usize, case: Case) -> Result<usize, &'static str> {
         data: block.data,
         size: block.size,
         footprint,
+        rows,
+        row_bytes,
         in_air: Mutex::default(),
         ran_sent: AtomicU64::new(0),
         #[cfg(feature = "diagnostics")]
@@ -488,13 +497,57 @@ pub(super) fn written(runs: &[&HostList]) -> Vec<(Arc<Kept>, Arc<HostTexture>)> 
     for_cut_parts(runs, work)
 }
 
-pub(super) fn record(list: &ID3D12GraphicsCommandList, work: &[(Arc<Kept>, Arc<HostTexture>)]) {
-    for (k, copy) in work {
+const RUNS_AT_MOST: u64 = 1_024;
+
+#[derive(Clone, Copy)]
+pub(super) struct Lines<'a> {
+    pub(super) buffer: &'a ID3D12Resource,
+    pub(super) offset: u64,
+    pitch: u64,
+    row: u64,
+    rows: u64,
+}
+
+impl Lines<'_> {
+    pub(super) fn bytes(&self) -> u64 {
+        self.pitch * (self.rows - 1) + self.row
+    }
+
+    pub(super) fn runs(&self) -> impl Iterator<Item = [u64; 2]> {
+        let whole = self.row == self.pitch;
+        let (runs, step, bytes) = if whole { (1, 0, self.pitch * self.rows) } else { (self.rows, self.pitch, self.row) };
+        (0..runs).map(move |run| [run * step, bytes])
+    }
+}
+
+impl Kept {
+    pub(super) fn lines(&self) -> Option<Lines<'_>> {
+        let rows = u64::from(self.rows) * u64::from(self.footprint.Footprint.Depth.max(1));
+        let pitch = u64::from(self.footprint.Footprint.RowPitch);
+        let fits = rows > 0 && self.row_bytes > 0 && self.row_bytes <= pitch;
+        (fits && (self.row_bytes == pitch || rows <= RUNS_AT_MOST)).then_some(Lines {
+            buffer: &self.buffer,
+            offset: self.footprint.Offset,
+            pitch,
+            row: self.row_bytes,
+            rows,
+        })
+    }
+}
+
+pub(super) fn record(
+    list: &ID3D12GraphicsCommandList,
+    work: &[(Arc<Kept>, Arc<HostTexture>)],
+    beside: Option<(&ID3D12Resource, &[u64])>,
+) {
+    for (n, (k, copy)) in work.iter().enumerate() {
+        let (buffer, offset) = beside.map_or((&k.buffer, k.footprint.Offset), |(stage, at)| (stage, at[n]));
+        let footprint = D3D12_PLACED_SUBRESOURCE_FOOTPRINT { Offset: offset, ..k.footprint };
         unsafe {
             let dst = D3D12_TEXTURE_COPY_LOCATION {
-                pResource: std::mem::transmute_copy(&k.buffer),
+                pResource: std::mem::transmute_copy(buffer),
                 Type: D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT,
-                Anonymous: D3D12_TEXTURE_COPY_LOCATION_0 { PlacedFootprint: k.footprint },
+                Anonymous: D3D12_TEXTURE_COPY_LOCATION_0 { PlacedFootprint: footprint },
             };
             let src = D3D12_TEXTURE_COPY_LOCATION {
                 pResource: std::mem::transmute_copy(&copy.texture),
@@ -588,7 +641,9 @@ pub fn item_block(
         once!(pitch, host = footprint.Footprint.RowPitch, "a readback item's row pitch is not one the host's copy can write: its block's rows are at the host's");
     }
     let bytes = u64::from(footprint.Footprint.RowPitch) * u64::from(rows) * u64::from(footprint.Footprint.Depth.max(1));
-    let block = Block::make(bytes.max(u64::from(size))).ok_or("no read-back buffer")?;
+    let Some(block) = Block::make(bytes.max(u64::from(size))) else {
+        return refused("no read-back buffer");
+    };
     let data = block.data;
     add(MADE_BY + Case::Item as usize, 1);
     add(MADE_BYTES_BY + Case::Item as usize, block.size);

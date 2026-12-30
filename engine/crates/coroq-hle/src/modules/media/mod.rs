@@ -14,6 +14,7 @@ mod offload;
 mod output_watch;
 mod outputs;
 pub(super) mod priority;
+pub mod quiet_exit;
 mod realtime;
 mod realtime_host;
 mod resident;

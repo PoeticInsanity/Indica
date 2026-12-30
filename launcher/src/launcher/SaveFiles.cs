@@ -594,14 +594,30 @@ internal static class SaveFiles {
             }
         }
     }
+    internal static void Say(string line) { if (Diagnostics.Enabled) Diagnostics.LauncherLog(LogFiles.Folder,line); }
     static void MoveAside(string old,string away) {
-        try { Directory.Move(old,away); }
+        try { Files.MoveFolder(old,away,Updater.JournalTries); }
         catch (IOException) {
             foreach (string file in Directory.GetFiles(old,"*",SearchOption.AllDirectories)) using (new FileStream(file,FileMode.Open,FileAccess.Read,FileShare.None)) {}
             throw;
         }
     }
-    internal static void Apply(SaveImport plan,string data,string history,string build,Preferences prefs,Func<bool> held) {
+    internal static Action<string> ApplyStep;
+    static void Step(string name) { var action = ApplyStep; if (action != null) action(name); }
+    static void Remember(string folder,string active,List<string> created) {
+        string full = Files.Full(folder);
+        while (!String.IsNullOrEmpty(full) && Files.Within(full,active) && !Files.Names.Equals(full,active) && !Directory.Exists(full)) {
+            created.Add(full);
+            string parent = Path.GetDirectoryName(full);
+            if (parent == null || Files.Names.Equals(parent,full)) break;
+            full = parent;
+        }
+    }
+    sealed class MoveRecord {
+        internal bool Folder;
+        internal string From, To;
+    }
+    internal static void Apply(SaveImport plan,string data,string history,string build,Preferences prefs,Func<bool> held,Action<string> say = null) {
         if (held()) throw new Problem("savesHeld");
         Files.SafeRoot(data);
         string active = Files.Full(data);
@@ -610,7 +626,8 @@ internal static class SaveFiles {
         if (Directory.Exists(data) && Directory.EnumerateFileSystemEntries(data).Any()) Archives.Write(data,history,build,"beforeImport",null);
         Directory.CreateDirectory(data);
         string stage = Files.Unique(Path.GetDirectoryName(active)) + ".import", aside = Path.Combine(stage,"aside");
-        var moves = new List<KeyValuePair<string,string>>();
+        var moves = new List<MoveRecord>();
+        var createdDirs = new List<string>();
         bool restored = true;
         Directory.CreateDirectory(aside);
         try {
@@ -624,36 +641,61 @@ internal static class SaveFiles {
                 Check(copy);
                 Date(version,slot.When);
             }
+            for (int i = 0; i < plan.Storage.Count; i++)
+                Copy(plan.Storage[i].Key,Path.Combine(stage,"storage-" + i.ToString(CultureInfo.InvariantCulture)),ImportLimit);
             try {
                 for (int i = 0; i < plan.Slots.Count; i++) {
                     var slot = plan.Slots[i].Key; string target = plan.Slots[i].Value, root = Path.GetDirectoryName(target);
                     if (FolderPath.Enabled) Files.NoLinks(root);
+                    Remember(root,active,createdDirs);
                     Directory.CreateDirectory(root); Files.NoLinks(root);
                     foreach (var old in new[]{target,Path.Combine(root,FileName(slot.Name))}) {
                         if (!Directory.Exists(old) || old != target && !IsOlder(old)) continue;
                         string away = Path.Combine(aside,moves.Count.ToString(CultureInfo.InvariantCulture));
-                        MoveAside(old,away); moves.Add(new KeyValuePair<string,string>(old,away));
+                        Files.MoveFolder(old,away,Updater.JournalTries);
+                        moves.Add(new MoveRecord { Folder = true, From = old, To = away });
+                        if (held()) throw new Problem("savesHeld");
                     }
-                    Directory.Move(Path.Combine(stage,i.ToString(CultureInfo.InvariantCulture)),target);
-                    moves.Add(new KeyValuePair<string,string>(Path.Combine(stage,i.ToString(CultureInfo.InvariantCulture)),target));
+                    string stagedSlot = Path.Combine(stage,i.ToString(CultureInfo.InvariantCulture));
+                    Files.MoveFolder(stagedSlot,target,Updater.JournalTries);
+                    moves.Add(new MoveRecord { Folder = true, From = stagedSlot, To = target });
+                }
+                Step("afterSlots");
+                for (int i = 0; i < plan.Storage.Count; i++) {
+                    string dest = plan.Storage[i].Value, folder = Path.GetDirectoryName(dest);
+                    if (FolderPath.Enabled) Files.NoLinks(folder);
+                    Remember(folder,active,createdDirs);
+                    Directory.CreateDirectory(folder); Files.NoLinks(folder);
+                    if (Directory.Exists(dest)) throw new IOException("storage target is a folder");
+                    if (File.Exists(dest)) {
+                        string backup = Path.Combine(aside,moves.Count.ToString(CultureInfo.InvariantCulture));
+                        File.Move(dest,backup);
+                        moves.Add(new MoveRecord { Folder = false, From = dest, To = backup });
+                    }
+                    string stagedFile = Path.Combine(stage,"storage-" + i.ToString(CultureInfo.InvariantCulture));
+                    File.Move(stagedFile,dest);
+                    moves.Add(new MoveRecord { Folder = false, From = stagedFile, To = dest });
+                    Step("afterStorage");
                 }
             } catch {
                 for (int k = moves.Count - 1; k >= 0; k--) {
-                    try { Directory.Move(moves[k].Value,moves[k].Key); }
-                    catch (Exception e) { if (!(e is IOException || e is UnauthorizedAccessException)) throw; restored = false; }
+                    try {
+                        if (moves[k].Folder) Files.MoveFolder(moves[k].To,moves[k].From,Updater.JournalTries);
+                        else File.Move(moves[k].To,moves[k].From);
+                    } catch (Exception e) {
+                        if (!(e is IOException || e is UnauthorizedAccessException)) throw;
+                        restored = false;
+                    }
+                }
+                foreach (string dir in createdDirs.OrderByDescending(d => d.Length)) {
+                    try { if (Directory.Exists(dir) && !Directory.EnumerateFileSystemEntries(dir).Any()) Directory.Delete(dir); }
+                    catch (Exception e) { if (!(e is IOException || e is UnauthorizedAccessException)) throw; }
                 }
                 throw;
             }
-            foreach (var file in plan.Storage) {
-                string folder = Path.GetDirectoryName(file.Value);
-                if (FolderPath.Enabled) Files.NoLinks(folder);
-                Directory.CreateDirectory(folder); Files.NoLinks(folder);
-                string temp = Files.Unique(folder);
-                try { Copy(file.Key,temp,ImportLimit); Files.Publish(temp,file.Value); }
-                finally { if (File.Exists(temp)) File.Delete(temp); }
-            }
         } finally {
             if (restored) try { Files.RemoveTree(stage); } catch (Exception e) { if (!(e is IOException || e is UnauthorizedAccessException)) throw; }
+            else (say ?? Say)("Saves: putting those an import had replaced back in " + data + " failed; they are kept in " + aside);
         }
         Archives.Prune(history,prefs);
     }

@@ -26,6 +26,10 @@ internal static class AdapterSettings {
             Math.Abs((gpu.vram >> 20) - (int)card.Get("video_memory_mb")) <= 1024;
     }
 
+    internal static bool Lacks(Gpu gpu,Dictionary<string,object> caps,string feature) {
+        return Matches(gpu,caps) && Object.Equals(((Dictionary<string,object>)caps["card"]).Get(feature),false);
+    }
+
     internal static bool Reflex(Gpu gpu,Dictionary<string,object> caps) {
         var card = caps.Get("card") as Dictionary<string,object>;
         return gpu != null && gpu.Nvidia && !Object.Equals(card.Get("reflex_available"),false);
@@ -72,5 +76,6 @@ internal sealed partial class Shell {
     }
 
     string BudgetText(int mib) { return AdapterSettings.Size(mib,M); }
+    string StreamRaised(int chosen) { return T("streamRaised",BudgetText(Tuning.Floored(chosen,"series-s")),BudgetText(chosen)); }
 }
 }

@@ -31,7 +31,9 @@ internal static class PresetInUse {
         var p = name == null ? null : Presets.Find(Presets.List(home),name);
         bool taken = p != null && g.Exists && g.Field(GraphicsPresets.Record) == null;
         if (taken) {
-            GraphicsPresets.Keep(GraphicsPresets.OwnOf(Presets.Save(home,p.Name,g.Written(),now)),g);
+            var held = g.Written();
+            if (!p.Settings.ContainsKey(MfgUnlocker.Field)) held.Remove(MfgUnlocker.Field);
+            GraphicsPresets.Keep(GraphicsPresets.OwnOf(Presets.Save(home,p.Name,held,now)),g);
             g.Save(settings,"launcher");
         }
         foreach (string old in new[]{FileName,PreviousName}) File.Delete(Path.Combine(settings,old));

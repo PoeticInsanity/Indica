@@ -4,6 +4,10 @@ pub(crate) fn strict_kind(kind: u32) -> bool {
     matches!(kind, 3..=7 | 17..=19)
 }
 
+pub(crate) fn target_kind(kind: u32) -> bool {
+    kind == 16
+}
+
 fn unless_zero(on: &std::sync::OnceLock<bool>, switch: &str) -> bool {
     *on.get_or_init(|| std::env::var_os(switch).is_none_or(|v| v.to_str().map(str::trim) != Some("0")))
 }
@@ -25,6 +29,10 @@ impl Module {
 
     pub fn set_strict_outputs(&mut self, ids: Vec<u32>) {
         self.strict_outputs = ids;
+    }
+
+    pub fn set_targets(&mut self, ids: Vec<u32>) {
+        self.targets = ids;
     }
 
     pub fn keep_exact(&mut self, v: V) {

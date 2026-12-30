@@ -3,8 +3,350 @@
   "version": 1,
   "product": "indica",
   "channel": "stable",
-  "generated": "2026-12-26T08:09:30Z",
+  "generated": "2026-12-30T12:00:00Z",
   "releases": [
+    {
+      "version": "0.4.0-rc.1",
+      "date": "2026-12-30",
+      "channel": "stable",
+      "highlights": {
+        "en": {
+          "title": "Indica 0.4.0 RC.1",
+          "items": [
+            "Public prerelease of Indica Classic on the complete Coroq 1.6.1 base, compared with stable 0.3.3 on 1.5.1; stable 0.3.3 and its update feed stay the default.",
+            "Indica Flow draws one more real frame between the game's frames, not frame generation; find it right above Frame generation in Graphics and F10.",
+            "Upstream graphics and controls: Sharp Ray Reconstruction reflections, Color filter, HDR look, Portable mode, .asi mods and DualSense options.",
+            "IndicaFX and CandyBody remain; F10 achievements and notices default on, with an embedded unlock chime once per confirmed live unlock.",
+            "Fresh-game unlock timing is fixed, existing saves keep quiet sync, and the frozen optimized engine and watch bytes are unchanged."
+          ]
+        },
+        "fr": {
+          "title": "Indica 0.4.0 RC.1",
+          "items": [
+            "Préversion publique d’Indica Classic sur la base complète Coroq 1.6.1, face à la version stable 0.3.3 sur 1.5.1 ; la stable 0.3.3 et son flux de mise à jour restent la référence.",
+            "Indica Flow dessine une vraie image de plus entre deux images du jeu, pas de la génération d’images ; il se trouve juste au-dessus de Génération d’images dans Graphismes et F10.",
+            "Graphismes et commandes amont : réflexions Ray Reconstruction nettes, filtre de couleur, rendu HDR, mode portable, mods .asi et options DualSense.",
+            "IndicaFX et CandyBody restent présents ; les succès et avis F10 sont actifs par défaut, avec un son de déblocage intégré une fois par déblocage en direct confirmé.",
+            "Le calendrier de déblocage en nouvelle partie est corrigé, les sauvegardes existantes gardent la synchronisation calme, et les octets du moteur et du watch optimisés figés sont inchangés."
+          ]
+        },
+        "es": {
+          "title": "Indica 0.4.0 RC.1",
+          "items": [
+            "Prepublicación pública de Indica Classic sobre la base completa Coroq 1.6.1, frente a la estable 0.3.3 en 1.5.1; la estable 0.3.3 y su canal de actualización siguen siendo la opción predeterminada.",
+            "Indica Flow dibuja un fotograma real más entre dos del juego, no es generación de fotogramas; está justo encima de Generación de fotogramas en Gráficos y F10.",
+            "Gráficos y controles heredados: reflexiones nítidas de Ray Reconstruction, filtro de color, aspecto HDR, modo portátil, mods .asi y opciones de DualSense.",
+            "IndicaFX y CandyBody siguen presentes; los logros y avisos de F10 están activos por defecto, con un timbre de desbloqueo integrado una vez por desbloqueo en vivo verificado.",
+            "Se corrige el momento del desbloqueo en partida nueva, las partidas guardadas conservan la sincronización silenciosa y los bytes del motor y watch optimizados congelados no cambian."
+          ]
+        },
+        "de": {
+          "title": "Indica 0.4.0 RC.1",
+          "items": [
+            "Öffentliche Vorabversion von Indica Classic auf der vollständigen Coroq-1.6.1-Basis, im Vergleich zur stabilen 0.3.3 auf 1.5.1; die stabile 0.3.3 und ihr Update-Feed bleiben Standard.",
+            "Indica Flow zeichnet ein echtes Bild mehr zwischen zwei Bildern des Spiels, keine Frame-Erzeugung; zu finden direkt über Frame-Erzeugung unter Grafik und in F10.",
+            "Übernommene Grafik und Steuerung: scharfe Ray-Reconstruction-Reflexionen, Farbfilter, HDR-Look, portabler Modus, .asi-Mods und DualSense-Optionen.",
+            "IndicaFX und CandyBody bleiben; F10-Erfolge und Hinweise sind standardmäßig an, mit eingebettetem Freischalt-Ton einmal pro bestätigter Live-Freischaltung.",
+            "Das Timing für Freischaltungen in neuen Spielen ist korrigiert, bestehende Spielstände behalten die stille Abgleichphase, und die eingefrorenen optimierten Engine- und Watch-Bytes bleiben unverändert."
+          ]
+        },
+        "it": {
+          "title": "Indica 0.4.0 RC.1",
+          "items": [
+            "Pre-release pubblica di Indica Classic sulla base completa Coroq 1.6.1, rispetto alla stabile 0.3.3 su 1.5.1; la stabile 0.3.3 e il suo canale di aggiornamento restano il valore predefinito.",
+            "Indica Flow disegna un frame reale in più tra due frame del gioco, non è generazione di frame; si trova subito sopra Generazione di frame in Grafica e in F10.",
+            "Grafica e comandi ereditati: riflessi nitidi Ray Reconstruction, filtro colore, aspetto HDR, modalità portatile, mod .asi e opzioni DualSense.",
+            "IndicaFX e CandyBody restano; obiettivi e avvisi F10 sono attivi per impostazione predefinita, con un suono di sblocco incorporato una volta per ogni sblocco live confermato.",
+            "Corretto il momento dello sblocco in nuova partita, i salvataggi esistenti mantengono la sincronizzazione silenziosa e i byte di motore e watch ottimizzati congelati restano invariati."
+          ]
+        },
+        "pt-BR": {
+          "title": "Indica 0.4.0 RC.1",
+          "items": [
+            "Pré-lançamento público do Indica Classic na base completa Coroq 1.6.1, comparado à estável 0.3.3 em 1.5.1; a estável 0.3.3 e seu feed de atualização continuam como padrão.",
+            "O Indica Flow desenha um quadro real a mais entre dois quadros do jogo, não é geração de quadros; fica logo acima de Geração de quadros em Gráficos e no F10.",
+            "Gráficos e controles herdados: reflexos nítidos do Ray Reconstruction, filtro de cor, visual HDR, modo portátil, mods .asi e opções do DualSense.",
+            "IndicaFX e CandyBody continuam; conquistas e avisos do F10 ficam ativos por padrão, com um som de desbloqueio embutido uma vez por desbloqueio ao vivo verificado.",
+            "O momento do desbloqueio em jogo novo foi corrigido, os saves existentes mantêm a sincronização silenciosa e os bytes congelados do motor e do watch otimizados não mudam."
+          ]
+        },
+        "ru": {
+          "title": "Indica 0.4.0 RC.1",
+          "items": [
+            "Публичная предварительная версия Indica Classic на полной базе Coroq 1.6.1, по сравнению со стабильной 0.3.3 на 1.5.1; стабильная 0.3.3 и её канал обновлений остаются стандартом.",
+            "Indica Flow рисует ещё один настоящий кадр между кадрами игры, это не генерация кадров; находится прямо над «Генерацией кадров» в разделе «Графика» и в F10.",
+            "Из вышестоящей базы: резкие отражения Ray Reconstruction, цветовой фильтр, режим HDR, портативный режим, моды .asi и параметры DualSense.",
+            "IndicaFX и CandyBody сохранены; достижения и уведомления F10 включены по умолчанию, со встроенным звуком разблокировки один раз за подтверждённое живое достижение.",
+            "Исправлен момент разблокировки в новой игре, существующие сохранения сохраняют тихое ожидание, а замороженные оптимизированные байты движка и watch не изменены."
+          ]
+        },
+        "pl": {
+          "title": "Indica 0.4.0 RC.1",
+          "items": [
+            "Publiczna wersja przedpremierowa Indica Classic na pełnej bazie Coroq 1.6.1, wobec stabilnej 0.3.3 na 1.5.1; stabilna 0.3.3 i jej kanał aktualizacji pozostają domyślne.",
+            "Indica Flow rysuje jedną dodatkową prawdziwą klatkę między klatkami gry, to nie generowanie klatek; znajduje się tuż nad Generowaniem klatek w Grafice i w F10.",
+            "Grafika i sterowanie z bazowej wersji: ostre odbicia Ray Reconstruction, filtr koloru, wygląd HDR, tryb przenośny, mody .asi i opcje DualSense.",
+            "IndicaFX i CandyBody pozostają; osiągnięcia i powiadomienia F10 są domyślnie włączone, z wbudowanym dźwiękiem odblokowania raz na potwierdzone osiągnięcie na żywo.",
+            "Naprawiono moment odblokowania w nowej grze, istniejące zapisy zachowują ciche oczekiwanie, a zamrożone zoptymalizowane bajty silnika i watch pozostają bez zmian."
+          ]
+        },
+        "zh-CN": {
+          "title": "Indica 0.4.0 RC.1",
+          "items": [
+            "Indica Classic 在完整 Coroq 1.6.1 基础上的公开预发布版，对比基于 1.5.1 的稳定版 0.3.3；稳定版 0.3.3 及其更新源仍为默认。",
+            "Indica Flow 在游戏画面之间多绘制一个真实帧，并非帧生成；位于图形设置的帧生成正上方以及 F10 中。",
+            "继承的上游图形与控制：锐利 Ray Reconstruction 反射、色彩滤镜、HDR 外观、便携模式、.asi 模组和 DualSense 选项。",
+            "保留 IndicaFX 和 CandyBody；F10 成就与通知默认开启，每次确认的实时解锁播放一次内嵌解锁音效。",
+            "修复新游戏解锁时机，现有存档保留静默同步，冻结的优化引擎和 watch 字节保持不变。"
+          ]
+        }
+      },
+      "notes": {
+        "en": {
+          "new": [
+            "Indica Classic 0.4.0 RC1 is a public prerelease on Coroq 1.6.1; Indica 0.3.3 remains the current stable release and the default update feed.",
+            "Indica Flow offers Auto, On or Off right above Frame generation in the launcher and F10; F10 and F9 explain when it rests or pauses.",
+            "Upstream 1.6.0 and 1.6.1 add HDR look, Color filter, Sharp Ray Reconstruction reflections, XeSS frame generation up to x4, Lighter DLSS, MFG Unlocker 1.8.1, Portable mode and .asi mods.",
+            "F10 achievements and notices default on for RC builds; COROQ_LAUNCHER_ACHIEVEMENTS=0 or saved switches still opt out.",
+            "The supplied unlock MP3 is embedded unchanged in coroq-desktop.exe and plays once per confirmed live unlock; no licence is claimed for it.",
+            "External TrueKeys stays external; Leonida Motels and Homestead stay download-only, off by default and never bundled."
+          ],
+          "improved": [
+            "A genuine new game seeds achievements and skips the 60-second quiet catch-up; existing, imported and unknown saves keep quiet sync.",
+            "The embedded chime is launcher-side, respects achievement and notice opt-outs, and stays silent for duplicates, stale sessions and failed writes.",
+            "Launcher, CLI, documentation, changelog and package metadata report 0.4.0 RC.1; the verified optimized engine and watch bytes are unchanged.",
+            "The former movement bridge and its external script loader are removed; CandyBody, IndicaFX, Indica and Modern layouts, six presets and launcher branding remain."
+          ],
+          "fixed": [
+            "Fresh-game suppression that left first live achievement unlocks undated or unnoticed for 60 seconds is fixed.",
+            "Upstream 1.6.1 repairs sky and ground squares with Dark screen edges off and restores the Heat haze switch; shaders prepare once more after the update.",
+            "Upstream 1.6.0 fixes include memory retained without Resizable BAR, several freeze and crash causes, and settings that had no effect now acting."
+          ],
+          "known": [
+            "Prerelease: no stability or performance claim; stable 0.3.3 remains current and no update feed carries RC1.",
+            "Engine and watch binaries keep internal 0.4.0-alpha.1 metadata while the launcher, CLI and package report 0.4.0-rc.1; Indica Flow and upstream 1.6.x known limits remain.",
+            "Unlock sound is launcher-side within about 0.5 seconds of the engine report and needs the launcher running; the MP3 redistribution terms are unverified.",
+            "No live gameplay, installer run, audio playback or update-feed validation is claimed; programs and installer carry no code certificate."
+          ]
+        },
+        "fr": {
+          "new": [
+            "Indica Classic 0.4.0 RC1 est une préversion publique sur Coroq 1.6.1 ; Indica 0.3.3 reste la version stable actuelle et le flux de mise à jour par défaut.",
+            "Indica Flow propose Auto, Activé ou Désactivé juste au-dessus de Génération d’images dans le lanceur et F10 ; F10 et F9 expliquent quand il s’arrête ou se met en pause.",
+            "La base amont 1.6.0 et 1.6.1 ajoute le rendu HDR, le filtre de couleur, les réflexions Ray Reconstruction nettes, la génération d’images XeSS jusqu’à ×4, DLSS allégé, MFG Unlocker 1.8.1, le mode portable et les mods .asi.",
+            "Les succès et avis F10 sont activés par défaut pour les versions RC ; COROQ_LAUNCHER_ACHIEVEMENTS=0 ou les interrupteurs enregistrés permettent toujours de désactiver.",
+            "Le MP3 de déblocage fourni est intégré inchangé dans coroq-desktop.exe et joue une fois par déblocage en direct confirmé ; aucune licence n’est revendiquée pour lui.",
+            "TrueKeys externe reste externe ; Leonida Motels et Homestead restent en téléchargement à l’activation, désactivés par défaut et jamais fournis."
+          ],
+          "improved": [
+            "Une vraie nouvelle partie amorce les succès et ignore la fenêtre calme de 60 secondes ; les sauvegardes existantes, importées ou inconnues gardent la synchronisation calme.",
+            "Le son intégré vient du lanceur, respecte les désactivations des succès et des avis, et reste silencieux pour les doublons, sessions obsolètes et écritures échouées.",
+            "Lanceur, CLI, documentation, changelog et métadonnées du paquet indiquent 0.4.0 RC.1 ; les octets vérifiés du moteur et du watch optimisés sont inchangés.",
+            "L’ancien pont de mouvement et son chargeur de scripts externe sont retirés ; CandyBody, IndicaFX, les dispositions Indica et Moderne, les six préréglages et l’identité du lanceur restent."
+          ],
+          "fixed": [
+            "La suppression en nouvelle partie qui laissait les premiers succès en direct sans date ni avis pendant 60 secondes est corrigée.",
+            "Les correctifs amont 1.6.1 suppriment les carrés du ciel et du sol avec Bords d’écran sombres désactivé et rétablissent l’interrupteur Brume de chaleur ; les shaders se préparent une nouvelle fois après la mise à jour.",
+            "Les correctifs amont 1.6.0 incluent la mémoire retenue sans Resizable BAR, plusieurs causes de gel et de plantage, et des réglages sans effet qui agissent désormais."
+          ],
+          "known": [
+            "Préversion : aucune garantie de stabilité ou de performance ; la stable 0.3.3 reste actuelle et aucun flux de mise à jour ne distribue RC1.",
+            "Les binaires du moteur et du watch gardent les métadonnées internes 0.4.0-alpha.1 tandis que le lanceur, la CLI et le paquet indiquent 0.4.0-rc.1 ; les limites connues d’Indica Flow et de la base amont 1.6.x restent.",
+            "Le son de déblocage vient du lanceur dans environ 0,5 seconde après le signal du moteur et exige que le lanceur reste actif ; les conditions de redistribution du MP3 ne sont pas vérifiées.",
+            "Aucune validation en jeu en direct, d’exécution de l’installateur, de sortie audio ou de flux de mise à jour n’est revendiquée ; programmes et installateur n’ont pas de certificat de code."
+          ]
+        },
+        "es": {
+          "new": [
+            "Indica Classic 0.4.0 RC1 es una prepublicación pública sobre Coroq 1.6.1; Indica 0.3.3 sigue siendo la versión estable actual y el canal de actualización predeterminado.",
+            "Indica Flow ofrece Auto, Activado o Desactivado justo encima de Generación de fotogramas en el lanzador y F10; F10 y F9 explican cuándo descansa o se pausa.",
+            "Lo heredado de 1.6.0 y 1.6.1 añade aspecto HDR, filtro de color, reflexiones nítidas de Ray Reconstruction, generación de fotogramas XeSS hasta ×4, DLSS más ligero, MFG Unlocker 1.8.1, modo portátil y mods .asi.",
+            "Los logros y avisos de F10 están activos por defecto en las compilaciones RC; COROQ_LAUNCHER_ACHIEVEMENTS=0 o los interruptores guardados siguen permitiendo desactivarlos.",
+            "El MP3 de desbloqueo suministrado está incrustado sin cambios en coroq-desktop.exe y suena una vez por desbloqueo en vivo verificado; no se reclama ninguna licencia para él.",
+            "TrueKeys externo sigue siendo externo; Leonida Motels y Homestead siguen siendo de descarga al activar, desactivados por defecto y nunca incluidos."
+          ],
+          "improved": [
+            "Una partida nueva genuina siembra los logros y omite la ventana silenciosa de 60 segundos; las partidas existentes, importadas y desconocidas conservan la sincronización silenciosa.",
+            "El timbre incrustado lo reproduce el lanzador, respeta las desactivaciones de logros y avisos y calla ante duplicados, sesiones obsoletas y escrituras fallidas.",
+            "Lanzador, CLI, documentación, registro de cambios y metadatos del paquete indican 0.4.0 RC.1; los bytes verificados del motor y watch optimizados no cambian.",
+            "Se eliminan el antiguo puente de movimiento y su cargador de scripts externo; CandyBody, IndicaFX, los diseños Indica y Moderno, los seis preajustes y la identidad del lanzador permanecen."
+          ],
+          "fixed": [
+            "Se corrige la supresión en partida nueva que dejaba los primeros logros en vivo sin fecha ni aviso durante 60 segundos.",
+            "Las correcciones heredadas de 1.6.1 eliminan cuadrados de cielo y suelo con Bordes oscuros de pantalla desactivado y restauran el interruptor Neblina térmica; los shaders se preparan otra vez tras la actualización.",
+            "Las correcciones heredadas de 1.6.0 incluyen la memoria retenida sin Resizable BAR, varias causas de congelaciones y cierres, y ajustes que antes no hacían nada y ahora actúan."
+          ],
+          "known": [
+            "Prepublicación: sin afirmaciones de estabilidad o rendimiento; la estable 0.3.3 sigue vigente y ningún canal de actualización distribuye RC1.",
+            "Los binarios del motor y watch conservan metadatos internos 0.4.0-alpha.1 mientras el lanzador, la CLI y el paquete indican 0.4.0-rc.1; siguen los límites conocidos de Indica Flow y de la base heredada 1.6.x.",
+            "El sonido de desbloqueo lo reproduce el lanzador unos 0,5 segundos después del aviso del motor y exige que el lanzador siga abierto; las condiciones de redistribución del MP3 no están verificadas.",
+            "No se reclama validación en juego en vivo, ejecución del instalador, salida de audio ni canal de actualización; programas e instalador no tienen certificado de código."
+          ]
+        },
+        "de": {
+          "new": [
+            "Indica Classic 0.4.0 RC1 ist eine öffentliche Vorabversion auf Coroq 1.6.1; Indica 0.3.3 bleibt die aktuelle stabile Version und der Standard-Update-Feed.",
+            "Indica Flow bietet Auto, An oder Aus direkt über Frame-Erzeugung im Launcher und in F10; F10 und F9 erklären, wann es ruht oder pausiert.",
+            "Aus 1.6.0 und 1.6.1 übernommen: HDR-Look, Farbfilter, scharfe Ray-Reconstruction-Reflexionen, XeSS-Frame-Erzeugung bis ×4, leichteres DLSS, MFG Unlocker 1.8.1, portabler Modus und .asi-Mods.",
+            "F10-Erfolge und Hinweise sind in RC-Builds standardmäßig an; COROQ_LAUNCHER_ACHIEVEMENTS=0 oder gespeicherte Schalter heben das weiterhin auf.",
+            "Die bereitgestellte Freischalt-MP3 ist unverändert in coroq-desktop.exe eingebettet und spielt einmal pro bestätigter Live-Freischaltung; für sie wird keine Lizenz beansprucht.",
+            "Externes TrueKeys bleibt extern; Leonida Motels und Homestead bleiben Download-bei-Aktivierung, standardmäßig aus und nie mitgeliefert."
+          ],
+          "improved": [
+            "Ein echtes neues Spiel setzt die Erfolge und überspringt die stille 60-Sekunden-Phase; bestehende, importierte und unbekannte Spielstände behalten den stillen Abgleich.",
+            "Der eingebettete Ton kommt vom Launcher, respektiert Erfolgs- und Hinweis-Abschaltungen und bleibt bei Duplikaten, veralteten Sitzungen und fehlgeschlagenen Schreibvorgängen still.",
+            "Launcher, CLI, Dokumentation, Changelog und Paketmetadaten melden 0.4.0 RC.1; die geprüften Bytes von optimiertem Motor und Watch bleiben unverändert.",
+            "Die frühere Bewegungs-Brücke und ihr externer Skript-Loader entfallen; CandyBody, IndicaFX, die Layouts Indica und Modern, sechs Voreinstellungen und die Launcher-Identität bleiben."
+          ],
+          "fixed": [
+            "Die Unterdrückung in neuen Spielen, die erste Live-Erfolge 60 Sekunden lang ohne Datum und Hinweis ließ, ist behoben.",
+            "Die Übernahmen aus 1.6.1 beheben Himmel- und Bodenquadrate bei ausgeschalteten Dunklen Bildschirmrändern und stellen den Schalter Hitzeflimmern wieder her; Shader werden nach dem Update erneut vorbereitet.",
+            "Die Übernahmen aus 1.6.0 umfassen ohne Resizable BAR zurückgehaltenen Speicher, mehrere Ursachen für Einfrieren und Abstürze sowie Einstellungen, die zuvor wirkungslos waren und nun wirken."
+          ],
+          "known": [
+            "Vorabversion: keine Stabilitäts- oder Leistungszusage; die stabile 0.3.3 bleibt aktuell und kein Update-Feed liefert RC1.",
+            "Engine- und Watch-Binärdateien behalten interne Metadaten 0.4.0-alpha.1, während Launcher, CLI und Paket 0.4.0-rc.1 melden; bekannte Grenzen von Indica Flow und der übernommenen 1.6.x-Basis bleiben.",
+            "Der Freischalt-Ton kommt vom Launcher innerhalb von etwa 0,5 Sekunden nach der Engine-Meldung und erfordert einen laufenden Launcher; die Weitergabebedingungen der MP3 sind ungeprüft.",
+            "Keine Validierung von Live-Spiel, Installer-Ausführung, Audioausgabe oder Update-Feed wird zugesagt; Programme und Installer tragen kein Codezertifikat."
+          ]
+        },
+        "it": {
+          "new": [
+            "Indica Classic 0.4.0 RC1 è una pre-release pubblica su Coroq 1.6.1; Indica 0.3.3 resta la versione stabile attuale e il canale di aggiornamento predefinito.",
+            "Indica Flow offre Auto, Attivo o Disattivo subito sopra Generazione di frame nel launcher e in F10; F10 e F9 spiegano quando riposa o si mette in pausa.",
+            "Da 1.6.0 e 1.6.1 arrivano aspetto HDR, filtro colore, riflessi nitidi Ray Reconstruction, generazione di frame XeSS fino a ×4, DLSS più leggero, MFG Unlocker 1.8.1, modalità portatile e mod .asi.",
+            "Obiettivi e avvisi F10 sono attivi per impostazione predefinita nelle build RC; COROQ_LAUNCHER_ACHIEVEMENTS=0 o gli interruttori salvati permettono comunque di disattivarli.",
+            "L’MP3 di sblocco fornito è incorporato senza modifiche in coroq-desktop.exe e suona una volta per ogni sblocco live confermato; non si rivendica alcuna licenza su di esso.",
+            "TrueKeys esterno resta esterno; Leonida Motels e Homestead restano scaricabili all’attivazione, disattivati per impostazione predefinita e mai inclusi."
+          ],
+          "improved": [
+            "Una vera nuova partita inizializza gli obiettivi e salta la finestra silenziosa di 60 secondi; i salvataggi esistenti, importati e sconosciuti mantengono la sincronizzazione silenziosa.",
+            "Il suono incorporato è riprodotto dal launcher, rispetta le disattivazioni di obiettivi e avvisi e resta silenzioso per duplicati, sessioni obsolete e scritture fallite.",
+            "Launcher, CLI, documentazione, changelog e metadati del pacchetto indicano 0.4.0 RC.1; i byte verificati di motore e watch ottimizzati restano invariati.",
+            "Il vecchio ponte di movimento e il suo caricatore di script esterno vengono rimossi; CandyBody, IndicaFX, i layout Indica e Modern, i sei preset e l’identità del launcher restano."
+          ],
+          "fixed": [
+            "Corretta la soppressione in nuova partita che lasciava i primi obiettivi live senza data né avviso per 60 secondi.",
+            "Le correzioni da 1.6.1 eliminano i quadrati di cielo e terreno con Bordi scuri dello schermo disattivato e ripristinano l’interruttore Foschia di calore; gli shader vengono preparati di nuovo dopo l’aggiornamento.",
+            "Le correzioni da 1.6.0 includono la memoria trattenuta senza Resizable BAR, diverse cause di blocchi e arresti anomali e impostazioni prima inefficaci che ora agiscono."
+          ],
+          "known": [
+            "Pre-release: nessuna dichiarazione di stabilità o prestazioni; la stabile 0.3.3 resta attuale e nessun canale di aggiornamento distribuisce RC1.",
+            "I binari di motore e watch mantengono metadati interni 0.4.0-alpha.1 mentre launcher, CLI e pacchetto indicano 0.4.0-rc.1; restano i limiti noti di Indica Flow e della base ereditata 1.6.x.",
+            "Il suono di sblocco è riprodotto dal launcher entro circa 0,5 secondi dal segnale del motore e richiede il launcher attivo; i termini di ridistribuzione dell’MP3 non sono verificati.",
+            "Non si rivendica validazione di gioco dal vivo, esecuzione dell’installer, uscita audio o canale di aggiornamento; programmi e installer non hanno certificato di codice."
+          ]
+        },
+        "pt-BR": {
+          "new": [
+            "Indica Classic 0.4.0 RC1 é um pré-lançamento público sobre Coroq 1.6.1; o Indica 0.3.3 continua sendo a versão estável atual e o feed de atualização padrão.",
+            "O Indica Flow oferece Auto, Ativado ou Desativado logo acima de Geração de quadros no launcher e no F10; F10 e F9 explicam quando ele descansa ou pausa.",
+            "A base 1.6.0 e 1.6.1 adiciona visual HDR, filtro de cor, reflexos nítidos do Ray Reconstruction, geração de quadros XeSS até ×4, DLSS mais leve, MFG Unlocker 1.8.1, modo portátil e mods .asi.",
+            "Conquistas e avisos do F10 ficam ativos por padrão nas builds RC; COROQ_LAUNCHER_ACHIEVEMENTS=0 ou as chaves salvas ainda permitem desativar.",
+            "O MP3 de desbloqueio fornecido fica embutido sem alterações em coroq-desktop.exe e toca uma vez por desbloqueio ao vivo verificado; nenhuma licença é reivindicada para ele.",
+            "O TrueKeys externo continua externo; Leonida Motels e Homestead continuam com download ao ativar, desativados por padrão e nunca incluídos."
+          ],
+          "improved": [
+            "Um jogo novo genuíno inicializa as conquistas e ignora a janela silenciosa de 60 segundos; saves existentes, importados e desconhecidos mantêm a sincronização silenciosa.",
+            "O som embutido é tocado pelo launcher, respeita as opções de desativar conquistas e avisos e fica silencioso para duplicatas, sessões antigas e gravações falhas.",
+            "Launcher, CLI, documentação, changelog e metadados do pacote indicam 0.4.0 RC.1; os bytes verificados do motor e do watch otimizados não mudam.",
+            "A antiga ponte de movimento e seu carregador externo de scripts são removidos; CandyBody, IndicaFX, os layouts Indica e Moderno, seis predefinições e a identidade do launcher permanecem."
+          ],
+          "fixed": [
+            "Corrigida a supressão em jogo novo que deixava as primeiras conquistas ao vivo sem data nem aviso por 60 segundos.",
+            "As correções da base 1.6.1 removem quadrados no céu e no chão com Bordas escuras da tela desligado e restauram a chave Névoa de calor; os shaders são preparados novamente após a atualização.",
+            "As correções da base 1.6.0 incluem memória retida sem Resizable BAR, várias causas de travamentos e fechamentos, e ajustes que antes não tinham efeito e agora agem."
+          ],
+          "known": [
+            "Pré-lançamento: nenhuma alegação de estabilidade ou desempenho; a estável 0.3.3 continua atual e nenhum feed de atualização distribui o RC1.",
+            "Os binários do motor e do watch mantêm metadados internos 0.4.0-alpha.1 enquanto launcher, CLI e pacote indicam 0.4.0-rc.1; permanecem os limites conhecidos do Indica Flow e da base herdada 1.6.x.",
+            "O som de desbloqueio é tocado pelo launcher em cerca de 0,5 segundo após o aviso do motor e exige o launcher em execução; os termos de redistribuição do MP3 não foram verificados.",
+            "Não se reivindica validação em jogo ao vivo, execução do instalador, saída de áudio ou feed de atualização; programas e instalador não têm certificado de código."
+          ]
+        },
+        "ru": {
+          "new": [
+            "Indica Classic 0.4.0 RC1 — публичная предварительная версия на Coroq 1.6.1; Indica 0.3.3 остаётся текущей стабильной версией и стандартным каналом обновлений.",
+            "Indica Flow предлагает «Авто», «Вкл» или «Выкл» прямо над «Генерацией кадров» в лаунчере и F10; F10 и F9 объясняют, когда он отдыхает или приостановлен.",
+            "Из 1.6.0 и 1.6.1 добавлены режим HDR, цветовой фильтр, резкие отражения Ray Reconstruction, генерация кадров XeSS до ×4, облегчённый DLSS, MFG Unlocker 1.8.1, портативный режим и моды .asi.",
+            "Достижения и уведомления F10 включены по умолчанию в RC-сборках; COROQ_LAUNCHER_ACHIEVEMENTS=0 или сохранённые переключатели по-прежнему отключают их.",
+            "Предоставленный MP3 разблокировки встроен без изменений в coroq-desktop.exe и звучит один раз за подтверждённое живое достижение; лицензия на него не заявляется.",
+            "Внешний TrueKeys остаётся внешним; Leonida Motels и Homestead по-прежнему скачиваются при включении, отключены по умолчанию и никогда не входят в поставку."
+          ],
+          "improved": [
+            "Настоящая новая игра инициализирует достижения и пропускает 60-секундное тихое ожидание; существующие, импортированные и неизвестные сохранения сохраняют тихое ожидание.",
+            "Встроенный звук воспроизводит лаунчер, он учитывает отключение достижений и уведомлений и молчит при дублях, устаревших сессиях и неудачных записях.",
+            "Лаунчер, CLI, документация, список изменений и метаданные пакета указывают 0.4.0 RC.1; проверенные байты оптимизированных движка и watch не изменены.",
+            "Бывший мост движения и его внешний загрузчик скриптов удалены; CandyBody, IndicaFX, раскладки Indica и Modern, шесть пресетов и фирменный стиль лаунчера сохранены."
+          ],
+          "fixed": [
+            "Исправлено подавление в новой игре, из-за которого первые живые достижения оставались без даты и уведомления 60 секунд.",
+            "Исправления из 1.6.1 убирают квадраты неба и земли при выключенных «Тёмных краях экрана» и возвращают переключатель «Тепловая дымка»; шейдеры снова готовятся после обновления.",
+            "Исправления из 1.6.0 включают удерживаемую память без Resizable BAR, несколько причин зависаний и сбоев, а также настройки, которые раньше не действовали, а теперь работают."
+          ],
+          "known": [
+            "Предварительная версия: без заявлений о стабильности или производительности; стабильная 0.3.3 остаётся текущей, и ни один канал обновлений не поставляет RC1.",
+            "Двоичные файлы движка и watch сохраняют внутренние метаданные 0.4.0-alpha.1, тогда как лаунчер, CLI и пакет указывают 0.4.0-rc.1; известные ограничения Indica Flow и базы 1.6.x остаются.",
+            "Звук разблокировки воспроизводит лаунчер примерно через 0,5 секунды после сигнала движка, и лаунчер должен оставаться запущенным; условия распространения MP3 не проверены.",
+            "Не заявляется проверка игры вживую, запуск установщика, вывод звука или канал обновлений; программы и установщик не имеют сертификата кода."
+          ]
+        },
+        "pl": {
+          "new": [
+            "Indica Classic 0.4.0 RC1 to publiczna wersja przedpremierowa na Coroq 1.6.1; Indica 0.3.3 pozostaje bieżącą wersją stabilną i domyślnym kanałem aktualizacji.",
+            "Indica Flow oferuje Auto, Włączone lub Wyłączone tuż nad Generowaniem klatek w launcherze i w F10; F10 i F9 wyjaśniają, kiedy odpoczywa lub się wstrzymuje.",
+            "Z wersji 1.6.0 i 1.6.1 dodano wygląd HDR, filtr koloru, ostre odbicia Ray Reconstruction, generowanie klatek XeSS do ×4, lżejszy DLSS, MFG Unlocker 1.8.1, tryb przenośny i mody .asi.",
+            "Osiągnięcia i powiadomienia F10 są domyślnie włączone w kompilacjach RC; COROQ_LAUNCHER_ACHIEVEMENTS=0 lub zapisane przełączniki nadal je wyłączają.",
+            "Dostarczony plik MP3 odblokowania jest osadzony bez zmian w coroq-desktop.exe i gra raz na potwierdzone osiągnięcie na żywo; nie zgłasza się dla niego żadnej licencji.",
+            "Zewnętrzny TrueKeys pozostaje zewnętrzny; Leonida Motels i Homestead nadal pobierają się po włączeniu, są domyślnie wyłączone i nigdy nie są dołączane."
+          ],
+          "improved": [
+            "Prawdziwa nowa gra inicjuje osiągnięcia i pomija 60-sekundowe ciche oczekiwanie; istniejące, zaimportowane i nieznane zapisy zachowują ciche oczekiwanie.",
+            "Osadzony dźwięk odtwarza launcher, respektuje wyłączenie osiągnięć i powiadomień oraz milczy przy duplikatach, nieaktualnych sesjach i nieudanych zapisach.",
+            "Launcher, CLI, dokumentacja, lista zmian i metadane pakietu podają 0.4.0 RC.1; zweryfikowane bajty zoptymalizowanego silnika i watch pozostają bez zmian.",
+            "Dawny most ruchu i jego zewnętrzny loader skryptów są usunięte; CandyBody, IndicaFX, układy Indica i Modern, sześć ustawień wstępnych oraz identyfikacja launchera pozostają."
+          ],
+          "fixed": [
+            "Naprawiono wyciszenie w nowej grze, które zostawiało pierwsze osiągnięcia na żywo bez daty i powiadomienia przez 60 sekund.",
+            "Poprawki z 1.6.1 usuwają kwadraty nieba i ziemi przy wyłączonych Ciemnych krawędziach ekranu i przywracają przełącznik Mgła cieplna; shadery są ponownie przygotowywane po aktualizacji.",
+            "Poprawki z 1.6.0 obejmują pamięć zatrzymywaną bez Resizable BAR, kilka przyczyn zawieszeń i awarii oraz ustawienia, które wcześniej nic nie robiły, a teraz działają."
+          ],
+          "known": [
+            "Wersja przedpremierowa: bez deklaracji stabilności lub wydajności; stabilna 0.3.3 pozostaje bieżąca, a żaden kanał aktualizacji nie dostarcza RC1.",
+            "Pliki binarne silnika i watch zachowują wewnętrzne metadane 0.4.0-alpha.1, podczas gdy launcher, CLI i pakiet podają 0.4.0-rc.1; znane ograniczenia Indica Flow i bazy 1.6.x pozostają.",
+            "Dźwięk odblokowania odtwarza launcher około 0,5 sekundy po zgłoszeniu silnika i wymaga działającego launchera; warunki redystrybucji pliku MP3 nie są sprawdzone.",
+            "Nie deklaruje się testów gry na żywo, uruchomienia instalatora, odtwarzania dźwięku ani kanału aktualizacji; programy i instalator nie mają certyfikatu kodu."
+          ]
+        },
+        "zh-CN": {
+          "new": [
+            "Indica Classic 0.4.0 RC1 是基于 Coroq 1.6.1 的公开预发布版；Indica 0.3.3 仍是当前稳定版和默认更新源。",
+            "Indica Flow 在启动器和 F10 的帧生成正上方提供自动、开启或关闭；F10 和 F9 会说明它何时休息或暂停。",
+            "上游 1.6.0 与 1.6.1 带来 HDR 外观、色彩滤镜、锐利 Ray Reconstruction 反射、最高 ×4 的 XeSS 帧生成、更轻量 DLSS、MFG Unlocker 1.8.1、便携模式和 .asi 模组。",
+            "RC 版本默认开启 F10 成就与通知；COROQ_LAUNCHER_ACHIEVEMENTS=0 或已保存的开关仍可关闭。",
+            "提供的解锁 MP3 原样内嵌于 coroq-desktop.exe，每次确认的实时解锁播放一次；不为其主张任何许可。",
+            "外部 TrueKeys 仍为外部组件；Leonida Motels 和 Homestead 仍为开启时下载，默认关闭且从不随包附带。"
+          ],
+          "improved": [
+            "真正的新游戏会初始化成就并跳过 60 秒静默等待；现有、导入和未知存档保留静默同步。",
+            "内嵌音效由启动器播放，遵守成就和通知关闭选项，并在重复、过期会话和写入失败时保持静默。",
+            "启动器、CLI、文档、更新日志和包元数据标明 0.4.0 RC.1；已验证的优化引擎和 watch 字节保持不变。",
+            "移除旧移动桥及其外部脚本加载器；保留 CandyBody、IndicaFX、Indica 与 Modern 布局、六个预设和启动器品牌。"
+          ],
+          "fixed": [
+            "修复新游戏中前 60 秒首个实时成就无日期和不通知的抑制问题。",
+            "上游 1.6.1 修复关闭屏幕暗角时的天空与地面方块并恢复热浪开关；更新后首次启动会重新准备着色器。",
+            "上游 1.6.0 修复无 Resizable BAR 时残留的内存、多项冻结与崩溃原因，以及原本无效现在生效的设置。"
+          ],
+          "known": [
+            "预发布版：不作稳定性或性能承诺；稳定版 0.3.3 仍是当前版本，没有任何更新源分发 RC1。",
+            "引擎与 watch 二进制保留内部 0.4.0-alpha.1 元数据，而启动器、CLI 和包标明 0.4.0-rc.1；Indica Flow 与上游 1.6.x 的已知限制仍在。",
+            "解锁音效由启动器在引擎报告后约 0.5 秒内播放，需要启动器保持运行；MP3 的再分发条款尚未核实。",
+            "不声称已验证实时游戏、安装程序运行、音频输出或更新源；程序和安装程序没有代码证书。"
+          ]
+        }
+      }
+    },
     {
       "version": "0.3.3",
       "date": "2026-12-26",

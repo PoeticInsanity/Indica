@@ -91,7 +91,7 @@ fn rotate(q: Q, v: V3) -> V3 {
     std::array::from_fn(|i| v[i] + 2.0 * (q[3] * uv[i] + uuv[i]))
 }
 
-fn with_basis(mut view: View, basis: [V3; 3], pos: V3) -> View {
+pub(super) fn with_basis(mut view: View, basis: [V3; 3], pos: V3) -> View {
     let [right, up, back] = basis;
     view.to_world = [
         [right[0], right[1], right[2], 0.0],
@@ -332,6 +332,7 @@ struct Followed {
 pub(crate) struct Conditioning {
     budget: f64,
     span: f64,
+    with_a_middle: bool,
     even: f64,
     correction: [f64; 2],
     followed: Option<Followed>,
@@ -345,6 +346,7 @@ impl Default for Conditioning {
         Self {
             budget: 1.0,
             span: 0.0,
+            with_a_middle: false,
             even: 1.0,
             correction: [0.0; 2],
             followed: None,
@@ -360,8 +362,9 @@ impl Conditioning {
         if motion.cut {
             *self = Self::default();
         } else {
-            let target = (0.0167 / motion.frame_seconds()).clamp(0.45, 1.0);
+            let target = (0.0167 / motion.step_seconds()).clamp(0.45, 1.0);
             self.budget += (target - self.budget) * 0.2;
+            self.with_a_middle = motion.step.is_some();
             self.stepped = false;
             if !motion.alike {
                 let delta = motion.view_delta();
@@ -395,7 +398,8 @@ impl Conditioning {
     }
 
     fn timing_gain(&mut self, elapsed: f64) -> f64 {
-        if !(0.002 < elapsed && elapsed < 0.1) {
+        let evened = if self.with_a_middle { STALE_SECONDS } else { EVENED_SECONDS };
+        if !(0.002 < elapsed && elapsed < evened) {
             return 1.0;
         }
         if self.span == 0.0 {
@@ -403,7 +407,11 @@ impl Conditioning {
         } else {
             self.span += (elapsed - self.span) * 0.08;
         }
-        (self.span / elapsed).clamp(0.6, 1.6)
+        (self.span / elapsed).clamp(0.6, MOST_EVENED)
+    }
+
+    fn told_by_the_reading(&self, age: f64) -> f64 {
+        if self.with_a_middle && self.span > 0.0 { (MOST_EVENED * age / self.span).min(1.0) } else { 1.0 }
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -460,7 +468,8 @@ impl Conditioning {
         let nearer = share_in(self.since_the_last(now.time_us, frame_seconds), response(of));
         let rest = share_in((this.own_seconds - last.own_seconds).clamp(0.0, 0.100), REST_SECONDS);
         let even = self.timing_gain(age);
-        let lead = lead.map(|axis| axis * even);
+        let told = self.told_by_the_reading(age);
+        let lead: [f64; 2] = std::array::from_fn(|i| lead[i] * even + self.correction[i] * (1.0 - told));
         let fresh = late_fade(age);
         let goal = radial_limit(lead.map(|axis| axis * fresh), |angle| soft_clamp(angle, limit));
         for i in 0..2 {
@@ -505,6 +514,8 @@ fn caught_up(correction: f64, by: f64) -> f64 {
 }
 
 const REST_SECONDS: f64 = 0.250;
+const EVENED_SECONDS: f64 = 0.100;
+const MOST_EVENED: f64 = 1.6;
 const FRESH_SECONDS: f64 = 0.120;
 const STALE_SECONDS: f64 = 0.240;
 
@@ -556,11 +567,37 @@ pub(crate) struct Motion {
     pub(crate) omega: [f64; 2],
     pub(crate) cut: bool,
     pub(crate) alike: bool,
+    pub(crate) step: Option<f64>,
+    pub(super) round: Option<V3>,
+    pub(super) depth_of_the_earlier: bool,
 }
 
 impl Motion {
     pub(crate) fn alike(self, alike: bool) -> Self {
         Self { alike, ..self }
+    }
+
+    pub(crate) fn from_the_middle(self, middle: Option<Stamp>) -> Self {
+        match middle.filter(|_| !self.cut) {
+            Some(earlier) => Self { earlier, step: Some(self.frame_seconds()), ..self },
+            None => self,
+        }
+    }
+
+    pub(crate) fn to_the_middle(&self, middle: Stamp) -> Self {
+        Self {
+            earlier: self.current,
+            current: middle,
+            cut: false,
+            alike: true,
+            step: Some(self.frame_seconds()),
+            depth_of_the_earlier: true,
+            ..*self
+        }
+    }
+
+    pub(crate) fn of_its_own_depth(self, own: bool) -> Self {
+        Self { depth_of_the_earlier: self.depth_of_the_earlier && !own, ..self }
     }
 
     pub(crate) fn new(earlier: Stamp, current: Stamp, filtered: &mut [f64; 2], reset: bool) -> Self {
@@ -598,11 +635,18 @@ impl Motion {
             omega: *filtered,
             cut,
             alike: false,
+            step: None,
+            round: None,
+            depth_of_the_earlier: false,
         }
     }
 
-    fn frame_seconds(&self) -> f64 {
+    pub(super) fn frame_seconds(&self) -> f64 {
         self.current.input.time_us.saturating_sub(self.earlier.input.time_us) as f64 / 1e6
+    }
+
+    fn step_seconds(&self) -> f64 {
+        self.step.unwrap_or_else(|| self.frame_seconds())
     }
 
     fn view_delta(&self) -> [f64; 2] {
@@ -659,14 +703,14 @@ impl Motion {
             let mut bridge = [0.0; 2];
             let mut lead = [0.0; 2];
             for i in 0..2 {
-                let mut late_counts = f64::from(now.mouse[i].wrapping_sub(b.input.anchor.counts[i]));
+                let mut late_counts = b.input.anchor.counts_to(i, now.mouse[i]);
                 let taper = ((4.0 - late_counts.abs()) / 2.0).clamp(0.0, 1.0);
                 if taper > 0.0 && late_counts * now.mouse_phase[i] > 0.0 {
                     late_counts += now.mouse_phase[i] * taper;
                 }
                 let late_rad = late_counts * b.input.anchor.gain[i];
                 let to_b = if self.alike && !stale_anchor {
-                    f64::from(b.input.anchor.counts[i].wrapping_sub(a.input.anchor.counts[i])) * b.input.anchor.gain[i]
+                    a.input.anchor.counts_between(i, b.input.anchor) * b.input.anchor.gain[i]
                 } else {
                     view_delta[i]
                 };
@@ -730,13 +774,14 @@ impl Motion {
         let mut target_basis = [r, u, back].map(|v| axis_rotation(v, [0.0, 0.0, 1.0], yaw));
         let pitch_axis = target_basis[0];
         target_basis = target_basis.map(|v| axis_rotation(v, pitch_axis, pitch));
+        let round = self.round.filter(|_| !now.first_person);
         let velocity = difference(xyz(b.view.to_world[3]), xyz(a.view.to_world[3]));
         let translation = if parallax && interval > 0.0 {
-            let k = (elapsed * 1e6 / interval).min(2.0);
+            let k = (elapsed * 1e6 / interval).min(2.0 * self.step_seconds() / frame_seconds);
             let dist = dot(velocity, velocity).sqrt() * k;
             velocity.map(|v| v * k * if dist > 0.15 { 0.15 / dist } else { 1.0 })
         } else {
-            [0.0; 3]
+            round.map_or([0.0; 3], |arm| swung(arm, [r, u, back], target_basis))
         };
         let ahead = back.map(|v| -v);
         if angle == 0.0 && !visible_translation(translation, [r, u, ahead], source.to_clip, output_size) {
@@ -744,15 +789,20 @@ impl Motion {
         }
         source = recenter(source, [0.0; 3]);
         let target = with_basis(source, target_basis, translation);
-        let previous_origin = if parallax {
+        let previous_origin = if parallax || round.is_some() {
             difference(xyz(a.view.to_world[3]), pos)
         } else {
             [0.0; 3]
         };
         let previous = recenter(a.view, previous_origin);
+        let seen = if self.depth_of_the_earlier { a.view } else { b.view };
+        let by_depth = match round {
+            Some(_) => target.clip_to_clip_of(&recenter(seen, difference(xyz(seen.to_world[3]), pos))),
+            None => source.clip_to_clip_of(&target),
+        };
         out.matrices = [
             single(&target.clip_to_clip_of(&source)),
-            single(&source.clip_to_clip_of(&target)),
+            single(&by_depth),
             single(&target.clip_to_clip_of(&previous)),
         ];
         out.ngx_cameras = [
@@ -763,6 +813,7 @@ impl Motion {
         ];
         out.active = true;
         out.parallax = parallax;
+        out.around = round.map(|arm| dot(arm, arm).sqrt());
         out.degrees = angle_clamped.to_degrees();
         out.yaw_deg = yaw.to_degrees();
         out.pitch_deg = pitch.to_degrees();
@@ -776,6 +827,10 @@ impl Motion {
         };
         out
     }
+}
+
+fn swung(arm: V3, from: [V3; 3], to: [V3; 3]) -> V3 {
+    std::array::from_fn(|i| (0..3).map(|n| arm[n] * (to[n][i] - from[n][i])).sum())
 }
 
 fn visible_translation(translation: V3, basis: [V3; 3], clip: M4, size: [u32; 2]) -> bool {
@@ -800,6 +855,7 @@ pub(crate) struct Prediction {
     pub(crate) ngx_cameras: NgxCameras,
     pub(crate) active: bool,
     pub(crate) parallax: bool,
+    pub(crate) around: Option<f64>,
     pub(crate) degrees: f64,
     pub(crate) yaw_deg: f64,
     pub(crate) pitch_deg: f64,
@@ -816,6 +872,7 @@ impl Default for Prediction {
             ngx_cameras: [IDENTITY; 4],
             active: false,
             parallax: false,
+            around: None,
             degrees: 0.0,
             yaw_deg: 0.0,
             pitch_deg: 0.0,
@@ -875,7 +932,7 @@ pub(super) mod tests {
     fn motion_at_10ms() -> Motion {
         let earlier = Stamp { view: yaw_view(0.0), input: Input::default() };
         let current = Stamp { input: Input { time_us: 10_000, ..earlier.input }, ..earlier };
-        Motion { earlier, current, omega: [0.0; 2], cut: false, alike: false }
+        Motion { earlier, current, omega: [0.0; 2], cut: false, alike: false, step: None, round: None, depth_of_the_earlier: false }
     }
 
     #[test]
@@ -1025,7 +1082,7 @@ pub(super) mod tests {
         let halfway = interpolate(a, b, 0.5, true);
         let earlier = Stamp { view: a, input: Input::default() };
         let current = Stamp { view: b, input: Input::default() };
-        let motion = Motion { earlier, current, omega: [0.0; 2], cut: false, alike: false };
+        let motion = Motion { earlier, current, ..motion_at_10ms() };
         let turned = Motion { earlier: Stamp { view: a, ..earlier }, current: Stamp { view: halfway, ..current }, ..motion };
         assert!((turned.view_delta()[0] - 0.01).abs() < 1e-9);
         assert!((motion.view_delta()[0] - 0.02).abs() < 1e-9);
@@ -1038,8 +1095,8 @@ pub(super) mod tests {
     #[test]
     fn slow_mouse_pan_stays_monotonic_across_subframes_and_30fps_anchor_age() {
         let gain = [0.002, 0.002];
-        let a_anchor = MouseAnchor { counts: [100, 0], gain, time_us: 25_000, epoch: 1 };
-        let b_anchor = MouseAnchor { counts: [101, 0], gain, time_us: 120_000, epoch: 1 };
+        let a_anchor = MouseAnchor { counts: [100, 0], gain, time_us: 25_000, epoch: 1, ..MouseAnchor::default() };
+        let b_anchor = MouseAnchor { counts: [101, 0], gain, time_us: 120_000, epoch: 1, ..MouseAnchor::default() };
         let a = stamp(
             yaw_view(0.0),
             Input { mouse: [100, 0], mouse_us: 99_000, anchor: a_anchor, time_us: 100_000, gameplay: true, ..Input::default() },
@@ -1075,8 +1132,8 @@ pub(super) mod tests {
     #[test]
     fn stopped_mouse_does_not_snap_generated_frame_to_kept() {
         let gain = [0.002, 0.002];
-        let a_anchor = MouseAnchor { counts: [100, 0], gain, time_us: 90_000, epoch: 1 };
-        let b_anchor = MouseAnchor { counts: [110, 0], gain, time_us: 120_000, epoch: 1 };
+        let a_anchor = MouseAnchor { counts: [100, 0], gain, time_us: 90_000, epoch: 1, ..MouseAnchor::default() };
+        let b_anchor = MouseAnchor { counts: [110, 0], gain, time_us: 120_000, epoch: 1, ..MouseAnchor::default() };
         let a = stamp(
             yaw_view(0.0),
             Input { mouse: [100, 0], mouse_us: 95_000, anchor: a_anchor, time_us: 100_000, gameplay: true, ..Input::default() },
@@ -1112,8 +1169,8 @@ pub(super) mod tests {
                     let c_b = c_a + counts_per_frame;
                     let a_yaw = f64::from(frame) * view_step;
                     let b_yaw = a_yaw + view_step;
-                    let a_anchor = MouseAnchor { counts: [c_a, 0], gain, time_us: t_a - 2_000, epoch: 1 };
-                    let b_anchor = MouseAnchor { counts: [c_b, 0], gain, time_us: t_b - 2_000, epoch: 1 };
+                    let a_anchor = MouseAnchor { counts: [c_a, 0], gain, time_us: t_a - 2_000, epoch: 1, ..MouseAnchor::default() };
+                    let b_anchor = MouseAnchor { counts: [c_b, 0], gain, time_us: t_b - 2_000, epoch: 1, ..MouseAnchor::default() };
                     let a = stamp(
                         yaw_view(a_yaw),
                         Input { mouse: [c_a, 0], mouse_us: t_a - 1_000, anchor: a_anchor, time_us: t_a, gameplay: true, ..Input::default() },
@@ -1176,8 +1233,8 @@ pub(super) mod tests {
     #[test]
     fn mouse_history_ring_responds_immediately_on_turn_onset_without_deadzone_lag() {
         let gain = [0.002, 0.002];
-        let a_anchor = MouseAnchor { counts: [100, 0], gain, time_us: 100_000, epoch: 1 };
-        let b_anchor = MouseAnchor { counts: [100, 0], gain, time_us: 116_000, epoch: 1 };
+        let a_anchor = MouseAnchor { counts: [100, 0], gain, time_us: 100_000, epoch: 1, ..MouseAnchor::default() };
+        let b_anchor = MouseAnchor { counts: [100, 0], gain, time_us: 116_000, epoch: 1, ..MouseAnchor::default() };
         let a = stamp(
             yaw_view(0.0),
             Input { mouse: [100, 0], mouse_us: 100_000, anchor: a_anchor, time_us: 100_000, gameplay: true, ..Input::default() },
@@ -1200,8 +1257,8 @@ pub(super) mod tests {
     #[test]
     fn first_person_defaults_to_pure_eye_rotation_without_parallax() {
         let gain = [0.002, 0.002];
-        let a_anchor = MouseAnchor { counts: [100, 0], gain, time_us: 100_000, epoch: 1 };
-        let b_anchor = MouseAnchor { counts: [108, 0], gain, time_us: 116_000, epoch: 1 };
+        let a_anchor = MouseAnchor { counts: [100, 0], gain, time_us: 100_000, epoch: 1, ..MouseAnchor::default() };
+        let b_anchor = MouseAnchor { counts: [108, 0], gain, time_us: 116_000, epoch: 1, ..MouseAnchor::default() };
         let mut b_view = yaw_view(0.016);
         b_view.to_world[3] = [0.25, 0.0, 0.0, 1.0];
         let a = stamp(
@@ -1234,8 +1291,8 @@ pub(super) mod tests {
     #[test]
     fn the_warp_is_a_turn_about_the_eye_with_no_world_offset() {
         let gain = [0.002, 0.002];
-        let a_anchor = MouseAnchor { counts: [0, 0], gain, time_us: 100_000, epoch: 1 };
-        let b_anchor = MouseAnchor { counts: [10, 0], gain, time_us: 116_000, epoch: 1 };
+        let a_anchor = MouseAnchor { counts: [0, 0], gain, time_us: 100_000, epoch: 1, ..MouseAnchor::default() };
+        let b_anchor = MouseAnchor { counts: [10, 0], gain, time_us: 116_000, epoch: 1, ..MouseAnchor::default() };
         let far = |yaw| {
             let mut view = yaw_view(yaw);
             view = recenter(view, [4_812.5, -2_250.25, 37.0]);

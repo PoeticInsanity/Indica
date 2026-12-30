@@ -109,7 +109,7 @@ pub(super) fn behind(globals: &[GlobalBarrier], textures: &[TextureBarrier]) -> 
         .unwrap_or(Behind::Nothing)
 }
 
-pub(super) fn waits(globals: &[GlobalBarrier], textures: &[TextureBarrier]) -> bool {
+pub(crate) fn waits(globals: &[GlobalBarrier], textures: &[TextureBarrier]) -> bool {
     globals.iter().map(|g| g.sync).chain(textures.iter().map(|t| t.sync)).any(|sync| !sync.contains(&SYNC_NONE))
 }
 

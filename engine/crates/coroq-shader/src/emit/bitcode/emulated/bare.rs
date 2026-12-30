@@ -12,6 +12,9 @@ use super::{Graph, WAVE, code};
 const TURNS: u32 = 24;
 const LARGEST: u32 = 7;
 const LARGEST_OF_A_MESH: u32 = u32::MAX;
+const LARGEST_OF_A_LIST: u32 = 3 << 20 | 3;
+const ACTIVE_OP: i64 = 119;
+const LEAST: i64 = 2;
 const STEPS: u32 = 1023;
 const OF_THE_PROGRAM: [RangeInclusive<i64>; 6] = [4..=56, 82..=92, 101..=102, 110..=138, 162..=167, 219..=222];
 const OF_A_MESH: [RangeInclusive<i64>; 3] =
@@ -36,6 +39,7 @@ struct Asked {
 pub(crate) struct Plan {
     by_all: HashSet<u32>,
     floats: HashSet<(u32, Option<u32>)>,
+    pub(crate) lists: bool,
 }
 
 impl Module {
@@ -154,7 +158,7 @@ impl Module {
 
     pub(crate) fn plan_of_answers(&mut self) -> Plan {
         let (g, float) = (self.graph(), self.float());
-        let mut plan = Plan { by_all: HashSet::new(), floats: HashSet::new() };
+        let mut plan = Plan { by_all: HashSet::new(), floats: HashSet::new(), lists: false };
         for &b in &g.rpo {
             let by_all = g.follows(b, 0);
             for &i in &self.blocks[b].body {
@@ -176,7 +180,11 @@ impl Module {
 
     pub(crate) fn answer_by_itself(&mut self, plan: &Plan, of_a_mesh: bool, seed: u32) -> Result<bool, String> {
         let ends = self.end_every_loop();
-        let largest = if of_a_mesh { LARGEST_OF_A_MESH } else { LARGEST };
+        let largest = match (of_a_mesh, plan.lists) {
+            (true, _) => LARGEST_OF_A_MESH,
+            (_, true) => LARGEST_OF_A_LIST,
+            _ => LARGEST,
+        };
         let g = self.graph();
         let mut parts: HashMap<u32, Vec<(u32, u32)>> = HashMap::new();
         for &i in g.rpo.iter().flat_map(|&b| &self.blocks[b].body) {
@@ -226,6 +234,14 @@ impl Module {
         }
         self.replace_values(&with);
         Ok(ends)
+    }
+
+    pub(crate) fn end_lists_at_once(&mut self) {
+        let nobody = self.i32(u32::MAX);
+        let least = |args: &[V]| self.int_value(args[2]) == Some(LEAST) && self.int_value(args[3]) == Some(1);
+        let votes = self.call_named(ACTIVE_OP);
+        let with = votes.into_iter().filter(|(_, args)| least(args)).map(|(vote, _)| (vote, nobody)).collect();
+        self.replace_values(&with);
     }
 
     fn is_a_number(&mut self, i: u32) -> bool {

@@ -16,9 +16,9 @@ use crate::textures::volume;
 mod kept_limit;
 mod late;
 mod live_first;
+pub(crate) mod moved_back;
 mod publication;
 pub use late::{init_stream_diagnostics, stream_diagnostics_enabled};
-#[path = "mips/timing.rs"]
 pub(crate) mod timing;
 
 mod again;
@@ -35,12 +35,14 @@ pub use jobs::{Job, job};
 mod kept_scan;
 use kept_scan::Kept;
 pub(crate) mod recorded;
+mod recent;
 mod returns;
 mod spare;
 #[cfg(test)]
 mod stress;
 pub(crate) mod to_card;
 mod unshown;
+mod whole;
 pub(crate) use spare::{
     drop_kept as drop_read_buffers, drop_some as drop_some_read_buffers, drop_unused as drop_unused_read_buffers,
     kept_and_let_go as read_buffers_kept,
@@ -77,6 +79,10 @@ pub(crate) fn to_record(value: u64) -> u64 {
 
 pub(crate) fn from_record(bits: u64) -> u64 {
     HANDLE | bits & RECORD_MASK
+}
+
+pub(in crate::textures) fn handle_index(value: u64) -> Option<usize> {
+    parts(value).map(|(index, _)| index as usize)
 }
 
 fn index_and_generation(bits: u64) -> (usize, u16) {
@@ -1890,8 +1896,6 @@ struct Stored {
     chance: bool,
 }
 
-const KEPT_RECENT: std::time::Duration = std::time::Duration::from_secs(10);
-
 pub(crate) static SIZING_PRESSED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 pub(crate) static SIZING_HELD_BACK: AtomicU64 = AtomicU64::new(0);
 pub(crate) static SIZING_RECENT_DROPPED: AtomicU64 = AtomicU64::new(0);
@@ -1985,6 +1989,7 @@ impl Store {
             returns::found();
             if let Some(kept) = kept {
                 live_first::returned_after(kept.at.elapsed());
+                returns::returned_after(kept.at.elapsed(), kept.bytes);
             }
             s.returns = s.returns.saturating_add(1);
             s.chance = returns::enabled();
@@ -2183,7 +2188,7 @@ impl Store {
                 grace::spared(self.kept.len());
                 break;
             }
-            let recent = sizing && self.kept.first_key_value().is_some_and(|(_, k)| k.at.elapsed() < KEPT_RECENT);
+            let recent = sizing && self.kept.first_key_value().is_some_and(|(_, k)| k.at.elapsed() < recent::time());
             if recent && hold_recent {
                 SIZING_HELD_BACK.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 break;
@@ -2202,34 +2207,7 @@ impl Store {
         }
         self.emptied_at = Some(std::time::Instant::now());
         let hold_recent = f.hold_recent() && !crate::memory::card_budget::pressure::over();
-        let mut by_heap: FastMap<usize, (u64, Vec<u64>, bool)> = FastMap::default();
-        for k in self.kept_pieces() {
-            let Some((heap, bytes)) = k.piece else { continue };
-            let e = by_heap.entry(heap).or_default();
-            e.0 += bytes;
-            e.1.push(k.since);
-            e.2 |= k.recent;
-        }
-        let heaps: Vec<usize> = by_heap.keys().copied().collect();
-        let taken = crate::textures::heap::taken_in(&heaps);
-        let whole: Vec<(u64, Vec<u64>)> = heaps
-            .iter()
-            .zip(taken)
-            .filter_map(|(heap, taken)| {
-                let (kept, since, recent) = by_heap.remove(heap)?;
-                (kept == taken && !(recent && hold_recent)).then_some((kept, since))
-            })
-            .collect();
-        let (mut dropped, mut emptied, mut textures) = (0u64, 0u64, 0u64);
-        for since in crate::memory::card_budget::whole_heaps(whole, asked, crate::textures::heap::BLOCK) {
-            for at in since {
-                if let Some(bytes) = self.drop_kept(at, frame) {
-                    dropped += bytes;
-                    textures += 1;
-                }
-            }
-            emptied += 1;
-        }
+        let whole::Emptied { heaps: emptied, textures, bytes: dropped } = self.empty_whole(frame, hold_recent, asked);
         let e = &crate::memory::hybrid::give_back::EMPTIED;
         e[0].fetch_add(emptied, Relaxed);
         e[1].fetch_add(textures, Relaxed);
@@ -2431,6 +2409,15 @@ pub(crate) fn kept_bytes() -> u64 {
     }
 }
 
+pub(crate) fn kept_recent_s() -> u64 {
+    recent::time().as_secs()
+}
+
+fn kept_by_age() -> [u64; returns::AGES] {
+    let now = std::time::Instant::now();
+    with_mips_read(|m| returns::by_age(m.store.kept.values().map(|k| (now.saturating_duration_since(k.at), k.bytes))))
+}
+
 pub(crate) fn trim_offer(ms: u64, frames: u64, out: &mut Vec<crate::memory::card_budget::trim::Candidate>) {
     if crate::textures::heap::tracked() {
         with_mips(|m| m.store.trim_offer(ms, frames, out));
@@ -2543,13 +2530,18 @@ fn look_now(lean: bool, look: fn(&mut Mips)) -> bool {
 }
 
 fn look(m: &mut Mips) {
+    passes(m);
+    moved_back::run(m);
+}
+
+fn passes(m: &mut Mips) {
     m.store.trim();
     evacuate(m);
     to_card::run(m);
 }
 
 fn pass_due() -> bool {
-    evacuate_due() || to_card::due()
+    evacuate_due() || to_card::due() || moved_back::due()
 }
 
 #[cfg(feature = "diagnostics")]
@@ -3552,6 +3544,7 @@ pub(crate) fn line(frames: f64) {
     jobs::report();
     unshown::report();
     live_first::report();
+    whole::report();
     to_card::report();
     spare::report();
     #[cfg(feature = "diagnostics")]

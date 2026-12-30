@@ -128,12 +128,21 @@ fn apart_of(asked: &str, other: usize) -> usize {
     }
 }
 
+fn asked_place() -> (String, usize) {
+    let asked = std::env::var("COROQ_LIST_TRANSLATORS_ON").unwrap_or_default();
+    let apart = apart_of(&asked, processors::offload() as usize);
+    (asked, apart)
+}
+
+pub(super) fn place() -> u64 {
+    asked_place().1 as u64
+}
+
 fn apart() -> usize {
     static TURNS: Turns = Turns::of("COROQ_LIST_TRANSLATORS_ON");
     static APART: OnceLock<usize> = OnceLock::new();
     let apart = *APART.get_or_init(|| {
-        let asked = std::env::var("COROQ_LIST_TRANSLATORS_ON").unwrap_or_default();
-        let apart = apart_of(&asked, processors::offload() as usize);
+        let (asked, apart) = asked_place();
         tracing::info!(
             %asked,
             processors = format_args!("{apart:#x}"),

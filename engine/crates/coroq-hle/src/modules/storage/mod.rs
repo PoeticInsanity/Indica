@@ -4,5 +4,6 @@
 pub mod dstorage;
 pub mod files;
 pub mod local;
+pub(crate) mod waits;
 pub mod xgamesave;
 pub mod xpackage;

@@ -40,6 +40,9 @@ pub enum Kind {
     Noted,
     Fold { open: bool },
     Found,
+    Achievement { trophy: bool },
+    Banner,
+    Filter,
 }
 
 pub const GAP: f32 = 4.;
@@ -50,9 +53,11 @@ impl Kind {
             Kind::Preset => 80.,
             Kind::Heading { first: true } => 24.,
             Kind::Heading { first: false } => 40.,
-            Kind::Row | Kind::Fold { .. } => 44.,
+            Kind::Row | Kind::Fold { .. } | Kind::Filter => 44.,
             Kind::Noted => 64.,
             Kind::Found => 52.,
+            Kind::Achievement { .. } => 140.,
+            Kind::Banner => 76.,
         }
     }
 
@@ -76,6 +81,7 @@ pub enum Control {
     Keys { keys: Vec<String>, at: Option<usize>, waiting: bool },
     Action { word: String },
     Preset { name: String, note: String, lines: Vec<String>, buttons: Vec<Button> },
+    Progress { value: String, status: String, line: String, at: u8, of: u8, trophy: bool, unlocked: bool },
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -248,3 +254,18 @@ pub const fn view_height(bar: bool) -> f32 {
 pub(super) const LIST_TOP: f32 = 84.;
 pub(super) const LIST_END: f32 = 744.;
 pub(super) const LIST_OVER_BAR: f32 = 668.;
+
+#[cfg(test)]
+mod tests {
+    use super::Kind;
+
+    #[test]
+    fn achievement_and_banner_rows_have_room_for_their_content() {
+        assert_eq!(Kind::Achievement { trophy: false }.height(), 140.);
+        assert_eq!(Kind::Achievement { trophy: true }.height(), 140.);
+        assert_eq!(Kind::Banner.height(), 76.);
+        assert_eq!(Kind::Achievement { trophy: true }.middle(), 70.);
+        assert_eq!(Kind::Filter.height(), 44.);
+        assert_eq!(Kind::Filter.middle(), 22.);
+    }
+}

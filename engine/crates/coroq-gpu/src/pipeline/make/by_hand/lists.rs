@@ -5,13 +5,28 @@ use std::collections::BTreeSet;
 
 use coroq_shader::RootType;
 use coroq_shader::emit::{
-    EVERY_ENTRY, HostShader, SLOT_SHIFTS, SLOT_TABLES, USER_PROMOTED_SRV_SHIFTS, UserData, stage_root_cap,
+    EVERY_ENTRY, HostShader, SLOT_SHIFTS, SLOT_TABLES, StaticSampler, USER_PROMOTED_SRV_SHIFTS, UserData, stage_root_cap,
+};
+use windows::Win32::Graphics::Direct3D12::{
+    D3D12_COMPARISON_FUNC_NEVER, D3D12_FILTER_MIN_MAG_MIP_POINT, D3D12_STATIC_BORDER_COLOR_TRANSPARENT_BLACK,
+    D3D12_TEXTURE_ADDRESS_MODE_BORDER,
 };
 
 use super::super::super::shader_replace::lists_interface;
 use crate::submission::descriptor::host::{title_end, view_heap_size};
 
 const GROUP_BASE_WORDS: u32 = 4;
+
+pub(super) const NOTHING_OUTSIDE: StaticSampler = StaticSampler {
+    filter: D3D12_FILTER_MIN_MAG_MIP_POINT.0 as u32,
+    address: [D3D12_TEXTURE_ADDRESS_MODE_BORDER.0 as u32; 3],
+    mip_lod_bias: 0.0,
+    max_anisotropy: 1,
+    comparison: D3D12_COMPARISON_FUNC_NEVER.0 as u32,
+    border: D3D12_STATIC_BORDER_COLOR_TRANSPARENT_BLACK.0 as u32,
+    min_lod: 0.0,
+    max_lod: 12.0,
+};
 
 #[derive(Debug, PartialEq, Eq)]
 pub(super) struct Lists {
@@ -21,6 +36,7 @@ pub(super) struct Lists {
     stores: Vec<(u8, u8, u32, u8)>,
     shifts: Option<u32>,
     last_view: Option<u32>,
+    sampler: Option<usize>,
 }
 
 fn rows(text: &str) -> impl Iterator<Item = Vec<&str>> {
@@ -35,6 +51,7 @@ fn shape(word: &str) -> Option<u8> {
         "tex2du" => 2 | UNSIGNED,
         "tex3d" => 4,
         "tex3du" => 4 | UNSIGNED,
+        "texcube" => 5,
         "tex2darray" => 7,
         "tex2darrayu" => 7 | UNSIGNED,
         "buf" => 10,
@@ -46,7 +63,7 @@ fn shape(word: &str) -> Option<u8> {
 
 impl Lists {
     pub(super) fn read([constants, buffers, views, stores]: [&str; 4]) -> Option<Lists> {
-        let (mut shifts, mut last_view) = (None, None);
+        let (mut shifts, mut last_view, mut sampler) = (None, None, None);
         let mut its_words = |row: &[&str]| match row {
             ["shift", word] => {
                 shifts = word.parse().ok();
@@ -55,6 +72,10 @@ impl Lists {
             ["heap", last] => {
                 last_view = last.parse().ok();
                 last_view.is_some()
+            }
+            ["sampler", register] => {
+                sampler = register.parse().ok();
+                sampler.is_some()
             }
             _ => false,
         };
@@ -86,6 +107,7 @@ impl Lists {
             stores: rows(stores).map(shaped).collect::<Option<_>>()?,
             shifts,
             last_view,
+            sampler,
         })
     }
 
@@ -96,6 +118,13 @@ impl Lists {
         let end = title_end(view_heap_size());
         if let Some(last) = self.last_view.filter(|&last| last != end) {
             return Err(format!("it picks views up to {last}, the title's end at {end}"));
+        }
+        if let Some(register) = self.sampler {
+            let next = host.static_samplers.len();
+            if register != next {
+                return Err(format!("its sampler is s{register}, after the title's comes s{next}"));
+            }
+            host.static_samplers.push(NOTHING_OUTSIDE);
         }
         host.root_srvs.retain(|&slot| slot != SLOT_TABLES && (slot != SLOT_SHIFTS || self.last_view.is_some()));
         host.root_cbvs.extend(self.constants.iter().map(|constant| constant.0));

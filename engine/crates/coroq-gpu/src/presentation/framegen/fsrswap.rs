@@ -2,7 +2,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 mod apart;
+mod middle;
 mod rules;
+
+#[cfg(test)]
+pub(crate) use middle::REFUSES_ONE_FOR_TEST;
+pub(crate) use middle::{
+    follows_the_middle, generated_with_the_middle, goes_with_the_middle, hands_over_the_middle, may_take_the_middle, serves_the_middle,
+    takes_the_middle,
+};
 
 use std::any::Any;
 use std::collections::VecDeque;
@@ -16,8 +24,9 @@ use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT;
 use windows::Win32::Graphics::Dxgi::{IDXGISwapChain3, IDXGISwapChain4};
 use windows::core::Interface;
 
+use crate::host::middle::Around;
 use crate::presentation::asked_again::{self, Rest};
-use crate::presentation::framegen::{dlssfg, fsrfg, hudless};
+use crate::presentation::framegen::{dlssfg, fsrfg, hudless, runtime_middle};
 use crate::presentation::upscale::ffx::{self, Header};
 
 const CREATE_WRAP: u64 = 0x0003_0001;
@@ -76,6 +85,14 @@ struct Route {
     on: bool,
     held: VecDeque<Arc<dyn Any + Send + Sync>>,
     last: Option<Instant>,
+    middle: middle::Middle,
+}
+
+struct Given {
+    hudless: Option<Arc<hudless::Picture>>,
+    rect: [i32; 4],
+    buffers: [u32; 2],
+    frame_ms: f32,
 }
 
 unsafe impl Send for Route {}
@@ -98,6 +115,11 @@ fn held<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 
 pub(crate) fn taken() -> bool {
     TAKEN.load(Relaxed)
+}
+
+#[cfg(test)]
+pub(crate) fn takes_for_test() {
+    TAKEN.store(true, Relaxed);
 }
 
 pub(crate) fn on() -> bool {
@@ -181,6 +203,7 @@ fn wrapped(
         on: false,
         held: VecDeque::new(),
         last: None,
+        middle: middle::Middle::NONE,
     });
     TAKEN.store(true, Relaxed);
     Ok((
@@ -199,6 +222,7 @@ pub(crate) struct Shown {
     pub(crate) own: [u32; 2],
     pub(crate) hudless: Option<Arc<hudless::Picture>>,
     pub(crate) read_now: bool,
+    pub(crate) around: Around,
 }
 
 pub(crate) fn before_present(list: &ID3D12GraphicsCommandList, shown: Shown) {
@@ -208,6 +232,9 @@ pub(crate) fn before_present(list: &ID3D12GraphicsCommandList, shown: Shown) {
     let _zone = coroq_telemetry::zone!("frame generation: hand a frame to AMD's swap chain");
     let mut route = held(&ROUTE);
     let Some(r) = route.as_mut() else { return };
+    let now = Instant::now();
+    let after_one = r.middle.title_comes(now);
+    let anew = runtime_middle::begins_anew(shown.around, after_one);
     let rect = match rules::plan(
         dlssfg::fsr_asked(),
         super::title_menu_paused(),
@@ -229,7 +256,7 @@ pub(crate) fn before_present(list: &ID3D12GraphicsCommandList, shown: Shown) {
             }
             .fetch_add(1, Relaxed);
             r.off(match why {
-                rules::Plain::Menu => "a title menu is open",
+                rules::Plain::Menu => super::pause_of_the_title().1,
                 _ => "FSR frame generation not asked for, or this frame not to be generated",
             });
             return;
@@ -255,42 +282,17 @@ pub(crate) fn before_present(list: &ID3D12GraphicsCommandList, shown: Shown) {
         r.off("no frame generation context");
         return;
     }
-    let now = Instant::now();
-    let frame_ms = r
-        .last
-        .replace(now)
-        .map_or(0.0, |last| now.duration_since(last).as_secs_f32() * 1000.0);
     let hudless = shown
         .hudless
         .filter(|_| rules::hudless_fits(shown.own, shown.buffers));
-    let [right, up, forward, position] = frame.axes;
-    let handed = fsrfg::Handed {
-        depth: &frame.depth,
-        vectors: &frame.vectors,
-        render: frame.depth_size,
-        jitter: frame.jitter,
-        vectors_scale: frame.given_vectors_scale,
-        planes: frame.given_planes,
-        fov: frame.given_fov,
-        frame_ms,
-        reset: frame.reset || !r.on,
-        position,
-        up,
-        right,
-        forward,
-        rect,
-        hudless: hudless.as_ref().map(|h| &h.texture),
-    };
-    let gave_hudless = handed.hudless.is_some();
-    let Some((context, _)) = r.context.as_ref() else {
-        return;
-    };
-    match context.hand_over(list, r.proxy.as_raw(), &handed) {
+    let step_ms = r.last.replace(now).map_or(0.0, |last| now.duration_since(last).as_secs_f32() * 1000.0);
+    let reset = frame.reset || !r.on || anew;
+    let given = Given { hudless, rect, buffers: shown.buffers, frame_ms: if after_one { step_ms / 2.0 } else { step_ms } };
+    match r.gives(list, &frame, &given, reset) {
         Ok(()) => {
-            HANDED.fetch_add(1, Relaxed);
             GENERATES.store(true, Relaxed);
-            let keep: Arc<dyn Any + Send + Sync> = Arc::new((frame.keep, hudless));
-            r.held.push_back(keep);
+            super::world_first::given("AMD's swap chain", 1, reset);
+            r.held.push_back(Arc::new((frame.keep.clone(), given.hudless.clone())));
             while r.held.len() > HELD_FRAMES {
                 if let Some(old) = r.held.pop_front() {
                     crate::host::retire(old);
@@ -302,19 +304,17 @@ pub(crate) fn before_present(list: &ID3D12GraphicsCommandList, shown: Shown) {
                 tracing::info!(
                     buffers = format_args!("{}x{}", shown.buffers[0], shown.buffers[1]),
                     rect = ?rect,
-                    hudless = gave_hudless,
+                    hudless = given.hudless.is_some(),
                     "FSR frame generation on AMD's swap chain: on"
                 );
             }
+            crate::host::middle::given_to_the_generator();
+            if shown.around.one_after {
+                r.middle.goes_on_from(Some(middle::GoesOn { handed: frame, given: Given { frame_ms: step_ms / 2.0, ..given } }));
+            }
         }
         Err(why) => {
-            FAILED.fetch_add(1, Relaxed);
-            static SAID: AtomicBool = AtomicBool::new(false);
-            if !SAID.swap(true, Relaxed) {
-                tracing::error!(
-                    "FSR frame generation on AMD's swap chain: {why}; the frame is shown as it is (said once; counted)"
-                );
-            }
+            r.refuses(&why);
             r.on = true;
             r.off("a hand-over failed");
         }
@@ -411,6 +411,42 @@ fn make(made: Made) -> Making {
 }
 
 impl Route {
+    fn gives(&mut self, list: &ID3D12GraphicsCommandList, frame: &dlssfg::Handed, given: &Given, reset: bool) -> Result<(), String> {
+        let [right, up, forward, position] = frame.axes;
+        let (context, _) = self.context.as_ref().ok_or("no frame generation context")?;
+        let before = if context.is_fsr3() { frame.depth_before(list) } else { None };
+        let handed = fsrfg::Handed {
+            depth: before.unwrap_or(&frame.depth),
+            vectors: &frame.vectors,
+            render: frame.depth_size,
+            jitter: frame.jitter,
+            vectors_scale: frame.given_vectors_scale,
+            planes: frame.given_planes,
+            fov: frame.given_fov,
+            frame_ms: given.frame_ms,
+            reset,
+            position,
+            up,
+            right,
+            forward,
+            rect: given.rect,
+            hudless: given.hudless.as_ref().map(|h| &h.texture),
+        };
+        context.hand_over(list, self.proxy.as_raw(), &handed)?;
+        HANDED.fetch_add(1, Relaxed);
+        Ok(())
+    }
+
+    fn refuses(&self, why: &str) {
+        FAILED.fetch_add(1, Relaxed);
+        static SAID: AtomicBool = AtomicBool::new(false);
+        if !SAID.swap(true, Relaxed) {
+            tracing::error!(
+                "FSR frame generation on AMD's swap chain: {why}; the frame is shown as it is (said once; counted)"
+            );
+        }
+    }
+
     fn context_for(&mut self, made: Made) -> bool {
         if self.context.as_ref().is_some_and(|(_, m)| *m == made) {
             return true;
@@ -446,6 +482,7 @@ impl Route {
                 );
                 self.context = Some((context, made));
                 self.refused = None;
+                super::world_first::made("AMD's swap chain");
                 true
             }
             Err(why) => {
@@ -499,6 +536,7 @@ pub(crate) fn line() {
     if !taken() {
         return;
     }
+    middle::line();
     let take = |v: &AtomicU64| v.swap(0, Relaxed);
     let handed = take(&HANDED);
     let (not_asked, in_menu, read_now, placed, no_frame, failed) = (
@@ -514,8 +552,8 @@ pub(crate) fn line() {
     }
     tracing::debug!(
         "FSR frame generation on AMD's swap chain since the last line: {handed} frames handed over; shown as they are: \
-         {not_asked} not asked for, {in_menu} under a title menu, {read_now} read back at once, {placed} not at their own \
-         size in the buffer, {no_frame} without the upscaler's inputs or camera, {failed} refused by the runtime"
+         {not_asked} not asked for, {in_menu} under a title menu or after a loading screen, {read_now} read back at once, \
+         {placed} not at their own size in the buffer, {no_frame} without the upscaler's inputs or camera, {failed} refused by the runtime"
     );
 }
 

@@ -171,7 +171,12 @@ fn document_for(card: bool) -> Value {
     let mut document = json!({
         "format": "coroq-capabilities",
         "version": 1,
-        "card": { "tier": tier, "video_memory_mb": video_memory_mb },
+        "card": {
+            "tier": tier,
+            "video_memory_mb": video_memory_mb,
+            "shading_rates": card.then(coroq_gpu::submission::shading_rates).flatten(),
+            "screen_elsewhere": coroq_gpu::presentation::display::on_another_card(),
+        },
         "base_fps": base,
         "frame_generation": {
             "engine_choice": xefg::first().or_else(dlssfg::engine_choice).map(Generator::word),
@@ -198,6 +203,11 @@ fn document_for(card: bool) -> Value {
         "title_own": super::title_own(),
         "rebar": rebar(card),
         "dolby_vision": dolby_vision(),
+        "async_compute": { "held_off": super::retail_caps::async_compute_taken() },
+        "auto_in_use": coroq_gpu::diag::in_use::chosen(),
+        "color_filter": color_filter(),
+        "middle_image": middle_image(),
+        "session": session(),
     });
     if card && *adapter::ENABLED {
         document["card"]["device_id"] = json!(adapter::device_id());
@@ -216,6 +226,24 @@ fn document_for(card: bool) -> Value {
         o.insert("driver_cache_views".into(), views);
     }
     document
+}
+
+fn middle_image() -> Value {
+    use coroq_gpu::presentation::middle_image::{held, started};
+    json!({ "ready": started(), "held": held() })
+}
+
+fn session() -> Value {
+    let (flow, shaders) = coroq_gpu::gave_way_to_a_loss();
+    json!({
+        "diagnostics": coroq_gpu::traced_now(),
+        "paused_after_loss": { "middle_image": flow, "own_shaders": shaders },
+    })
+}
+
+fn color_filter() -> Value {
+    use coroq_gpu::presentation::color_filter::{Held, held};
+    json!({ "held": held().map(Held::word) })
 }
 
 fn dolby_vision() -> Value {
@@ -300,24 +328,22 @@ fn ray_tracing_entry(
     tier: Option<i32>,
 ) -> Value {
     use coroq_gpu::raytracing::structures::Standing;
-    let (reason_id, reason) = match standing {
-        Standing::On => ("on", "host ray tracing on: the title's structures are built on the card".to_owned()),
-        Standing::OffBySettings => ("off_by_player", "turned off in the settings (ray_tracing_mode \"off\")".to_owned()),
-        Standing::BelowTier11(t) => (
-            "no_dxr_1_1",
-            format!("the card offers DXR tier {}, the engine needs 1.1: the game runs without ray tracing", tier_word(t)),
-        ),
-        Standing::SetupFailed => (
-            "setup_failed",
-            "the host's ray-tracing passes could not be made in this run: the game runs without ray tracing".to_owned(),
-        ),
-        Standing::NotAsked => ("not_asked", "no host device yet: checked when the game starts".to_owned()),
+    let reason = match standing {
+        Standing::On => "host ray tracing on: the title's structures are built on the card".to_owned(),
+        Standing::OffBySettings => "turned off in the settings (ray_tracing_mode \"off\")".to_owned(),
+        Standing::BelowTier11(t) => {
+            format!("the card offers DXR tier {}, the engine needs 1.1: the game runs without ray tracing", tier_word(t))
+        }
+        Standing::SetupFailed => {
+            "the host's ray-tracing passes could not be made in this run: the game runs without ray tracing".to_owned()
+        }
+        Standing::NotAsked => "no host device yet: checked when the game starts".to_owned(),
     };
     json!({
         "setting": if requested { "dxr" } else { "off" },
         "running": standing == Standing::On,
         "tier": tier.map(tier_word),
-        "reason_id": reason_id,
+        "reason_id": standing.word(),
         "reason": reason,
     })
 }
@@ -372,7 +398,7 @@ fn mfg_unlocker() -> Value {
         Some(o) => json!({
             "setting": unlocker::setting(),
             "loaded": o.loaded,
-            "version": o.loaded.then_some(unlocker::VERSION),
+            "version": o.loaded.then_some(unlocker::version()),
             "reason_id": o.reason_id,
             "reason": o.reason,
             "tier": o.tier,
@@ -480,6 +506,7 @@ fn xefg_mfg_entry(
             "runtime": o.runtime,
             "most": o.most().map(|most| format!("{}x", most + 1)),
             "ring": o.ring,
+            "paced": o.pace != coroq_gpu::presentation::framegen::xefg_mfg::Pace::AsTheyCome,
             "experimental": true,
         }),
         None => json!({
@@ -491,6 +518,7 @@ fn xefg_mfg_entry(
             "runtime": Value::Null,
             "most": Value::Null,
             "ring": false,
+            "paced": false,
             "experimental": true,
         }),
     }
@@ -599,4 +627,19 @@ fn ray_reconstruction(
 
 fn round(v: f64) -> f64 {
     (v * 10.0).round() / 10.0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_run_without_ngx_writes_no_refusal_of_ray_reconstruction() {
+        use coroq_gpu::presentation::upscale::rr;
+        let said = ray_reconstruction(&rr::report(), rr::locked());
+        assert_eq!([&said["available"], &said["locked_id"]], [&Value::Null; 2], "{said}");
+        assert_ne!(said["reason_id"], "no_dlss", "{said}");
+        let refused = ray_reconstruction(&rr::report(), Some(rr::Reason::NoDlss));
+        assert_eq!(refused["locked_id"], "no_dlss");
+    }
 }

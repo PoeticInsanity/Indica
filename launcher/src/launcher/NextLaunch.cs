@@ -8,7 +8,8 @@ using System.Linq;
 
 namespace Coroq {
 internal static class NextLaunch {
-    internal const string Title = "title_settings.", Dlc = "dlc.", Neural = "dlss_nr";
+    internal const string Title = "title_settings.", Dlc = "dlc.", Neural = "dlss_nr", Lighter = SwitchKeys.Lighter, Flow = SwitchKeys.MiddleImage;
+    static readonly string[] Opened = {Neural,Lighter,Flow};
     const string Generator = "frame_generator", Generates = "frame_generation";
 
     internal static Dictionary<string,string> Of(GraphicsSettings g,string overlay) {
@@ -20,7 +21,7 @@ internal static class NextLaunch {
             said[pair.Key] = pair.Value.Contains(now) ? now : "";
         }
         said[Generates] = g.FrameGeneration == "off" ? "" : "on";
-        said[Neural] = g.SwitchWord(Neural) == "off" ? "" : "on";
+        foreach (string key in Opened) said[key] = g.SwitchWord(key) == "off" ? "" : key == Flow ? g.SwitchWord(key) : "on";
         foreach (var s in GameMenu.Settings) {
             if (SettingsChanged.EngineKeys.Contains(s.Key) || Shell.WhenOf(s) != "next") continue;
             object v;
@@ -37,16 +38,16 @@ internal static class NextLaunch {
         catch (Exception e) { if (!(e is FileNotFoundException || e is DirectoryNotFoundException || Diagnostics.Unavailable(e))) throw; }
         return Of(GraphicsSettings.Load(settingsHome),overlay);
     }
-    internal static List<string> Changed(Dictionary<string,string> started,Dictionary<string,string> now,bool neuralWaits = false) {
-        var changed = new List<string>();
+    internal static List<string> Changed(Dictionary<string,string> started,Dictionary<string,string> now,Func<string,bool> waits = null) {
+        var changed = new List<string>(); string same;
         if (started == null || now == null) return changed;
         foreach (var pair in started) {
             string was;
-            if (pair.Key == Generates || pair.Key == Generator || pair.Key == Neural) continue;
+            if (pair.Key == Generates || pair.Key == Generator || Opened.Contains(pair.Key)) continue;
             if (!now.TryGetValue(pair.Key,out was) || was != pair.Value) changed.Add(pair.Key);
         }
         if (GeneratorWaits(started,now)) changed.Add(Generator);
-        if (neuralWaits && Said(now,Neural)) changed.Add(Neural);
+        if (waits != null) changed.AddRange(Opened.Where(key => Said(now,key) && (key != Flow || !started.TryGetValue(key,out same) || same != now[key]) && waits(key)));
         return changed;
     }
     static bool GeneratorWaits(Dictionary<string,string> started,Dictionary<string,string> now) {

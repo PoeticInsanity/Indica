@@ -1,16 +1,16 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 
 use super::super::mesh_fold::ASKED;
-use super::super::{Module, Op, Term, code, successors};
+use super::super::{Module, Term, code};
+use super::waves::{NOWHERE, after, again, enter};
 use super::{OutputCell, R, Run, Stop, Val, fault};
 
 const STEPS: u64 = 60_000;
 const RAW_LOAD: i64 = 139;
 const RAW_STORE: i64 = 140;
-const NOWHERE: usize = usize::MAX;
 
 #[derive(Debug, Clone, Copy)]
 pub(in crate::emit) struct Group {
@@ -83,62 +83,6 @@ pub(in crate::emit) fn run(m: &Module, seed: u64, group: Group) -> Result<Output
     Ok(out)
 }
 
-fn again<'m>(r: &Run<'m>) -> Run<'m> {
-    Run {
-        m: r.m,
-        seed: r.seed,
-        ftz: r.ftz,
-        group: r.group,
-        wave: r.wave,
-        live: r.live.clone(),
-        consts: r.consts.clone(),
-        vals: r.vals.clone(),
-        inits: r.inits.clone(),
-        names: r.names.clone(),
-        places: r.places.clone(),
-        cells: HashMap::new(),
-        events: Vec::new(),
-        steps: 0,
-        outputs: None,
-    }
-}
-
-fn after(m: &Module) -> Vec<usize> {
-    let (order, _, _) = m.analyze();
-    let n = m.blocks.len();
-    let words = (n + 1).div_ceil(64);
-    let has = |set: &[u64], b: usize| set[b / 64] >> (b % 64) & 1 != 0;
-    let mut sets = vec![vec![u64::MAX; words]; n];
-    let mut changed = true;
-    while changed {
-        changed = false;
-        for &b in order.iter().rev() {
-            let next = successors(m.blocks[b].term);
-            let mut set = if next.is_empty() { vec![0; words] } else { vec![u64::MAX; words] };
-            for &s in next.iter() {
-                set.iter_mut().zip(&sets[s]).for_each(|(a, b)| *a &= b);
-            }
-            set[b / 64] |= 1 << (b % 64);
-            if set != sets[b] {
-                sets[b] = set;
-                changed = true;
-            }
-        }
-    }
-    let size = |b: usize| order.iter().filter(|&&p| has(&sets[b], p)).count();
-    let sizes: HashMap<usize, usize> = order.iter().map(|&b| (b, size(b))).collect();
-    (0..n)
-        .map(|b| {
-            order
-                .iter()
-                .copied()
-                .filter(|&p| p != b && sizes.contains_key(&b) && has(&sets[b], p))
-                .max_by_key(|p| sizes[p])
-                .unwrap_or(NOWHERE)
-        })
-        .collect()
-}
-
 impl Wave<'_, '_> {
     fn go(&mut self) -> R<()> {
         let mut alive = if self.lanes.len() == 64 { u64::MAX } else { (1u64 << self.lanes.len()) - 1 };
@@ -149,7 +93,7 @@ impl Wave<'_, '_> {
                 stack.pop();
                 continue;
             }
-            self.enter(b, lanes)?;
+            enter(self.m, &mut self.lanes, &self.from, b, lanes)?;
             for &i in &self.m.blocks[b].body {
                 self.one(i, lanes)?;
             }
@@ -188,29 +132,6 @@ impl Wave<'_, '_> {
             }
         }
         if alive == 0 { Ok(()) } else { fault("a lane that never ends") }
-    }
-
-    fn enter(&mut self, b: usize, lanes: u64) -> R<()> {
-        for l in (0..64).filter(|l| lanes >> l & 1 != 0) {
-            let run = &mut self.lanes[l];
-            let mut joined = Vec::new();
-            for &p in &self.m.blocks[b].phis {
-                if !run.live[p as usize] {
-                    continue;
-                }
-                let Op::Phi(incoming) = &self.m.insts[p as usize].op else {
-                    return fault(format!("%{p}, a join, is no phi"));
-                };
-                let Some(&(v, _)) = incoming.iter().find(|x| x.1 == self.from[l]) else {
-                    return fault(format!("%{p} has no value from block {}", self.from[l]));
-                };
-                joined.push((p, run.get(v)?));
-            }
-            for (p, x) in joined {
-                run.vals[p as usize] = Some(x);
-            }
-        }
-        Ok(())
     }
 
     fn one(&mut self, i: u32, lanes: u64) -> R<()> {

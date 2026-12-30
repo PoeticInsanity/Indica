@@ -10,7 +10,8 @@ namespace Coroq {
 internal static class BenchGroupsChecks {
     static BenchRecord One(string folder,DateTime at,double? fps,Action<BenchRecord> change = null) {
         var r = new BenchRecord { Folder = folder, At = at, Status = fps.HasValue ? "complete" : "failed", Fps = fps, Low1 = fps * 0.7, Launcher = "1.3.0",
-            Settings = new Dictionary<string,object> { {"launcher","1.3.0"}, {"console","series-x"}, {"upscaler","dlss"}, {"upscaler_mode","quality"}, {"frame_generation","off"}, {"route","virage-reference"} } };
+            Settings = new Dictionary<string,object> { {"launcher","1.3.0"}, {"console","series-x"}, {"upscaler","dlss"}, {"upscaler_mode","quality"}, {"frame_generation","off"}, {"route","virage-reference"},
+                {"engine","4f0c1d7a92be"}, {"scaling_mode",null}, {"middle_image","auto"}, {"dlss_rr",false}, {"fsr_rr",false}, {"dlss_preset","default"}, {"texture_budget","game"} } };
         if (change != null) change(r);
         return r;
     }
@@ -34,13 +35,33 @@ internal static class BenchGroupsChecks {
         need(groups[1].Steady == true && groups.Count(g => g.Kind == BenchGroup.Sort.Single) == 7,"0.1 of spread is steady; the others stay alone");
         need(groups.SelectMany(g => g.Runs).Count() == runs.Count && groups.Where(g => g.Kind != BenchGroup.Sort.Single).All(g => g.Runs.Count > 1),"every run once");
         need(BenchGroups.Around(runs,runs[1]) != null && BenchGroups.Around(runs,runs[1]).Runs.Count == 3 && BenchGroups.Around(runs,runs[5]) == null,"the group of a run");
+        Action<BenchRecord> full = r => { r.Settings["render_size"] = "1707x960"; r.Settings["stream_budget"] = 4000; r.Settings["card_budget"] = 0; r.Settings["pipeline_workers"] = 0; };
+        var known = One("m1",noon,50,full); var unknown = One("m2",noon.AddMinutes(4),50); var larger = One("m3",noon.AddMinutes(8),50,r => { full(r); r.Settings["stream_budget"] = 6000; });
+        need(BenchGroups.Of(new[]{ known, unknown }).Count == 1 && BenchHistory.Differences(unknown,known).Count == 0,"memory an older run does not tell: still the same settings");
+        need(BenchGroups.Of(new[]{ known, larger }).Count == 2 && BenchHistory.Differences(known,larger).SequenceEqual(new[]{ "stream_budget" }),"another streaming memory: named");
+        foreach (string key in new[]{ "engine", "scaling_mode", "middle_image", "dlss_rr", "fsr_rr", "dlss_preset", "texture_budget", "render_size", "stream_budget", "card_budget", "pipeline_workers" }) {
+            BenchRecord first = One("n1",noon,50,full), other = One("n2",noon.AddMinutes(9),50,r => { full(r); r.Settings[key] = key.EndsWith("_rr",StringComparison.Ordinal) ? (object)true : "other"; });
+            need(BenchGroups.Of(new[]{ first, other }).Count == 2 && BenchHistory.Comparable(new List<BenchRecord> { first },other).Count == 0 && BenchHistory.AllDifferences(first,other).SequenceEqual(new[]{ key }),
+                "another " + key + ": not the same settings: " + String.Join(" ",BenchHistory.AllDifferences(first,other)));
+        }
+        foreach (string key in new[]{ "scaling_mode", "middle_image", "dlss_rr", "fsr_rr", "dlss_preset", "texture_budget" }) {
+            BenchRecord old = One("o1",noon,50,r => r.Settings.Remove(key)), older = One("o2",noon.AddMinutes(-9),50,r => r.Settings.Remove(key)), now = One("o3",noon.AddMinutes(9),50);
+            need(old.Fingerprint == null && BenchGroups.Of(new[]{ now, old, older }).Count == 3 && BenchHistory.Comparable(new List<BenchRecord> { older, old },now).Count == 0,"runs that do not tell " + key + ": never the same");
+            need(!BenchHistory.Told(old,now) && !BenchHistory.Told(old,older) && BenchHistory.Told(now) && BenchHistory.AllDifferences(old,now).Count == 0,"unknown, not different: " + key);
+        }
+        need(BenchHistory.Comparable(new List<BenchRecord> { One("s1",noon,50) },One("s2",noon.AddMinutes(9),50,r => r.Settings["render_size"] = "1707x960")).Count == 1,"a size one of them does not tell");
+        Action<BenchRecord> sized = r => r.Settings["render_size"] = "1707x960", smaller = r => r.Settings["render_size"] = "1280x720";
+        var half = BenchGroups.Of(new[]{ One("h1",noon,50,sized), One("h2",noon.AddMinutes(4),50), One("h3",noon.AddMinutes(8),50,sized) });
+        need(half.Count == 1 && half[0].Runs.Count == 3,"a run that does not tell its size stays with the others: " + half.Count);
+        half = BenchGroups.Of(new[]{ One("h1",noon,50,sized), One("h2",noon.AddMinutes(4),50), One("h3",noon.AddMinutes(8),50,sized), One("h4",noon.AddMinutes(12),50,smaller) });
+        need(half.Count == 3 && half.Count(g => g.Runs.Count == 2) == 1,"two sizes told: the one without stays alone: " + half.Count);
         var laps = BenchGroups.Of(new[]{ One("l1",noon,50,r => r.Warm = true), One("l2",noon.AddMinutes(9),51.2,r => r.Warm = true) });
         need(laps.Count == 1 && laps[0].Steady == false,"with a lap first, 1.7 % is too much");
         need(BenchGroups.Of(new BenchRecord[0]).Count == 0 && new BenchGroup { Runs = { One("x",noon,50) } }.Steady == null,"one run: no spread");
 
         string home = Path.Combine(root,"groups"), sweep = Path.Combine(home,"20261221-140000-sweep"), matrix = Path.Combine(home,"20261221-150000-sweep");
         Func<double,string> result = fps => "{\"format\":\"coroq-virage-results\",\"version\":2,\"status\":\"complete\",\"started_utc\":\"2026-12-21T14:00:0" + ((int)fps % 10) + "Z\",\"summary\":{\"fps_mean\":"
-            + fps.ToString(CultureInfo.InvariantCulture) + ",\"samples\":900,\"low_1pct_fps\":30},\"settings\":{\"launcher\":\"1.3.0\",\"reflex\":\"on\"}}";
+            + fps.ToString(CultureInfo.InvariantCulture) + ",\"samples\":900,\"low_1pct_fps\":30},\"settings\":{\"launcher\":\"1.3.0\",\"reflex\":\"on\",\"scaling_mode\":null,\"middle_image\":\"off\",\"dlss_rr\":false,\"fsr_rr\":false,\"dlss_preset\":\"default\",\"texture_budget\":\"game\"}}";
         foreach (int k in new[]{ 1, 2, 10, 12 }) { string step = Directory.CreateDirectory(Path.Combine(sweep,"step-" + k)).FullName; File.WriteAllText(Path.Combine(step,"results.json"),result(40 + k % 9)); }
         Directory.CreateDirectory(Path.Combine(sweep,"step-x"));
         File.WriteAllText(Path.Combine(sweep,CliBench.SweepFile),"{\"format\":\"" + CliBench.SweepFormat + "\",\"version\":1,\"setting\":\"reflex\",\"result\":{\"status\":\"done\"}}");

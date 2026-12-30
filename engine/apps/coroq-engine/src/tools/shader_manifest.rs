@@ -9,21 +9,22 @@ use std::process::Command;
 use std::time::Instant;
 
 use anyhow::{Context, Result, ensure};
+use coroq_hle::modules::graphics::d3d12x::offline::facts::kept;
 use coroq_hle::modules::graphics::d3d12x::shader_cache::{self, TranslationProfile};
 use coroq_shader::emit::key::{self, Covered, Expected, Manifest, hex};
 
-use crate::tools::translate::digests::{self, sidecar};
+use crate::tools::translate::digests::{self, sidecar, translator_controls};
 
 fn check_environment(release: bool, diagnostics: bool, present: impl Fn(&str) -> bool) -> Result<()> {
     ensure!(release && !diagnostics, "requires a release host build without diagnostics");
     let host = shader_cache::host_switches();
-    for name in coroq_shader::SWITCHES.iter().chain(key::LATER_SWITCHES).chain(key::EMULATION).chain(&host) {
+    for name in translator_controls().chain(key::EMULATION.iter().copied()).chain(host.iter().copied()) {
         ensure!(!present(name), "unexpected translator control {name}");
     }
     Ok(())
 }
 
-fn release_environment() -> Result<()> {
+pub(crate) fn release_environment() -> Result<()> {
     check_environment(key::release_build(), cfg!(feature = "diagnostics"), |n| std::env::var_os(n).is_some())
 }
 
@@ -45,8 +46,8 @@ fn checked_equal(rows: &str, facts: &str, other: &str, other_facts: &str) -> Res
 }
 
 fn measured_twice(paths: &[PathBuf], profile: &str, jobs: usize, first: &Path) -> Result<()> {
-    digests::publish(profile)?;
-    let plan = digests::Plan { validate: true, covered: true, reversed: false, jobs };
+    digests::publish(profile, None)?;
+    let plan = digests::Plan { validate: true, covered: true, reversed: false, as_before: false, share: None, jobs };
     digests::collect(paths, plan)?.write(first)?;
     let status = Command::new(std::env::current_exe()?)
         .args(["translate", "--profile", profile, "--covered", "--reversed", "--digests"])
@@ -62,6 +63,7 @@ fn measured_twice(paths: &[PathBuf], profile: &str, jobs: usize, first: &Path) -
 
 pub(crate) fn check_profile(paths: &[PathBuf], profile: &str, jobs: usize, scratch: &Path) -> Result<()> {
     release_environment()?;
+    coroq_shader::emit::set_host_lists(true);
     ensure!(!key::effective_settings().custom(), "unexpected translation override");
     ensure!(jobs > 0 && !paths.is_empty(), "missing paths or zero jobs");
     fs::create_dir_all(scratch)?;
@@ -293,7 +295,8 @@ fn compare(old: &Manifest, new: &Manifest) -> bool {
 
 pub(crate) fn key(diff: Option<PathBuf>, require_equal: bool) -> Result<()> {
     let table = key::manifest().context("missing or invalid embedded translation manifest")?;
-    ensure!(table.sources == shader_cache::sources_digest(), "stale embedded translation manifest");
+    let kept = kept::package().is_some_and(|package| package.tables == table.sources);
+    ensure!(kept || table.sources == shader_cache::sources_digest(), "stale embedded translation manifest");
     if let Some(dir) = diff {
         let (text, packed, ids) = key::read_directory(&dir).map_err(anyhow::Error::msg)?;
         let previous = Manifest::parse(&text, &packed, &ids).map_err(anyhow::Error::msg)?;
@@ -304,10 +307,11 @@ pub(crate) fn key(diff: Option<PathBuf>, require_equal: bool) -> Result<()> {
         }
     }
     println!(
-        "key manifest {} profiles {} programs {}",
+        "key manifest {} profiles {} programs {}{}",
         &table.sources[..16],
         key::PROFILES.join(","),
-        table.programs
+        table.programs,
+        if kept { ", of the version whose programs are kept" } else { "" }
     );
     Ok(())
 }
@@ -383,8 +387,8 @@ mod tests {
     #[test]
     fn refuses_translator_environment() {
         let host = shader_cache::host_switches();
-        for name in coroq_shader::SWITCHES.iter().chain(key::LATER_SWITCHES).chain(key::EMULATION).chain(&host) {
-            assert!(check_environment(true, false, |n| n == *name).is_err(), "{name}");
+        for name in translator_controls().chain(key::EMULATION.iter().copied()).chain(host.iter().copied()) {
+            assert!(check_environment(true, false, |n| n == name).is_err(), "{name}");
         }
         assert!(check_environment(true, false, |n| n == "COROQ_PRECOMPILE_THREADS").is_ok());
     }

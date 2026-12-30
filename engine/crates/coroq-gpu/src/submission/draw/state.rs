@@ -13,7 +13,7 @@ use windows::core::Interface;
 use crate::device::object::This;
 use crate::host::HostList;
 use crate::memory::fed_heap::frame_pages::{self, Way};
-use crate::submission::descriptor::RtvRecord;
+use crate::submission::descriptor::{DynamicRun, RtvRecord};
 use crate::submission::tablefill::Described;
 
 #[cfg(feature = "diagnostics")]
@@ -144,7 +144,11 @@ impl State {
             posed,
             promoted,
             raw_chains,
+            hits,
             marks,
+            depth_map,
+            lists_here,
+            launch_runs,
         } = self;
         for &run in dynamic.iter() {
             crate::submission::descriptor::release_dynamic(run);
@@ -221,7 +225,11 @@ impl State {
         posed.forget();
         promoted.clear();
         *raw_chains = Default::default();
+        hits.clear();
         *marks = Default::default();
+        *depth_map = Default::default();
+        *lists_here = Default::default();
+        *launch_runs = Default::default();
     }
 
     pub(crate) fn is_bare(&self) -> bool {
@@ -249,6 +257,14 @@ impl State {
         self.tables_gone = false;
     }
 
+    pub(crate) fn slots_out(&mut self, runs: &mut Vec<DynamicRun>) {
+        runs.append(&mut self.dynamic);
+    }
+
+    pub(crate) fn slots_of(&self, ring: u64) -> u32 {
+        self.dynamic.iter().map(|run| run.slots_of(ring)).sum()
+    }
+
     pub(crate) fn let_list_room_go(&mut self) {
         self.record_words.let_room_go();
         self.kept_lists.let_room_go();
@@ -258,6 +274,7 @@ impl State {
     }
 
     pub(crate) fn tables_done(&mut self) {
+        self.launch_runs.disturbed();
         self.memo.clear();
         self.input_vertex = None;
         self.input_index = None;
@@ -299,7 +316,10 @@ impl State {
     }
 
     pub(crate) fn set_pipeline(&mut self, pipeline: This) {
-        self.pipeline = self.form_of(pipeline);
+        let formed = self.form_of(pipeline);
+        if std::mem::replace(&mut self.pipeline, formed) != formed {
+            self.launch_runs.disturbed();
+        }
         super::program_memory::set(self.pipeline);
         #[cfg(feature = "diagnostics")]
         if std::mem::take(&mut self.quad_unused) {
@@ -310,12 +330,15 @@ impl State {
     }
 
     pub(crate) fn set_heaps(&mut self, heaps: &[This]) {
-        self.heaps = [0; 2];
+        let before = std::mem::take(&mut self.heaps);
         for &h in heaps {
             if !h.is_null() {
                 let samplers = crate::submission::descriptor::heap(h).samplers();
                 self.heaps[usize::from(samplers)] = h as usize;
             }
+        }
+        if before != self.heaps {
+            self.launch_runs.disturbed();
         }
     }
 
@@ -328,6 +351,14 @@ impl State {
                     self.heap_of(first + at).and_then(|_| crate::submission::descriptor::view(first + at))
                 })
             });
+        }
+    }
+
+    pub(super) fn note_sky(&self, list: &HostList, hash: &str) {
+        if crate::diag::sky_watch::watches(hash)
+            && let [Root::Table(shared), Root::Table(own), ..] = self.compute[..]
+        {
+            crate::diag::sky_watch::dispatched(list, hash, shared, own);
         }
     }
 
@@ -366,18 +397,30 @@ impl State {
             at.built.prior = at.built.made;
             (at.table, at.described, at.built.made) = (handle, Described::Transient(layout), false);
             self.promoted.transient_filled();
+            self.launch_runs.disturbed();
         } else if at.table != handle || at.described == Described::None {
             (at.table, at.described, at.built.made) = (handle, crate::submission::tablefill::unfilled(handle), false);
+        }
+        if !matches!(self.roots_ref(compute).get(s), Some(Root::Table(now)) if *now == handle) {
+            self.launch_runs.disturbed();
         }
         set(self.roots(compute), slot, Root::Table(handle));
     }
 
+    pub(crate) fn described(&self, compute: bool, slot: u32) -> Described {
+        self.table_slots[usize::from(compute)].get(slot as usize).map_or(Described::None, |table| table.described)
+    }
+
     pub(crate) fn set_view(&mut self, compute: bool, slot: u32, address: u64, size: u64) {
         crate::memory::streamed::card_pieces::named(address, size);
+        self.launch_runs.disturbed();
         set(self.roots(compute), slot, Root::View(address, size));
     }
 
     pub(crate) fn set_constants(&mut self, compute: bool, slot: u32, values: &[u32], offset: u32) {
+        if compute {
+            self.launch_runs.words_given(&self.compute, slot, values, offset);
+        }
         let roots = self.roots(compute);
         let s = slot as usize;
         if !matches!(roots.get(s), Some(Root::Constants(_))) {
@@ -506,6 +549,7 @@ impl State {
             Some((texture.clone(), record.depth_desc()))
         });
         self.targets_key = self.targets.iter().fold(self.depth as u64, |key, &t| key.rotate_left(17) ^ t as u64) << 2 | 2;
+        list.twin_held.binds(dsv.as_ref().map_or(0, |(texture, _)| texture.as_raw() as usize));
         set.depth = dsv;
         self.rect_target = crate::diag::arc_rect::target(&set);
         let captured = list.list.targets(set);
@@ -596,6 +640,7 @@ impl State {
     pub(crate) fn host_compute_lost(&mut self) {
         self.host_pipeline = 0;
         self.host_roots[1] = 0;
+        self.launch_runs.disturbed();
     }
 
     pub(crate) fn replay(&mut self, list: &HostList) {
@@ -612,6 +657,7 @@ impl State {
     }
 
     pub(super) fn set_again(&mut self, list: &HostList) {
+        self.launch_runs.disturbed();
         self.host_pipeline = 0;
         self.host_roots = [0; 2];
         self.host_heaps = [0; 2];

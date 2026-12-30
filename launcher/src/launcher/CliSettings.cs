@@ -69,7 +69,7 @@ internal static class CliSettings {
     internal static readonly CliSetting[] All = GameMenu.Settings.Select(Of).Concat(Own).ToArray();
 
     static bool Kept(string key,Dictionary<string,object> said) {
-        return !Catalogued.Contains(key) && !InWindow.Contains(key) && !said.ContainsKey("companion") && said.Get("effect") as string != "kept" && GameMenu.Find(key) == null;
+        return MenuMap.Shown(key) && !Catalogued.Contains(key) && !InWindow.Contains(key) && !said.ContainsKey("companion") && said.Get("effect") as string != "kept" && GameMenu.Find(key) == null;
     }
     static CliSetting Of(MenuSetting s) {
         return new CliSetting { Menu = s, Key = s.Key, Type = "word", Choices = s.Choices, Label = GameMenu.Label(s,"en",false), About = s.About, When = s.When, Env = s.Env,

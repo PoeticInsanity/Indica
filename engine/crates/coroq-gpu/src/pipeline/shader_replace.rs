@@ -15,6 +15,11 @@ use coroq_shader::{Container, DxilProgram, FourCC, HwStage, NativeProgram, Resou
 
 use crate::presentation::upscale::raw_shadows::Group;
 
+mod before;
+#[cfg(test)]
+mod counted;
+#[cfg(test)]
+mod final_picture;
 mod identity;
 mod sidecars;
 mod signatures;
@@ -130,10 +135,11 @@ struct Interface {
 
 fn file(hash: &str, stage: &str) -> Option<&'static File> {
     let stage = STAGES.iter().find(|s| s.0 == stage)?.0;
+    let before = before::of(hash, stage);
     let file = match identity::alias(hash, stage).and_then(|form| fast_form(&form, stage)) {
         Some(fast) => fast,
         None => {
-            let installed = files().get(&(hash.to_owned(), stage));
+            let installed = before.map_or_else(|| files().get(&(hash.to_owned(), stage)), Option::as_ref);
             match installed {
                 Some(narrow) if narrow.host_wave16 => narrow,
                 _ => wave64::select(hash, stage, installed).or(installed)?,
@@ -144,7 +150,7 @@ fn file(hash: &str, stage: &str) -> Option<&'static File> {
     if traces && !crate::pipeline::translator::chosen().host_queries() {
         return None;
     }
-    if file.uses_promoted_bindings() && !sidecars::usable(hash) {
+    if file.uses_promoted_bindings() && before.is_none() && !sidecars::usable(hash) {
         return None;
     }
     if crate::submission::draw::keeps_translation(hash) {
@@ -218,6 +224,29 @@ pub(crate) fn folder() -> Result<PathBuf, String> {
     })
 }
 
+pub(super) fn custom() -> bool {
+    let set = |name: &str| std::env::var_os(name).is_some();
+    let cut = folder().ok().and_then(|dir| dir.join(CUT_FOLDER).read_dir().ok()).into_iter().flatten().flatten();
+    cut.map(|entry| entry.file_name()).any(|name| std::env::var_os(name).is_some())
+        || [
+            COMPUTE_SWITCH,
+            FOG_SWITCH,
+            AMD_EXCLUDE_SWITCH,
+            NVIDIA_EXCLUDE_SWITCH,
+            super::intel::REPLACE_EXCLUDE_SWITCH,
+            identity::SWITCH,
+            wave16::SWITCH,
+            wave64::FENCES_SWITCH,
+            wave64::MEAN_SWITCH,
+            "COROQ_PREP_VARIANT_RECEIPTS",
+            "COROQ_PROMOTED_REPLACEMENTS",
+            "COROQ_REPLACE_SIG_GUARD",
+        ]
+        .into_iter()
+        .chain(LEFT_TO_TRANSLATION.map(|(_, switch)| switch))
+        .any(set)
+}
+
 pub(super) fn select_forms(dir: &Path, paths: &mut Vec<PathBuf>) -> usize {
     select_forms_by(dir, paths, |name| match name {
         coroq_shader::shadow_atlas::SWITCH => {
@@ -230,7 +259,7 @@ pub(super) fn select_forms(dir: &Path, paths: &mut Vec<PathBuf>) -> usize {
 
 pub(super) fn select_forms_by(dir: &Path, paths: &mut Vec<PathBuf>, value: impl Fn(&str) -> Option<String>) -> usize {
     let narrow = wave16::wanted(value(wave16::SWITCH).as_deref(), wave16::host_vendor());
-    let withdrawn = select_forms_for(dir, paths, value, crate::host::vendor_profile::vendor());
+    let withdrawn = select_forms_for(dir, paths, value, crate::host::vendor_profile::card());
     wave16::forms(dir, paths, narrow);
     withdrawn
 }
@@ -239,17 +268,17 @@ pub(super) fn select_forms_for(
     dir: &Path,
     paths: &mut Vec<PathBuf>,
     value: impl Fn(&str) -> Option<String>,
-    vendor: u32,
+    card: (u32, u32),
 ) -> usize {
     cut_forms(dir, paths, &value);
     let before = paths.len();
     if !switch_on(value(COMPUTE_SWITCH)) {
         paths.retain(|p| !is_compute_replacement(p));
     }
-    if !fog_on(value(FOG_SWITCH), vendor) {
+    if !fog_on(value(FOG_SWITCH), card.0) {
         paths.retain(|p| !FOG_PROGRAMS.iter().any(|hash| of_program(p, hash)));
     }
-    let excluded = excluded_on(value(AMD_EXCLUDE_SWITCH), vendor);
+    let excluded = excluded_on(value, card);
     if !excluded.is_empty() {
         paths.retain(|p| !excluded.iter().any(|hash| of_program(p, hash)));
     }
@@ -258,14 +287,32 @@ pub(super) fn select_forms_for(
 
 pub(crate) const AMD_EXCLUDE_SWITCH: &str = "COROQ_AMD_REPLACE_EXCLUDE";
 
-pub(crate) const AMD_EXCLUDED: [&str; 2] = ["191ecaed66eea3b1", "a1bf269d5b19f025"];
+pub(crate) use super::amd::REPLACE_EXCLUDED as AMD_EXCLUDED;
 
-pub(super) fn excluded_on(value: Option<String>, vendor: u32) -> Vec<String> {
-    if vendor != crate::host::vendor_profile::AMD {
-        return Vec::new();
+pub(crate) const NVIDIA_EXCLUDE_SWITCH: &str = "COROQ_NVIDIA_REPLACE_EXCLUDE";
+
+pub(crate) const NVIDIA_EXCLUDED: [&str; 2] = ["191ecaed66eea3b1", "2561af9577c47289"];
+
+const RTX_40_AND_50: std::ops::RangeInclusive<u32> = 0x2600..=0x2FFF;
+
+fn left_to_translations((vendor, device): (u32, u32)) -> Option<(&'static str, &'static [&'static str])> {
+    match vendor {
+        crate::host::vendor_profile::AMD => Some((AMD_EXCLUDE_SWITCH, &AMD_EXCLUDED)),
+        crate::host::vendor_profile::NVIDIA => {
+            let programs: &[&str] = if RTX_40_AND_50.contains(&device) { &NVIDIA_EXCLUDED } else { &[] };
+            Some((NVIDIA_EXCLUDE_SWITCH, programs))
+        }
+        crate::host::vendor_profile::INTEL => Some((super::intel::REPLACE_EXCLUDE_SWITCH, &super::intel::REPLACE_EXCLUDED)),
+        _ => None,
     }
-    match value {
-        None => AMD_EXCLUDED.iter().map(|h| (*h).to_owned()).collect(),
+}
+
+pub(super) fn excluded_on(value: impl Fn(&str) -> Option<String>, card: (u32, u32)) -> Vec<String> {
+    let Some((switch, programs)) = left_to_translations(card) else {
+        return Vec::new();
+    };
+    match value(switch) {
+        None => programs.iter().map(|h| (*h).to_owned()).collect(),
         Some(list) => list
             .split(|c: char| c == ',' || c == ';' || c.is_whitespace())
             .filter(|h| !h.is_empty())
@@ -324,7 +371,6 @@ pub(crate) fn retired(name: &str) -> bool {
 }
 
 fn read(dir: &Path) -> Result<HashMap<(String, &'static str), File>, String> {
-    let mut files = HashMap::new();
     let mut refused = 0u64;
     let entries = std::fs::read_dir(dir)
         .map_err(|e| format!("the replacement shaders' folder {} cannot be read: {e}", dir.display()))?;
@@ -339,14 +385,14 @@ fn read(dir: &Path) -> Result<HashMap<(String, &'static str), File>, String> {
         );
     }
     let withdrawn = select_forms(dir, &mut paths);
-    let vendor = crate::host::vendor_profile::vendor();
-    let excluded = excluded_on(std::env::var(AMD_EXCLUDE_SWITCH).ok(), vendor);
-    if !excluded.is_empty() {
+    let card = crate::host::vendor_profile::card();
+    let excluded = excluded_on(|name| std::env::var(name).ok(), card);
+    if let Some((variable, _)) = left_to_translations(card).filter(|_| !excluded.is_empty()) {
         tracing::info!(
-            variable = AMD_EXCLUDE_SWITCH,
-            vendor = %format!("{vendor:#06x}"),
+            variable,
+            card = %format!("{:#06x} {:#06x}", card.0, card.1),
             programs = %excluded.join(","),
-            "shader replacements: on this AMD card these programs run their translations (COROQ_AMD_REPLACE_EXCLUDE; empty: none left out)"
+            "shader replacements: on this card these programs run their translations (with the variable empty, none is left out)"
         );
     }
     let compute_on = switch_on(std::env::var(COMPUTE_SWITCH).ok());
@@ -358,7 +404,7 @@ fn read(dir: &Path) -> Result<HashMap<(String, &'static str), File>, String> {
         "shader replacements: compute replacements {}",
         if compute_on { "in use" } else { "withdrawn, their translations run" }
     );
-    let fog_on = fog_on(std::env::var(FOG_SWITCH).ok(), vendor);
+    let fog_on = fog_on(std::env::var(FOG_SWITCH).ok(), card.0);
     tracing::info!(
         variable = FOG_SWITCH,
         enabled = fog_on,
@@ -367,6 +413,32 @@ fn read(dir: &Path) -> Result<HashMap<(String, &'static str), File>, String> {
         if fog_on { "in use" } else { "withdrawn, their translations run" }
     );
     wave16::announce(dir, &paths);
+    let files = assemble(paths.clone(), |path| wave16::is_form(dir, path), shipped_folder(dir), &mut refused);
+    wave16::check(&files);
+    before::settle(dir, card, &paths);
+    let _ = FAST.set(fast_forms(&dir.join(identity::FOLDER), &mut refused));
+    REFUSED.fetch_add(refused, Relaxed);
+    tracing::info!(
+        folder = %dir.display(),
+        usable = files.len(),
+        with_structure_views = files.values().filter(|f| !f.views.is_empty()).count(),
+        with_interface = files.values().filter(|f| f.interface.is_some()).count(),
+        with_promoted_bindings = files.values().filter(|f| f.uses_promoted_bindings()).count(),
+        refused,
+        "shader replacements: folder read"
+    );
+    let mode = crate::presentation::upscale::raw_shadows::mode();
+    let _ = RAW.set(raw_versions(dir, &files, |group| mode.covers(group)));
+    Ok(files)
+}
+
+fn assemble(
+    paths: Vec<PathBuf>,
+    narrow: impl Fn(&Path) -> bool,
+    shipped: bool,
+    refused: &mut u64,
+) -> HashMap<(String, &'static str), File> {
+    let mut files = HashMap::new();
     let (declarations, paths): (Vec<PathBuf>, Vec<PathBuf>) =
         paths.into_iter().partition(|p| p.extension().is_some_and(|e| e == "views"));
     let (interfaces, paths): (Vec<PathBuf>, Vec<PathBuf>) =
@@ -377,11 +449,11 @@ fn read(dir: &Path) -> Result<HashMap<(String, &'static str), File>, String> {
     for path in paths {
         match load(&path) {
             Ok((key, mut file)) => {
-                file.host_wave16 = wave16::is_form(dir, &path);
+                file.host_wave16 = narrow(&path);
                 files.insert(key, file);
             }
             Err(why) => {
-                refused += 1;
+                *refused += 1;
                 tracing::warn!(file = %path.display(), "shader replacement refused: {why}; the translation is used");
             }
         }
@@ -414,7 +486,7 @@ fn read(dir: &Path) -> Result<HashMap<(String, &'static str), File>, String> {
             }
         });
         if let Err(why) = declared {
-            refused += 1;
+            *refused += 1;
             tracing::warn!(file = %path.display(), "shader replacement refused: {why}; the translation is used");
         }
     }
@@ -432,36 +504,21 @@ fn read(dir: &Path) -> Result<HashMap<(String, &'static str), File>, String> {
                 Ok(())
             });
         if let Err(why) = declared {
-            refused += 1;
+            *refused += 1;
             tracing::warn!(file = %path.display(), "shader replacement interface refused: {why}");
         }
     }
-    refused += attach_sidecars(&mut files, &sidecar_files);
-    let shipped = shipped_folder(dir);
+    *refused += attach_sidecars(&mut files, &sidecar_files);
     files.retain(|_, file| {
         let Err(why) = file.validate_sidecars(shipped) else { return true };
-        refused += 1;
+        *refused += 1;
         tracing::warn!(
             file = %file.path.display(),
             "shader replacement refused: {why}; the translation is used (reinstall the shader-replace folder)"
         );
         false
     });
-    wave16::check(&files);
-    let _ = FAST.set(fast_forms(&dir.join(identity::FOLDER), &mut refused));
-    REFUSED.fetch_add(refused, Relaxed);
-    tracing::info!(
-        folder = %dir.display(),
-        usable = files.len(),
-        with_structure_views = files.values().filter(|f| !f.views.is_empty()).count(),
-        with_interface = files.values().filter(|f| f.interface.is_some()).count(),
-        with_promoted_bindings = files.values().filter(|f| f.uses_promoted_bindings()).count(),
-        refused,
-        "shader replacements: folder read"
-    );
-    let mode = crate::presentation::upscale::raw_shadows::mode();
-    let _ = RAW.set(raw_versions(dir, &files, |group| mode.covers(group)));
-    Ok(files)
+    files
 }
 
 fn fast_forms(dir: &Path, refused: &mut u64) -> HashMap<(String, &'static str), File> {
@@ -1341,32 +1398,49 @@ fn amdxc_replacements_are_inlineable() {
 }
 
 #[test]
-fn only_amd_cards_leave_programs_to_their_translations() {
+fn each_brand_leaves_its_own_programs_to_their_translations() {
     use crate::host::vendor_profile::{AMD, INTEL, NVIDIA};
-    let left_out = |value: Option<&str>, vendor| excluded_on(value.map(str::to_owned), vendor);
-    assert_eq!(left_out(None, AMD), AMD_EXCLUDED);
-    assert!(left_out(Some(" "), AMD).is_empty());
-    assert_eq!(left_out(Some("A1BF269D5B19F025, 2561af9577c47289"), AMD), ["a1bf269d5b19f025", "2561af9577c47289"]);
-    for vendor in [NVIDIA, INTEL] {
-        assert!(left_out(None, vendor).is_empty() && left_out(Some("191ecaed66eea3b1"), vendor).is_empty());
+    let (radeon, arc) = ((AMD, 0x7550), (INTEL, 0xE20B));
+    let (rtx_5080, rtx_4060, rtx_3060, gtx_1080) =
+        ((NVIDIA, 0x2C02), (NVIDIA, 0x2882), (NVIDIA, 0x2504), (NVIDIA, 0x1B80));
+    let left_out = |asked: Option<(&str, &str)>, card| {
+        excluded_on(|name| asked.filter(|&(switch, _)| switch == name).map(|(_, value)| value.to_owned()), card)
+    };
+    assert_eq!(left_out(None, radeon), AMD_EXCLUDED);
+    for card in [rtx_5080, rtx_4060] {
+        assert_eq!(left_out(None, card), NVIDIA_EXCLUDED);
+    }
+    for card in [rtx_3060, gtx_1080, (NVIDIA, 0)] {
+        assert!(left_out(None, card).is_empty(), "{card:x?}");
+    }
+    for (card, switch) in [(radeon, AMD_EXCLUDE_SWITCH), (rtx_5080, NVIDIA_EXCLUDE_SWITCH), (rtx_3060, NVIDIA_EXCLUDE_SWITCH)] {
+        assert!(left_out(Some((switch, " ")), card).is_empty());
+        let two = left_out(Some((switch, "A1BF269D5B19F025, 2561af9577c47289")), card);
+        assert_eq!(two, ["a1bf269d5b19f025", "2561af9577c47289"]);
+        for other in [radeon, rtx_5080, arc].into_iter().filter(|&(vendor, _)| vendor != card.0) {
+            assert_eq!(left_out(Some((switch, "")), other), left_out(None, other));
+        }
     }
 
     let shipped = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../shaders/replace-dxil");
     let files = ["191ecaed66eea3b1.compute.dxil", "2561af9577c47289.compute.dxil", "a1bf269d5b19f025.compute.dxil"];
     let all: Vec<PathBuf> = files.iter().map(|name| shipped.join(name)).collect();
     assert!(all.iter().all(|path| path.is_file()));
-    let kept = |value: Option<&str>, vendor| {
+    let kept = |value: Option<&str>, card| {
         let mut paths = all.clone();
-        let asked = |name: &str| value.filter(|_| name == AMD_EXCLUDE_SWITCH).map(str::to_owned);
-        let withdrawn = select_forms_for(&shipped, &mut paths, asked, vendor);
+        let switches = [AMD_EXCLUDE_SWITCH, NVIDIA_EXCLUDE_SWITCH];
+        let asked = |name: &str| value.filter(|_| switches.contains(&name)).map(str::to_owned);
+        let withdrawn = select_forms_for(&shipped, &mut paths, asked, card);
         assert_eq!(withdrawn + paths.len(), all.len());
         paths
     };
-    assert_eq!(kept(None, AMD), all[1..2]);
-    assert_eq!(kept(Some("a1bf269d5b19f025"), AMD), all[..2]);
-    assert_eq!(kept(Some(""), AMD), all);
-    assert_eq!(kept(None, NVIDIA), all);
-    assert_eq!(kept(None, INTEL), all);
+    assert!(kept(None, radeon).is_empty());
+    assert_eq!(kept(Some("a1bf269d5b19f025"), radeon), all[..2]);
+    assert_eq!(kept(Some(""), radeon), all);
+    assert_eq!(kept(None, rtx_5080), all[2..]);
+    assert_eq!(kept(Some(""), rtx_5080), all);
+    assert_eq!(kept(None, rtx_3060), all);
+    assert_eq!(kept(None, arc), all[1..]);
 }
 
 #[test]
@@ -1393,7 +1467,7 @@ fn the_fog_switch_withdraws_both_programs_and_their_lists() {
     let all: Vec<PathBuf> = FOG_PROGRAMS
         .iter()
         .flat_map(|hash| ["dxil", "cbvs", "srvs", "tsrvs", "tuavs"].map(|kind| dir.join(format!("{hash}.compute.{kind}"))))
-        .chain([dir.join("2dc364df5d3278b8.compute.dxil")])
+        .chain([dir.join("0e64f14fae060d04.compute.dxil")])
         .collect();
     let cases = [
         (NVIDIA, None, all.len()),
@@ -1409,7 +1483,7 @@ fn the_fog_switch_withdraws_both_programs_and_their_lists() {
     for (vendor, value, kept) in cases {
         let mut paths = all.clone();
         let asked = |name: &str| (name == FOG_SWITCH).then_some(value).flatten().map(str::to_owned);
-        let withdrawn = select_forms_for(dir, &mut paths, asked, vendor);
+        let withdrawn = select_forms_for(dir, &mut paths, asked, (vendor, 0));
         assert_eq!((paths.len(), withdrawn), (kept, all.len() - kept), "{vendor:#06x} {value:?}");
     }
 }

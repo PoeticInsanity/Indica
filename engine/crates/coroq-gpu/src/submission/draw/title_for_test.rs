@@ -6,6 +6,7 @@ use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 
 use coroq_shader::ResourceType;
+use coroq_shader::emit::HostShader;
 use windows::Win32::Graphics::Direct3D12::*;
 use windows::Win32::Graphics::Dxgi::Common::*;
 use windows::core::Interface;
@@ -25,6 +26,8 @@ pub(super) mod ledger;
 pub(super) mod rooms;
 
 pub(crate) const CHILD: &str = "COROQ_TEST_FROM_STAGED_CHILD";
+const COPY_FOR: &str = "COROQ_TEST_COPY_FOR";
+const COPIES_AT_MOST: usize = 2;
 
 pub(super) fn on_warp() {
     crate::host::install_warp();
@@ -35,11 +38,24 @@ pub(crate) fn is_the_child() -> bool {
     std::env::var_os(CHILD).is_some()
 }
 
+pub(crate) fn a_copy_for(module: &str, name: &str) -> std::process::Command {
+    let test = format!("{}::{name}", module.split_once("::").expect("a module").1);
+    let mut copies: Vec<String> = std::env::var(COPY_FOR).iter().flat_map(|of| of.split(' ')).map(str::to_owned).collect();
+    if copies.contains(&test) || copies.len() >= COPIES_AT_MOST {
+        panic!(
+            "this process is already a copy of the test program, for {copies:?}, and would start another one, for {test}: \
+             a test asks is_the_child() of the same module as what starts it"
+        );
+    }
+    copies.push(test.clone());
+    let mut copy = std::process::Command::new(std::env::current_exe().expect("test executable"));
+    copy.args(["--exact", &test, "--nocapture", "--test-threads=1", "--include-ignored"]).env(COPY_FOR, copies.join(" "));
+    copy
+}
+
 pub(crate) fn a_process_for(module: &str, name: &str, warp: bool) -> std::process::Command {
-    let mut test = std::process::Command::new(std::env::current_exe().expect("test executable"));
-    test.args(["--exact", &format!("{}::{name}", module.split_once("::").expect("a module").1)])
-        .args(["--nocapture", "--test-threads=1", "--include-ignored"])
-        .env(CHILD, "1");
+    let mut test = a_copy_for(module, name);
+    test.env(CHILD, "1");
     if warp {
         test.env("COROQ_D3D12_WARP", "1").env("COROQ_CARD_TIMES", "1");
     }
@@ -63,6 +79,20 @@ pub(crate) fn in_a_process_with(module: &str, name: &str, warp: bool, more: &[(&
     print!("{stdout}");
 }
 
+#[test]
+fn a_copy_of_the_test_program_never_starts_its_own_test_again() {
+    const NAME: &str = "a_copy_of_the_test_program_never_starts_its_own_test_again";
+    if std::env::var_os(COPY_FOR).is_none() {
+        return in_a_process_of_its_own(module_path!(), NAME, true);
+    }
+    let starts = |name: &str| std::panic::catch_unwind(|| a_copy_for(module_path!(), name)).ok();
+    assert!(starts(NAME).is_none(), "itself, without end");
+    let another = starts("another").expect("a test may need the process of another one");
+    let copies = another.get_envs().find(|(name, _)| *name == COPY_FOR).and_then(|(_, of)| of?.to_str()).expect("its mark");
+    unsafe { std::env::set_var(COPY_FOR, copies) };
+    assert!([NAME, "another", "a third"].iter().all(|name| starts(name).is_none()), "one inside another, and no more");
+}
+
 #[derive(Default)]
 pub(super) struct Differences(BTreeMap<String, (u64, String)>);
 
@@ -77,6 +107,34 @@ impl Differences {
 
     pub(super) fn told(&self, of: &str) {
         self.0.iter().for_each(|(what, (count, example))| println!("{of}: {what}, {count} times, first {example}\n"));
+    }
+}
+
+pub(super) fn empty_shader(packed_shifts: bool) -> HostShader {
+    HostShader {
+        stage: coroq_shader::HwStage::Ps,
+        dxil: Vec::new(),
+        user_data: Vec::new(),
+        samplers: Vec::new(),
+        static_samplers: Vec::new(),
+        root_cbvs: Vec::new(),
+        root_srvs: Vec::new(),
+        root_uavs: Vec::new(),
+        root_indexed_views: Vec::new(),
+        half_views: Vec::new(),
+        half_accesses: 0,
+        lds_meetings: [0; 2],
+        constant_reads: Vec::new(),
+        slot_views: Vec::new(),
+        direct_cbvs: Vec::new(),
+        promoted_cbvs: Vec::new(),
+        promoted_srvs: Vec::new(),
+        promoted_table_srvs: Vec::new(),
+        promoted_bundle: 0,
+        promoted_samplers: Vec::new(),
+        promoted_table_uavs: Vec::new(),
+        raw_uav_shift_base: 0,
+        packed_shifts,
     }
 }
 
@@ -123,6 +181,11 @@ pub(super) fn release(object: This) {
 
 pub(super) fn view_heap(count: u32, visible: bool) -> This {
     let words = [0, count, u32::from(visible), 0, 0, 0, 0, 0];
+    made(|out| title::create_heap(std::ptr::null(), words.as_ptr().cast(), &PAGEABLE_IIDS[0], out))
+}
+
+pub(super) fn sampler_heap(count: u32) -> This {
+    let words = [D3D12_DESCRIPTOR_HEAP_TYPE_SAMPLER.0 as u32, count, 1, 0, 0, 0, 0, 0];
     made(|out| title::create_heap(std::ptr::null(), words.as_ptr().cast(), &PAGEABLE_IIDS[0], out))
 }
 
@@ -381,7 +444,7 @@ fn note_shown(handle: u64, texture: &ID3D12Resource) {
     }
 }
 
-fn stream_again((handle, desc): Streamed) -> Arc<events::Hosted> {
+pub(super) fn stream_again((handle, desc): Streamed) -> Arc<events::Hosted> {
     let key = placed_desc_key(&words(&desc));
     let shape = events::handle_shape(&key, 0).expect("a layout");
     let hosted = events::Hosted::for_loaded(&shape).expect("a texture");
@@ -586,6 +649,21 @@ impl Title {
         } else {
             drop(stream_again(streamed[k]));
         }
+    }
+
+    pub(super) fn all_wait_for_a_draw(&self, objects: &Objects, change: u64, replaced: bool) {
+        for &streamed in &objects.streamed {
+            mips::timing::requested(streamed.0, change, 1, None, 0);
+            if replaced {
+                drop(stream_again(streamed));
+            }
+            mips::timing::resident(streamed.0, change, change, 0, || false);
+        }
+    }
+
+    pub(super) fn waits_for_a_draw(&self, slot: u32) -> Option<bool> {
+        let Some(View::Placed(false, _, desc)) = self.view(slot).filter(|view| is_streamed(Some(view))) else { return None };
+        Some(mips::timing::awaits_a_draw(handle_of(&desc)))
     }
 
     pub(super) fn stream_some_then_show_it(&self, objects: &mut Objects) -> bool {

@@ -18,17 +18,8 @@ impl Eq for StaticSampler {}
 pub const UNBIASED_SAMPLERS: u32 = 1024;
 
 pub(crate) fn point_round() -> bool {
-    #[cfg(test)]
-    if let Some(on) = TEST_POINT_ROUND.get() {
-        return on;
-    }
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| std::env::var_os("COROQ_POINT_ROUND").is_none_or(|v| v.to_str().map(str::trim) != Some("0")))
-}
-
-#[cfg(test)]
-thread_local! {
-    pub(crate) static TEST_POINT_ROUND: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
 }
 
 pub(crate) fn rounds_point(w: [u32; 4]) -> bool {

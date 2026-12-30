@@ -32,6 +32,7 @@ mod late;
 pub mod leave_menu;
 pub mod pad_effects;
 pub mod pad_feel;
+mod pins;
 mod script;
 
 pub use harness::{is_key_line, keys_file_followed};
@@ -40,14 +41,18 @@ mod playstation;
 pub(crate) mod remap;
 mod route;
 mod rumble;
+mod side_by_side;
 #[cfg(windows)]
 mod sdl;
 mod sdlmap;
 mod stats;
+pub mod speaker;
 mod sprint;
+pub mod stars;
 mod steering;
 mod sticks;
 mod taps;
+mod title_mix;
 mod touchpad;
 mod transition;
 mod used_keys;
@@ -226,7 +231,7 @@ fn fallback(keys: &[KeyState], read_bindings: impl FnOnce() -> Bindings) -> PadS
     let held = |vk: u8| keys.iter().any(|k| k.virtual_key == vk);
     mouse::set_steady(action_held(&on_foot, Action::SteadyAim, held));
     shortcuts(&on_foot, held);
-    let (pad, walking) = if crate::settings::bindings::contexts_on() {
+    let (pad, walking, focused) = if crate::settings::bindings::contexts_on() {
         let context = driving::context_now();
         mouse::set_in_vehicle(!matches!(context, Context::OnFoot | Context::Menu));
         let pad = key_context::pad(keys, context, on_foot);
@@ -240,26 +245,31 @@ fn fallback(keys: &[KeyState], read_bindings: impl FnOnce() -> Bindings) -> PadS
             let resting = crate::settings::profile_text::SteeringSettings::default();
             steering::step(steering::ease_keys(pad, false, &resting), None, false, false, &resting)
         };
-        (pad, context == Context::OnFoot)
+        let here = (context != Context::OnFoot).then(|| key_context::layout_now(context));
+        let focused = context != Context::Menu && focus::key_held(&on_foot, here.as_ref(), held);
+        (pad, context == Context::OnFoot, focused)
     } else {
         let seat = driving::keyboard_seat();
         mouse::set_in_vehicle(seat != driving::Seat::OnFoot);
         let pad = fallback_with(keys, &on_foot, seat, crate::settings::bindings::at, driving::l3_keys_at_the_wheel());
         let pad = steering::ease_keys(pad, seat == driving::Seat::Driver, &crate::settings::profile::current().steering);
-        (pad, seat == driving::Seat::OnFoot && !driving::paused_now())
+        let playing = !driving::paused_now();
+        (pad, seat == driving::Seat::OnFoot && playing, playing && focus::key_held(&on_foot, None, held))
     };
-    on_foot_keys(pad, keys, &on_foot, walking)
+    let mut pad = on_foot_keys(pad, keys, &on_foot, walking);
+    pad.buttons = focus::clicks(pad.buttons, focused && !MENU_HELD.load(Ordering::Relaxed));
+    pad
 }
 
 fn shortcuts(on_foot: &Bindings, held: impl Fn(u8) -> bool) {
     use crate::settings::bindings::Action;
     use crate::settings::profile_text::action_held;
-    static WAS: Mutex<[bool; 4]> = Mutex::new([false; 4]);
-    let now = [Action::SensitivityDown, Action::SensitivityUp, Action::FreeCursor, Action::FirstPerson]
+    static WAS: Mutex<[bool; 5]> = Mutex::new([false; 5]);
+    let now = [Action::SensitivityDown, Action::SensitivityUp, Action::FreeCursor, Action::FirstPerson, Action::Dlss5]
         .map(|a| action_held(on_foot, a, &held));
     let pressed = {
         let mut was = lock(&WAS);
-        let pressed: [bool; 4] = std::array::from_fn(|i| now[i] && !was[i]);
+        let pressed: [bool; 5] = std::array::from_fn(|i| now[i] && !was[i]);
         *was = now;
         pressed
     };
@@ -274,6 +284,9 @@ fn shortcuts(on_foot: &Bindings, held: impl Fn(u8) -> bool) {
     }
     if pressed[3] {
         crate::settings::toggle_first_person();
+    }
+    if pressed[4] {
+        crate::settings::dlss5_key();
     }
 }
 
@@ -609,6 +622,12 @@ fn gestures(
         }
     }
     (fired, kept)
+}
+
+fn passes_a_movie(pads: &[Option<PadState>; PADS], keys: &[KeyState], clicked: &PadState) -> bool {
+    const KEYS: [u8; 4] = [0x01, 0x0D, 0x1B, 0x20];
+    pads.iter().flatten().chain([clicked]).any(|pad| pad.buttons & (A | MENU) != 0)
+        || keys.iter().any(|key| KEYS.contains(&key.virtual_key))
 }
 
 fn held_at_menu((pads, keys): ([Option<PadState>; PADS], Vec<KeyState>)) -> ([Option<PadState>; PADS], Vec<KeyState>) {
@@ -947,7 +966,8 @@ impl Hub {
                 }
                 (speeds.0, speeds.1, TRIGGER_LEVELS[slot].load(Ordering::Relaxed))
             });
-            if let Some((low, high, _)) = motors.next(slot, call, rumble::laid_down(slot)) {
+            let another_pad = rumble::TRADED.take(slot);
+            if let Some((low, high, _)) = motors.step(slot, call, rumble::laid_down(slot), another_pad) {
                 (lock(&self.rumbler))(slot, low, high);
             }
             if !remap::here(slot) {
@@ -980,6 +1000,9 @@ impl Hub {
             let keys = record_keys(keys);
             held_at_menu(menu_input(pads, keys))
         });
+        if crate::opening_movies::shown() {
+            crate::opening_movies::note(passes_a_movie(&pads, &keys, &clicked));
+        }
         let (events, seated) = {
             let mut state = self.state();
             let events = state.poll(&self.devices, pads, keys, bindings, || clicked, now());
@@ -1154,6 +1177,7 @@ impl State {
             };
             if let Some(pad) = pad {
                 coroq_gpu::presentation::framewarp::input::stick(pad.right_x, pad.right_y);
+                coroq_gpu::title_stick_leans([pad.right_x, pad.right_y]);
             }
             late::polled(pad, now);
         }
@@ -1223,7 +1247,7 @@ fn host() -> Box<dyn Source> {
 
 fn path_of(owner: Owner) -> route::Path {
     match owner {
-        Owner::XInput => route::Path::XInput,
+        Owner::XInput(_) => route::Path::XInput,
         Owner::Hid(_) => route::Path::PlayStation,
         Owner::Sdl(_) => route::Path::Sdl,
     }
@@ -1238,7 +1262,11 @@ struct HostPads {
     sdl_packets: Packets,
     families: [Family; PADS],
     xinput_left: [bool; PADS],
+    left_to: Option<usize>,
+    hands: side_by_side::Hands,
+    trades: u32,
     presses: prompts::PadPresses,
+    used: Option<Owner>,
     status_at: Option<Instant>,
 }
 
@@ -1277,15 +1305,14 @@ impl HostPads {
             return;
         }
         self.status_at = Some(Instant::now());
-        let found = owners.iter().enumerate().find_map(|(slot, owner)| Some((slot, (*owner)?)));
-        let status = found.and_then(|(slot, owner)| match owner {
-            Owner::XInput => {
-                let charge = match host::battery(slot) {
+        let status = side_by_side::shown(owners, self.used).and_then(|owner| match owner {
+            Owner::XInput(index) => {
+                let charge = match host::battery(index) {
                     Some((1, _)) => Some(Charge::Wired),
                     Some((2 | 3, level)) => Some(Charge::Level(level.min(3))),
                     _ => None,
                 };
-                let link = if host::wireless(slot) { Link::Wireless } else { Link::Usb };
+                let link = if host::wireless(index) { Link::Wireless } else { Link::Usb };
                 Some(PadStatus { name: "Xbox".into(), link: Some(link), charge })
             }
             Owner::Sdl(id) => sdl.iter().find(|pad| u64::from(pad.id) == id).map(|pad| PadStatus {
@@ -1325,8 +1352,46 @@ impl HostPads {
             sdl_packets: Packets::default(),
             families: [Family::Xbox; PADS],
             xinput_left: [false; PADS],
+            left_to: None,
+            hands: side_by_side::Hands::default(),
+            trades: 0,
             presses: prompts::PadPresses::default(),
+            used: None,
             status_at: None,
+        }
+    }
+
+    fn said_left(&mut self, left_to: Option<usize>, ids: &[side_by_side::Ids; PADS]) {
+        if std::mem::replace(&mut self.left_to, left_to) == left_to {
+            return;
+        }
+        match left_to {
+            Some(index) => tracing::info!(
+                "host pads: a DualShock 4 or DualSense is not read beside XInput's pad {index} ({}), which may be its copy \
+                 (COROQ_PS_PADS=both reads both)",
+                named(ids[index])
+            ),
+            None => tracing::info!("host pads: a DualShock 4 or DualSense is read again"),
+        }
+    }
+
+    fn traded(&mut self, [front, other]: [usize; 2]) {
+        const TOLD: u32 = 20;
+        self.families.swap(front, other);
+        self.sdl_packets.gone(front);
+        self.sdl_packets.gone(other);
+        self.trades += 1;
+        if self.trades <= TOLD {
+            let owners = self.seats.owners();
+            let path = |slot: usize| owners[slot].map_or("no pad", |owner| path_of(owner).name());
+            tracing::info!(
+                trades = self.trades,
+                "host pads: slots {front} and {other} trade their pads: the one of slot {other} ({}) is touched, and the \
+                 one of slot {front} ({}), which the title reads, is at rest (COROQ_PS_PADS=alone: never){}",
+                path(front),
+                path(other),
+                if self.trades == TOLD { "; the next trades are not told" } else { "" }
+            );
         }
     }
 
@@ -1334,10 +1399,9 @@ impl HostPads {
         let mut xbox: [Option<PadState>; PADS] = std::array::from_fn(|i| self.xbox.pad(i));
         let sdl = self.sdl.as_ref().map(sdl::Sdl::pads).unwrap_or_default();
         let held: Vec<(u16, u16)> = sdl.iter().map(|pad| (pad.vendor, pad.product)).collect();
-        let mut xinput_keys = [None; PADS];
+        let ids: [side_by_side::Ids; PADS] = std::array::from_fn(|slot| host::ids(slot).map(|(v, p, _)| (v, p)));
         for (slot, pad) in xbox.iter_mut().enumerate() {
-            let ids = host::ids(slot).map(|(v, p, _)| (v, p));
-            let out = pad.is_some() && route::xinput_left_out(ids, &held);
+            let out = pad.is_some() && route::xinput_left_out(ids[slot], &held);
             if out && !self.xinput_left[slot] {
                 tracing::info!(slot, "host pads: XInput's pad {slot} is a pad SDL already reads: left out");
             }
@@ -1345,14 +1409,8 @@ impl HostPads {
             if out {
                 *pad = None;
             }
-            xinput_keys[slot] = ids.map(|(v, p)| hotplug::key(&[b"xinput", &v.to_le_bytes(), &p.to_le_bytes()]));
         }
-        let hid_on = match playstation::mode() {
-            playstation::Mode::Off => false,
-            playstation::Mode::Auto => xbox.iter().all(Option::is_none),
-            playstation::Mode::Both => true,
-        };
-        let hid: Vec<Arrival<PadState>> = if hid_on {
+        let playstation_pads = || -> Vec<Arrival<PadState>> {
             playstation::pads()
                 .into_iter()
                 .map(|(id, key, (_, report))| {
@@ -1363,22 +1421,27 @@ impl HostPads {
                     Arrival { id, key, pad }
                 })
                 .collect()
-        } else {
-            Vec::new()
         };
         let extra: Vec<Arrival<PadState>> =
             sdl.iter().map(|pad| Arrival { id: u64::from(pad.id), key: pad.key, pad: pad.state }).collect();
-        let (slots, changes) = self.seats.seat(xbox, xinput_keys, &hid, &extra);
+        let desk = side_by_side::Desk { mode: playstation::mode(), xinput: xbox, ids, front: slot_the_title_reads() };
+        let side_by_side::Arranged { slots, changes, left_to, traded } =
+            side_by_side::arrange(&mut self.seats, &mut self.hands, desk, playstation_pads, &extra);
+        self.said_left(left_to, &ids);
         self.slots = slots;
         prompts::pad_controls(&self.slots);
         let owners = self.seats.owners();
         self.status(&owners, &sdl);
         *lock(&self.owners) = owners;
+        if let Some(places) = traded {
+            self.traded(places);
+            rumble::TRADED.places(places);
+        }
         let hid = owners.iter().enumerate().filter(|(_, owner)| matches!(owner, Some(Owner::Hid(_))));
         GUIDE_SURE.store(hid.fold(0, |all, (slot, _)| all | 1 << slot), Ordering::Relaxed);
         let unread = if XINPUT_GUIDE.load(Ordering::Relaxed) && !host::guide_readable() {
             let xinput = owners.iter().enumerate();
-            let xinput = xinput.filter(|(_, owner)| matches!(owner, Some(Owner::XInput)));
+            let xinput = xinput.filter(|(_, owner)| matches!(owner, Some(Owner::XInput(_))));
             xinput.fold(0, |all, (slot, _)| all | 1 << slot)
         } else {
             0
@@ -1409,11 +1472,15 @@ impl HostPads {
         }));
         let dualsense = crate::settings::profile::current().dualsense;
         pad_effects::choose(dualsense);
-        touchpad::choose(match dualsense.touchpad {
+        pad_effects::limiter::choose(&dualsense, dualsense_in_hand(&seated));
+        speaker::choose(&dualsense);
+        stars::choose(dualsense.wanted_stars);
+        let swipes = match dualsense.touchpad {
             crate::settings::profile_text::Touchpad::Off => touchpad::TouchpadMode::Off,
             crate::settings::profile_text::Touchpad::Swipes => touchpad::TouchpadMode::Full,
             crate::settings::profile_text::Touchpad::Split => touchpad::TouchpadMode::Split,
-        });
+        };
+        touchpad::choose(swipes, dualsense.touch_map);
         let seen = |slot: usize| match owners[slot] {
             Some(Owner::Sdl(id)) => sdl.iter().find(|pad| u64::from(pad.id) == id),
             _ => None,
@@ -1446,18 +1513,20 @@ impl HostPads {
     }
 }
 
+fn named(ids: side_by_side::Ids) -> String {
+    ids.map_or_else(|| "vendor ? product ?".to_owned(), |(v, p)| format!("vendor {v:#06x} product {p:#06x}"))
+}
+
 fn said_come(slot: usize, owner: Owner, seen: Option<&sdl::Seen>) {
-    let ids = |ids: Option<(u16, u16)>| {
-        ids.map_or_else(|| "vendor ? product ?".to_owned(), |(v, p)| format!("vendor {v:#06x} product {p:#06x}"))
-    };
+    let ids = named;
     let path = path_of(owner).name();
     match owner {
-        Owner::XInput => {
-            let found = host::ids(slot);
+        Owner::XInput(index) => {
+            let found = host::ids(index);
             let pair = found.map(|(v, p, _)| (v, p));
             tracing::info!(
                 slot,
-                "host pads: slot {slot} connected through {path}: XInput pad ({}, {}, user index {slot}): {}",
+                "host pads: slot {slot} connected through {path}: XInput pad ({}, {}, user index {index}): {}",
                 found.map_or("kind ?", |(_, _, sub)| route::xinput_kind(sub)),
                 ids(pair),
                 route::xinput_why(pair)
@@ -1491,7 +1560,7 @@ fn said_come(slot: usize, owner: Owner, seen: Option<&sdl::Seen>) {
 fn said_gone(slot: usize, owner: Owner) {
     let path = path_of(owner).name();
     match owner {
-        Owner::XInput => tracing::info!(slot, "host pads: slot {slot} disconnected ({path}, user index {slot})"),
+        Owner::XInput(index) => tracing::info!(slot, "host pads: slot {slot} disconnected ({path}, user index {index})"),
         Owner::Hid(id) => tracing::info!(slot, "host pads: slot {slot} disconnected ({path}, connection {id})"),
         Owner::Sdl(id) => tracing::info!(slot, "host pads: slot {slot} disconnected ({path}, SDL id {id})"),
     }
@@ -1507,7 +1576,9 @@ impl Source for HostPads {
             return None;
         };
         if self.presses.read(slot, Some(&pad)) {
-            used_last(self.families[slot], self.seats.owners()[slot]);
+            let owner = self.seats.owners()[slot];
+            used_last(self.families[slot], owner);
+            self.used = owner;
         }
         if pad.pressed() {
             HOST_PAD_USED.store(true, Ordering::Relaxed);
@@ -1521,17 +1592,25 @@ impl Source for HostPads {
         let owners = self.owners.clone();
         let mut xbox = self.xbox.rumbler();
         let mut sdl = self.sdl.as_ref().map(sdl::Sdl::rumbler);
+        let mut routes = rumble::Routes::default();
+        let mut shake = move |owner: Owner, low: u16, high: u16, triggers: u32| match (owner, sdl.as_mut()) {
+            (Owner::Hid(id), _) => {
+                let level = |l: u32| (l & 0xFFFF) as f32 / f32::from(u16::MAX);
+                playstation::rumble(id, low, high, level(triggers >> 16), level(triggers));
+            }
+            (Owner::Sdl(id), Some(sdl)) => sdl(id as u32, low, high),
+            (Owner::Sdl(_), None) => {}
+            (Owner::XInput(index), _) => xbox(index, low, high),
+        };
         Box::new(move |slot, low, high| {
-            let owner = lock(&owners)[slot];
-            match (owner, sdl.as_mut()) {
-                (Some(Owner::Hid(id)), _) => {
-                    let levels = if rumble::laid_down(slot) { 0 } else { TRIGGER_LEVELS[slot].load(Ordering::Relaxed) };
-                    let level = |l: u32| (l & 0xFFFF) as f32 / f32::from(u16::MAX);
-                    playstation::rumble(id, low, high, level(levels >> 16), level(levels));
-                }
-                (Some(Owner::Sdl(id)), Some(sdl)) => sdl(id as u32, low, high),
-                (Some(Owner::Sdl(_)), None) => {}
-                (Some(Owner::XInput) | None, _) => xbox(slot, low, high),
+            let owners = *lock(&owners);
+            let [left, now] = routes.left_and_now(slot, &owners);
+            if let Some(owner) = left {
+                shake(owner, 0, 0, 0);
+            }
+            if let Some(owner) = now {
+                let laid_down = rumble::laid_down(slot);
+                shake(owner, low, high, if laid_down { 0 } else { TRIGGER_LEVELS[slot].load(Ordering::Relaxed) });
             }
         })
     }
@@ -1568,8 +1647,27 @@ pub fn release_pads() -> bool {
     true
 }
 
+#[cfg(windows)]
+fn dualsense_in_hand(seated: &[u64]) -> bool {
+    let hands = prompts::hands();
+    let is_one = |id: u64| playstation::info(id).is_some_and(|(kind, ..)| kind == dualsense::Sony::DualSense);
+    seated.iter().any(|&id| haptics::in_use::PAD_IN_USE.in_hand(id, hands) && is_one(id))
+}
+
 pub(crate) fn touchpad_forced() -> bool {
     touchpad::forced().is_some()
+}
+
+pub(crate) fn touch_map_forced() -> Option<(bool, &'static str)> {
+    touchpad::map_forced().map(|on| (on, touchpad::MAP_SWITCH))
+}
+
+pub(crate) fn touch_map_hooked() -> Option<bool> {
+    mouse::title::map_drag()
+}
+
+pub(crate) fn touch_map_waits(settings: &crate::settings::profile_text::PadEffectSettings) -> bool {
+    touchpad::map_waits(settings, touch_map_hooked())
 }
 
 pub fn haptics_switched_off() -> bool {
@@ -2014,15 +2112,19 @@ extern "system" fn device_status(this: *const Device) -> u32 {
         0
     }
 }
+fn slot_of(device: usize) -> Option<usize> {
+    let slot = if device == FALLBACK { ADOPTED.load(Ordering::Relaxed) } else { device };
+    (slot < PADS).then_some(slot)
+}
+
+fn slot_the_title_reads() -> Option<usize> {
+    slot_of(TITLE_PAD_DEVICE.load(Ordering::Relaxed))
+}
+
 extern "system" fn set_rumble(this: *const Device, params: *const [f32; 4]) {
     let device = unsafe { &*this };
-    let slot = match device.index {
-        index if index < PADS => index,
-        FALLBACK => match ADOPTED.load(Ordering::Relaxed) {
-            slot if slot < PADS => slot,
-            _ => return,
-        },
-        _ => return,
+    let Some(slot) = slot_of(device.index) else {
+        return;
     };
     let [low, high, left, right] = if params.is_null() {
         [0.0; 4]
@@ -2448,6 +2550,23 @@ mod menu_keys {
         }
         for (at, (vk, _)) in MENU_KEYS.iter().enumerate() {
             assert!(MENU_KEYS[..at].iter().all(|(other, _)| other != vk), "{vk:#x}");
+        }
+    }
+
+    #[test]
+    fn a_movie_is_passed_by_a_button_a_key_or_a_click() {
+        let (nobody, at_rest) = ([None; PADS], PadState::default());
+        let pad = |buttons| PadState { buttons, ..PadState::default() };
+        assert!(!passes_a_movie(&nobody, &[], &at_rest));
+        for (buttons, passes) in [(A, true), (MENU, true), (B, false), (VIEW, false), (UP, false)] {
+            let mut pads = nobody;
+            pads[1] = Some(pad(buttons));
+            assert_eq!(passes_a_movie(&pads, &[], &at_rest), passes, "{buttons:#x}");
+            assert_eq!(passes_a_movie(&nobody, &[], &pad(buttons)), passes, "{buttons:#x}");
+        }
+        for (virtual_key, passes) in [(0x01, true), (0x0D, true), (0x1B, true), (0x20, true), (b'W', false), (0x79, false)] {
+            let key = KeyState { scan_code: 0, code_point: 0, virtual_key, dead_key: false };
+            assert_eq!(passes_a_movie(&nobody, &[key], &at_rest), passes, "{virtual_key:#x}");
         }
     }
 

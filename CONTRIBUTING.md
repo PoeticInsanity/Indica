@@ -165,7 +165,9 @@ and keep their entries until the folder is back or the player removes it.
 ## Checks
 
 Run what your change touches. Builds and tests use the release profile, as the release does. If something already fails
-on `main` without your change, say so in the pull request: it is not yours to fix.
+on `main` without your change, say so in the pull request: it is not yours to fix. While you work on the engine,
+`--profile quick` in place of `--release` is much faster to build; it is for development, never for a release or a
+benchmark.
 
 > [!WARNING]
 > Never run two engines, two benchmarks, or a benchmark and the game at once on the same graphics card.
@@ -192,24 +194,32 @@ cd launcher
 cargo build --locked --release
 cargo test --locked --release --bin coroq-cli
 python scripts/check_shipped_text.py .
+python scripts/check_locale_parity.py .
 ```
 
-`check_shipped_text.py` reads the documentation and the texts of the launcher, and must report no finding. For a change
-that only touches [`launcher/docs/`](launcher/docs), it is the only check to run.
+`check_shipped_text.py` reads the documentation and the texts of the launcher, and must report no finding;
+`check_locale_parity.py` checks the nine Classic locale groups for key and placeholder parity, valid UTF-8/JSON, no
+stale visible names and the F10 achievement keys. For a change that only touches [`launcher/docs/`](launcher/docs),
+`check_shipped_text.py` is the only check to run.
 
 ### Launcher self-tests
 
-The desktop app carries its own test suites. Each suite is a `case` of `Checks.Run` in
-[`launcher/src/launcher/Checks.cs`](launcher/src/launcher/Checks.cs). Run one by its name, from `launcher\` after the
-release build:
+The launcher build makes the desktop app twice: `coroq-desktop.exe`, the one players get, and `coroq-desktop-tests.exe`,
+the same program with its test suites (the shipped program leaves them out and `build_desktop.py` verifies that). Each
+suite is a `case` of `Checks.Run` in [`launcher/src/launcher/Checks.cs`](launcher/src/launcher/Checks.cs). Run one by
+its name, from `launcher\` after the release build:
 
 ```powershell
-$run = Start-Process target\release\coroq-desktop.exe -ArgumentList '--self-test','releases' -Wait -PassThru
+$run = Start-Process target\release\coroq-desktop-tests.exe -ArgumentList '--self-test','releases' -Wait -PassThru
 $run.ExitCode
 ```
 
 `0` is a pass. Run the suites that cover what you changed and every suite you add, one at a time and while you are not
 using the PC: some open launcher windows, and some write test files under `%APPDATA%\Indica`.
+
+A test goes in a file whose name holds `Checks` (`UpdateFeedChecks.cs`): the build leaves those files out of the app
+players get, and stops if a name or a text of a test is still in it. Code of the app that needs something from its tests
+calls a partial method, which is not there in the players' app.
 
 ### Packaging and installer
 

@@ -6,7 +6,8 @@ use std::sync::Arc;
 
 use windows::Win32::Graphics::Direct3D12::D3D12_CPU_DESCRIPTOR_HANDLE;
 
-use super::{CachedSrv, SrvKey, write_batch_srv};
+use super::super::kept_slots::KeptResource;
+use super::{CachedSrv, GONE_TOGETHER, RemakeBatch, SrvKey, write_batch_srv};
 
 fn cpu(ptr: usize) -> D3D12_CPU_DESCRIPTOR_HANDLE {
     D3D12_CPU_DESCRIPTOR_HANDLE { ptr }
@@ -89,6 +90,54 @@ fn a_refused_view_or_a_missing_private_heap_does_not_seed_the_batch() {
 
 #[test]
 fn a_batch_of_one_has_no_private_heap_and_a_spare_cache_comes_back_empty() {
-    assert!(super::RemakeBatch::new(1).cache.is_none());
-    assert!(super::RemakeBatch::new(10).cache.as_ref().unwrap().entries.is_empty());
+    assert!(RemakeBatch::new(1).cache.is_none());
+    assert!(RemakeBatch::new(10).cache.as_ref().unwrap().entries.is_empty());
+}
+
+#[test]
+fn what_the_slots_showed_goes_by_groups_once_no_list_reads_it() {
+    use crate::host::list_fence::{title_list_discarded, title_list_opened};
+    use crate::submission::draw::title_for_test::{in_a_process_with, is_the_child};
+    use std::time::{Duration, Instant};
+    const NAME: &str = "what_the_slots_showed_goes_by_groups_once_no_list_reads_it";
+    const SHOWN: usize = GONE_TOGETHER + 8;
+    if !is_the_child() {
+        return in_a_process_with(module_path!(), NAME, true, &[]);
+    }
+    crate::host::install_warp();
+    let host = crate::host::host().expect("a device");
+    let texture = |_| host.uav_buffer(crate::memory::host_pools::Pool::Textures, 64 << 10).expect("a buffer");
+    let shown: Vec<_> = (0..SHOWN).map(texture).collect();
+    let kept = |place: usize| Some(KeptResource::new(shown[place].clone(), None));
+    let held = || shown.iter().filter(|one| crate::host::references(*one) > 1).count();
+
+    let mut alone = RemakeBatch::of(SHOWN, false);
+    alone.let_go(kept(0));
+    assert_eq!((held(), alone.gone.len()), (0, 0), "without groups, each goes at once");
+    drop(alone);
+
+    let mut batch = RemakeBatch::of(SHOWN, true);
+    (1..GONE_TOGETHER).for_each(|place| batch.let_go(kept(place)));
+    batch.let_go(None);
+    assert_eq!(held(), GONE_TOGETHER - 1);
+    batch.let_go(kept(0));
+    assert_eq!(held(), 0, "a whole group that nothing reads");
+
+    let list = host.new_title_list(true, false).expect("a list of the title");
+    title_list_opened(&list, false);
+    (0..SHOWN).for_each(|place| batch.let_go(kept(place)));
+    drop(batch);
+    RemakeBatch::new(1).let_go(kept(0));
+    for _ in 0..8 {
+        host.execute(&[]);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(held(), SHOWN, "the open list may read them all");
+    title_list_discarded(&list);
+    let began = Instant::now();
+    while held() != 0 {
+        assert!(began.elapsed() < Duration::from_secs(60), "{} of {SHOWN} are still held", held());
+        host.execute(&[]);
+        std::thread::sleep(Duration::from_millis(1));
+    }
 }

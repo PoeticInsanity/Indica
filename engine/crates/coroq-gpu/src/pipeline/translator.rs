@@ -10,8 +10,8 @@ use current::ShaderError;
 use current::emit::{HostProfile, HostShader, Vendor};
 
 use coroq_translator_bridge::convert;
-#[cfg(test)]
-use coroq_translator_bridge::native;
+
+use crate::host::vendor_profile::Maker;
 
 pub(super) mod temporal;
 pub(super) mod terrain;
@@ -36,6 +36,17 @@ pub(crate) fn chosen() -> Translator {
         }
         chosen
     })
+}
+
+pub(super) fn maker_of([amd, intel]: [u8; 2], card: Vendor) -> Maker {
+    match card {
+        _ if amd != 0 => Maker::Amd,
+        _ if intel != 0 => Maker::Intel,
+        Vendor::Amd => Maker::Amd,
+        Vendor::Intel => Maker::Intel,
+        Vendor::Nvidia => Maker::Nvidia,
+        Vendor::Other => Maker::Other,
+    }
 }
 
 fn switch_value() -> Option<String> {
@@ -117,13 +128,16 @@ impl Translator {
     }
 
     pub(crate) fn identity(self) -> &'static [u8; 32] {
-        match self {
-            Translator::Current if current::emit::amd_profile().key() != 0 => current::emit::amd_sources(),
-            Translator::Current if current::emit::intel_profile().key() != 0 => {
-                current::emit::intel_sources()
-            }
-            Translator::Current => current::sources(),
-            Translator::Next => next::sources(),
+        let forms = [current::emit::amd_profile().key(), current::emit::intel_profile().key()];
+        self.identity_on(maker_of(forms, current::emit::host_vendor()))
+    }
+
+    pub(crate) fn identity_on(self, maker: Maker) -> &'static [u8; 32] {
+        match (self, maker) {
+            (Translator::Next, _) => next::sources(),
+            (Translator::Current, Maker::Amd) => current::emit::amd_sources(),
+            (Translator::Current, Maker::Intel) => current::emit::intel_sources(),
+            (Translator::Current, Maker::Nvidia | Maker::Other) => current::sources(),
         }
     }
 
@@ -159,6 +173,13 @@ impl Translator {
         match self {
             Translator::Current => current::SWITCHES,
             Translator::Next => next::SWITCHES,
+        }
+    }
+
+    pub(crate) fn makers_switches(self) -> Vec<&'static str> {
+        match self {
+            Translator::Current => current::emit::key::makers_switches().collect(),
+            Translator::Next => Vec::new(),
         }
     }
 
@@ -313,6 +334,13 @@ impl Translator {
         }
     }
 
+    pub(crate) fn whole_lane_reads(self) -> bool {
+        match self {
+            Translator::Current => current::emit::whole_lane_reads(),
+            Translator::Next => false,
+        }
+    }
+
     pub(crate) fn user_data_dynamic_row(self) -> bool {
         match self {
             Translator::Current => current::emit::user_data_dynamic_row(),
@@ -328,7 +356,8 @@ impl Translator {
     }
 
     pub(crate) fn rules_for(self, container: &[u8]) -> [u8; 32] {
-        super::amd::rules(self, current::emit::amd_profile(), self.program_rules(container))
+        let rules = super::amd::rules(self, current::emit::amd_profile(), self.program_rules(container));
+        current::emit::was::rules(|| current::emit::key::program_id(container), rules)
     }
 
     fn program_rules(self, container: &[u8]) -> [u8; 32] {
@@ -385,7 +414,7 @@ impl Translator {
 
     pub(crate) fn quad_mask_ps(self, first: &[u8]) -> Result<HostShader, ShaderError> {
         match self {
-            Translator::Current => current::emit::quad_mask_ps(first),
+            Translator::Current => super::generation::as_kept(|| current::emit::quad_mask_ps(first)),
             Translator::Next => next::emit::quad_mask_ps(first)
                 .map(convert::host_shader)
                 .map_err(convert::shader_error),
@@ -394,7 +423,7 @@ impl Translator {
 
     pub(crate) fn rect_list_gs(self, vs: &[u8], ps: Option<&[u8]>) -> Result<Vec<u8>, ShaderError> {
         match self {
-            Translator::Current => current::emit::rect_list_gs(vs, ps),
+            Translator::Current => super::generation::as_kept(|| current::emit::rect_list_gs(vs, ps)),
             Translator::Next => next::emit::rect_list_gs(vs, ps).map_err(convert::shader_error),
         }
     }

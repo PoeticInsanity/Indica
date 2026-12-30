@@ -296,6 +296,8 @@ fn a_wait_for_a_lock_stays_on_its_thread_and_is_told_apart() {
         ]
     );
     assert_eq!(by(Kind::Lock, Role::Job).said(&[]), "a job thread waiting for a lock");
+    let no_page = "a recording thread asleep until a page of constants is given back";
+    assert_eq!(by(Kind::NoPage, Role::Recording).said(&[]), no_page);
 }
 
 #[test]
@@ -560,7 +562,7 @@ fn the_switch_is_off_unless_it_is_asked_for() {
     for off in [None, Some(""), Some("0"), Some("off"), Some(" no ")] {
         assert!(asked(off.map(OsStr::new)).is_none(), "{off:?}");
     }
-    for on in ["1", "on", "D:/chain.csv"] {
+    for on in ["1", "on", "C:/chain.csv"] {
         assert_eq!(asked(Some(OsStr::new(on))).unwrap(), on);
     }
 }

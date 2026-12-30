@@ -45,6 +45,9 @@ fn files() -> Vec<Value> {
         json!({ "display": { "shape": "16:9", "aspect": "stretch" }, "title_settings": { "resolution": "3840x2160" } }),
         json!({ "display": { "width": 1000, "height": 700, "lines": 700 }, "title_settings": { "resolution": "default" } }),
         json!({ "title_settings": { "resolution": "1920x1080" } }),
+        json!({ "display": { "width": 3440, "height": 1440 } }),
+        json!({ "display": { "shape": "16:10" } }),
+        json!({ "display": { "shape": "16:10", "width": 2560, "height": 1440 }, "title_settings": { "resolution": "2560x1440" } }),
     ]
 }
 

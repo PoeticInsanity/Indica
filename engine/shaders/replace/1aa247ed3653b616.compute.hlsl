@@ -1,5 +1,6 @@
 #include "view_heap_layout.hlsli"
 #include "high_product.hlsli"
+#include "counted.hlsli"
 
 #define P precise
 
@@ -145,7 +146,7 @@ void main(uint3 gid : SV_GroupID, uint idx : SV_GroupIndex)
     float range = med3(cell_depth.Load(int3(int(cx), int(cy), 0)).y, raw_f(scale, 0x34u), deep);
     float depth = tile_depth.Load(int3(int(x & 0x1fffffffu), int(y & 0x1fffffffu), 0)).x;
     float reach = sat(lmul(depth, rcp_c(range)));
-    uint last = min(slices - 1u, uint(lmul(float(slices), reach)));
+    uint last = counted(min(slices - 1u, uint(lmul(float(slices), reach))), 1u);
 
     Buffer<float4> cells = ResourceDescriptorHeap[min(tbl_a(0x2c0u), NULL_SLOT)];
     bool lit = any_slice_lit(cells, slices * cx * rows + slices * cy, last);

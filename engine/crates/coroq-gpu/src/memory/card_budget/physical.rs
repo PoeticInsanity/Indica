@@ -252,6 +252,10 @@ fn told(ours: u64) -> Option<Told> {
     if counters_answer() { told_by_counters(ours) } else { told_by_nvidia(ours) }
 }
 
+pub(crate) fn beside(ours: u64) -> Option<(u64, u64)> {
+    told(ours).map(|told| (told.total, told.others))
+}
+
 pub(crate) fn free_now() -> Option<u64> {
     let [_, ours, ..] = crate::host::host()?.video_memory()?;
     told(ours).map(|told| told.total.saturating_sub(told.used))

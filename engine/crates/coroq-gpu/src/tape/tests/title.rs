@@ -52,7 +52,7 @@ pub(super) fn device() -> This {
     title_device::device()
 }
 
-fn newer_device() {
+pub(super) fn newer_device() {
     let (mut out, version) = (std::ptr::null(), title_device::CHECKED_VERSION);
     assert_eq!(title_device::create(std::ptr::null(), &version, &title_device::DEVICE_LEVEL_INTERFACES[8], &mut out), 0);
     assert!(newer() && out == device());
@@ -70,10 +70,10 @@ pub(super) fn released(object: This) {
     call(object, 2, []);
 }
 
-const DRAWS: u32 = 0;
+pub(super) const DRAWS: u32 = 0;
 const COMPUTES: u32 = 2;
 
-fn queue(kind: u32) -> This {
+pub(super) fn queue(kind: u32) -> This {
     made(device(), if newer() { 48 } else { 8 }, &[at(&[kind, 0, 0, 0])])
 }
 
@@ -81,11 +81,11 @@ pub(super) fn fence() -> This {
     made(device(), 36, &[0, 0])
 }
 
-fn allocator(kind: u32) -> This {
+pub(super) fn allocator(kind: u32) -> This {
     made(device(), 9, &[kind.into()])
 }
 
-fn list(kind: u32, allocator: This) -> This {
+pub(super) fn list(kind: u32, allocator: This) -> This {
     let list = if newer() {
         made(device(), 73, &[at(&[kind, 0, 0, 0]), allocator as u64, 0])
     } else {
@@ -155,6 +155,10 @@ pub(super) fn shaped([width, height, slices]: [u32; 3], mips: u16, format: u32, 
 impl Shape {
     pub(super) fn in_depth(self, depth: u16, mips: u16) -> Shape {
         Shape { dimension: 4, depth, mips, ..self }
+    }
+
+    pub(super) fn with(self, flags: u32) -> Shape {
+        Shape { flags, ..self }
     }
 }
 
@@ -320,6 +324,28 @@ pub(super) fn compute_program() -> Vec<u8> {
     ]
     .concat();
     let sums = Used { resource: UAV, root: DESCRIPTOR, offset: 0, stride: 16, words: 4, at: 4, slot: 2 };
+    in_groups_of_eight(&code, &[view(SRV, 0, 0, 0), view(UAV, 0, 0, 8), constants(2, 1), sums])
+}
+
+pub(super) fn copying_program() -> Vec<u8> {
+    let code = [
+        s_shift_left(6, 6, 3),
+        s_shift_left(7, 7, 3),
+        v_add_integer(0, 6, 0),
+        v_add_integer(1, 7, 1),
+        s_mov(8, 0),
+        s_mov(9, number(0)),
+        s_load8(12, 8, 0),
+        s_load8(20, 8, 32),
+        image_load(2, 12, 0),
+        image_store(2, 20, 0),
+        vec![END],
+    ]
+    .concat();
+    in_groups_of_eight(&code, &[view(SRV, 0, 0, 0), view(UAV, 0, 0, 8)])
+}
+
+pub(super) fn in_groups_of_eight(code: &[u32], used: &[Used]) -> Vec<u8> {
     let stage = Stage {
         at: COMPUTE,
         parameters: &[
@@ -327,14 +353,14 @@ pub(super) fn compute_program() -> Vec<u8> {
             Parameter { kind: DESCRIPTOR, registers: 2, at: 2, slot: 1 },
             Parameter { kind: DESCRIPTOR, registers: 2, at: 4, slot: 2 },
         ],
-        used: &[view(SRV, 0, 0, 0), view(UAV, 0, 0, 8), constants(2, 1), sums],
+        used,
         data: &[
             (0x24, &(6u32 << 1 | 3 << 7 | 1 << 11).to_le_bytes()),
             (0x28, &8u32.to_le_bytes()),
             (0x2c, &8u32.to_le_bytes()),
             (0x30, &1u32.to_le_bytes()),
         ],
-        code: &code,
+        code,
     };
     program::container(&[stage], &[], &[])
 }
@@ -394,6 +420,7 @@ pub(super) const DEPTHS: u32 = 0x10;
 pub(super) const READ: u32 = 0xc0;
 pub(super) const COPIED_INTO: u32 = 0x400;
 pub(super) const COPIED_FROM: u32 = 0x800;
+pub(super) const GONE: u32 = u32::MAX;
 
 pub(super) fn turned(list: This, resource: This, before: u32, after: u32) {
     if newer() {
@@ -404,6 +431,7 @@ pub(super) fn turned(list: This, resource: This, before: u32, after: u32) {
             DEPTHS => [0x20, 0x20, 4],
             READ => [0x90, 0x80, 6],
             COPIED_FROM => [0x200, 0x800, 7],
+            GONE => [0, 0x8000_0000, u32::MAX],
             _ => [0x200, 0x400, 8],
         });
         let pairs = [0, 1, 2].map(|part: usize| u64::from(before[part]) | u64::from(after[part]) << 32);
@@ -518,7 +546,7 @@ impl Scene {
         let (vertex, pixel, compute) = (vertex_program(), pixel_program(), compute_program());
         let heap = heap(1 << 20);
         let buffer = placed(heap, 0, &bytes(1 << 20));
-        let beside = (has == Has::Rays).then(|| Beside { queue: queue(COMPUTES), fence: fence() });
+        let beside = (has == Has::Rays && !super::parted::on_one_queue()).then(|| Beside { queue: queue(COMPUTES), fence: fence() });
         let memory = address(buffer);
         let views = if has == Has::Streams {
             view_heap_over(memory + VIEWS..memory + VIEWS_END)
@@ -942,13 +970,17 @@ impl Scene {
     }
 
     pub(super) fn presented(&self) {
-        let shown = [self.picture];
-        let mut plane = [0u64; 9];
-        (plane[1], plane[2]) = (1, at(&shown));
-        assert_eq!(queued(self.queue, 30, [1, at(&plane), 0]) as i32, 0);
+        self.presents(self.picture);
         if let Some(calls) = &self.calls {
             calls.presented();
         }
+    }
+
+    pub(super) fn presents(&self, picture: This) {
+        let shown = [picture];
+        let mut plane = [0u64; 9];
+        (plane[1], plane[2]) = (1, at(&shown));
+        assert_eq!(queued(self.queue, 30, [1, at(&plane), 0]) as i32, 0);
     }
 
     fn turn(&self, frame: u64) -> usize {

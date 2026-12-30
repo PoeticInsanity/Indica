@@ -31,6 +31,7 @@ internal sealed class GameEntry {
     public int gamesSincePrep { get; set; }
     public string gamesKey { get; set; }
     public PrepLast prepLast { get; set; }
+    public DriverWork driverWork { get; set; }
     public int waiting { get; set; }
     public int manifestTotal { get; set; }
     public bool manifestRefused { get; set; }
@@ -56,15 +57,22 @@ internal sealed class GameEntry {
     internal bool PartlyPrepared { get { return shaders == "ready" && (prepPartial || prepFailed > 0 || (!WarmRetry.Enabled && prepMissing > 0)); } }
     public int prepMissing { get; set; }
     public int prepFailed { get; set; }
+    public int renewed { get; set; }
+    public long renewedWork { get; set; }
+    public int renewedLongest { get; set; }
     public long prepAt { get; set; }
     public long worldAt { get; set; }
     public long prepCheckedWorldAt { get; set; }
+    public long readCutAt { get; set; }
+    internal bool ReadCut { get { return readCutAt > 0 && worldAt < readCutAt; } }
     internal bool WorldSincePrep { get {
         return prepMissing > 0 && worldAt > prepAt && (!WarmRetry.Enabled || worldAt > prepCheckedWorldAt);
     } }
     public MfgFallback mfgFallback { get; set; }
     public MfgFallback routeFallback { get; set; }
     public MfgFallback fsr4Fallback { get; set; }
+    public MfgTried mfgTried { get; set; }
+    public string mfgFile { get; set; }
     public Dictionary<string,ShaderPrep> preps { get; set; }
     public GameEntry() {
         shaders = "never"; console = "series-x"; preload = true;
@@ -81,10 +89,14 @@ internal sealed class GameEntry {
             (shaderBuild != null && shaderBuild.Length > 128) || (shaderDriver != null && shaderDriver.Length > 128) || (shaderCache != null && shaderCache.Length > 128) || (shaderPlace != null && shaderPlace.Length > 128) ||
             (title != null && title.Length > 256) || !Consoles.Contains(console) || !ShaderStates.Contains(shaders))
             throw new Problem("badSettings");
+        renewed = Math.Max(0,renewed); renewedWork = Math.Max(0,renewedWork); renewedLongest = Math.Max(0,renewedLongest);
         if (staleBy != "engine" && staleBy != "driver" && staleBy != "folder" && staleBy != WindowsCache.Cause) staleBy = null;
         if (mfgFallback != null && !mfgFallback.Valid) mfgFallback = null;
         if (routeFallback != null && !routeFallback.Valid) routeFallback = null;
         if (fsr4Fallback != null && !fsr4Fallback.Valid) fsr4Fallback = null;
+        if (mfgTried != null && !mfgTried.Valid) mfgTried = null;
+        if (mfgFile != null && !(Mods.Library(mfgFile) && Preferences.HookPath(mfgFile))) mfgFile = null;
+        if (driverWork != null && !driverWork.Valid) driverWork = null;
         if (preps == null) return;
         foreach (string name in preps.Where(k => k.Key == console || !Consoles.Contains(k.Key) || k.Value == null || !k.Value.Valid).Select(k => k.Key).ToList()) preps.Remove(name);
         if (preps.Count == 0) preps = null;

@@ -8,8 +8,14 @@ use windows::Win32::Foundation::RECT;
 use windows::Win32::Graphics::Direct3D12::*;
 use windows::Win32::Graphics::Dxgi::Common::*;
 
+use crate::diag::hdr_pictures;
 use crate::presentation::display::Layout;
-use crate::presentation::hdr;
+use crate::presentation::hdr::{self, Curve, Look};
+use crate::presentation::planes::Filter;
+
+mod curve;
+pub(super) use curve::CURVE_HLSL;
+pub(crate) use curve::{curve_failed, prepare_curve};
 
 pub(super) const HDR_HLSL: &str = r#"
 Texture2D<float4> scene : register(t0);
@@ -22,6 +28,8 @@ cbuffer Compose : register(b0) {
     uint out_pq;
     float white;
     float scene_white;
+    float2 ui_from;
+    float2 ui_share;
 };
 struct Corner {
     float4 at : SV_Position;
@@ -77,15 +85,22 @@ float3 scene_light(float3 c) {
     }
     return l;
 }
-float4 compose(Corner c) : SV_Target {
-    float3 l = scene_light(fetch(scene, stretch, c.uv).rgb);
+float3 with_interface(float3 l, float2 uv) {
     if (has_ui != 0) {
-        float4 o = fetch(ui, stretch, c.uv);
+        float2 at = (uv - ui_from) / ui_share;
+        float4 o = fetch(ui, stretch, at);
+        if (any(at < 0.0) || any(at >= 1.0)) {
+            o = 0.0;
+        }
         float a = saturate(o.a);
         float3 colour = a > 0.0 ? saturate(o.rgb / a) : float3(0.0, 0.0, 0.0);
         float3 u = mul(BT709_TO_BT2020, pow(colour, 2.2)) * white;
         l = u * a + l * (1.0 - a);
     }
+    return l;
+}
+float4 compose(Corner c) : SV_Target {
+    float3 l = with_interface(scene_light(fetch(scene, stretch, c.uv).rgb), c.uv);
     if (out_pq != 0) {
         return float4(pq_encode(l), 1.0);
     }
@@ -102,8 +117,18 @@ pub(crate) struct Lit<'a> {
     pub(crate) space: u32,
 }
 
-pub(super) fn constants(scene: u32, interface: bool, out_pq: bool, white_nits: f32) -> [u32; 6] {
+const COMPOSE_WORDS: usize = 10;
+const OWN_SHAPE_SWITCH: &str = "COROQ_HDR_INTERFACE_SHAPE";
+
+fn place_of(over: &Lit<'_>, layout: &Layout) -> [u32; 4] {
+    static OFF: OnceLock<bool> = OnceLock::new();
+    let stretched = *OFF.get_or_init(|| std::env::var(OWN_SHAPE_SWITCH).is_ok_and(|value| value.trim() == "0"));
+    if stretched { layout.picture } else { super::place_of(over.texture, layout) }
+}
+
+fn constants(scene: u32, interface: bool, out_pq: bool, white_nits: f32, [picture, over]: [[u32; 4]; 2]) -> [u32; COMPOSE_WORDS] {
     let (transfer, primaries) = hdr::decoding(scene);
+    let share = |of: u32, side: usize| (of as f32 / picture[side].max(1) as f32).to_bits();
     [
         transfer,
         primaries,
@@ -111,6 +136,10 @@ pub(super) fn constants(scene: u32, interface: bool, out_pq: bool, white_nits: f
         u32::from(out_pq),
         (white_nits / 10_000.0).to_bits(),
         (hdr::scene_white() / 10_000.0).to_bits(),
+        share(over[0] - picture[0], 2),
+        share(over[1] - picture[1], 3),
+        share(over[2], 2),
+        share(over[3], 3),
     ]
 }
 
@@ -141,61 +170,70 @@ fn ensure(device: &ID3D12Device) -> Option<&'static HdrCompositor> {
     .as_ref()
 }
 
+pub(super) fn root_signature(device: &ID3D12Device, parameters: u32) -> windows::core::Result<ID3D12RootSignature> {
+    let range = D3D12_DESCRIPTOR_RANGE {
+        RangeType: D3D12_DESCRIPTOR_RANGE_TYPE_SRV,
+        NumDescriptors: 2,
+        BaseShaderRegister: 0,
+        RegisterSpace: 0,
+        OffsetInDescriptorsFromTableStart: D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND,
+    };
+    let constants = |register: u32, count: u32| D3D12_ROOT_PARAMETER {
+        ParameterType: D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS,
+        Anonymous: D3D12_ROOT_PARAMETER_0 {
+            Constants: D3D12_ROOT_CONSTANTS {
+                ShaderRegister: register,
+                RegisterSpace: 0,
+                Num32BitValues: count,
+            },
+        },
+        ShaderVisibility: D3D12_SHADER_VISIBILITY_PIXEL,
+    };
+    let params = [
+        constants(0, COMPOSE_WORDS as u32),
+        D3D12_ROOT_PARAMETER {
+            ParameterType: D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE,
+            Anonymous: D3D12_ROOT_PARAMETER_0 {
+                DescriptorTable: D3D12_ROOT_DESCRIPTOR_TABLE {
+                    NumDescriptorRanges: 1,
+                    pDescriptorRanges: &range,
+                },
+            },
+            ShaderVisibility: D3D12_SHADER_VISIBILITY_PIXEL,
+        },
+        constants(1, Curve::WORDS as u32),
+        constants(2, 2),
+    ];
+    let sampler =
+        crate::pipeline::sampler_order::layer_linear_clamp(D3D12_SHADER_VISIBILITY_PIXEL);
+    let desc = D3D12_ROOT_SIGNATURE_DESC {
+        NumParameters: parameters,
+        pParameters: params.as_ptr(),
+        NumStaticSamplers: 1,
+        pStaticSamplers: &sampler,
+        Flags: D3D12_ROOT_SIGNATURE_FLAG_NONE,
+    };
+    unsafe {
+        let mut blob: Option<windows::Win32::Graphics::Direct3D::ID3DBlob> = None;
+        D3D12SerializeRootSignature(&desc, D3D_ROOT_SIGNATURE_VERSION_1, &mut blob, None)?;
+        let blob = blob.ok_or_else(windows::core::Error::empty)?;
+        let bytes = std::slice::from_raw_parts(
+            blob.GetBufferPointer().cast::<u8>(),
+            blob.GetBufferSize(),
+        );
+        device.CreateRootSignature(0, bytes)
+    }
+}
+
 impl HdrCompositor {
     pub(super) fn new(device: &ID3D12Device) -> windows::core::Result<HdrCompositor> {
         use windows::core::s;
         let kind = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
-        let range = D3D12_DESCRIPTOR_RANGE {
-            RangeType: D3D12_DESCRIPTOR_RANGE_TYPE_SRV,
-            NumDescriptors: 2,
-            BaseShaderRegister: 0,
-            RegisterSpace: 0,
-            OffsetInDescriptorsFromTableStart: D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND,
-        };
-        let params = [
-            D3D12_ROOT_PARAMETER {
-                ParameterType: D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS,
-                Anonymous: D3D12_ROOT_PARAMETER_0 {
-                    Constants: D3D12_ROOT_CONSTANTS {
-                        ShaderRegister: 0,
-                        RegisterSpace: 0,
-                        Num32BitValues: 6,
-                    },
-                },
-                ShaderVisibility: D3D12_SHADER_VISIBILITY_PIXEL,
-            },
-            D3D12_ROOT_PARAMETER {
-                ParameterType: D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE,
-                Anonymous: D3D12_ROOT_PARAMETER_0 {
-                    DescriptorTable: D3D12_ROOT_DESCRIPTOR_TABLE {
-                        NumDescriptorRanges: 1,
-                        pDescriptorRanges: &range,
-                    },
-                },
-                ShaderVisibility: D3D12_SHADER_VISIBILITY_PIXEL,
-            },
-        ];
-        let sampler =
-            crate::pipeline::sampler_order::layer_linear_clamp(D3D12_SHADER_VISIBILITY_PIXEL);
-        let desc = D3D12_ROOT_SIGNATURE_DESC {
-            NumParameters: params.len() as u32,
-            pParameters: params.as_ptr(),
-            NumStaticSamplers: 1,
-            pStaticSamplers: &sampler,
-            Flags: D3D12_ROOT_SIGNATURE_FLAG_NONE,
-        };
         let source = super::with_fetch(HDR_HLSL);
         let vs = crate::host::compile(&source, s!("corner"), s!("vs_5_1"))?;
         let ps = crate::host::compile(&source, s!("compose"), s!("ps_5_1"))?;
+        let root = root_signature(device, 2)?;
         unsafe {
-            let mut blob: Option<windows::Win32::Graphics::Direct3D::ID3DBlob> = None;
-            D3D12SerializeRootSignature(&desc, D3D_ROOT_SIGNATURE_VERSION_1, &mut blob, None)?;
-            let blob = blob.ok_or_else(windows::core::Error::empty)?;
-            let bytes = std::slice::from_raw_parts(
-                blob.GetBufferPointer().cast::<u8>(),
-                blob.GetBufferSize(),
-            );
-            let root: ID3D12RootSignature = device.CreateRootSignature(0, bytes)?;
             let views: ID3D12DescriptorHeap =
                 device.CreateDescriptorHeap(&D3D12_DESCRIPTOR_HEAP_DESC {
                     Type: kind,
@@ -236,14 +274,21 @@ impl HdrCompositor {
         device: &ID3D12Device,
         list: &ID3D12GraphicsCommandList,
         target: D3D12_CPU_DESCRIPTOR_HANDLE,
-        place: [u32; 4],
+        [place, over]: [[u32; 4]; 2],
         format: DXGI_FORMAT,
         scene: &Lit<'_>,
         interface: Option<&Lit<'_>>,
         out_pq: bool,
         white_nits: f32,
+        curve: Option<(&curve::Curved, Curve)>,
+        filter: Option<Filter>,
     ) -> bool {
-        let Some(pipeline) = self.pipeline(device, format) else {
+        let (root, pipeline) = match (&filter, curve) {
+            (Some(filter), _) => (&filter.program.root, Some(filter.program.pipeline.clone())),
+            (None, Some((curved, _))) => (&curved.root, Some(curved.pipeline.clone())),
+            (None, None) => (&self.root, self.pipeline(device, format)),
+        };
+        let Some(pipeline) = pipeline else {
             return false;
         };
         let pair = self.next.fetch_add(1, Ordering::Relaxed) % VIEW_PAIRS;
@@ -265,7 +310,7 @@ impl HdrCompositor {
                 },
             },
         };
-        let constants = constants(scene.space, interface.is_some(), out_pq, white_nits);
+        let constants = constants(scene.space, interface.is_some(), out_pq, white_nits, [place, over]);
         let [x, y, w, h] = place;
         unsafe {
             device.CreateShaderResourceView(scene.texture, Some(&view(scene.viewed)), cpu(0));
@@ -290,7 +335,7 @@ impl HdrCompositor {
                 ),
             }
             list.SetDescriptorHeaps(&[Some(self.views.clone())]);
-            list.SetGraphicsRootSignature(&self.root);
+            list.SetGraphicsRootSignature(root);
             list.SetPipelineState(&pipeline);
             list.SetGraphicsRoot32BitConstants(
                 0,
@@ -299,6 +344,15 @@ impl HdrCompositor {
                 0,
             );
             list.SetGraphicsRootDescriptorTable(1, gpu);
+            if let Some((_, curve)) = &curve {
+                list.SetGraphicsRoot32BitConstants(2, Curve::WORDS as u32, std::ptr::from_ref(curve).cast(), 0);
+            } else if filter.is_some() {
+                list.SetGraphicsRoot32BitConstants(2, Curve::WORDS as u32, [0u32; Curve::WORDS].as_ptr().cast(), 0);
+            }
+            if let Some(filter) = filter {
+                let words = filter.words(curve.is_some());
+                list.SetGraphicsRoot32BitConstants(3, words.len() as u32, words.as_ptr().cast(), 0);
+            }
             list.OMSetRenderTargets(1, Some(&target), false, None);
             list.RSSetViewports(&[D3D12_VIEWPORT {
                 TopLeftX: x as f32,
@@ -323,30 +377,45 @@ impl HdrCompositor {
     }
 }
 
+pub(crate) fn lit(scene: u32, picture: DXGI_FORMAT, alone: bool) -> bool {
+    let shown_as_drawn = scene == hdr::space::G2084_P2020 && picture == hdr::FORMAT && alone && hdr::output_pq();
+    !shown_as_drawn || curve::of(scene).is_some()
+}
+
 pub(crate) fn record_hdr(
     host: &crate::host::Host,
     list: &ID3D12GraphicsCommandList,
     back: &ID3D12Resource,
-    layout: &Layout,
-    format: DXGI_FORMAT,
+    (layout, format): (&Layout, DXGI_FORMAT),
     scene: &Lit<'_>,
     interface: Option<&Lit<'_>>,
+    filter: Option<Filter>,
 ) -> bool {
     let Some(pass) = ensure(&host.device) else {
         return false;
     };
     let target = host.rtv(0, Some(back), None);
-    let drawn = pass.draw(
-        &host.device,
-        list,
-        target,
-        layout.picture,
-        format,
-        scene,
-        interface,
-        hdr::output_pq(),
-        hdr::ui_white(),
-    );
+    let (pq, white) = (hdr::output_pq(), hdr::ui_white());
+    let places = [layout.picture, interface.map_or(layout.picture, |over| place_of(over, layout))];
+    let draw = |interface: Option<&Lit<'_>>, curve: Option<(&curve::Curved, Curve)>, filter: Option<Filter>| {
+        pass.draw(&host.device, list, target, places, format, scene, interface, pq, white, curve, filter)
+    };
+    let curve = curve::of(scene.space);
+    let drawn = match pq.then(hdr_pictures::due).flatten() {
+        None => draw(interface, curve, filter),
+        Some(mut pictures) => {
+            let mut take = |name, interface, curve: Option<(&curve::Curved, Curve)>, filter| {
+                pictures.take((host, list, back), (name, curve.map(|(_, curve)| curve)), || draw(interface, curve, filter))
+            };
+            take("plain", None, None, None);
+            for look in Look::ALL {
+                take(look.word(), None, curve::in_look(scene.space, look), None);
+            }
+            let drawn = take("shown", interface, curve, filter);
+            pictures.kept();
+            drawn
+        }
+    };
     if drawn {
         crate::diag::ui_image::planes(
             layout.buffers,

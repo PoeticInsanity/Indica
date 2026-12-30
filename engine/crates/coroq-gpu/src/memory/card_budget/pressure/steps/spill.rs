@@ -4,7 +4,7 @@
 pub(crate) const LEAST: u64 = 256 << 20;
 
 pub(crate) fn on_by(value: Option<&str>) -> bool {
-    value.is_none_or(|v| v.trim() != "0")
+    value.is_some_and(|v| v.trim() == "1")
 }
 
 pub(crate) fn unexplained(shared: u64, placed: u64, in_place: u64) -> u64 {
@@ -46,5 +46,18 @@ impl Spill {
 
     pub(crate) fn held(&self) -> bool {
         self.held
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn it_is_on_when_asked_for_alone() {
+        assert!(on_by(Some("1")) && on_by(Some(" 1 ")));
+        for value in [None, Some(""), Some("0"), Some("2"), Some("on")] {
+            assert!(!on_by(value), "{value:?}");
+        }
     }
 }

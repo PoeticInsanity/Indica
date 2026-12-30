@@ -112,7 +112,7 @@ pub fn on() -> bool {
     *ON
 }
 
-fn counter() -> i64 {
+pub(super) fn counter() -> i64 {
     let mut ticks = 0i64;
     unsafe { QueryPerformanceCounter(&mut ticks) };
     ticks
@@ -127,7 +127,7 @@ pub(crate) fn frequency() -> i64 {
     *HZ
 }
 
-pub(super) fn cycles() -> u64 {
+pub(crate) fn cycles() -> u64 {
     use windows_sys::Win32::Foundation::HANDLE;
     use windows_sys::Win32::System::Threading::GetCurrentThread;
     #[link(name = "kernel32")]

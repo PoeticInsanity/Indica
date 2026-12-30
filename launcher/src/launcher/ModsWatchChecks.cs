@@ -71,11 +71,11 @@ internal sealed partial class Shell {
         NeedMods(ModEntries(game).Select(m => m.File).SequenceEqual(new[]{"first.dll","lights.dll","camera hook.dll"}),scope + ": mods first, then script hooks, as they load");
         aside();
 
-        var refused = new[]{ made("old.dll",ModFilesChecks.Library(0x14C,0x10B,0x2102)), made("notes.dll",new byte[64]), made("script.asi",ModFilesChecks.Mod) };
+        var refused = new[]{ made("old.dll",ModFilesChecks.Library(0x14C,0x10B,0x2102)), made("notes.dll",new byte[64]), made("script.lua",ModFilesChecks.Mod) };
         toastHost.Children.Clear();
         AddMods(refused);
         var said = LogicalTexts(toastHost).ToList();
-        NeedMods(said.Contains(T("modsNotAdded")) && said.Any(s => s == String.Join("\n",new[]{ T("modsRefusal","old.dll",T("modsNarrow")), T("modsRefusal","notes.dll",T("modsBroken")), T("modsRefusal","script.asi",T("modsAsi")) })) && ModList(game).Count == 2,
+        NeedMods(said.Contains(T("modsNotAdded")) && said.Any(s => s == String.Join("\n",new[]{ T("modsRefusal","old.dll",T("modsNarrow")), T("modsRefusal","notes.dll",T("modsBroken")), T("modsRefusal","script.lua",T("modsNotDll")) })) && ModList(game).Count == 2,
             scope + ": what cannot load is refused with its reason (" + String.Join(" | ",said) + ")");
 
         MoveMod(game,entry("lights.dll"),0);
@@ -99,7 +99,7 @@ internal sealed partial class Shell {
         toastHost.Children.Clear();
         AddMods(new[]{ held, made("late.dll",ModFilesChecks.Mod) });
         using (File.Open(held,FileMode.Open,FileAccess.ReadWrite,FileShare.None)) Answer(T("modsReplace"));
-        NeedMods(File.ReadAllBytes(Path.Combine(ModsFolder,"lights.dll")).SequenceEqual(newer) && Directory.GetFiles(RemovedFolder).Length == removed && Directory.GetFiles(ModsFolder,".coroq-*").Length == 0,
+        NeedMods(File.ReadAllBytes(Path.Combine(ModsFolder,"lights.dll")).SequenceEqual(newer) && Directory.GetFiles(RemovedFolder).Length == removed && Directory.GetFiles(ModsFolder,".indica-*").Length == 0,
             scope + ": a copy that fails leaves the mod in place");
         settingsTail.GetAwaiter().GetResult();
         NeedMods(ModList(game).SequenceEqual(new[]{"lights.dll","first.dll","late.dll"}) && File.ReadAllText(Path.Combine(home,"settings")).Contains("late.dll") && toggle("late.dll") != null,
@@ -129,7 +129,59 @@ internal sealed partial class Shell {
         var whys = new Dictionary<string,string> { {"refused: file missing from mods folder","modsWhyGone"}, {"refused: %1 is not a valid Win32 application. (os error 193)","modsWhyKind"},
             {"refused: (os error 1114)","modsWhyStart"}, {"refused: Access is denied. (os error 5)","modsWhyBlocked"}, {"refused: mapped-title callback returned 3","modsWhyItself"},
             {"refused: missing mapped-title callback","modsWhyNotHook"}, {"refused: something else (os error 1255)",null}, {"",null} };
-        foreach (var why in whys) NeedMods(WhyNotLoaded(why.Key) == why.Value,"the reason of " + why.Key);
+        foreach (var why in whys) NeedMods(ModLoads.Why(why.Key) == why.Value,"the reason of " + why.Key);
+        CheckScriptsOnDisk(scope + ": ",game,made,toggle);
+        aside();
+    }
+    void CheckScriptsOnDisk(string scope,GameEntry game,Func<string,byte[],string> made,Func<string,CheckBox> toggle) {
+        Func<string,ModEntry> entry = file => ModEntries(game).Single(m => m.File == file);
+        Func<string> drawn = () => String.Join(" ",ModEntries(game).Where(m => m.On).Select(m => m.File));
+        Action<string,string> order = (wanted,what) => NeedMods(drawn() == wanted,scope + what + ": " + drawn());
+        string pad = made("pad.asi",ModFilesChecks.Hook), start = made("start.dll",ModFilesChecks.Hook);
+        AddMods(new[]{ made("walk.asi",ModFilesChecks.Mod), pad, made("Aerial.ASI",ModFilesChecks.Mod), start });
+        NeedMods(new[]{"walk.asi","Aerial.ASI"}.All(n => File.Exists(Path.Combine(ModsFolder,n)) && toggle(n).IsChecked == true && !entry(n).Hook),scope + "an added .asi is copied and on, like a .dll");
+        NeedMods(HookList(game).SequenceEqual(new[]{pad,start}) && !File.Exists(Path.Combine(ModsFolder,"pad.asi")) && entry("pad.asi").Hook,scope + "an .asi that receives the game is a script hook");
+        AddMods(new[]{ made("zoom.dll",ModFilesChecks.Mod) });
+        order("lights.dll zoom.dll pad.asi start.dll walk.asi Aerial.ASI","shown as they load, the .dll, the script hooks, then the .asi");
+        MoveMod(game,entry("Aerial.ASI"),0); MoveMod(game,entry("zoom.dll"),0); MoveMod(game,entry("start.dll"),0);
+        order("zoom.dll lights.dll start.dll pad.asi Aerial.ASI walk.asi","each moved among its own");
+        MoveMod(game,entry("Aerial.ASI"),-1); MoveMod(game,entry("lights.dll"),2); MoveMod(game,entry("walk.asi"),2);
+        order("zoom.dll lights.dll start.dll pad.asi Aerial.ASI walk.asi","none leaves its own");
+        NeedMods(new[]{"lights.dll","pad.asi","walk.asi"}.All(n => entry(n).At == 1 && entry(n).Of == 2),scope + "the places counted among its own");
+        NeedMods(Mods.List(prefs.For(game).mods) == "zoom.dll;lights.dll;Aerial.ASI;walk.asi",scope + "what the engine gets: " + Mods.List(prefs.For(game).mods));
+
+        toastHost.Children.Clear();
+        AddMods(ModFilesChecks.Loaders.Keys.Select(export => made(export + ".asi",ModFilesChecks.Plugin(export))).Concat(new[]{ made("narrow.asi",ModFilesChecks.Library(0x14C,0x10B,0x2102)) }).ToArray());
+        string refused = String.Join("\n",ModFilesChecks.Loaders.Select(l => T("modsRefusal",l.Key + ".asi",T("modsAsi",l.Value))).Concat(new[]{ T("modsRefusal","narrow.asi",T("modsNarrow")) }));
+        NeedMods(LogicalTexts(toastHost).Contains(refused) && !File.Exists(Path.Combine(ModsFolder,"narrow.asi")),scope + "an .asi that its own loader has to start is refused, with the loader's name: " + String.Join(" | ",LogicalTexts(toastHost)));
+        order("zoom.dll lights.dll start.dll pad.asi Aerial.ASI walk.asi","nothing refused is added");
+        string byHand = Path.Combine(ModsFolder,"by hand.asi");
+        File.WriteAllBytes(byHand,ModFilesChecks.Plugin("shvi_plugin_load")); RenderPage(false);
+        NeedMods(!toggle("by hand.asi").IsEnabled && ModTrouble(entry("by hand.asi"),new Dictionary<string,LoadNote>()).Text == Cap(T("modsAsi","ScriptHook")),scope + "one put in the folder by hand cannot be turned on, and says why");
+        File.Delete(byHand);
+
+        AddMods(new[]{ made("walk.asi",ModFilesChecks.Mod) }); Answer(T("modsReplace"));
+        RemoveMod(game,entry("walk.asi")); Answer(T("modsRemove").TrimEnd('…'));
+        var gone = RemovedMods().Select(m => m.Name).Where(n => n.StartsWith("walk",StringComparison.Ordinal)).ToList();
+        NeedMods(gone.Count >= 2 && gone.All(Mods.Script) && !ModList(game).Contains("walk.asi"),scope + "removed .asi files keep their name: " + String.Join(" ",gone));
+        RestoreMod(RemovedMods().Single(m => m.Name == "walk.asi"));
+        NeedMods(toggle("walk.asi").IsChecked == false,scope + "put back, off");
+
+        const string absent = "refused: The specified module could not be found. (os error 126)";
+        Func<string,string,string> said = (file,rest) => {
+            File.WriteAllText(Path.Combine(home,"session.log"),"mod            \"" + Path.Combine(ModsFolder,file).Replace(@"\",@"\\") + "\" " + rest + "\n");
+            var note = ModTrouble(entry(file),LastSessionLoads());
+            return note == null ? null : note.Text;
+        };
+        Action<string,string,string> tells = (file,rest,wanted) => { string text = said(file,rest); NeedMods(text == (wanted == null ? null : T("modsStateRefused",wanted)),scope + file + " " + rest + ": " + (text ?? "nothing")); };
+        tells("Aerial.ASI",absent + "; missing: Loader.dll",T("modsWhyLoader","Loader.dll"));
+        tells("Aerial.ASI",absent + "; missing: Loader.dll, VCRUNTIME140.dll",T("modsWhyLoader",locale.Listed("Loader.dll","VCRUNTIME140.dll")));
+        tells("Aerial.ASI",absent + "; missing: VCRUNTIME140.dll",T("modsWhyFiles","VCRUNTIME140.dll"));
+        tells("zoom.dll",absent + "; missing: Loader.dll",T("modsWhyFiles","Loader.dll"));
+        tells("Aerial.ASI",absent,T("modsWhyLibrary"));
+        tells("Aerial.ASI",@"loaded already, from ""C:\\hooks\\plugins\\Aerial.ASI""",null);
+        tells("Aerial.ASI",@"left to its loader, which has ""C:\\hooks\\plugins\\Aerial.ASI""",null);
+        File.Delete(Path.Combine(home,"session.log"));
     }
     void Answer(string button) {
         Below<Button>(overlay).Concat(LogicalAll<Button>(overlay)).First(b => NameOf(b) == button).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));

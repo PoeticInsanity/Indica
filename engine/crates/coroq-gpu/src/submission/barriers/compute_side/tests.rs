@@ -1,9 +1,7 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use windows::Win32::Graphics::Direct3D::D3D_FEATURE_LEVEL_12_0;
 use windows::Win32::Graphics::Direct3D12::*;
-use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory2, DXGI_CREATE_FACTORY_FLAGS, IDXGIAdapter1, IDXGIFactory4};
 
 use super::super::{LAYOUT_UNDEFINED, SYNC_DEPTH_STENCIL, SYNC_VERTEX_SHADING, WHOLE, record_groups};
 use super::*;
@@ -136,20 +134,9 @@ fn a_barrier_group_tells_whether_it_needs_a_graphics_list() {
     assert!(!needs_graphics(1, std::ptr::null()));
 }
 
-fn device() -> ID3D12Device {
-    unsafe {
-        let factory: IDXGIFactory4 = CreateDXGIFactory2(DXGI_CREATE_FACTORY_FLAGS(0)).expect("factory");
-        let adapter: IDXGIAdapter1 = factory.EnumWarpAdapter().expect("WARP");
-        let mut device: Option<ID3D12Device> = None;
-        D3D12CreateDevice(&adapter, D3D_FEATURE_LEVEL_12_0, &mut device).expect("WARP device");
-        device.expect("WARP device")
-    }
-}
-
 #[test]
 fn a_compute_list_closes_after_barriers_written_for_graphics() {
-    let _alone = crate::host::software_device_alone();
-    let device = device();
+    let device = crate::host::software_device();
     let lists = |kind| unsafe {
         let allocator: ID3D12CommandAllocator = device.CreateCommandAllocator(kind).expect("allocator");
         let list: ID3D12GraphicsCommandList7 = device.CreateCommandList(0, kind, &allocator, None).expect("list");

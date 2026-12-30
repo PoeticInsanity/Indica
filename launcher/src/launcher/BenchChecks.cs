@@ -26,7 +26,8 @@ internal static class BenchChecks {
             long step = (long)(ms * Hz / 1000), end = Now + (long)(seconds * Hz); int n = 0;
             while (Now + step <= end) {
                 Now += step; presents.Append(Now + "," + Hz + "," + chain + ",0").Append(BusyColumns(realFrames++)).Append('\n'); n++;
-                if (generating) presents.Append((Now + step / 2) + "," + Hz + "," + chain + ",1").Append(GpuBusy != null ? ",," : "").Append('\n');
+                if (generating) presents.Append((Now + step / 2 + (pairs++ % 20 == 7 ? (long)(LateMs * Hz / 1000) : 0)) + "," + Hz + "," + chain + "," + Mark).Append(GpuBusy != null ? ",," : "").Append('\n');
+                if (generating && GeneratedToo) foreach (int k in new[]{ 1, 3 }) presents.Append((Now + step * k / 4) + "," + Hz + "," + chain + "," + Benchmark.GeneratedMark).Append(GpuBusy != null ? ",," : "").Append('\n');
             }
             return n;
         }
@@ -35,6 +36,10 @@ internal static class BenchChecks {
             Func<Func<int,double>,string> one = f => f == null ? "" : f(k).ToString("0.###",CultureInfo.InvariantCulture);
             return "," + one(GpuBusy) + "," + one(CpuBusy);
         }
+        internal string Mark = Benchmark.GeneratedMark;
+        internal bool GeneratedToo;
+        internal double LateMs;
+        int pairs;
         internal void Gap(double ms) { Now += (long)(ms * Hz / 1000); }
         internal void Write() {
             File.WriteAllText(Path.Combine(Folder,"scenario.jsonl"),events.ToString());
@@ -44,7 +49,7 @@ internal static class BenchChecks {
     static double[] Start(int zone,BenchRoute route = null) { return Benchmark.Point((route ?? Benchmark.Builtin).Zones[zone - 1].Start); }
     static void Pass(StandIn r,int pass,int zone,double ms,double freezeAt = 0,double freezeMs = 0,bool generating = false,BenchRoute route = null) {
         r.Event("pass",pass.ToString(CultureInfo.InvariantCulture)); r.Event("setup","teleport",Start(zone,route));
-        r.Frames(14,ms); r.Event("phase","warmup",Start(zone,route)); r.Frames(14,ms);
+        r.Frames(14,ms); r.Event("phase","warmup",Start(zone,route)); r.Frames(14,ms,generating: generating);
         r.Event("phase","flight",Start(zone,route));
         double quarter = (route ?? Benchmark.Builtin).Zones[zone - 1].Seconds / 4.0, flown = 0;
         string[] marks = { "quarter", "half", "three_quarters" };
@@ -63,6 +68,56 @@ internal static class BenchChecks {
         for (int i = 0; i < plan.Count; i++) Pass(run,i + 1,plan[i].Zone,25,route: route);
         run.Event("finish","session"); run.Write();
         return Benchmark.Compute(folder);
+    }
+    static Benchmark.Result Flown(string folder,string mark,double lateMs,bool generatedToo) {
+        var x = new StandIn(folder) { Mark = mark, LateMs = lateMs, GeneratedToo = generatedToo };
+        Benchmark.SavePlan(x.Folder,new List<BenchPass> { new BenchPass { Zone = 5 } });
+        x.Frames(20,40); x.Event("anchor","player"); Pass(x,1,5,25,generating: true); x.Event("finish","session"); x.Write();
+        var r = Benchmark.Compute(x.Folder); Benchmark.Save(x.Folder,r);
+        return r;
+    }
+    static void ExtraFrames(string root) {
+        var x = new StandIn(Path.Combine(root,"extra","20261226-100000")) { Mark = Benchmark.ExtraMark };
+        Benchmark.SavePlan(x.Folder,new List<BenchPass> { new BenchPass { Zone = 5 } });
+        File.WriteAllText(Path.Combine(x.Folder,Benchmark.SettingsFile),Files.Json.Serialize(new Dictionary<string,object> { {"frame_generation","off"}, {"middle_image","on"} }));
+        x.Frames(20,40); x.Event("anchor","player"); Pass(x,1,5,25,generating: true); x.Event("finish","session"); x.Write();
+        var r = Benchmark.Compute(x.Folder);
+        Func<double?,double,bool> near = (v,wanted) => v.HasValue && Math.Abs(v.Value - wanted) < 1;
+        Need(r.Status == "complete" && near(r.Overall.Fps,40) && near(r.Overall.P50,25) && r.Overall.Generated == 0 && near(r.Overall.Extra,40) && near(r.Overall.Displayed,80),
+            "the extra rendered frames apart from the game's: " + r.Status + " " + r.Overall.Fps + " " + r.Overall.Generated + " " + r.Overall.Extra + " " + r.Overall.Displayed);
+        Benchmark.Save(x.Folder,r);
+        var kept = BenchHistory.Read(x.Folder);
+        Need(near(kept.Fps,40) && near(kept.Extra,40) && near(kept.Displayed,80) && kept.Generated == 0 && !kept.Generating && kept.Paced && kept.Setting("middle_image") == "on","kept with the run: " + kept.Fps + " " + kept.Extra + " " + kept.Displayed);
+        Need(near(Benchmark.ResultOf(Benchmark.ReadJson(Path.Combine(x.Folder,"results.json")),1,1).Overall.Extra,40),"read back");
+        var lines = File.ReadAllLines(Path.Combine(x.Folder,"frames.csv"));
+        Need(lines.Any(l => l.EndsWith(",flight_1,2",StringComparison.Ordinal)) && !lines.Any(l => l.EndsWith(",flight_1,1",StringComparison.Ordinal)),"frames.csv tells them apart");
+        var sheet = File.ReadAllLines(Path.Combine(x.Folder,"summary.csv"));
+        Need(near(r.Overall.Rendered.Fps,80) && near(r.Overall.Rendered.P50,12.5) && near(r.Overall.Rendered.Low1,80) && near(r.Overall.Low1,40) && r.Overall.Seen == r.Overall.Rendered,"rendered: the game's and Indica Flow's together: " + r.Overall.Rendered.Fps + " " + r.Overall.Rendered.Low1 + " " + r.Overall.Low1);
+        Need(near(r.Zones[4].Rendered.Fps,80) && near(r.Series[4].Average(),12.5),"the zone and its curve too: " + r.Zones[4].Rendered.Fps + " " + r.Series[4].Average());
+        Need(near(kept.Rendered.Fps,80) && near(kept.Rendered.Low1,80) && near(kept.Rendered.Zones[4],80) && near(kept.Flow,40) && near(kept.Low1,40) && near(kept.Zones[4],40),"kept with the run, the game's own beside: " + kept.Rendered.Fps + " " + kept.Rendered.Low1 + " " + kept.Low1);
+        var doc = Benchmark.ReadJson(Path.Combine(x.Folder,"results.json")).Get("summary") as Dictionary<string,object>;
+        Need(near(CliResults.Real(doc.Get("fps_mean")),40) && near(CliResults.Real(doc.Get("low_1pct_fps")),40) && near(CliResults.Real(doc.Get("rendered_fps")),80) && near(CliResults.Real(doc.Get("rendered_low_1pct_fps")),80),"results.json: the names of before keep their meaning");
+        Need(near(Benchmark.ResultOf(Benchmark.ReadJson(Path.Combine(x.Folder,"results.json")),1,1).Overall.Seen.Low1,80),"read back, the slowest rendered frames");
+        var rows = BenchHistory.Csv(new List<BenchRecord> { kept }).Split('\n').Select(l => l.Split(',')).ToList();
+        int own = Array.IndexOf(rows[0],"fps_mean"), both = Array.IndexOf(rows[0],"rendered_fps");
+        Need(own >= 0 && both == rows[0].Length - 2 && rows[1].Length == rows[0].Length && near(Double.Parse(rows[1][own],CultureInfo.InvariantCulture),40) && near(Double.Parse(rows[1][both],CultureInfo.InvariantCulture),80),"the export has both");
+        var late = Flown(Path.Combine(root,"extra","20261226-120000"),Benchmark.ExtraMark,8,false);
+        Need(near(late.Overall.Rendered.Fps,80) && late.Overall.Rendered.Low1 < 60 && near(late.Overall.Low1,40) && near(late.Overall.Fps,40),"a late frame of Indica Flow lowers the 1% low: " + late.Overall.Rendered.Low1 + ", the game's own: " + late.Overall.Low1);
+        var three = Flown(Path.Combine(root,"extra","20261226-130000"),Benchmark.ExtraMark,0,true);
+        Need(near(three.Overall.Rendered.Fps,80) && near(three.Overall.Displayed,160) && near(three.Overall.Generated,80) && near(three.Overall.Extra,40) && near(three.Overall.Fps,40),"with frame generation on top, it stays apart: " + three.Overall.Rendered.Fps + " " + three.Overall.Displayed);
+        var plain = Flown(Path.Combine(root,"extra","20261226-140000"),Benchmark.GeneratedMark,0,false);
+        Need(plain.Overall.Rendered == null && plain.Overall.Seen == plain.Overall && near(plain.Overall.AllRendered.Fps,40) && near(plain.Overall.Displayed,80),"generated frames alone are never rendered ones");
+        Need(sheet[0].EndsWith(",extra_fps,rendered_fps,rendered_low_1pct_fps",StringComparison.Ordinal) && sheet[1].EndsWith(",,",StringComparison.Ordinal) && sheet.All(l => l.Split(',').Length == sheet[0].Split(',').Length),"summary.csv: as many cells in every row");
+        foreach (var asked in new[]{ new[]{ "auto", "auto off" }, new[]{ "on", "off" }, new[]{ "off", "off" } }) {
+            var none = new StandIn(Path.Combine(root,"extra","20261226-11000" + asked[0].Length)) { Mark = Benchmark.GeneratedMark };
+            Benchmark.SavePlan(none.Folder,new List<BenchPass> { new BenchPass { Zone = 5 } });
+            File.WriteAllText(Path.Combine(none.Folder,Benchmark.SettingsFile),Files.Json.Serialize(new Dictionary<string,object> { {"middle_image",asked[0]} }));
+            none.Frames(20,40); none.Event("anchor","player"); Pass(none,1,5,25); none.Event("finish","session"); none.Write();
+            Benchmark.Save(none.Folder,Benchmark.Compute(none.Folder));
+            Need(BenchHistory.Read(none.Folder).Setting("middle_image") == asked[1],asked[0] + ", none shown: " + BenchHistory.Read(none.Folder).Setting("middle_image"));
+        }
+        var pace = BenchPacing.Of(x.Folder);
+        Need(pace != null && pace.Multiplier == 2 && pace.Even,"their pacing");
     }
     internal static void Run(string root) {
         var before = Benchmark.RouteForTests;
@@ -171,6 +226,8 @@ internal static class BenchChecks {
         r = Benchmark.Compute(d.Folder);
         Need(r.Status == "failed" && r.Failure == "timing" && r.FailureZone == 5,"quarter timing: " + r.Status + " " + r.Failure);
         Need(r.Zones[4] != null && Math.Abs(r.Zones[4].P50 - 25) < 0.01 && r.Zones[4].Generated.HasValue && Math.Abs(r.Zones[4].Generated.Value - 40) < 0.5 && Math.Abs(r.Zones[4].Displayed.Value - 80) < 1,"generated apart");
+        Need(r.Zones[4].Extra == 0,"no extra frame there: " + r.Zones[4].Extra);
+        ExtraFrames(root);
 
         var probe = new StringBuilder("qpc_ns,driver_cores,background_cpu\n");
         var ev = Benchmark.Events(a.Folder);
@@ -185,7 +242,8 @@ internal static class BenchChecks {
         Func<string,DateTime,double,string,string> make = (name,at,fps,console) => {
             string f = Path.Combine(runs,name); Directory.CreateDirectory(f);
             File.WriteAllText(Path.Combine(f,Benchmark.SettingsFile),Files.Json.Serialize(new Dictionary<string,object> { {"started_utc",at.ToString("o",CultureInfo.InvariantCulture)}, {"console",console},
-                {"upscaler","dlss"}, {"upscaler_mode","performance"}, {"frame_generation","off"}, {"pure",false}, {"save","bundled"}, {"gpu","Card A"}, {"gpu_driver","1.2"} }));
+                {"upscaler","dlss"}, {"upscaler_mode","performance"}, {"frame_generation","off"}, {"pure",false}, {"save","bundled"}, {"gpu","Card A"}, {"gpu_driver","1.2"},
+                {"engine","4f0c1d7a92be"}, {"scaling_mode",null}, {"middle_image","auto"}, {"dlss_rr",false}, {"fsr_rr",false}, {"dlss_preset","default"}, {"texture_budget","game"} }));
             var s = new Benchmark.Result { Status = "complete", Warm = true, Overall = new Benchmark.Stats { Samples = 100, Fps = fps, P50 = 25, P95 = 30, P99 = 35, Worst = 120, Over100 = 1 } };
             for (int i = 0; i < 5; i++) s.Zones.Add(new Benchmark.Stats { Samples = 20, Fps = fps, P50 = 25, P95 = 30, P99 = 35, Worst = 50 });
             Benchmark.Save(f,s);
@@ -378,6 +436,10 @@ internal static class BenchChecks {
         var whole = BenchPipelines.Whole(read,Benchmark.ReadPlan(root));
         Need(whole != null && whole.Compiled == 12 && whole.QueuedAtEnd == 8 && BenchPipelines.CompiledDuringRun(root) == 12,"pipelines: the whole run");
         Need(BenchPipelines.CompiledDuringRun(Path.Combine(root,"none")) == null,"pipelines: none without the file");
+        Need(whole.PacedShare == null,"pipelines: an engine that does not count what rests");
+        Func<string,string,int[],string> paced = (kind,name,counts) => Files.Json.Serialize(new Dictionary<string,object> { {"event",kind}, {"name",name}, {"paced",counts} });
+        File.WriteAllLines(Path.Combine(root,BenchPipelines.FileName),new[]{ paced("pass","1",new[]{900,900}), paced("phase","flight",new[]{1000,950}), paced("finish","flyover",new[]{3000,1430}) });
+        Need(BenchPipelines.Whole(BenchPipelines.Read(root),Benchmark.ReadPlan(root)).PacedShare == 24,"pipelines: what rested during the flight only");
     }
     static void ConfigRun(string folder,int k,int n,double ms,bool generating = false) {
         var r = new StandIn(folder);
@@ -640,7 +702,7 @@ internal static class BenchChecks {
     }
 
     internal const string CameraFixture = "case-1220-virage-tracks-18d6a99.json";
-    static string Fixture(string name) {
+    internal static string Fixture(string name) {
         using (var r = new StreamReader(System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream(name),Encoding.UTF8)) return r.ReadToEnd();
     }
     internal static void Camera(string root) {
@@ -797,8 +859,25 @@ internal static class BenchChecks {
                 "camera: " + language + ": a name for each zone");
         }
         Runner(root,cam);
+        SharedStart(root,dayNight);
         Console.WriteLine("benchCamera: VIrage 0.7.2's tracks read (the reference: 6 zones, 60/60/60/51/46/172 s, two paths, the drive's hour changes; atlantic and atlantic-day-night), their settings and path files as VIrage's runner writes them, "
-            + "labels virage-cam-, plan and route read back, 184 s limit for the drive, a whole run computed, " + Benchmark.RouteVariable + ", camera stop codes, the runner's environment, nine languages: PASS");
+            + "labels virage-cam-, plan and route read back, 184 s limit for the drive, a whole run computed, " + Benchmark.RouteVariable + ", camera stop codes, the runner's environment, two zones that start at one place, nine languages: PASS");
+    }
+    static void SharedStart(string root,BenchRoute dayNight) {
+        Need(dayNight.Zones.Length == 2 && dayNight.Zones[0].Start == dayNight.Zones[1].Start,"shared start: the day and the night start at one place");
+        Func<string,BenchRoute,List<BenchPass>,Action<StandIn>,Benchmark.Result> fly = (name,route,plan,passes) => {
+            var x = new StandIn(Path.Combine(root,name)); Benchmark.SavePlan(x.Folder,plan,0,0,route);
+            x.Frames(20,40); x.Event("anchor","player"); passes(x); x.Event("finish","session"); x.Write();
+            return Benchmark.Compute(x.Folder);
+        };
+        Func<Benchmark.Result,string> said = r => " (" + r.Status + ": " + String.Join(", ",r.Zones.Select(z => z == null ? "none" : z.Fps.ToString("0.00",CultureInfo.InvariantCulture))) + ")";
+        var both = fly("day-night",dayNight,Benchmark.Plan(false,1,dayNight),x => { Pass(x,1,1,20,route: dayNight); Pass(x,2,2,40,route: dayNight); });
+        Need(both.Status == "complete" && both.Zones.Count == 2 && both.Zones.All(z => z != null) && Math.Abs(both.Zones[0].Fps - 50) < 0.01 && Math.Abs(both.Zones[1].Fps - 25) < 0.01,
+            "shared start: the day and the night have their own figures" + said(both));
+        var night = fly("night-alone",dayNight,new List<BenchPass> { new BenchPass { Zone = 2, Round = 1 } },x => Pass(x,1,2,40,route: dayNight));
+        Need(night.Status == "complete" && night.Zones[0] == null && night.Zones[1] != null,"shared start: the night alone" + said(night));
+        var elsewhere = fly("elsewhere",Benchmark.Builtin,new List<BenchPass> { new BenchPass { Zone = 2, Round = 1 } },x => Pass(x,1,3,25));
+        Need(elsewhere.Status == "incomplete" && elsewhere.Zones[1] == null && elsewhere.Zones[2] != null,"shared start: flown elsewhere than planned, the zone of the place" + said(elsewhere));
     }
     static void Runner(string root,BenchRoute cam) {
         string run = Path.Combine(root,"runner"); Directory.CreateDirectory(run);

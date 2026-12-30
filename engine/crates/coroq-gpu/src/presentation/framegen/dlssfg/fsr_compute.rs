@@ -13,6 +13,7 @@ use crate::diag::turns::Turns;
 use crate::host::frame_time::Origin;
 use crate::host::own_queue::{Lane, OwnQueue, Priority, own_compute};
 use crate::host::{Host, transition};
+use crate::presentation::middle_image;
 
 const SWITCH: &str = "COROQ_FSR_FG_ASYNC";
 
@@ -33,7 +34,8 @@ fn asked() -> Option<Priority> {
             on = asked.is_some(),
             priority = ?asked,
             "FSR frame generation: the generated picture is made {} ({SWITCH}: off; 1 on a compute queue of the layer's own, \
-             like the others; high on one that goes before them)",
+             like the others; high on one that goes before them; always on the graphics queue where images in the middle may be \
+             generated from, their lists write what it reads)",
             if asked.is_some() { "on a compute queue, beside the title's next frame" } else { "on the graphics queue, ahead of the title's next frame" }
         );
         asked
@@ -77,7 +79,9 @@ impl Presenting {
     pub(super) fn compute_queue(&self, host: &Host, fits: bool) -> Option<&'static OwnQueue> {
         static TURNS: Turns = Turns::of(SWITCH);
         let asked = if fits { asked() } else { None };
-        let queue = asked.filter(|_| self.card.is_some() && TURNS.on()).and_then(|priority| own_compute(host, priority));
+        let with_the_middle = middle_image::generated_asked().takes_every_maker() && crate::host::middle::shown();
+        let taken = asked.filter(|_| self.card.is_some() && !with_the_middle && TURNS.on());
+        let queue = taken.and_then(|priority| own_compute(host, priority));
         ON_COMPUTE.store(queue.is_some(), Relaxed);
         queue
     }

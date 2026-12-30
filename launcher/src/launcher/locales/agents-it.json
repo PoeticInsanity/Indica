@@ -86,7 +86,7 @@
   "agentsFamilyBench": "Eseguire benchmark",
   "agentsFamilyGame": "Avviare e fermare il gioco",
   "agentsFamilySaves": "Copiare e ripristinare i salvataggi",
-  "agentsFamilyMods": "Attivare e disattivare le mod",
+  "agentsFamilyMods": "Installare, attivare e disattivare le mod",
   "agentsInstall": "Collega",
   "agentsRemove": "Scollega",
   "agentsCopyConfig": "Copia",
@@ -100,5 +100,12 @@
   "agentsRemoveAskBody": "Indica rimuove la sua voce da {0}. Una copia del file resta accanto.",
   "agentsInstalledToast": "{0} collegato: riavvialo per vedere Indica",
   "agentsRemovedToast": "{0} scollegato",
-  "agentsClientFailed": "{0}: nessuna modifica. {1}"
+  "agentsClientFailed": "{0}: nessuna modifica. {1}",
+  "agentConsentModAdd": "Un agente IA chiede di installare una mod",
+  "agentConsentModAddCli": "Un comando chiede di installare una mod",
+  "agentConsentModCopy": "Mod: {0}, da {1}. Indica la copia nella sua cartella delle mod e la attiva dal prossimo avvio.",
+  "agentConsentModPlugin": "Mod: {0}, da {1}. Indica la copia nella cartella di {2}, che la caricherà dal prossimo avvio.",
+  "agentConsentModPluginOff": "Mod: {0}, da {1}. Indica la copia nella cartella di {2}. {2} è disattivato: attivalo perché questa mod si carichi.",
+  "agentConsentModFolder": "Cartella: {0}. File: {1}. Indica la copia nella sua cartella delle mod e attiva {2} dal prossimo avvio.",
+  "agentConsentModUse": "Mod: {0}. Indica la usa dove si trova, in {1}, dal prossimo avvio."
 }

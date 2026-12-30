@@ -1,3 +1,10 @@
+// Copyright (C) 2026 the Coroq contributors.
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// Indica integration: selective Candy v1.5.1 port adding the COROQ_SMOOTH_LAMPS denoiser form
+// (source stand be98f993ba31daf14b76654d35b8aee0ebde0852; archive SHA-256
+// 82321c38155c4743efe7db6423adbe64db52c33305745cf5e59459c7e6652936).
+
 use super::{File, ShaderKind, checked};
 use crate::pipeline::translator::shadow_tiles;
 use std::path::Path;
@@ -10,10 +17,10 @@ const FULL: &str = "07c93bfb77fecebb";
 const FULLRES: &str = "4e816e1ef600ddcf";
 
 const FENCED: [&str; 2] = ["96ccb14ef981fd85", "0e64f14fae060d04"];
-const FENCES_SWITCH: &str = "COROQ_LDS_FENCES";
+pub(super) const FENCES_SWITCH: &str = "COROQ_LDS_FENCES";
 
 const DENOISERS: [&str; 2] = ["b1eb5db361c10621", "c07823591d4c66c0"];
-const MEAN_SWITCH: &str = "COROQ_SHADOW_NINE_MEAN";
+pub(super) const MEAN_SWITCH: &str = "COROQ_SHADOW_NINE_MEAN";
 
 fn kernels(linear: bool) -> [(&'static str, &'static [u8]); 2] {
     [
@@ -47,9 +54,22 @@ fn fenced_forms() -> [(&'static str, &'static [u8]); 2] {
     ]
 }
 
-fn denoiser_forms() -> [(&'static str, &'static [u8]); 2] {
+fn smooth_lamps() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = on_unless_off(std::env::var("COROQ_SMOOTH_LAMPS").ok().as_deref());
+        tracing::info!(on, "ray-traced lamp shadows: plane-aware 5x5 filter (COROQ_SMOOTH_LAMPS=0 for Poisson)");
+        on
+    })
+}
+
+fn denoiser_forms(smooth: bool) -> [(&'static str, &'static [u8]); 2] {
     [
-        (DENOISERS[0], include_bytes!(concat!(env!("OUT_DIR"), "/b1eb5db361c10621_mean.dxil")).as_slice()),
+        (DENOISERS[0], if smooth {
+            include_bytes!(concat!(env!("OUT_DIR"), "/b1eb5db361c10621_smooth.dxil")).as_slice()
+        } else {
+            include_bytes!(concat!(env!("OUT_DIR"), "/b1eb5db361c10621_mean.dxil")).as_slice()
+        }),
         (DENOISERS[1], include_bytes!(concat!(env!("OUT_DIR"), "/c07823591d4c66c0_mean.dxil")).as_slice()),
     ]
 }
@@ -148,7 +168,18 @@ pub(super) fn select(hash: &str, stage: &str, installed: Option<&File>) -> Optio
         if !nine_mean() {
             return None;
         }
-        return embedded(&FILES, denoiser_forms(), hash, installed, "local shadow denoiser with the mean of nine");
+        if hash == DENOISERS[0] && smooth_lamps() {
+            static SMOOTH: OnceLock<Option<File>> = OnceLock::new();
+            let lamp = SMOOTH.get_or_init(|| {
+                alternate(hash, denoiser_forms(true)[0].1, installed)
+                    .map_err(|why| tracing::warn!(hash, %why, "lamp filter unavailable, trying the mean of nine"))
+                    .ok()
+            });
+            if lamp.is_some() {
+                return lamp.as_ref();
+            }
+        }
+        return embedded(&FILES, denoiser_forms(false), hash, installed, "local shadow denoiser");
     }
     if !kernel_on(hash) {
         return None;
@@ -172,7 +203,7 @@ fn feed(h: &mut blake3::Hasher, label: &[u8], forms: impl IntoIterator<Item = (&
     for (hash, bytes) in forms {
         if !bytes.is_empty() {
             h.update(hash.as_bytes());
-            h.update(blake3::hash(bytes).as_bytes());
+            h.update(&coroq_shader::emit::was::digest(blake3::hash(bytes).as_bytes()));
         }
     }
 }
@@ -180,7 +211,8 @@ fn feed(h: &mut blake3::Hasher, label: &[u8], forms: impl IntoIterator<Item = (&
 pub(in crate::pipeline) fn feed_build(h: &mut blake3::Hasher) {
     feed(h, b"whole-tile kernels, linear shadow atlas ", kernels(true));
     feed(h, b"whole-tile kernels ", kernels(false));
-    feed(h, b"local shadow denoisers, the mean of nine ", denoiser_forms());
+    feed(h, b"local shadow denoisers, the mean of nine ", denoiser_forms(false));
+    feed(h, b"local shadow denoisers, plane-aware ", denoiser_forms(true));
     feed(h, b"local shadow traces with group barriers ", fenced_forms());
 }
 
@@ -188,11 +220,11 @@ pub(in crate::pipeline) fn feed_context(h: &mut blake3::Hasher) {
     for (hash, bytes) in kernels(coroq_shader::shadow_atlas::enabled()) {
         if kernel_on(hash) && !bytes.is_empty() {
             h.update(hash.as_bytes());
-            h.update(blake3::hash(bytes).as_bytes());
+            h.update(&coroq_shader::emit::was::digest(blake3::hash(bytes).as_bytes()));
         }
     }
     if nine_mean() {
-        feed(h, b"local shadow denoisers, the mean of nine ", denoiser_forms());
+        feed(h, b"local shadow denoisers ", denoiser_forms(smooth_lamps()));
     }
     if fences() {
         feed(h, b"local shadow traces with group barriers ", fenced_forms());
@@ -215,7 +247,7 @@ mod tests {
 
     #[test]
     fn each_embedded_form_was_compiled() {
-        for (hash, bytes) in fenced_forms().into_iter().chain(denoiser_forms()) {
+        for (hash, bytes) in fenced_forms().into_iter().chain(denoiser_forms(false)).chain(denoiser_forms(true)) {
             assert!(!DENOISERS.contains(&hash) || !FENCED.contains(&hash));
             assert!(hash != FULL && hash != FULLRES);
             if bytes.is_empty() {
@@ -223,7 +255,10 @@ mod tests {
             }
             assert_eq!(&bytes[..4], b"DXBC", "{hash}");
         }
-        let [(_, a), (_, b)] = denoiser_forms();
+        let [(_, a), (_, b)] = denoiser_forms(false);
+        let [(_, smooth), (_, half)] = denoiser_forms(true);
+        assert_ne!(a, smooth);
+        assert_eq!(b, half);
         if !a.is_empty() && !b.is_empty() {
             assert_ne!(a, b);
         }

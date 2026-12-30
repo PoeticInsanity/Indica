@@ -53,7 +53,7 @@ internal static class BenchOutputChecks {
             Require(!OutputShapes.ChosenSize,"selected output disabled");
             CheckOutputs(home);
         } finally { Environment.SetEnvironmentVariable(selection,previous); }
-        Console.WriteLine("benchOutput: 4 monitors, 5 shapes, GPU native, CPU DLSS/FSR/native, comparison and rollback");
+        Console.WriteLine("benchOutput: 4 monitors, 6 shapes, GPU native, CPU DLSS/FSR/native, comparison and rollback");
     }
 
     static void CheckOutputs(string home) {
@@ -61,7 +61,7 @@ internal static class BenchOutputChecks {
         string prior = Environment.GetEnvironmentVariable(key);
         var card = new Gpu { name = "RTX 5090", vendor = 0x10de, dxr = 11 };
         try {
-            foreach (string shape in new[]{"21:9","32:9","screen","16:9",null}) {
+            foreach (string shape in new[]{"16:10","21:9","32:9","screen","16:9",null}) {
                 string folder = Files.Unique(home);
                 Directory.CreateDirectory(folder);
                 var player = GraphicsSettings.Defaults();

@@ -147,4 +147,64 @@ mod tests {
         assert_eq!(summary(&dir, &swapped), (1, 1));
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    fn left_to_some_lanes(text: &str, at: usize) -> bool {
+        let mut inside = 0u32;
+        for (i, c) in text[..at].char_indices().rev() {
+            match c {
+                ')' => inside += 1,
+                '(' => inside = inside.saturating_sub(1),
+                ';' | '{' | '}' => return false,
+                '?' if inside == 0 => return true,
+                '&' | '|' if inside == 0 && text[..i].ends_with(c) => return true,
+                _ => {}
+            }
+        }
+        false
+    }
+
+    #[test]
+    fn a_meeting_on_the_right_of_a_short_circuit_is_seen() {
+        for (text, seen) in [
+            ("x = a && (b | coroq_group32_any(c));", true),
+            ("x = a || coroq_group32_any(c);", true),
+            ("x = a ? coroq_group32_min(b) : 0u;", true),
+            ("if (a && b) { x = coroq_group32_any(c);", false),
+            ("x = f(a && b) + coroq_group32_any(c);", false),
+            ("x = (a & b) | coroq_group32_any(c && d) && e;", false),
+        ] {
+            let at = text.find("coroq_group32_").unwrap();
+            assert_eq!(left_to_some_lanes(text, at), seen, "{text}");
+        }
+    }
+
+    #[test]
+    fn both_halves_of_a_console_wave_come_to_each_of_their_meetings() {
+        let crate_folder = std::env::var_os("CARGO_MANIFEST_DIR").unwrap_or_else(|| env!("CARGO_MANIFEST_DIR").into());
+        let folder = Path::new(&crate_folder).join("../../shaders/replace");
+        let mut meetings = 0;
+        let mut left = Vec::new();
+        for file in folder.read_dir().unwrap() {
+            let path = file.unwrap().path();
+            if !path.extension().is_some_and(|e| e == "hlsl" || e == "hlsli") {
+                continue;
+            }
+            let text = std::fs::read_to_string(&path).unwrap();
+            for name in ["coroq_group32_", "COROQ_GROUP32_SYNC", "COROQ_GROUP32_TURN"] {
+                for (at, _) in text.match_indices(name) {
+                    let start = text[..at].rfind('\n').map_or(0, |n| n + 1);
+                    let line = text[start..].lines().next().unwrap_or_default().trim();
+                    if line.starts_with('#') {
+                        continue;
+                    }
+                    meetings += 1;
+                    if left_to_some_lanes(&text, at) {
+                        left.push(format!("{}: {line}", path.display()));
+                    }
+                }
+            }
+        }
+        assert!(meetings > 60, "{meetings} meetings read");
+        assert!(left.is_empty(), "only some lanes come to these meetings: {left:#?}");
+    }
 }

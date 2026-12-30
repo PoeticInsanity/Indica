@@ -8,7 +8,7 @@ use std::cell::Cell;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use super::*;
-use crate::diag::frame_chain;
+use crate::diag::{frame_chain, long_send};
 
 const MOST: usize = 4096;
 
@@ -35,7 +35,7 @@ pub(crate) fn on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
         let asked = asked(std::env::var_os("COROQ_SUBMIT_THREAD").as_deref());
-        let timed = crate::diag::card_time::on();
+        let timed = crate::diag::card_time::takes_times();
         let on = asked && !timed;
         tracing::info!(
             target: "coroq_gpu::host",
@@ -143,6 +143,7 @@ pub(super) fn drain(why: Why) {
         return;
     }
     let chained = frame_chain::mark();
+    let _part = crate::diag::long_present::inside(crate::diag::long_present::Part::CardCalls);
     if let Some(waited) = LINE.drain() {
         frame_chain::waited(chained, frame_chain::key::RAN);
         let slot = &DRAINS[why as usize];
@@ -220,6 +221,8 @@ impl Call {
     }
 
     fn run(self, host: &Host) {
+        #[cfg(test)]
+        self.kept_for_test();
         match self {
             Call::Prepare(job) => job.run(host),
             Call::Lists { origin, queue, lists } => {
@@ -229,13 +232,22 @@ impl Call {
                 fence_state::send_gate(gate);
                 let one = [Some(list)];
                 let copy = (on.as_raw() == host.copy_queue.as_raw()).then(std::time::Instant::now);
-                super::alone::sent(&on, &one, |one| crate::host::queue_lock::serial(|| unsafe { on.ExecuteCommandLists(one) }));
+                super::alone::sent(&on, &one, |one| {
+                    crate::host::queue_lock::serial(|| {
+                        let _long = long_send::inside(long_send::Call::Execute, "copy", gate, one.len());
+                        unsafe { on.ExecuteCommandLists(one) }
+                    });
+                });
                 if let Some(start) = copy {
                     super::copy_queue::batch::submitted(start.elapsed());
                 }
             }
             Call::Signal { on, fence, value, failed } => {
-                if let Err(e) = unsafe { on.Signal(&fence, value) } {
+                let signalled = {
+                    let _long = long_send::inside(long_send::Call::Signal, "", "", 0);
+                    unsafe { on.Signal(&fence, value) }
+                };
+                if let Err(e) = signalled {
                     let reason = super::removal::removal_reason(unsafe { host.device.GetDeviceRemovedReason() }, e.code());
                     if reason.is_some() {
                         fence_state::report(host, format_args!("{failed} ({e})"), reason);
@@ -312,7 +324,12 @@ pub(super) fn signal(on: &ID3D12CommandQueue, fence: &ID3D12Fence, value: u64, f
         return Ok(());
     }
     drain(Why::Call);
-    let signalled = unsafe { on.Signal(fence, value) };
+    #[cfg(test)]
+    keep_for_test(Ran::Signal { on: on.as_raw() as usize, fence: fence.as_raw() as usize, value });
+    let signalled = {
+        let _long = long_send::inside(long_send::Call::Signal, "", "", 0);
+        unsafe { on.Signal(fence, value) }
+    };
     if signalled.is_ok() {
         super::queue_trail::signal(on, fence, value);
     }
@@ -324,7 +341,56 @@ pub(super) fn wait(host: &Host, on: &ID3D12CommandQueue, fence: &ID3D12Fence, va
 }
 
 #[cfg(test)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Ran {
+    Lists { on: usize, lists: usize },
+    Signal { on: usize, fence: usize, value: u64 },
+    Wait { on: usize, fence: usize, value: u64 },
+}
+
+#[cfg(test)]
+static RAN: Mutex<Vec<Ran>> = Mutex::new(Vec::new());
+
+#[cfg(test)]
+fn keep_for_test(ran: Ran) {
+    RAN.lock().unwrap_or_else(|e| e.into_inner()).push(ran);
+}
+
+#[cfg(test)]
+impl Call {
+    fn kept_for_test(&self) {
+        keep_for_test(match self {
+            Call::Lists { queue, lists, .. } if !lists.is_empty() => Ran::Lists { on: *queue, lists: lists.len() },
+            Call::Signal { on, fence, value, .. } => {
+                Ran::Signal { on: on.as_raw() as usize, fence: fence.as_raw() as usize, value: *value }
+            }
+            Call::Wait { on, fence, value, .. } => {
+                Ran::Wait { on: on.as_raw() as usize, fence: fence.as_raw() as usize, value: *value }
+            }
+            _ => return,
+        });
+    }
+}
+
+#[cfg(test)]
 impl Host {
+    pub(crate) fn ran_for_test(&self) -> Vec<Ran> {
+        drain(Why::Call);
+        let queue = |raw: usize| self.queues.iter().position(|q| q.as_raw() as usize == raw).unwrap_or(raw);
+        let of = |raw: usize| self.fences.iter().position(|f| f.as_raw() as usize == raw).unwrap_or(raw);
+        let ran = std::mem::take(&mut *RAN.lock().unwrap_or_else(|e| e.into_inner()));
+        let told = |ran| match ran {
+            Ran::Lists { .. } => ran,
+            Ran::Signal { on, fence, value } => Ran::Signal { on: queue(on), fence: of(fence), value },
+            Ran::Wait { on, fence, value } => Ran::Wait { on: queue(on), fence: of(fence), value },
+        };
+        ran.into_iter().map(told).collect()
+    }
+
+    pub(crate) fn landed_for_test(&self, queue: usize) -> u64 {
+        unsafe { self.fences[queue].GetCompletedValue() }
+    }
+
     pub(crate) fn hold_queue(&self, queue: usize, gate: &ID3D12Fence, value: u64) {
         wait(self, &self.queues[queue], gate, value, "a host queue could not be told to wait for the test's gate");
     }

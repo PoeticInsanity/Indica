@@ -35,6 +35,23 @@ internal static class OverlayMetricsChecks {
         });
         result.Metrics = RunMetrics.Observe(folder,Benchmark.Plan(false),result,null);
         need(result.Metrics.Value("compiled_pipelines") == 2 && result.Metrics.Value("output_width") == 2560,"overlay last flight");
+        need(result.Metrics.RenderSize == null,"no upscaler told: the rendered size stays unknown");
+        need(RunMetrics.Read(new Doc {{"active_upscaler","off"},{"output_width",2560},{"output_height",1440},{"render_width",2560},{"render_height",1440}}).RenderSize == null && sample.RenderSize == "1280x720","without upscaling, the engine does not tell the size");
+        File.WriteAllLines(Path.Combine(folder,BenchPipelines.FileName),new[] {
+            Files.Json.Serialize(new Doc {{"event","pass"},{"name","1"}}),
+            Files.Json.Serialize(new Doc {{"event","phase"},{"name","flight"},{"render",new[]{1712,960}},{"output",new[]{2560,1440}}}),
+            Files.Json.Serialize(new Doc {{"event","checkpoint"},{"name","half"},{"render",new[]{1712,960}},{"output",new[]{2560,1440}}}),
+            Files.Json.Serialize(new Doc {{"event","finish"},{"name","flyover"},{"render",new[]{1712,960}},{"output",new[]{2560,1440}},{"active_upscaler","dlss"},{"limiter_index",2}})
+        });
+        File.WriteAllText(Path.Combine(folder,Benchmark.SettingsFile),"{\"upscaler\":\"dlss\"}");
+        result.Metrics = RunMetrics.Observe(folder,Benchmark.Plan(false),result,null);
+        Benchmark.Save(folder,result);
+        need(result.Metrics.RenderSize == "1712x960" && BenchHistory.Read(folder).Setting("render_size") == "1712x960","the size the run was rendered at: " + result.Metrics.RenderSize);
+        string lines = Path.Combine(folder,BenchPipelines.FileName);
+        File.WriteAllText(lines,File.ReadAllText(lines).Replace("\"active_upscaler\":\"dlss\"","\"internal\":[1280,720],\"render_moved\":true,\"active_upscaler\":\"dlss\""));
+        result.Metrics = RunMetrics.Observe(folder,Benchmark.Plan(false),result,null);
+        Benchmark.Save(folder,result);
+        need(result.Metrics.Value("render_width") == 1280 && result.Metrics.RenderSize == null && BenchHistory.Read(folder).Setting("render_size") == null,"a size that moved is not told");
         result.Metrics.Values["other"] = "discard";
         Benchmark.Save(folder,result);
         var d = RunMetrics.Read(result.Metrics.Values);

@@ -17,6 +17,7 @@ mod package;
 #[cfg(windows)]
 mod preload;
 mod problem;
+mod profile_dir;
 #[cfg(windows)]
 mod preload_process;
 
@@ -32,9 +33,10 @@ use std::{
 #[derive(Parser)]
 #[command(
     name = "coroq-cli",
-    version = "0.3.3",
+    version = concat!(env!("CARGO_PKG_VERSION"), " ? ", env!("COROQ_CHANNEL")),
     about = concat!(
-        "Indica 0.3.3",
+        "Indica ",
+        env!("CARGO_PKG_VERSION"),
         " · ",
         env!("COROQ_CHANNEL"),
         "\nConsole compatibility runtime for Windows.\nRuns a game you own, from your own files."
@@ -221,7 +223,7 @@ enum Action {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
-    #[command(about = "Manage the mods: list, enable, disable (coroq-cli mods --help).")]
+    #[command(about = "Manage the mods: list, check, add, enable, disable, status (coroq-cli mods --help).")]
     #[command(disable_help_flag = true)]
     Mods {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
@@ -601,6 +603,12 @@ fn main() -> ExitCode {
             return ExitCode::SUCCESS;
         }
     };
+    if opens_the_profile(matches.subcommand_name())
+        && let Some(said) = profile_dir::refused()
+    {
+        problem::say(profile_dir::CODE, profile_dir::SAID, Some(&said), 2);
+        return ExitCode::from(2);
+    }
     match run(matches, &mut cli) {
         Ok(status) => status,
         Err(e) => {
@@ -608,6 +616,10 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+fn opens_the_profile(command: Option<&str>) -> bool {
+    command.is_some_and(|name| !matches!(name, "inspect" | "gpu" | "explain" | "completion" | "help"))
 }
 
 fn json_said(words: &[std::ffi::OsString]) -> bool {
@@ -627,6 +639,16 @@ fn colour_said(words: &[std::ffi::OsString]) -> Option<&str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_profile_that_is_no_full_path_stops_every_command_that_would_open_one() {
+        for name in LAUNCHER_COMMANDS.iter().chain(&["boot", "play", "mcp"]) {
+            assert!(opens_the_profile(Some(name)), "{name}");
+        }
+        assert!(!opens_the_profile(Some("explain")) && !opens_the_profile(None));
+        assert_eq!(problem::registry()["codes"][profile_dir::CODE]["exit"]["coroq-cli"], 2);
+        assert!(problem::text(profile_dir::CODE, profile_dir::SAID, Some("keys\\first"), 2, false, true).contains("  where  keys\\first\n"));
+    }
 
     #[test]
     fn the_command_line_is_well_formed() {

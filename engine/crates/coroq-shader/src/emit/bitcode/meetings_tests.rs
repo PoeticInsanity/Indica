@@ -68,7 +68,7 @@ fn last_sync(p: &mut Program, b: usize) {
 }
 
 fn all_meet(syncs: usize) -> Meetings {
-    Meetings { syncs, ends: 0, apart: Vec::new() }
+    Meetings { syncs, ..Default::default() }
 }
 
 fn sync_when(p: &mut Program, b: usize, test: V) -> usize {
@@ -86,7 +86,7 @@ fn a_sync_under_a_test_of_one_waves_own_lanes_is_told() {
     let end = sync_when(&mut p, 0, test);
     last_sync(&mut p, end);
     let found = p.m.meetings(64);
-    assert_eq!((found.syncs, found.ends), (2, 0));
+    assert_eq!((found.syncs, found.ends.len()), (2, 0));
     let [apart] = &found.apart[..] else { panic!("{found:?}") };
     assert_eq!((apart.block, apart.syncs), (0, 1));
     assert_eq!(apart.from, "dx.op.waveAnyTrue in block 0");
@@ -197,7 +197,7 @@ fn two_ways_with_as_many_syncs_meet() {
         }
         last_sync(&mut p, join);
         let found = p.m.meetings(64);
-        assert_eq!((found.ends, found.apart.len()), (0, apart), "{found:?}");
+        assert_eq!((found.ends.len(), found.apart.len()), (0, apart), "{found:?}");
     }
 }
 
@@ -235,7 +235,7 @@ fn words_exchanged_within_a_console_wave_are_worth_what_it_stored() {
         let end = sync_when(&mut p, 0, test);
         last_sync(&mut p, end);
         let found = p.m.meetings(threads);
-        assert_eq!((found.ends, found.apart.len()), (0, apart), "{threads} threads, own {own}: {found:?}");
+        assert_eq!((found.ends.len(), found.apart.len()), (0, apart), "{threads} threads, own {own}: {found:?}");
     }
 }
 
@@ -248,7 +248,7 @@ fn a_wave_that_ends_leaves_the_others_to_meet() {
     p.m.terminate(gone, Term::Ret);
     sync(&mut p.m, on);
     last_sync(&mut p, on);
-    assert_eq!(p.m.meetings(64), Meetings { syncs: 2, ends: 1, apart: Vec::new() });
+    assert_eq!(p.m.meetings(64), Meetings { syncs: 2, ends: vec![0], apart: Vec::new() });
 }
 
 #[test]
@@ -289,16 +289,11 @@ fn a_join_differs_only_when_its_values_do() {
     }
 }
 
-fn evened(p: &mut Program) -> (usize, Meetings) {
-    let threads = 64;
-    let before = p.m.blocks.iter().flat_map(|b| &b.body).filter(|&&i| p.m.group_sync(i)).count();
-    let added = p.m.even_syncs(threads);
-    let found = p.m.meetings(threads);
-    assert_eq!(found.syncs, before + added);
-    let (_, preds, _) = p.m.analyze();
-    for (b, block) in p.m.blocks.iter().enumerate() {
+fn ways_agree(m: &Module) {
+    let (_, preds, _) = m.analyze();
+    for (b, block) in m.blocks.iter().enumerate() {
         for &i in &block.phis {
-            let Op::Phi(edges) = &p.m.insts[i as usize].op else { panic!("a phi") };
+            let Op::Phi(edges) = &m.insts[i as usize].op else { panic!("a phi") };
             let mut from: Vec<usize> = edges.iter().map(|e| e.1).collect();
             from.sort_unstable();
             let mut into = preds[b].clone();
@@ -306,6 +301,15 @@ fn evened(p: &mut Program) -> (usize, Meetings) {
             assert_eq!(from, into, "the ways into block {b}");
         }
     }
+}
+
+fn evened(p: &mut Program) -> (usize, Meetings) {
+    let threads = 64;
+    let before = p.m.blocks.iter().flat_map(|b| &b.body).filter(|&&i| p.m.group_sync(i)).count();
+    let added = p.m.even_syncs(threads);
+    let found = p.m.meetings(threads);
+    assert_eq!(found.syncs, before + added);
+    ways_agree(&p.m);
     (added, found)
 }
 
@@ -338,7 +342,7 @@ fn a_wave_that_ends_is_not_held_for_the_syncs_of_the_others() {
     p.m.terminate(gone, Term::Ret);
     sync(&mut p.m, on);
     last_sync(&mut p, on);
-    assert_eq!(evened(&mut p), (0, Meetings { syncs: 2, ends: 1, apart: Vec::new() }));
+    assert_eq!(evened(&mut p), (0, Meetings { syncs: 2, ends: vec![0], apart: Vec::new() }));
 }
 
 #[test]
@@ -382,7 +386,7 @@ fn a_choice_before_a_loop_that_ends_the_syncs_is_still_joined() {
     let (end, _) = turns(&mut p, join, three, true);
     p.m.terminate(end, Term::Ret);
     let found = p.m.meetings(64);
-    assert_eq!((found.ends, found.apart), (0, Vec::new()));
+    assert_eq!((found.ends.len(), found.apart), (0, Vec::new()));
 }
 
 #[test]
@@ -407,6 +411,93 @@ fn a_loop_all_the_waves_still_there_turn_alike_is_no_choice_of_one() {
         p.m.set_phi(turn, starts);
         last_sync(&mut p, end);
         let found = p.m.meetings(64);
-        assert_eq!((found.syncs, found.ends, found.apart.len()), (2, usize::from(!apart), usize::from(apart)), "{found:?}");
+        assert_eq!((found.syncs, found.ends.len(), found.apart.len()), (2, usize::from(!apart), usize::from(apart)), "{found:?}");
+    }
+}
+
+fn leave_when(p: &mut Program, b: usize, test: V, left_out: bool) -> (usize, usize) {
+    let (gone, on) = (p.m.new_block(), p.m.new_block());
+    p.m.terminate(b, if left_out { Term::CondBr(test, on, gone) } else { Term::CondBr(test, gone, on) });
+    p.m.terminate(gone, Term::Ret);
+    (gone, on)
+}
+
+fn held(p: &mut Program) -> (usize, Meetings) {
+    let held = p.m.wait_to_the_end(64);
+    ways_agree(&p.m);
+    (held, p.m.meetings(64))
+}
+
+#[test]
+fn a_wave_that_ends_waits_as_often_as_the_others() {
+    for left_out in [false, true] {
+        for of_a_lane in [false, true] {
+            let mut p = program();
+            let test = if of_a_lane { p.some } else { any(&mut p, 0) };
+            let (_, on) = leave_when(&mut p, 0, test, left_out);
+            sync(&mut p.m, on);
+            last_sync(&mut p, on);
+            assert_eq!(held(&mut p), (1, all_meet(4)), "left out {left_out}, of a lane {of_a_lane}");
+            assert_eq!(held(&mut p), (0, all_meet(4)), "nothing is left to add");
+        }
+    }
+}
+
+#[test]
+fn each_way_out_is_given_the_waits_below_it() {
+    let mut p = program();
+    let i32t = p.m.int(32);
+    let test = any(&mut p, 0);
+    let (first, second, end) = (p.m.new_block(), p.m.new_block(), p.m.new_block());
+    p.m.terminate(0, Term::CondBr(test, end, first));
+    for _ in 0..3 {
+        sync(&mut p.m, first);
+    }
+    let some = p.some;
+    p.m.terminate(first, Term::CondBr(some, second, end));
+    sync(&mut p.m, second);
+    p.m.terminate(second, Term::Br(end));
+    let picked = p.m.phi(end, i32t);
+    let [x, y, z] = [5, 6, 7].map(|v| p.m.i32(v));
+    p.m.set_phi(picked, vec![(x, 0), (y, first), (z, second)]);
+    p.m.terminate(end, Term::Ret);
+    assert_eq!((p.m.meetings(64).syncs, p.m.meetings(64).ends.len()), (4, 2));
+    assert_eq!(held(&mut p), (2, all_meet(4 + 4 + 1)));
+}
+
+#[test]
+fn a_way_out_that_some_lanes_of_the_wave_do_not_come_by_is_left_as_it_is() {
+    let mut p = program();
+    let own = p.some;
+    let (under, join) = (p.m.new_block(), p.m.new_block());
+    p.m.terminate(0, Term::CondBr(own, under, join));
+    let test = any(&mut p, under);
+    let (_, on) = leave_when(&mut p, under, test, false);
+    p.m.terminate(on, Term::Br(join));
+    last_sync(&mut p, join);
+    let before = p.m.meetings(64);
+    assert_eq!(before.ends.len(), 1);
+    assert_eq!(held(&mut p), (0, before));
+}
+
+#[test]
+fn a_way_out_with_work_left_or_a_loop_of_waits_ahead_is_left_as_it_is() {
+    for writes in [false, true] {
+        let mut p = program();
+        let test = any(&mut p, 0);
+        let (gone, on) = leave_when(&mut p, 0, test, false);
+        let end = if writes {
+            let k0 = p.m.i32(0);
+            let cell = p.m.element(gone, p.lds, k0);
+            p.m.store(gone, cell, k0);
+            on
+        } else {
+            let three = p.m.i32(3);
+            turns(&mut p, on, three, true).0
+        };
+        last_sync(&mut p, end);
+        let before = p.m.meetings(64);
+        assert_eq!(before.ends.len(), 1);
+        assert_eq!(held(&mut p), (0, before), "writes {writes}");
     }
 }

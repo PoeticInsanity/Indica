@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 
 use super::super::driver_cache;
-use super::program;
+use super::{build_key, program};
 
 const SWITCH: &str = "COROQ_PREP_WINDOWS_CACHE";
 const NAME: &str = "windows-cache";
@@ -194,7 +194,7 @@ fn place() -> Option<&'static Path> {
 }
 
 fn made_for() -> Option<String> {
-    Some(format!("{} {}", crate::host::adapter_identity()?, super::build_key().unwrap_or("-")))
+    Some(format!("{} {}", crate::host::adapter_identity()?, build_key::installed_here().unwrap_or("-")))
 }
 
 fn times_of(place: &Path, made_for: &str) -> u32 {

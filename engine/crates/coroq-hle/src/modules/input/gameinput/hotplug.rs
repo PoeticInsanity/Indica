@@ -11,7 +11,7 @@ pub fn probe_due(last: Option<Instant>, now: Instant) -> bool {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Owner {
-    XInput,
+    XInput(usize),
     Hid(u64),
     Sdl(u64),
 }
@@ -47,6 +47,11 @@ impl<const N: usize> Seats<N> {
         self.owners
     }
 
+    pub fn trade(&mut self, a: usize, b: usize) {
+        self.owners.swap(a, b);
+        self.keys.swap(a, b);
+    }
+
     pub fn seat<T: Copy>(
         &mut self,
         xinput: [Option<T>; N],
@@ -55,42 +60,39 @@ impl<const N: usize> Seats<N> {
         sdl: &[Arrival<T>],
     ) -> ([Option<T>; N], Vec<Change>) {
         let before = self.owners;
-        let mut slots = xinput;
+        let mut slots: [Option<T>; N] = [None; N];
         let mut owners: [Option<Owner>; N] = [None; N];
-        for slot in 0..N {
-            if slots[slot].is_some() {
-                owners[slot] = Some(Owner::XInput);
-                if let Some(key) = xinput_keys[slot] {
-                    self.keys[slot] = Some(key);
-                }
+        let xinput = xinput.into_iter().zip(xinput_keys).enumerate();
+        let pads: Vec<(Owner, Option<u64>, T)> = xinput
+            .filter_map(|(index, (pad, key))| Some((Owner::XInput(index), key, pad?)))
+            .chain(hid.iter().map(|pad| (Owner::Hid(pad.id), Some(pad.key), pad.pad)))
+            .chain(sdl.iter().map(|pad| (Owner::Sdl(pad.id), Some(pad.key), pad.pad)))
+            .collect();
+        for (slot, was) in before.iter().enumerate() {
+            if let Some(&(owner, key, pad)) = pads.iter().find(|(owner, ..)| Some(*owner) == *was) {
+                (slots[slot], owners[slot]) = (Some(pad), Some(owner));
+                self.keys[slot] = key.or(self.keys[slot]);
             }
         }
-        for (pads, owner) in [(hid, Owner::Hid as fn(u64) -> Owner), (sdl, Owner::Sdl as fn(u64) -> Owner)] {
-            for slot in 0..N {
-                if slots[slot].is_none()
-                    && let Some(was) = before[slot]
-                    && let Some(pad) = pads.iter().find(|p| owner(p.id) == was)
-                {
-                    slots[slot] = Some(pad.pad);
-                    owners[slot] = Some(was);
-                }
+        for (owner, key, pad) in pads {
+            if owners.contains(&Some(owner)) {
+                continue;
             }
-            for pad in pads {
-                if owners.contains(&Some(owner(pad.id))) {
-                    continue;
-                }
-                let free = |slot: usize| slots[slot].is_none();
-                let Some(slot) = (0..N)
-                    .find(|&s| free(s) && self.keys[s] == Some(pad.key))
-                    .or_else(|| (0..N).find(|&s| free(s) && self.keys[s].is_none()))
-                    .or_else(|| (0..N).find(|&s| free(s)))
-                else {
-                    break;
-                };
-                slots[slot] = Some(pad.pad);
-                owners[slot] = Some(owner(pad.id));
-                self.keys[slot] = Some(pad.key);
-            }
+            let free = |slot: usize| owners[slot].is_none();
+            let its_own = match owner {
+                Owner::XInput(index) => Some(index),
+                Owner::Hid(_) | Owner::Sdl(_) => None,
+            };
+            let Some(slot) = its_own
+                .filter(|&s| free(s))
+                .or_else(|| (0..N).find(|&s| free(s) && key.is_some() && self.keys[s] == key))
+                .or_else(|| (0..N).find(|&s| free(s) && self.keys[s].is_none()))
+                .or_else(|| (0..N).find(|&s| free(s)))
+            else {
+                break;
+            };
+            (slots[slot], owners[slot]) = (Some(pad), Some(owner));
+            self.keys[slot] = key.or(self.keys[slot]);
         }
         let mut changes = Vec::new();
         for slot in 0..N {

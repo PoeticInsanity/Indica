@@ -8,19 +8,26 @@ use std::time::{Duration, Instant};
 use windows::Win32::Graphics::Direct3D12::*;
 use windows::Win32::Graphics::Dxgi::Common::*;
 
+use super::input::Input;
 use super::pose::{Motion, Prediction, Stamp};
-use super::warp::{Context, Outcome, Prepare, Record};
-use super::{Held, Standing, Unavailable};
+use super::round::{Eye, leaves_the_body, leaves_whatever_is_drawn};
+use super::warp::{Context, Outcome, Prepare, Record, WAITING, WAITING_WITH_THE_MIDDLE};
+use super::{Held, Read, Standing, Unavailable};
+use crate::host::middle::{self, Guides, Hand};
 use crate::host::{Host, HostList};
 use crate::presentation::asked_again::{self, Rest};
+use crate::presentation::framegen::dlssfg::{ForWarp, View};
+use crate::presentation::framegen::hudless::Picture;
+use crate::presentation::middle_image::{self, Generated};
 use crate::submission::barriers::{ACCESS_COPY_SOURCE, ACCESS_SHADER_RESOURCE, bracket, record_textures};
+use crate::textures::resource::HostTexture;
 
 const REPORT_EVERY: Duration = Duration::from_secs(5);
 
-const RETIRE_AFTER: Duration = Duration::from_secs(3);
+pub(super) const RETIRE_AFTER: Duration = Duration::from_secs(3);
 
 pub(crate) struct Shown<'a> {
-    pub(crate) texture: &'a Arc<crate::textures::resource::HostTexture>,
+    pub(crate) texture: &'a Arc<HostTexture>,
     pub(crate) size: [u32; 2],
     pub(crate) format: DXGI_FORMAT,
     pub(crate) one_plane: bool,
@@ -45,11 +52,20 @@ pub(crate) struct Batch {
 unsafe impl Send for Batch {}
 unsafe impl Sync for Batch {}
 
+struct OfTheTitle {
+    size: [u32; 2],
+    format: DXGI_FORMAT,
+    frame: ForWarp,
+    bare: Option<Arc<Picture>>,
+}
+
 #[derive(Default)]
 struct Counts {
     warped: u64,
     generated: u64,
-    held: [u64; 4],
+    in_the_middle: u64,
+    round: u64,
+    held: [u64; 5],
     still: u64,
     cuts: u64,
     no_frame: u64,
@@ -67,8 +83,11 @@ struct State {
     context: Option<Context>,
     retired: Vec<(Instant, Context)>,
     refused: Option<(String, Rest)>,
-    earlier: Option<Stamp>,
+    steps: Option<Motion>,
+    followed: Option<OfTheTitle>,
+    middle: Option<Stamp>,
     omega: [f64; 2],
+    eye: Eye,
     counts: Counts,
     since: Option<Instant>,
 }
@@ -87,6 +106,22 @@ pub(crate) fn availability() -> Result<(), (Unavailable, String)> {
         return Err((Unavailable::Refused, why));
     }
     Ok(())
+}
+
+static FED: AtomicBool = AtomicBool::new(false);
+static RESTS: AtomicBool = AtomicBool::new(false);
+
+pub(crate) fn rests_in_third_person() -> bool {
+    super::setting() && RESTS.load(Ordering::Relaxed)
+}
+
+pub(crate) fn moves_images() -> bool {
+    super::setting() && FED.load(Ordering::Relaxed)
+}
+
+#[cfg(test)]
+pub(crate) fn moves_them_for_test() {
+    FED.store(true, Ordering::Relaxed);
 }
 
 static TRIM: AtomicBool = AtomicBool::new(false);
@@ -118,7 +153,7 @@ pub(crate) fn trim_disabled() {
         return;
     }
     if let Some(s) = state().as_mut() {
-        s.earlier = None;
+        s.starts_anew();
         s.retire();
         if asked_again::on() {
             s.refused = None;
@@ -128,7 +163,7 @@ pub(crate) fn trim_disabled() {
 
 pub(crate) fn before_resize() {
     if let Some(s) = state().as_mut() {
-        s.earlier = None;
+        s.starts_anew();
         s.retire();
     }
 }
@@ -148,9 +183,23 @@ fn admitted() -> bool {
         return false;
     }
     if let Err((why, words)) = availability() {
+        FED.store(false, Ordering::Relaxed);
+        RESTS.store(false, Ordering::Relaxed);
         super::input::want(false);
         unavailable_once(why, &words);
         super::stand(Standing::Unavailable(why));
+        return false;
+    }
+    let rests = leaves_whatever_is_drawn(super::input::sample().first_person);
+    RESTS.store(rests, Ordering::Relaxed);
+    if rests {
+        FED.store(false, Ordering::Relaxed);
+        super::input::want(false);
+        let mut guard = state();
+        let s = guard.get_or_insert_with(State::default);
+        s.report();
+        s.forget();
+        s.held(Held::ThirdPerson);
         return false;
     }
     super::input::want(true);
@@ -196,34 +245,71 @@ impl State {
         super::stand(Standing::Unavailable(Unavailable::Refused));
     }
 
-    fn motion(&mut self, current: Stamp, reset: bool) -> Motion {
-        let prior = self.earlier.replace(current);
-        let motion = Motion::new(prior.unwrap_or(current), current, &mut self.omega, reset || prior.is_none());
-        if motion.cut && prior.is_some() {
+    fn title_s(&mut self, view: View, input: Input, reset: bool) -> Motion {
+        let by_the_camera = if with_the_middle() { middle::hand_presented() } else { None };
+        let current = Stamp { view, input: by_the_camera.unwrap_or(input) };
+        let prior = self.steps.map(|steps| steps.current);
+        let mut steps = Motion::new(prior.unwrap_or(current), current, &mut self.omega, reset || prior.is_none());
+        if steps.cut && prior.is_some() {
             self.counts.cuts += 1;
         }
-        motion
+        steps.round = self.eye.goes_round(&steps);
+        self.steps = Some(steps);
+        steps.from_the_middle(self.middle.take())
+    }
+
+    fn leaves(&mut self, motion: &Motion) -> bool {
+        let leaves = leaves_the_body(motion);
+        if leaves {
+            (self.followed, self.middle) = (None, None);
+            if let Some(context) = self.context.as_mut() {
+                context.invalidate();
+            }
+            self.held(Held::ThirdPerson);
+        }
+        leaves
+    }
+
+    fn in_the_middle(&mut self, view: View, hand: &Hand) -> Option<Motion> {
+        let steps = self.steps?;
+        let of_the_title = || (!steps.cut).then_some([steps.earlier.input, steps.current.input]);
+        let [from, to] = hand.between.or_else(of_the_title)?;
+        let middle = Stamp { view, input: from.on_the_way(to, hand.part) };
+        self.middle = Some(middle);
+        self.counts.in_the_middle += 1;
+        Some(steps.to_the_middle(middle))
+    }
+
+    fn starts_anew(&mut self) {
+        (self.steps, self.followed, self.middle) = (None, None, None);
     }
 
     fn forget(&mut self) {
-        self.earlier = None;
+        self.starts_anew();
         if let Some(context) = self.context.as_mut() {
             context.invalidate();
         }
     }
 
-    fn context_for(&mut self, host: &Host, size: [u32; 2], format: DXGI_FORMAT, depth_format: DXGI_FORMAT) -> Option<&mut Context> {
+    fn context_for(
+        &mut self,
+        host: &Host,
+        size: [u32; 2],
+        format: DXGI_FORMAT,
+        depth_format: DXGI_FORMAT,
+        waiting: usize,
+    ) -> Option<&mut Context> {
         self.purge();
-        if self.context.as_ref().is_some_and(|c| !c.matches(size, format, depth_format)) {
+        if self.context.as_ref().is_some_and(|c| !c.matches(size, format, depth_format, waiting)) {
             self.retire();
         }
         if self.context.is_none() {
             if !super::ahead::ready() {
-                self.earlier = None;
+                self.starts_anew();
                 super::stand(Standing::Ready);
                 return None;
             }
-            match Context::new(host, size, format, depth_format, super::backend() == super::Backend::Ngx) {
+            match Context::new(host, size, format, depth_format, super::backend() == super::Backend::Ngx, waiting) {
                 Ok(made) => {
                     tracing::info!(
                         width = size[0],
@@ -253,6 +339,7 @@ impl State {
         c.warped += 1;
         c.generated += u64::from(generated);
         c.ngx += u64::from(ngx);
+        c.round += u64::from(prediction.around.is_some());
         if prediction.active {
             if prediction.used_mouse {
                 c.mouse += 1;
@@ -296,7 +383,9 @@ impl State {
         tracing::info!(
             warped = c.warped,
             generated = c.generated,
+            in_the_middle = c.in_the_middle,
             by_ngx = c.ngx,
+            round_the_body = c.round,
             by_mouse = c.mouse,
             by_stick = c.stick,
             still = c.still,
@@ -307,6 +396,7 @@ impl State {
             held_menu = c.held[Held::Menu as usize],
             held_interface = c.held[Held::Interface as usize],
             held_format = c.held[Held::Format as usize],
+            held_third_person = c.held[Held::ThirdPerson as usize],
             turn_mean_deg = format_args!("{:.3}", mean(c.turned_deg)),
             turn_most_deg = format_args!("{:.3}", c.most_deg),
             input_age_mean_ms = format_args!("{:.1}", mean(c.age_ms)),
@@ -316,6 +406,70 @@ impl State {
     }
 }
 
+impl State {
+    fn turned(&mut self, host: &Host, list: &HostList, shown: &HostTexture, of: &OfTheTitle, motion: &Motion) -> Option<Outcome> {
+        let depth_format = unsafe { of.frame.depth.GetDesc().Format };
+        let raw: &ID3D12GraphicsCommandList = &list.list;
+        let texture = &shown.texture;
+        let stretch = super::edges() == super::Edges::Stretch;
+        let context = self.context_for(host, of.size, of.format, depth_format, WAITING)?;
+        crate::diag::card_time::own(list, "layer: Frame Warp");
+        let number = context.begin(motion);
+        match &of.bare {
+            Some(bare) => context.capture(raw, number, &bare.texture, Some(crate::presentation::framegen::hudless::REST)),
+            None => {
+                let (there, back) = bracket(shown, ACCESS_COPY_SOURCE);
+                record_textures(raw, &there);
+                context.capture(raw, number, texture, None);
+                record_textures(raw, &back);
+            }
+        }
+        let (there, back) = bracket(shown, ACCESS_SHADER_RESOURCE);
+        record_textures(raw, &there);
+        let prepare = Prepare {
+            captured: texture,
+            captured_rest: None,
+            shown: texture,
+            depth: &of.frame.depth,
+            render: of.frame.depth_size,
+            motion,
+            inverted: of.frame.depth_inverted,
+        };
+        context.extract(host, raw, number, &prepare);
+        let outcome = context.record(
+            host,
+            raw,
+            &Record {
+                frame: number,
+                shown: texture,
+                rest: None,
+                generated: None,
+                depth: &of.frame.depth,
+                render: of.frame.depth_size,
+                motion,
+                fraction: 1.0,
+                inverted: of.frame.depth_inverted,
+                stretch,
+            },
+        );
+        record_textures(raw, &back);
+        crate::diag::card_time::own(list, "layer: the present's copy");
+        list.hold(Box::new(of.frame.keep.clone()));
+        if let Some(bare) = &of.bare {
+            list.hold(Box::new(bare.clone()));
+        }
+        Some(outcome)
+    }
+}
+
+fn with_the_middle() -> bool {
+    middle_image::generated_too() == Generated::Always && middle::shown()
+}
+
+pub(crate) fn held_longer() -> usize {
+    if super::setting() && with_the_middle() { 2 } else { 0 }
+}
+
 pub(crate) fn record(host: &Host, list: &HostList, shown: &Shown<'_>) -> Option<Warped> {
     if !admitted() {
         return None;
@@ -323,6 +477,7 @@ pub(crate) fn record(host: &Host, list: &HostList, shown: &Shown<'_>) -> Option<
     let mut guard = state();
     let s = guard.get_or_insert_with(State::default);
     s.report();
+    s.followed = None;
     if shown.generating {
         s.forget();
         s.held(Held::FrameGeneration);
@@ -332,6 +487,7 @@ pub(crate) fn record(host: &Host, list: &HostList, shown: &Shown<'_>) -> Option<
         return None;
     }
     let frame = crate::presentation::framegen::dlssfg::take_for_warp();
+    FED.store(frame.is_ok(), Ordering::Relaxed);
     let bare = crate::presentation::framegen::hudless::take(&shown.texture.texture, shown.one_plane, shown.size, shown.format, "Frame Warp");
     if crate::overlay::menu_visible() {
         s.forget();
@@ -354,72 +510,49 @@ pub(crate) fn record(host: &Host, list: &HostList, shown: &Shown<'_>) -> Option<
         s.held(Held::Format);
         return None;
     }
-    let motion = s.motion(Stamp { view: frame.view, input: frame.input }, frame.reset);
-    let depth_format = unsafe { frame.depth.GetDesc().Format };
-    let raw: &ID3D12GraphicsCommandList = &list.list;
-    let texture = &shown.texture.texture;
-    let stretch = super::edges() == super::Edges::Stretch;
-    let outcome = {
-        let context = s.context_for(host, shown.size, shown.format, depth_format)?;
-        crate::diag::card_time::own(list, "layer: Frame Warp");
-        let number = context.begin(&motion);
-        match &bare {
-            Some(bare) => context.capture(raw, number, &bare.texture, Some(crate::presentation::framegen::hudless::REST)),
-            None => {
-                let (there, back) = bracket(shown.texture, ACCESS_COPY_SOURCE);
-                record_textures(raw, &there);
-                context.capture(raw, number, texture, None);
-                record_textures(raw, &back);
-            }
-        }
-        let (there, back) = bracket(shown.texture, ACCESS_SHADER_RESOURCE);
-        record_textures(raw, &there);
-        let prepare = Prepare {
-            captured: texture,
-            captured_rest: None,
-            shown: texture,
-            depth: &frame.depth,
-            render: frame.depth_size,
-            motion: &motion,
-            inverted: frame.depth_inverted,
-        };
-        context.extract(host, raw, number, &prepare);
-        let outcome = context.record(
-            host,
-            raw,
-            &Record {
-                frame: number,
-                shown: texture,
-                rest: None,
-                generated: None,
-                depth: &frame.depth,
-                render: frame.depth_size,
-                motion: &motion,
-                fraction: 1.0,
-                inverted: frame.depth_inverted,
-                stretch,
-            },
-        );
-        record_textures(raw, &back);
-        crate::diag::card_time::own(list, "layer: the present's copy");
-        outcome
-    };
-    list.hold(Box::new(frame.keep.clone()));
-    if let Some(bare) = bare {
-        list.hold(Box::new(bare));
+    let one_follows = with_the_middle();
+    let motion = s.title_s(frame.view, frame.input, frame.reset).alike(one_follows);
+    if s.leaves(&motion) {
+        return None;
     }
+    let of = OfTheTitle { size: shown.size, format: shown.format, frame, bare };
+    let outcome = s.turned(host, list, shown.texture, &of, &motion)?;
+    s.followed = one_follows.then_some(of);
     s.outcome(outcome, false)
+}
+
+pub(crate) fn record_middle(host: &Host, list: &HostList, shown: &HostTexture, guides: &Guides) -> Option<Warped> {
+    if !with_the_middle() || !super::input::wanted() || !admitted() {
+        return None;
+    }
+    let mut guard = state();
+    let s = guard.as_mut()?;
+    let mut of = s.followed.take()?;
+    if crate::overlay::menu_visible() {
+        s.forget();
+        s.held(Held::Menu);
+        return None;
+    }
+    let motion = s.in_the_middle(of.frame.view.after(&guides.camera), &guides.hand)?.of_its_own_depth(guides.depth.is_some());
+    if let Some(own) = &guides.depth {
+        of.frame.depth = own.clone();
+    }
+    let outcome = s.turned(host, list, shown, &of, &motion);
+    if outcome.is_none() {
+        s.middle = None;
+    }
+    s.outcome(outcome?, false)
 }
 
 pub(crate) struct Ready {
     pub(crate) motion: Motion,
 }
 
-pub(crate) fn presenter_begin(view: crate::presentation::framegen::dlssfg::View, input: Option<super::input::Input>, reset: bool) -> Option<Ready> {
+pub(crate) fn presenter_begin(view: View, read: Option<Read>, reset: bool) -> Option<Ready> {
     if !admitted() {
         return None;
     }
-    let Some(input) = input else {
+    let Some(read) = read else {
         presenter_aside();
         return None;
     };
@@ -440,10 +573,21 @@ pub(crate) fn presenter_begin(view: crate::presentation::framegen::dlssfg::View,
         s.held(Held::Menu);
         return None;
     }
-    let motion = s.motion(Stamp { view, input }, reset).alike(super::turns_evenly());
+    let motion = match read {
+        Read::ByTheTitle(input) => s.title_s(view, input, reset),
+        Read::HalfWay(hand) if !reset => s.in_the_middle(view, &hand)?,
+        Read::HalfWay(_) => {
+            s.forget();
+            return None;
+        }
+    };
+    let motion = motion.alike(super::turns_evenly() || with_the_middle());
     if !motion.current.input.gameplay {
         s.forget();
         super::stand(Standing::Ready);
+        return None;
+    }
+    if s.leaves(&motion) {
         return None;
     }
     Some(Ready { motion })
@@ -480,7 +624,8 @@ pub(crate) fn presenter_fits(host: &Host, size: [u32; 2], format: DXGI_FORMAT, d
     let depth_format = unsafe { depth.GetDesc().Format };
     let mut guard = state();
     let s = guard.get_or_insert_with(State::default);
-    s.context_for(host, size, format, depth_format).is_some()
+    let waiting = if with_the_middle() { WAITING_WITH_THE_MIDDLE } else { WAITING };
+    s.context_for(host, size, format, depth_format, waiting).is_some()
 }
 
 pub(crate) fn presenter_prepare(host: &Host, list: &ID3D12GraphicsCommandList, ready: &Ready, p: &Prepared<'_>) -> Option<Batch> {
@@ -497,9 +642,14 @@ pub(crate) fn presenter_prepare(host: &Host, list: &ID3D12GraphicsCommandList, r
         inverted: p.inverted,
     };
     let frame = context.prepare(host, list, &prepare);
+    let round = ready.motion.round.filter(|_| context.depth_of(frame).is_some());
+    let motion = Motion { round, ..ready.motion };
+    if s.leaves(&motion) {
+        return None;
+    }
     Some(Batch {
         frame,
-        motion: ready.motion,
+        motion,
         depth: p.depth.clone(),
         render: p.render,
         inverted: p.inverted,
@@ -556,7 +706,7 @@ mod tests {
         let host = crate::host::host().expect("the software card");
         super::super::warp::pipelines(&host.device).map(|_| ()).expect("its passes");
         let mut s = State::default();
-        let asks = |s: &mut State, format| s.context_for(host, [64, 64], format, DXGI_FORMAT_R32_FLOAT).is_some();
+        let asks = |s: &mut State, format| s.context_for(host, [64, 64], format, DXGI_FORMAT_R32_FLOAT, WAITING).is_some();
         assert!(!asks(&mut s, DXGI_FORMAT(9_999)), "a format Direct3D does not know");
         assert!(s.refusal().is_some(), "not asked for at each frame");
         let since = Instant::now();
@@ -574,7 +724,7 @@ mod tests {
         crate::host::install_warp();
         let host = crate::host::host().expect("the software card");
         let apart = std::env::var(AHEAD).as_deref() != Ok("0");
-        let asks = |s: &mut State| s.context_for(host, [2560, 1440], DXGI_FORMAT_R10G10B10A2_UNORM, DXGI_FORMAT_R32_FLOAT).is_some();
+        let asks = |s: &mut State| s.context_for(host, [2560, 1440], DXGI_FORMAT_R10G10B10A2_UNORM, DXGI_FORMAT_R32_FLOAT, WAITING).is_some();
         let mut s = State::default();
         let since = Instant::now();
         crate::presentation::framewarp::set_setting(true);

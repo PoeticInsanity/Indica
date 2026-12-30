@@ -7,6 +7,7 @@ use std::io::{BufReader, Read, Seek, SeekFrom};
 use std::sync::Mutex;
 
 use coroq_shader::dxbc::{Container, FourCC};
+use coroq_shader::emit::emulated::shared::{self, Copies, Reads};
 use coroq_shader::emit::emulated::{self as forms, Form, drawable, probe};
 use coroq_shader::emit::validator::Validator;
 use coroq_shader::emit::{self, Vendor};
@@ -299,6 +300,77 @@ fn every_program_of_a_file_keeps_its_values_by_itself() {
         HwStage::Ms => check.mesh_by_itself(),
         HwStage::Ps if forms::reads_barycentrics(dxil) => check.pixel_by_itself(),
         _ => {}
+    });
+}
+
+fn shape(reads: &Reads) -> String {
+    let none = if reads.skips_names { "names it never looks at" } else { "no names" };
+    let names = reads.names.map_or(none.to_owned(), |n| {
+        format!("names of {:?} read as {:?}", n.user, n.kind)
+    });
+    let counted = reads.counted.map_or("no count".to_owned(), |c| {
+        format!("counts at {}:{:#x}, their list at {:?}", c.words.user, c.words.entry * 32, c.list)
+    });
+    let word = reads.word.map_or("no word".to_owned(), |w| format!("word {w}"));
+    let copies = match reads.copies {
+        Copies::None => "no copies",
+        Copies::Any => "copies",
+        Copies::Bounded => "copies that are always counted",
+        Copies::BoundedAndNamed => "copies that are always counted and named",
+    };
+    format!("mesh of user {}, {word}, {copies}, {names}, {counted}", reads.mesh.user)
+}
+
+#[test]
+#[ignore = "as the first, for the programs that a card draws from the lists it writes"]
+fn every_mesh_program_of_a_file_shares_its_vertices() {
+    each_program_of_the_file(|check, stage, dxil| {
+        if stage != HwStage::Ms {
+            return;
+        }
+        check.add("mesh programs");
+        match shared::translate_shared(check.container) {
+            Err(why) => check.add(format!("no lists: {why}")),
+            Ok((made, reads)) => {
+                check.add("lists");
+                check.add(format!("lists: {}", shape(&reads)));
+                let named = check.container.len();
+                check.told.add("bytes of the native programs", &check.name, dxil.len() as u64);
+                check.told.add("bytes of the shared programs", &check.name, made.dxil.len() as u64);
+                check.told.add("bytes of the title's programs", &check.name, named as u64);
+                match check.validator.validate(&mut made.dxil.clone()) {
+                    Ok(()) => check.add("valid"),
+                    Err(why) => check.wrong("shared form", &why),
+                }
+                if check.seeds == 0 {
+                    return;
+                }
+                match probe::same_shared(check.container, check.seeds, THREADS_TRIED) {
+                    Ok(same) => {
+                        check.add(if same.outputs == 0 { "never run to a vertex" } else { "run alike" });
+                        for (what, more) in [
+                            ("threads", same.threads),
+                            ("threads without a vertex", same.left_out),
+                            ("outputs", same.outputs),
+                            ("runs without an end", same.unfinished),
+                        ] {
+                            check.told.add(format!("compared: {what}"), &check.name, more.into());
+                        }
+                    }
+                    Err(why) => check.wrong("other values", &why),
+                }
+                let tried = [(check.seeds, THREADS_TRIED), (8, 2), (32, 2), (128, 2)].into_iter();
+                let mut tried = tried.map(|(seeds, threads)| probe::same_unlisted(check.container, seeds, threads));
+                let met = |same: &Result<probe::Compared, String>| same.as_ref().is_ok_and(|same| same.corners == 0);
+                match tried.by_ref().find(|same| !met(same)).unwrap_or_else(|| Ok(probe::Compared::default())) {
+                    Ok(same) => {
+                        check.add(if same.corners == 0 { "without a list: no corner met" } else { "without a list: drawn alike" });
+                        check.told.add("compared without a list: corners", &check.name, same.corners.into());
+                    }
+                    Err(why) => check.wrong("without a list", &why),
+                }
+            }
+        }
     });
 }
 

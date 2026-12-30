@@ -1,6 +1,7 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+pub(crate) mod limiter;
 mod notch;
 
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
@@ -22,7 +23,10 @@ static HOOKED: AtomicBool = AtomicBool::new(false);
 
 static ASKED: Mutex<Asked> = Mutex::new(Asked::NONE);
 
-static CHOICE: AtomicU32 = AtomicU32::new(1 | 1 << 1 | 1 << 2 | 100 << 8 | 100 << 16);
+static CHOICE: AtomicU32 = AtomicU32::new(1 | 1 << 1 | 1 << 2 | 1 << 3 | 100 << 8 | 100 << 16);
+
+static LIGHTS: AtomicU32 = AtomicU32::new(100 << 24);
+const CHOSEN: u32 = 1 << 31;
 
 static LISTS: AtomicU64 = AtomicU64::new(0);
 static CHANGES: AtomicU64 = AtomicU64::new(0);
@@ -34,7 +38,7 @@ pub fn off() -> bool {
     *OFF
 }
 
-fn logged() -> bool {
+pub(super) fn logged() -> bool {
     static LOG: LazyLock<bool> = LazyLock::new(|| std::env::var("COROQ_PAD_EFFECTS_LOG").is_ok_and(|v| v.trim() == "1"));
     *LOG
 }
@@ -53,6 +57,7 @@ pub fn install(blake3_hex: &str, base: usize) {
     }
     let Some(effects) = coroq_game::hooks::find_build_hooks(blake3_hex).and_then(|h| h.pad_effects) else {
         tracing::info!("pad effects: none for this build: a DualSense's triggers stay free, its light bar keeps its colour");
+        limiter::install(base, None);
         return;
     };
     match unsafe { place(base, &effects) } {
@@ -68,8 +73,12 @@ pub fn install(blake3_hex: &str, base: usize) {
             if let Some(throttle) = &effects.throttle_notch {
                 notch::install(base, throttle);
             }
+            limiter::install(base, effects.road_speed.as_ref());
         }
-        Err(why) => tracing::warn!("pad effects: not placed ({why}): a DualSense's triggers stay free"),
+        Err(why) => {
+            tracing::warn!("pad effects: not placed ({why}): a DualSense's triggers stay free");
+            limiter::install(base, None);
+        }
     }
 }
 
@@ -201,12 +210,13 @@ fn said_asked(ask: Ask) {
         }
         return;
     }
-    let percent = choice().percent;
+    let choice = choice();
     match ask {
         Ask::Trigger(side, pull) => tracing::info!(
-            "pad effects: the title asks {}: {pull:?} -> DualSense {} (at {percent} %)",
+            "pad effects: the title asks {}: {pull:?} -> DualSense {} (at {} %)",
             if side == Side::Left { "L2" } else { "R2" },
-            hex(&dualsense::trigger_bytes(pull, percent))
+            hex(&choice.bytes(pull)),
+            choice.percent
         ),
         Ask::RumbleEnd(side) => {
             tracing::info!("pad effects: the title's rumble on {} ends", if side == Side::Left { "L2" } else { "R2" })
@@ -247,16 +257,22 @@ pub(super) fn choose(settings: PadEffectSettings) {
     let packed = u32::from(settings.adaptive_triggers)
         | u32::from(settings.light_bar) << 1
         | u32::from(settings.haptics) << 2
+        | u32::from(settings.trigger_vibration) << 3
         | u32::from(settings.trigger_intensity.clamp(1, 100)) << 8
         | u32::from(settings.vibration_intensity.clamp(1, 100)) << 16;
-    let before = CHOICE.swap(packed, Ordering::Relaxed);
-    if before != packed {
+    let colour = super::lighting::at_rest(settings.light_rest).map_or(0, |[r, g, b]| CHOSEN | u32::from_be_bytes([0, r, g, b]));
+    let lights = colour | u32::from(settings.light_brightness.clamp(1, 100)) << 24;
+    let before = (CHOICE.swap(packed, Ordering::Relaxed), LIGHTS.swap(lights, Ordering::Relaxed));
+    if before != (packed, lights) {
         tracing::info!(
-            "pad effects: the player's choice: adaptive triggers {}, at {} % of the title's force, light bar {}, native \
-             vibration {} at {} % of the title's strength",
+            "pad effects: the player's choice: adaptive triggers {}, at {} % of the title's force, their vibration {}, light \
+             bar {} ({} at rest, {} % bright), native vibration {} at {} % of the title's strength",
             if settings.adaptive_triggers { "on" } else { "off" },
             settings.trigger_intensity,
+            if settings.trigger_vibration { "on" } else { "off" },
             if settings.light_bar { "on" } else { "off" },
+            settings.light_rest.word(),
+            settings.light_brightness,
             if settings.haptics { "on" } else { "off" },
             settings.vibration_intensity
         );
@@ -274,10 +290,22 @@ pub(super) fn dualsense_at_hand(throttle: Option<f32>) {
 
 fn choice() -> Choice {
     if off() {
-        return Choice { triggers: false, percent: 100, light: false };
+        return Choice { triggers: false, light: false, ..Choice::default() };
     }
-    let packed = CHOICE.load(Ordering::Relaxed);
-    Choice { triggers: packed & 1 != 0, light: packed & 2 != 0, percent: (packed >> 8) as u8 }
+    let (packed, lights) = (CHOICE.load(Ordering::Relaxed), LIGHTS.load(Ordering::Relaxed));
+    let [head, r, g, b] = lights.to_be_bytes();
+    Choice {
+        triggers: packed & 1 != 0,
+        vibration: packed & 1 << 3 != 0,
+        light: packed & 2 != 0,
+        percent: (packed >> 8) as u8,
+        rest: (lights & CHOSEN != 0).then_some([r, g, b]),
+        brightness: head & 0x7F,
+    }
+}
+
+pub(super) fn dim() -> u8 {
+    choice().dim()
 }
 
 pub(super) fn for_pad(pad: Sony, seated: bool, levels: (f32, f32)) -> ([u8; 11], [u8; 11], Option<[u8; 3]>) {
@@ -287,7 +315,7 @@ pub(super) fn for_pad(pad: Sony, seated: bool, levels: (f32, f32)) -> ([u8; 11],
     let asked = *ASKED.lock().unwrap_or_else(PoisonError::into_inner);
     let choice = choice();
     let (left, right, light) = dualsense::wanted(&asked, placed(), levels, choice);
-    let light = if choice.light { super::lighting::playstation(light) } else { light };
+    let light = if choice.light { super::lighting::playstation(light, choice.rest).map(|colour| choice.lit(colour)) } else { light };
     match pad {
         Sony::DualSense => (left, right, light),
         Sony::DualShock4 => (FREE, FREE, light),
@@ -295,6 +323,7 @@ pub(super) fn for_pad(pad: Sony, seated: bool, levels: (f32, f32)) -> ([u8; 11],
 }
 
 pub(super) fn report() {
+    limiter::report();
     let lists = LISTS.swap(0, Ordering::Relaxed);
     let changes = CHANGES.swap(0, Ordering::Relaxed);
     let strangers = STRANGERS.swap(0, Ordering::Relaxed);

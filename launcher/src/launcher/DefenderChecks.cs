@@ -34,7 +34,7 @@ internal static class DefenderChecks {
             Need(DefenderExclusion.Refusal(cache,pair.Key) == pair.Value,"a path taken or refused for another reason: " + pair.Key + " (" + DefenderExclusion.Refusal(cache,pair.Key) + ")");
         Need(DefenderExclusion.Refusal(cache,null) == "empty","no path given");
         Need(DefenderExclusion.Shape(@"\\server\share\cache",@"\\server\share\cache\series-x") == "network","a network path");
-        Need(DefenderExclusion.Shape(@"C:\a\cache",@"D:\b\series-x") == "outside","another drive's folder of the same name");
+        Need(DefenderExclusion.Shape(@"C:\a\cache",@"E:\b\series-x") == "outside","another drive's folder of the same name");
         Need(DefenderExclusion.Refusal(null,x) == "empty" && DefenderExclusion.Refusal("",x) == "empty","no cache folder given");
         Need(DefenderExclusion.Shape(cache,Path.Combine(cache,"shaders")) == null,"the folder of a cache emptied since is still the cache's by its text");
         string junction = Path.Combine(cache,"shaders");
@@ -57,21 +57,42 @@ internal static class DefenderChecks {
         Need(DefenderExclusion.Recorded(cache,new List<string>{ x, elsewhere, Path.Combine(x,"tool.exe") }).SequenceEqual(new[]{ x }),"the recorded folders kept by their text");
         Need(DefenderExclusion.Recorded(cache,new List<string>{ elsewhere }) == null && DefenderExclusion.Recorded(cache,null) == null && DefenderExclusion.Recorded(null,new List<string>{ x }) == null,"nothing kept when none is the cache's");
 
+        const string strict = "$ErrorActionPreference = 'Stop'; $env:PSModulePath = $PSHOME + '\\Modules'; ";
         string add = DefenderExclusion.Script(true,folders);
-        Need(add == "$ErrorActionPreference='Stop';try{Add-MpPreference -ExclusionPath '" + x + "';Add-MpPreference -ExclusionPath '" + s + "';Add-MpPreference -ExclusionPath '" + shared
-            + "';}catch{exit 1};exit 0","the add command: " + add);
+        Need(add == strict + "Add-MpPreference -ExclusionPath '" + x + "','" + s + "','" + shared + "' -ErrorAction Stop; exit 0","the add command: " + add);
         string remove = DefenderExclusion.Script(false,new[]{ x });
-        Need(remove == "$ErrorActionPreference='Stop';try{Remove-MpPreference -ExclusionPath '" + x + "';}catch{exit 1};exit 0","the remove command: " + remove);
+        Need(remove == strict + "Remove-MpPreference -ExclusionPath '" + x + "' -ErrorAction Stop; exit 0","the remove command: " + remove);
         string named = Directory.CreateDirectory(Path.Combine(root,"L'été & co","series-x")).FullName, beside = Path.GetDirectoryName(named);
         Need(DefenderExclusion.Refusal(beside,named) == null && DefenderExclusion.Folders(beside,false).SequenceEqual(new[]{ named }),"a folder with an apostrophe or an ampersand refused: " + DefenderExclusion.Refusal(beside,named));
-        Need(DefenderExclusion.Script(true,new[]{ named },new[]{ named }) == "$ErrorActionPreference='Stop';try{Add-MpPreference -ExclusionPath '" + named.Replace("'","''")
-            + "';}catch{exit 1};try{Remove-MpPreference -ExclusionPath '" + named.Replace("'","''") + "';}catch{};exit 0","an apostrophe stays inside the path: " + DefenderExclusion.Script(true,new[]{ named }));
+        string owned = Path.Combine(root,"O'Brien's  games, (1) #2 {a} @b","series-s"), both = DefenderExclusion.Script(true,new[]{ named,owned },new[]{ owned,x });
+        Need(both == strict + "Add-MpPreference -ExclusionPath '" + named.Replace("'","''") + "','" + owned.Replace("'","''") + "' -ErrorAction Stop; try { Remove-MpPreference -ExclusionPath '" + owned.Replace("'","''")
+            + "','" + x + "' } catch {}; exit 0","an apostrophe stays inside the path: " + both);
+        Func<string,string> stand = name => "function " + name + "-MpPreference { [CmdletBinding()] param([string[]]$ExclusionPath) '" + name
+            + " ' + (($ExclusionPath | ForEach-Object { [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($_)) }) -join ' ') }; ";
+        Func<string,string> refuse = name => "function " + name + "-MpPreference { [CmdletBinding()] param([string[]]$ExclusionPath) Write-Error 'refused' }; ";
+        Func<string,string> stop = name => "function " + name + "-MpPreference { [CmdletBinding()] param([string[]]$ExclusionPath) $PSCmdlet.ThrowTerminatingError((New-Object Management.Automation.ErrorRecord((New-Object Exception 'stopped'),'stopped',0,$null))) }; ";
+        Func<string,string,string> without = (name,command) => command.Replace(name + "-MpPreference",name + "-MpAbsent");
+        Func<string,string[],string> asked = (name,paths) => name + " " + String.Join(" ",paths.Select(f => Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(f))));
+        Action<string,string,int,string[]> played = (what,command,code,lines) => {
+            string said; int got = Played(command,out said);
+            Need(got == code && said.Split(new[]{ '\r','\n' },StringSplitOptions.RemoveEmptyEntries).SequenceEqual(lines),what + ": PowerShell ended with " + got + ", " + said);
+        };
+        played("the folders PowerShell reads",stand("Add") + stand("Remove") + both,0,new[]{ asked("Add",new[]{ named,owned }),asked("Remove",new[]{ owned,x }) });
+        played("an exclusion that Windows refuses",refuse("Add") + stand("Remove") + both,1,new string[0]);
+        played("an exclusion that stops",stop("Add") + stand("Remove") + both,1,new string[0]);
+        played("a Windows without the command",stand("Remove") + without("Add",both),1,new string[0]);
+        played("a removal on a Windows without the command",without("Remove",remove),1,new string[0]);
+        played("a former exclusion that is already gone",stand("Add") + refuse("Remove") + both,0,new[]{ asked("Add",new[]{ named,owned }) });
+        played("a former exclusion whose removal stops",stand("Add") + stop("Remove") + both,0,new[]{ asked("Add",new[]{ named,owned }) });
+        played("a former exclusion, without the command",stand("Add") + without("Remove",both),0,new[]{ asked("Add",new[]{ named,owned }) });
+        string places; Played("function Add-MpPreference { [CmdletBinding()] param([string[]]$ExclusionPath) $env:PSModulePath }; " + add,out places);
+        Need(String.Equals(places.Trim(),Path.Combine(Path.GetDirectoryName(WindowsPowerShell.Executable),"Modules"),StringComparison.OrdinalIgnoreCase),"only the modules of Windows are looked at: " + places);
         foreach (string path in new[]{ x + "\"", x + "$a", x + ";calc", x + "`", x + "\u2018" })
-            Need(Throws<ArgumentException>(() => DefenderExclusion.Script(true,new[]{ path })),"a command built with a dangerous path: " + path);
+            Need(Throws<ArgumentException>(() => DefenderExclusion.Script(true,new[]{ path })) && Throws<ArgumentException>(() => DefenderExclusion.Script(true,new[]{ x },new[]{ path })),"a command built with a dangerous path: " + path);
         Need(Throws<ArgumentException>(() => DefenderExclusion.Script(true,new string[0])),"a command built with no folder");
         string args = WindowsPowerShell.Arguments(add);
-        Need(args.StartsWith("-NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand ",StringComparison.Ordinal) && WindowsPowerShell.Decoded(args) == add,"the arguments encode the command");
-        Need(!args.Contains(cache) && !args.Contains("MpPreference") && !args.Contains("'") && !args.Contains("\""),"the path and the command are not in the clear in the command line");
+        Need(args == "-NoProfile -NonInteractive -Command \"" + add + "\"" && WindowsPowerShell.StartInfo("x",args).WindowStyle == System.Diagnostics.ProcessWindowStyle.Normal,"the command is there to be read, and its window is not hidden: " + args);
+        foreach (string broken in new[]{ "a \"b\"","a\nb","a\rb","a\\" }) Need(Throws<ArgumentException>(() => WindowsPowerShell.Arguments(broken)),"a command that Windows would cut in two: " + broken);
         string program = WindowsPowerShell.Executable;
         Need(Path.IsPathRooted(program) && program.EndsWith(@"WindowsPowerShell\v1.0\powershell.exe",StringComparison.OrdinalIgnoreCase),"the system's PowerShell by its full path: " + program);
 
@@ -80,7 +101,7 @@ internal static class DefenderChecks {
         Func<int,Func<string,string,int>> throwing = native => (file,arguments) => { calls.Add(new[]{ file, arguments }); throw new Win32Exception(native); };
         List<string> done;
         Need(DefenderExclusion.Change(true,cache,folders,returning(0),out done) == DefenderOutcome.Done && done.SequenceEqual(folders),"the exclusion done");
-        Need(calls.Count == 1 && calls[0][0] == program && WindowsPowerShell.Decoded(calls[0][1]) == add,"asked once, through the system's PowerShell, with the command");
+        Need(calls.Count == 1 && calls[0][0] == program && Command(calls[0][1]) == add,"asked once, through the system's PowerShell, with the command");
         calls.Clear();
         Need(DefenderExclusion.Change(true,cache,new[]{ x, "x" },returning(0),out done) == DefenderOutcome.Invalid && done == null,"a relative path refused");
         Action<string[]> refusedAll = paths => {
@@ -97,7 +118,7 @@ internal static class DefenderChecks {
         refusedAll(new string[0]);
         Need(DefenderExclusion.Change(true,null,new[]{ x },returning(0),out done) == DefenderOutcome.Invalid && calls.Count == 0,"no cache folder: nothing asked");
         Need(DefenderExclusion.Change(false,cache,new[]{ x, Path.Combine(cache,"shaders") },returning(0),out done) == DefenderOutcome.Done && calls.Count == 1
-            && WindowsPowerShell.Decoded(calls[0][1]) == DefenderExclusion.Script(false,new[]{ x, Path.Combine(cache,"shaders") }),"the removal of a folder gone");
+            && Command(calls[0][1]) == DefenderExclusion.Script(false,new[]{ x, Path.Combine(cache,"shaders") }),"the removal of a folder gone");
         calls.Clear();
         Need(DefenderExclusion.Change(false,cache,new[]{ elsewhere },returning(0),out done) == DefenderOutcome.Invalid && calls.Count == 0,"a removal of another folder refused");
         Need(DefenderExclusion.Change(false,cache,new[]{ Path.Combine(x,"tool.exe") },returning(0),out done) == DefenderOutcome.Invalid && calls.Count == 0,"a removal of an executable refused");
@@ -106,12 +127,26 @@ internal static class DefenderChecks {
         Need(DefenderExclusion.Change(true,cache,folders,returning(1),out done) == DefenderOutcome.Failed && done == null,"the command failing");
         Need(DefenderExclusion.Change(false,cache,new[]{ x },throwing(1223),out done) == DefenderOutcome.Refused && done == null,"the permission refused for a removal");
 
-        Need(DefenderExclusion.Parse("{\"AMServiceEnabled\":true,\"RealTimeProtectionEnabled\":true}") == DefenderState.Active,"both on: active");
-        Need(DefenderExclusion.Parse("{\"AMServiceEnabled\":true,\"RealTimeProtectionEnabled\":false}") == DefenderState.Inactive,"real-time off: inactive");
-        Need(DefenderExclusion.Parse("{\"AMServiceEnabled\":false,\"RealTimeProtectionEnabled\":true}") == DefenderState.Inactive,"service off: inactive");
-        Need(DefenderExclusion.Parse("{\"AMServiceEnabled\":false,\"RealTimeProtectionEnabled\":false}") == DefenderState.Inactive,"both off: inactive");
-        foreach (string unreadable in new[]{ null, "", "  ", "Get-MpComputerStatus : the service has not been started", "{\"AMServiceEnabled\":true}", "{\"AMServiceEnabled\":null,\"RealTimeProtectionEnabled\":true}", "{}" })
-            Need(DefenderExclusion.Parse(unreadable) == DefenderState.Unknown,"an answer not understood is unknown: " + (unreadable ?? "null"));
+        Need(DefenderExclusion.Of(true,true) == DefenderState.Active,"both on: active");
+        Need(DefenderExclusion.Of(true,false) == DefenderState.Inactive && DefenderExclusion.Of(false,true) == DefenderState.Inactive && DefenderExclusion.Of(false,false) == DefenderState.Inactive,"one of them off: inactive");
+        foreach (var unreadable in new[]{ new object[]{ null,null }, new object[]{ true,null }, new object[]{ null,true }, new object[]{ "True",true }, new object[]{ true,1 } })
+            Need(DefenderExclusion.Of(unreadable[0],unreadable[1]) == DefenderState.Unknown,"an answer not understood is unknown: " + (unreadable[0] ?? "null") + ", " + (unreadable[1] ?? "null"));
+        Need(!Product.TestHeadless || DefenderExclusion.Read() == DefenderState.Unknown,"the state of this PC read by a hidden launcher");
+        Need(DefenderExclusion.Ask(DefenderExclusion.Place + "NotHere") == DefenderState.Unknown,"a Windows without Defender is unknown");
+        Console.WriteLine("defenderExcl: this PC answers " + DefenderExclusion.Ask(DefenderExclusion.Place));
+    }
+    internal static string Command(string arguments) {
+        const string before = WindowsPowerShell.Options + "\"";
+        return arguments.StartsWith(before,StringComparison.Ordinal) && arguments.EndsWith("\"",StringComparison.Ordinal) ? arguments.Substring(before.Length,arguments.Length - before.Length - 1) : null;
+    }
+    internal static int Played(string command,out string said) {
+        var start = new System.Diagnostics.ProcessStartInfo(WindowsPowerShell.Executable,WindowsPowerShell.Arguments(command)) { UseShellExecute = false, CreateNoWindow = true,
+            RedirectStandardOutput = true, RedirectStandardError = true };
+        using (var p = System.Diagnostics.Process.Start(start)) {
+            p.BeginErrorReadLine();
+            said = p.StandardOutput.ReadToEnd(); p.WaitForExit();
+            return p.ExitCode;
+        }
     }
     static bool Throws<T>(Action act) where T : Exception {
         try { act(); } catch (T) { return true; }
@@ -129,8 +164,8 @@ internal sealed partial class Shell {
         string x = Path.Combine(cache,"series-x"), s = Path.Combine(cache,"series-s");
         string settings = Path.Combine(home,"settings");
         var calls = new List<string>();
-        Func<int,Func<string,string,int>> returning = code => (file,arguments) => { calls.Add(WindowsPowerShell.Decoded(arguments)); return code; };
-        Func<int,Func<string,string,int>> throwing = native => (file,arguments) => { calls.Add(WindowsPowerShell.Decoded(arguments)); throw new Win32Exception(native); };
+        Func<int,Func<string,string,int>> returning = code => (file,arguments) => { calls.Add(DefenderChecks.Command(arguments)); return code; };
+        Func<int,Func<string,string,int>> throwing = native => (file,arguments) => { calls.Add(DefenderChecks.Command(arguments)); throw new Win32Exception(native); };
         try {
             foreach (string code in new[]{ "fr","en","ru" }) {
                 var p = new Preferences { onboarded = true, language = code, cache = cache, data = data };

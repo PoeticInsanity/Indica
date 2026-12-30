@@ -26,7 +26,7 @@ internal static class ConsoleValuesChecks {
         Played(dir,Own("series-x",new Dictionary<string,object> { {"resolution","3840x2160"}, {"frame_rate","unlocked"}, {"directional_shadow_quality","high"}, {"taa",1} }));
         var x = ConsoleValues.Take(dir);
         Need(x.Count == 1 && File.Exists(file),"a Series X run kept");
-        Need(Value(x,"series-x","resolution") == "3840x2160" && Value(x,"series-x","taa") == "1" && Value(x,"series-x","volumetrics_quality") == null,"the values the run said, a number as its text");
+        Need(Value(x,"series-x","resolution") == "3840x2160" && Value(x,"series-x","taa") == "1" && Value(x,"series-x","volumetrics_lighting_quality") == null,"the values the run said, a number as its text");
         Played(dir,Own("series-s",new Dictionary<string,object> { {"resolution","1920x1080"}, {"frame_rate","30"}, {"directional_shadow_quality","medium"} }));
         var both = ConsoleValues.Take(dir);
         Need(both.Count == 2 && Value(both,"series-x","directional_shadow_quality") == "high" && Value(both,"series-s","directional_shadow_quality") == "medium","each profile its own values");

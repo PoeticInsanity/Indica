@@ -55,11 +55,12 @@ internal sealed partial class Shell {
         }
         if (Benchmark.ZonePicker) { drawZones(); Entry(rows,T("benchCfgZones"),zones); }
         int mode = Math.Max(0,Array.IndexOf(BenchModes,BenchStandard.Valid(prefs.benchStandard) ? prefs.benchStandard : null));
+        Func<int,string> said = i => i == 0 ? null : T("benchModeHint_" + BenchModes[i]) + (BenchStandard.FromDefaults() ? "\n" + T("benchModeRest") : "");
         RowView settings = null;
         settings = Entry(rows,T("benchModeHead"),Segmented(T("benchModeHead"),BenchModes.Select(m => T("benchMode_" + (m ?? "player"))).ToArray(),mode,i => {
             prefs.benchStandard = BenchModes[i]; if (!demo) Persist();
-            note(settings,i == 0 ? null : T("benchModeHint_" + BenchModes[i]));
-        }),mode == 0 ? null : T("benchModeHint_" + BenchModes[mode]));
+            note(settings,said(i));
+        }),said(mode));
         Entry(rows,T("benchRuns"),Segmented(T("benchRuns"),Benchmark.RunChoices.Select(n => n.ToString(locale.Culture)).ToArray(),Array.IndexOf(Benchmark.RunChoices,BenchRunCount),
             i => { prefs.benchRuns = Benchmark.RunChoices[i]; if (!demo) Persist(); measure(); }));
         Entry(rows,T("benchWarm"),Switch(T("benchWarm"),BenchWarm,true,on => { prefs.benchWarm = on ? "on" : null; if (!demo) Persist(); measure(); }),T("benchWarmHint"));

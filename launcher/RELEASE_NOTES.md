@@ -1,3 +1,81 @@
+# Indica 0.4.0 RC.1
+
+Public prerelease - 30 December 2026 - based on Coroq 1.6.1 - frozen optimized engine from the internal 0.4.0 Alpha 1 preview
+
+**Indica Classic 0.4.0 RC1** (package version `0.4.0-rc.1`, display version `0.4.0 RC.1`) is a **public prerelease** of Indica Classic on the complete Coroq 1.6.1 base (upstream 1.6.0 and 1.6.1). It is published as a GitHub prerelease and mirrored on GTAHub. **Indica 0.3.3 remains the current public stable release** (26 December 2026, Coroq 1.5.1), and the signed stable update feed still offers 0.3.3; no update feed carries RC1. This is a prerelease: **no stability or performance claim is made**, and upstream 1.6.x known problems and the limits below still apply.
+
+Programs and installer carry no code certificate, so Windows SmartScreen or Smart App Control may warn. The original Indica branding and logo are retained in the launcher, installer and documentation.
+
+## What’s New in Indica Classic 0.4.0 RC1
+
+Compared with stable **Indica 0.3.3** on Coroq 1.5.1, RC1 moves to the complete **Coroq 1.6.1** base (including upstream 1.6.0 and 1.6.1) and finishes the RC work on F10 achievements, notifications, fresh-game timing and the embedded unlock chime.
+
+### Indica Flow: one more real frame, not frame generation
+
+- **What it is:** **Indica Flow** (upstream Coroq 1.6.0's "middle image") asks the game's own renderer to draw one more real frame between two of the game's frames. It is **not frame generation**: frame generation (DLSS, FSR or XeSS) creates frames between rendered ones from existing frames. Indica Flow can run on its own or, where supported, together with frame generation.
+- **Where to find it:** in the launcher on the game's **Graphics** page under **Frame rate**, directly above **Frame generation**; in game in **F10 > Graphics**, also directly above **Frame generation**. The choices are **Auto** (default), **On** and **Off**. **Minimum game frames** (default 24) sets how many of the game's own frames it must leave. **F10** says why it is paused or unavailable and **F9** has an optional **Indica Flow in F9** row (off by default) that shows how many frames came from it.
+- **What Auto does:** it turns on after the game shows its world when settings and memory allow, pauses where it would leave the game too few frames or the screen is already full, and rests in menus and while loading. **On** keeps it on except where it cannot run; **Off** stops it at once. It respects frame rate limits, V-Sync and the screen's refresh rate.
+- **Costs and limits:** upstream measurements show Indica Flow helps most when the processor holds the game back; on the upstream test PC it used 1.1 to 1.3 GB more RAM, the game computes fewer of its own frames, and with a controller input can show up to about 15 ms later. With frame generation it is unfinished: the picture may stutter or controls may respond later; set **Indica Flow** to **Off** if so. It cannot show frames on a screen attached to another graphics card or on a virtual display; it does not work with DLSS frame generation on RTX 20 and 30 cards or with AMD FSR Ray Regeneration. Upstream 1.6.0 known problems include rare one-frame visual artifacts (icons, clothing, missing edge objects), extra view shake in fast mouse turns, and unresolved frame-generation/GPU-hang issues. Nothing here is a performance or stability promise; the full lists are in `CHANGELOG.md` and the shipped guides.
+
+### Upstream 1.6.0 and 1.6.1 changes
+
+**Graphics and picture**
+
+- **HDR look** and **Color filter** (Off, 25%, 50%, 75% or 100%) in Display, in the launcher and F10; HDR highlights roll off softly on HDR screens that peak under 400 nits.
+- **Ray Reconstruction reflections: Sharp** (off by default, next launch) with the optional **Reflection grain filter** under it; **Steadier bounced light** (off by default, next launch) reduces flicker in bounced lighting; **RCAS** sharpening is available for DLSS as well as FSR.
+- **XeSS FG x3 and x4 (unofficial, off by default)** on supported NVIDIA and AMD cards; **Lighter DLSS (unofficial, off by default)** for RTX 20 and 30; **MFG Unlocker version** choice between 1.7.3 and 1.8.1; **16:10** aspect ratio; 80 FPS frame rate cap.
+- Upstream 1.6.0 picture, lighting, reflection, shadow, shader and memory work, plus the 1.6.1 fixes: sky and ground squares with **Dark screen edges** off are fixed, and **Heat haze** off works again. The `COROQ_BY_HAND_SCREEN` workaround is no longer needed. Shaders are prepared once more at the first launch after updating, which can take several minutes (longer on a smaller processor).
+
+**Controls, launcher and mods**
+
+- New bindable **Focus** key (Caps Lock default) and **DLSS 5 on or off** key; expanded **DualSense** controls (light bar, player lights, wanted stars, haptic feedback, controller speaker, touchpad map, speed limiter on R2, trigger vibration); several are marked experimental or not yet tested on a physical controller.
+- **Portable mode** in Settings > Shaders and storage keeps settings, saves, shaders, mods, logs and screenshots in Indica's own folder; **.asi** mods can be added on the Mods tab alongside `.dll` mods; simpler first-mod guide, mod checks through the command line and MCP, and a **Game Mode** shortcut on the This PC page.
+- First-start **Image look** choice between **As on console** and **PC look** (PC look turns motion blur and vignette off by default); **F9 latency** display and **FPS only in simple view** option; a Live view on the Performance tab.
+- **Key layouts:** Indica Classic keeps its two-choice **Indica** (default) and **Modern** layout in the launcher and F10; existing keys are preserved. Upstream 1.6.0's **PC standard** layout is not offered as a third choice in this Classic RC; existing PC layout files still parse for compatibility and show as **Custom**.
+- **Fixes carried from upstream:** about 200 MB of memory retained per game on affected PCs without Resizable BAR is fixed; several freeze and crash causes are removed; settings rows that had no effect now act (including Water quality, Volumetrics quality, People texture limit and traffic/pedestrian density); save and audio fixes; and the 1.6.1 picture fixes above. These are upstream release notes, not new stability or performance claims.
+
+### IndicaFX and CandyBody
+
+- **IndicaFX (Powered by CandyFX)** remains in the launcher and F10: it grades the finished picture before frame generation, with switches for detail, light, colour, stability, sun shadows and frame-generation road detail, so it can be compared on and off in place.
+- **CandyBody** remains per character (Lucia and Jason) with body-area adjustments and a reset to the game's own body.
+- The former movement bridge and its external script loader are **not carried forward**: they are absent from the build, menus, settings rows, guides, notices and credits. No other Indica feature is silently removed: Indica and Modern key layouts, the six curated presets (Series S, Series X, PS5 Pro, Ultra, Ultrawide, Ultrawide Max), QoL add-ons, saves, backups, mods and launcher branding remain.
+
+### F10 achievements, notifications and the embedded unlock chime
+
+- **On by default for RC builds:** F10 achievements and achievement notifications are enabled by default. Explicit opt-out is still honored through the environment variable `COROQ_LAUNCHER_ACHIEVEMENTS=0` and the saved achievement and notice switches. No VBS launcher is required for the embedded launcher path.
+- **Fresh-game timing fixed:** a genuine new game (no real save container in the active profile) seeds the achievements store and skips the 60-second quiet catch-up, so its first live 100% unlock is dated and noticed honestly. Existing saves, imported saves and unknown or unreadable save states keep the 60-second quiet sync; storage-only or settings-only data does not count as an existing save. Restarts keep the seeded state, and duplicate reports stay silent.
+- **Embedded unlock chime:** after a confirmed live unlock, the launcher plays the embedded MP3 once asynchronously after the durable bridge acknowledgement. Achievement or notice opt-outs, quiet catch-up, stale sessions, duplicates and failed writes or acknowledgements stay silent. The visual notification is independent of the sound.
+- **Sound timing:** the chime is played by the launcher after the engine reports the unlock, within about the 0.5-second bridge poll interval, and requires the launcher process to stay running; it is not an in-engine immediate sound.
+
+### Retained features, external TrueKeys and download-only mods
+
+- **Retained from 0.3.3:** Indica and Modern key layouts, the stock Game settings > Controls > Key layout slider, six curated presets, QoL improvements with QoL OFF meaning not loaded (disabled plugins parked outside `qol\live`), bundled QoL components, saves and backups, mods, launcher branding and the nine Classic languages.
+- **TrueKeys is external:** Indica does not download, bundle or install TrueKeys. If TrueKeys is in the game's folder, Indica recognizes it on the next launch and **Keyboard and mouse handled by** defaults to **TrueKeys**; set it to **Indica** to use Indica's keyboard and mouse while TrueKeys stays on disk. TrueKeys is the only mod that belongs in the game's folder; it handles keyboard, mouse and button icons, while Indica keeps controllers, F9, F10 and graphics. If TrueKeys has not started within a minute, Indica takes keyboard and mouse back and says so in F10.
+- **Download-only mods stay download-only:** **Leonida Motels 0.8.0** and **Homestead 0.4.1** are catalog entries, off by default and never bundled in the installer, package or payload. Turning one on asks first and downloads it from its official release. Homestead is not MIT: its licence allows personal play, backup copies and sharing links or screenshots only; do not mirror or redistribute it. The optional Christmas pack is excluded. Indica never seeds or edits Homestead settings; set **Settings > General > Controller shortcut > Off** manually to avoid the L3 + R3 (LS + RS) conflict with Indica's Caps Lock chord. Keep backups of Homestead saves; large vehicle collections or selling down are user-data risks.
+
+### Known limitations and disclosures
+
+- **Engine metadata:** the frozen optimized `coroq-engine.exe` (61,550,592 bytes, SHA-256 `74249e84e809ce2e06bd271b931583940d5175efd4e39e86c7115096c1384844`) and `coroq-watch.exe` (344,576 bytes, SHA-256 `c968d2b0c67703379e523ae1d5da49d6edb5bfdf46728b087b5f0a2e29c06768`) are preserved byte-for-byte from the internal 0.4.0 Alpha 1 preview. They keep internal `0.4.0-alpha.1` version metadata while the launcher, CLI and package report `0.4.0-rc.1` / `0.4.0 RC.1`. No new PGO profile or engine rebuild was made for RC1.
+- **Unlock sound licence:** the unlock chime is a user-supplied 20,826-byte MP3 (SHA-256 `fc91ac82495869b191e70a3bf555f7f5b44ef63704da0bae4106414bb1f40bae`), included unchanged and embedded in `coroq-desktop.exe` as resource `indica-achievement-unlock.mp3` at the user's direction. **Its redistribution terms are unverified and no licence is claimed for it.** A future non-prerelease public release requires clearing redistribution rights or replacing it. Credits and third-party notices for everything else are in `NOTICE`, `THIRD_PARTY.md` and `licenses/`.
+- **No live validation claimed:** verification for RC1 is offline and static plus synthetic self-tests. No live gameplay, game launch, live installer run, audible sound playback or update-feed validation is claimed; programs and installer carry no code certificate.
+- **Upstream limits remain:** frame generation, ray tracing and Indica Flow limits, unverified AMD Radeon and Intel Arc paths, one-frame visual artifacts, startup hangs under investigation and other upstream known problems documented in `CHANGELOG.md` and the shipped guides remain. Indica 0.3.3 is still the stable release for normal play.
+- **Source and packaging:** the package includes `native/source.zip` and the release page provides a matching source archive generated from the public release commit. The complete NVIDIA DLSS 5 NR runtime (`native/streamline/nvngx_dlssnr.dll`) is included in the published portable package as in 0.3.3.
+
+### Install and update
+
+**Stable, recommended for normal play - Indica 0.3.3 (26 December 2026, Coroq 1.5.1):**
+
+1. Download [`IndicaSetup.exe`](https://github.com/PoeticInsanity/Indica/releases/download/v0.3.3/IndicaSetup.exe) or [`Indica-windows-x64.zip`](https://github.com/PoeticInsanity/Indica/releases/download/v0.3.3/Indica-windows-x64.zip) from the [stable 0.3.3 release](https://github.com/PoeticInsanity/Indica/releases/tag/v0.3.3) or its [GTAHub mirror](https://git.gtahub.st/PoeticInsanity/Indica/releases/tag/v0.3.3). Stable links, signed stable feed and `releases/latest` remain unchanged.
+2. Run the installer or extract the portable archive into its own folder and start `Indica.exe`; add your game folder in the launcher, apply recommended settings and press Play.
+
+**Try the prerelease - Indica Classic 0.4.0 RC1:**
+
+1. Download [`IndicaSetup.exe`](https://github.com/PoeticInsanity/Indica/releases/download/v0.4.0-rc.1/IndicaSetup.exe) or [`Indica-windows-x64.zip`](https://github.com/PoeticInsanity/Indica/releases/download/v0.4.0-rc.1/Indica-windows-x64.zip) from the [RC1 prerelease](https://github.com/PoeticInsanity/Indica/releases/tag/v0.4.0-rc.1) or its [GTAHub mirror](https://git.gtahub.st/PoeticInsanity/Indica/releases/tag/v0.4.0-rc.1), and compare SHA-256 with `SHA256SUMS-release.txt`.
+2. Run `IndicaSetup.exe`. It is unsigned: if SmartScreen appears choose **More info > Run anyway**; Windows 11 **Smart App Control** blocks unsigned programs and allows no exception. Or extract the whole portable archive (top folder `Indica-0.4.0-rc.1`) into its own folder and start `Indica.exe`.
+3. RC1 is not offered through the signed stable update feed and no RC update feed is published for it. To return to stable, install 0.3.3 from its release page. Settings, saves, shader caches and mods live in `%APPDATA%\Indica` and `%LOCALAPPDATA%\Indica`; back them up before testing a prerelease. The first launch after updating prepares shaders once more.
+
+---
+
 # Indica 0.3.3
 
 Stable release - 26 December 2026 - based on Coroq 1.5.1
@@ -229,7 +307,7 @@ changes remain deferred to separate later review.
 | **Spotify Radio 0.3.3** | Bundled, OFF (opt-in). `vi_radio.asi` and seed `vi_radio.toml` with automatic updates off; needs the player's own Spotify setup; MIT notice included. |
 | **Leonida Motels 0.8.0** | Download-on-toggle, default OFF, not bundled. sjackp's official release only; `Motels.dll` plus a `Motels.ini` sidecar in the hidden native store; all rights reserved. |
 | **Homestead 0.4.0** | Download-on-toggle, default OFF, not bundled. svnvs's official GTAHub release only; `homestead.dll` plus `Homestead/` (3,428 files) in the hidden native store; personal play and share-links license. |
-| **Garage Homestead Add-on 0.6** | Parked, not included and not offered. No download entry: it requires VISE 0.9.7 + vise-luau + Homestead 0.3.0, which Indica does not include. |
+| **Garage Homestead Add-on 0.6** | Parked, not included and not offered. No download entry: it requires a third-party script loader and runtime that Indica does not include. |
 | **Discord presence** | Launcher-owned, default ON. Built-in official Grand Theft Auto VI Discord app ID `1445160676522856458`; official app gets the minimal `In game` status and session timer only and the activity is cleared when a game ends. |
 
 The **QoL Improvements** fold sits on the launcher's per-game **Settings > System** page above DLC/add-ons and has six

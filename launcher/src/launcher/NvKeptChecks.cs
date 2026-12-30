@@ -14,7 +14,7 @@ internal sealed partial class Shell {
         Directory.CreateDirectory(home);
         var files = new[]{"nvdrsdb0.bin","nvdrsdb1.bin","nvdrssel.bin","nvapi64.dll","coroq-nvprofile.exe"}.Select(n => Path.Combine(folder,n)).ToArray();
         foreach (string file in files) File.WriteAllText(file,"one");
-        var games = new List<GameEntry> { new GameEntry { path = @"D:\A\Game.exe" } };
+        var games = new List<GameEntry> { new GameEntry { path = @"C:\A\Game.exe" } };
         var drs = new FakeDrs();
         int code = 0; var asked = new List<string>();
         NvToolProbe = line => {
@@ -51,7 +51,10 @@ internal sealed partial class Shell {
                 start("","none",Path.GetFileName(file) + " as it was read");
             }
             drs.Profiles.Clear(); File.AppendAllText(files[1],"x");
+            Func<bool> told = () => { Pump(TimeSpan.FromMilliseconds(30)); return LogicalTexts(shell.toastHost).Any(t => t == shell.T("nvMissing")); };
+            need(!told(),"nothing lost: nothing said");
             start("show apply","applied","another tool took the profile away");
+            need(told(),"a lost profile put back: said");
             start("show","none","after an application");
             start("","none","after an application, once read");
             File.WriteAllText(NvKept.PathIn(home),File.ReadAllText(NvKept.PathIn(home)).Substring(0,40));

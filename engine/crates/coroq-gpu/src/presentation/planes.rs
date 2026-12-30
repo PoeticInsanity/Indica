@@ -10,8 +10,12 @@ use windows::Win32::Graphics::Dxgi::Common::*;
 
 use crate::presentation::display::Layout;
 
+mod filter;
 mod hdr;
-pub(crate) use hdr::{Lit, record_hdr};
+pub(crate) use filter::{Filter, Laying, laying};
+pub(crate) use hdr::{Lit, curve_failed, prepare_curve, record_hdr};
+#[cfg(test)]
+pub(crate) use {filter::filter_for, hdr::lit};
 
 const AREA_HLSL: &str = r#"
 float4 fetch(Texture2D<float4> t, SamplerState s, float2 uv) {
@@ -118,37 +122,52 @@ fn ensure_compositor(device: &ID3D12Device) -> Option<&'static PlaneCompositor> 
     .as_ref()
 }
 
-impl PlaneCompositor {
-    fn new(device: &ID3D12Device) -> windows::core::Result<PlaneCompositor> {
-        let kind = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
-        let range = D3D12_DESCRIPTOR_RANGE {
-            RangeType: D3D12_DESCRIPTOR_RANGE_TYPE_SRV,
-            NumDescriptors: 1,
-            BaseShaderRegister: 0,
-            RegisterSpace: 0,
-            OffsetInDescriptorsFromTableStart: D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND,
-        };
-        let param = D3D12_ROOT_PARAMETER {
+fn plane_root(device: &ID3D12Device, constants: u32) -> windows::core::Result<ID3D12RootSignature> {
+    let range = D3D12_DESCRIPTOR_RANGE {
+        RangeType: D3D12_DESCRIPTOR_RANGE_TYPE_SRV,
+        NumDescriptors: 1,
+        BaseShaderRegister: 0,
+        RegisterSpace: 0,
+        OffsetInDescriptorsFromTableStart: D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND,
+    };
+    let params = [
+        D3D12_ROOT_PARAMETER {
             ParameterType: D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE,
             Anonymous: D3D12_ROOT_PARAMETER_0 {
                 DescriptorTable: D3D12_ROOT_DESCRIPTOR_TABLE { NumDescriptorRanges: 1, pDescriptorRanges: &range },
             },
             ShaderVisibility: D3D12_SHADER_VISIBILITY_PIXEL,
-        };
-        let sampler = crate::pipeline::sampler_order::layer_linear_clamp(D3D12_SHADER_VISIBILITY_PIXEL);
-        let desc = D3D12_ROOT_SIGNATURE_DESC {
-            NumParameters: 1,
-            pParameters: &param,
-            NumStaticSamplers: 1,
-            pStaticSamplers: &sampler,
-            Flags: D3D12_ROOT_SIGNATURE_FLAG_NONE,
-        };
+        },
+        D3D12_ROOT_PARAMETER {
+            ParameterType: D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS,
+            Anonymous: D3D12_ROOT_PARAMETER_0 {
+                Constants: D3D12_ROOT_CONSTANTS { ShaderRegister: 0, RegisterSpace: 0, Num32BitValues: constants },
+            },
+            ShaderVisibility: D3D12_SHADER_VISIBILITY_PIXEL,
+        },
+    ];
+    let sampler = crate::pipeline::sampler_order::layer_linear_clamp(D3D12_SHADER_VISIBILITY_PIXEL);
+    let desc = D3D12_ROOT_SIGNATURE_DESC {
+        NumParameters: if constants == 0 { 1 } else { 2 },
+        pParameters: params.as_ptr(),
+        NumStaticSamplers: 1,
+        pStaticSamplers: &sampler,
+        Flags: D3D12_ROOT_SIGNATURE_FLAG_NONE,
+    };
+    unsafe {
+        let mut blob: Option<windows::Win32::Graphics::Direct3D::ID3DBlob> = None;
+        D3D12SerializeRootSignature(&desc, D3D_ROOT_SIGNATURE_VERSION_1, &mut blob, None)?;
+        let blob = blob.ok_or_else(windows::core::Error::empty)?;
+        let bytes = std::slice::from_raw_parts(blob.GetBufferPointer().cast::<u8>(), blob.GetBufferSize());
+        device.CreateRootSignature(0, bytes)
+    }
+}
+
+impl PlaneCompositor {
+    fn new(device: &ID3D12Device) -> windows::core::Result<PlaneCompositor> {
+        let kind = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
+        let root = plane_root(device, 0)?;
         unsafe {
-            let mut blob: Option<windows::Win32::Graphics::Direct3D::ID3DBlob> = None;
-            D3D12SerializeRootSignature(&desc, D3D_ROOT_SIGNATURE_VERSION_1, &mut blob, None)?;
-            let blob = blob.ok_or_else(windows::core::Error::empty)?;
-            let bytes = std::slice::from_raw_parts(blob.GetBufferPointer().cast::<u8>(), blob.GetBufferSize());
-            let root: ID3D12RootSignature = device.CreateRootSignature(0, bytes)?;
             let views: ID3D12DescriptorHeap = device.CreateDescriptorHeap(&D3D12_DESCRIPTOR_HEAP_DESC {
                 Type: kind,
                 NumDescriptors: VIEW_RING_SIZE,
@@ -301,8 +320,35 @@ pub(crate) fn record(
     viewed: DXGI_FORMAT,
     blend: bool,
 ) -> bool {
+    record_as(host, list, back, (layout, format), (plane, viewed), blend, None)
+}
+
+pub(crate) fn record_scene(
+    host: &crate::host::Host,
+    list: &ID3D12GraphicsCommandList,
+    back: &ID3D12Resource,
+    (layout, format): (&Layout, DXGI_FORMAT),
+    scene: (&ID3D12Resource, DXGI_FORMAT),
+    filter: Option<Filter>,
+) -> bool {
+    record_as(host, list, back, (layout, format), scene, false, filter)
+}
+
+fn record_as(
+    host: &crate::host::Host,
+    list: &ID3D12GraphicsCommandList,
+    back: &ID3D12Resource,
+    (layout, format): (&Layout, DXGI_FORMAT),
+    (plane, viewed): (&ID3D12Resource, DXGI_FORMAT),
+    blend: bool,
+    filter: Option<Filter>,
+) -> bool {
     let Some(pass) = ensure_compositor(&host.device) else { return false };
-    let Some(pipeline) = pass.select_pipeline(&host.device, format, blend) else { return false };
+    let made = match &filter {
+        Some(filter) => Some((&filter.program.root, filter.program.pipeline.clone())),
+        None => pass.select_pipeline(&host.device, format, blend).map(|pipeline| (&pass.root, pipeline)),
+    };
+    let Some((root, pipeline)) = made else { return false };
     let slot = pass.next.fetch_add(1, Ordering::Relaxed) % VIEW_RING_SIZE;
     let view = D3D12_SHADER_RESOURCE_VIEW_DESC {
         Format: viewed,
@@ -315,22 +361,18 @@ pub(crate) fn record(
     let cpu = D3D12_CPU_DESCRIPTOR_HANDLE { ptr: pass.cpu + (slot * pass.step) as usize };
     let gpu = D3D12_GPU_DESCRIPTOR_HANDLE { ptr: pass.gpu + u64::from(slot * pass.step) };
     let target = host.rtv(0, Some(back), None);
-    let centred = blend && crate::presentation::display::interface_centred();
-    let [x, y, w, h] = if centred {
-        let desc = unsafe { plane.GetDesc() };
-        let place = plane_place([desc.Width as u32, desc.Height], layout.picture, true);
-        crate::presentation::display::set_interface_place(place, layout.picture);
-        place
-    } else {
-        layout.picture
-    };
+    let [x, y, w, h] = if blend { place_of(plane, layout) } else { layout.picture };
     unsafe {
         host.device.CreateShaderResourceView(plane, Some(&view), cpu);
         crate::diag::view_targets::record_descriptor_write(cpu, Some(plane), "as a pass's view of a plane");
         list.SetDescriptorHeaps(&[Some(pass.views.clone())]);
-        list.SetGraphicsRootSignature(&pass.root);
+        list.SetGraphicsRootSignature(root);
         list.SetPipelineState(&pipeline);
         list.SetGraphicsRootDescriptorTable(0, gpu);
+        if let Some(filter) = filter {
+            let words = filter.words(viewed == DXGI_FORMAT_R16G16B16A16_FLOAT);
+            list.SetGraphicsRoot32BitConstants(1, words.len() as u32, words.as_ptr().cast(), 0);
+        }
         list.OMSetRenderTargets(1, Some(&target), false, None);
         list.RSSetViewports(&[D3D12_VIEWPORT {
             TopLeftX: x as f32,
@@ -346,4 +388,14 @@ pub(crate) fn record(
     }
     crate::diag::ui_image::planes(layout.buffers, [x, y, w, h], 1);
     true
+}
+
+fn place_of(plane: &ID3D12Resource, layout: &Layout) -> [u32; 4] {
+    if !crate::presentation::display::interface_centred() {
+        return layout.picture;
+    }
+    let desc = unsafe { plane.GetDesc() };
+    let place = plane_place([desc.Width as u32, desc.Height], layout.picture, true);
+    crate::presentation::display::set_interface_place(place, layout.picture);
+    place
 }

@@ -142,8 +142,14 @@ impl Asked {
     }
 }
 
+static ASKED: Mutex<Asked> = Mutex::new(Asked::new());
+
+pub(crate) fn follows_the_game() -> bool {
+    let asked = ASKED.lock().unwrap_or_else(PoisonError::into_inner);
+    matches!(asked.last, Some(Ok(Said { variable_refresh: true, .. })))
+}
+
 pub(crate) fn forced(host: &Host) -> Option<Forced> {
-    static ASKED: Mutex<Asked> = Mutex::new(Asked::new());
     let call = function()?;
     let mut asked = ASKED.lock().unwrap_or_else(PoisonError::into_inner);
     let now = Instant::now();

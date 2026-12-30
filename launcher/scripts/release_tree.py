@@ -8,7 +8,9 @@
 `list` writes the file list of a folder that is already complete. A release tree must
 carry the pinned QoL payload folder qol/ (verified against tools/indica-qol/qol-manifest.json)
 and every pinned NVIDIA Streamline runtime file. Neither command goes through when a program
-of the tree needs a file of Microsoft's Visual C++ runtime that does not come with it.
+of the tree needs a file of Microsoft's Visual C++ runtime that does not come with it, nor
+when a file of OUTSIDE, which the repository does not hold, is not the one pinned here. A
+tree may go without such a file and its folder.
 """
 
 import argparse
@@ -22,6 +24,14 @@ import zipfile
 from pathlib import Path, PurePosixPath
 
 FILE_LIST = "indica-files.json"
+OUTSIDE = {
+    "native/dlss-int8/kernels.bin": (
+        13948932, "1ca82eb22bc25ed87a872d60e58a392cafa02d81338f196ba62f4233cd4f2421", "the setting it is for stays hidden",
+    ),
+    "native/mfg-unlocker-1.8.1/MFGUnlocker.dll": (
+        18609664, "9e2173a119684b0352f3390cd762905239ffcc23ad52b1011949700c5d1e8fa7", "RTX 20 and 30 cards use 1.7.3",
+    ),
+}
 VC_RUNTIME = re.compile(r"(?:msvcp|vcruntime|concrt|vccorlib|vcomp)140\w*\.dll")
 PACKAGE_WINDOWS = Path(__file__).resolve().with_name("package_windows.py")
 QOL_PAYLOAD = Path(__file__).resolve().parents[2] / "tools" / "indica-qol" / "qol_payload.py"
@@ -34,22 +44,23 @@ REQUIRED_FILES = (
     "docs/script-hooks.md", "docs/script-hooks.fr.md", "docs/cli.md", "docs/cli.fr.md",
     "docs/mcp.md", "docs/mcp.fr.md", "docs/f10-controls.md", "docs/f10-controls.fr.md",
     "docs/f10-quick.md", "docs/f10-quick.fr.md", "docs/manual-migration.md",
+    "docs/skills/coroq-mods/SKILL.md",
 )
 
 
 def check_required(tree):
-    """Require the complete Coroq 1.5.1 base binaries, docs and 1.5.1 TrueKeys docs."""
+    """Require the complete Indica 0.4.0 / upstream 1.6.1 base binaries and docs."""
     tree = Path(tree)
     missing = [name for name in REQUIRED_FILES if not (tree / name).is_file()]
     if missing:
-        fail("release tree is incomplete (missing Coroq 1.5.1/Indica files): " + ", ".join(missing))
+        fail("release tree is incomplete (missing Indica 0.4.0 / upstream 1.6.1 files): " + ", ".join(missing))
     for name in ("docs/f10-controls.md", "docs/f10-controls.fr.md"):
         if "TrueKeys" not in (tree / name).read_text(encoding="utf-8", errors="replace"):
-            fail(f"release tree {name} does not document Coroq 1.5.1 TrueKeys")
+            fail(f"release tree {name} does not document TrueKeys")
 
 
 def check_qol(tree):
-    """Every 0.3.3 release tree carries the pinned QoL payload folder."""
+    """Every Indica release tree carries the pinned QoL payload folder."""
     try:
         import importlib.util
 
@@ -141,7 +152,7 @@ def cmd_tree(args):
             fail(f"the package has no {required}")
     check_required(out)
     write_file_list(out)
-    match = re.search(r"Indica-(\d+\.\d+\.\d+(?:-rc\.\d+)?)-(?:windows-x64|portable)\.zip$", Path(args.package).name)
+    match = re.search(r"Indica-(\d+\.\d+\.\d+(?:-(?:alpha|beta|rc|test)\.\d+)?)(?:-.*)?-(?:windows-x64|portable)\.zip$", Path(args.package).name)
     print(f"release tree {out} ({len(tree_files(out))} files){', version ' + match.group(1) if match else ''}")
 
 
@@ -188,8 +199,21 @@ def missing_runtime(tree, names):
     return sorted(missing)
 
 
+def outside_file(path, name):
+    size, expected, without = OUTSIDE[name]
+    if not path.parent.is_dir():
+        print(f"no {path}: {without}")
+        return None
+    data = path.read_bytes() if path.is_file() else b""
+    if len(data) != size or hashlib.sha256(data).hexdigest() != expected:
+        fail(f"{path} is not there or not the pinned one ({size} bytes, SHA-256 {expected[:12]}...)")
+    return data
+
+
 def write_file_list(tree):
     tree = Path(tree)
+    for name in OUTSIDE:
+        outside_file(tree / name, name)
     check_pinned_streamline(tree)
     check_required(tree)
     check_qol(tree)

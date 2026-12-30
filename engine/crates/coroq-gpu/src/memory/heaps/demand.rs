@@ -30,7 +30,7 @@ fn on() -> bool {
     })
 }
 
-fn switch_on(value: Option<&str>) -> bool {
+pub(super) fn switch_on(value: Option<&str>) -> bool {
     value.is_none_or(|v| v.trim() != "0")
 }
 
@@ -107,15 +107,17 @@ fn small_uploads() -> bool {
     })
 }
 
+pub(super) const IN_PLAY_SWITCH: &str = "COROQ_UPLOAD_HEAPS_SMALL_IN_PLAY";
+
 pub(super) fn small_in_play() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
-        let on = std::env::var("COROQ_UPLOAD_HEAPS_SMALL_IN_PLAY").is_ok_and(|v| v.trim() == "1");
+        let on = switch_on(std::env::var(IN_PLAY_SWITCH).ok().as_deref());
         tracing::info!(
             on,
             heap_mb = MOST >> 20,
-            "upload heaps in the PC's memory: one made ahead once the world is drawn is {} \
-             (COROQ_UPLOAD_HEAPS_SMALL_IN_PLAY: 1 small, 0 or unset as large as one made while it loads)",
+            "upload heaps: one made ahead once the world is drawn is {} \
+             ({IN_PLAY_SWITCH}: small unless 0, then as large as one made while it loads)",
             if on { "small" } else { "large" }
         );
         on
@@ -123,7 +125,12 @@ pub(super) fn small_in_play() -> bool {
 }
 
 pub(super) fn uploads_small(kind: Kind) -> bool {
-    kind == Kind::Upload && !kind.in_card_upload() && small_uploads()
+    kind == Kind::Upload
+        && if kind.in_card_upload() {
+            super::idle_uploads::on() && small_in_play() && crate::diag::capture::world_drawn_for().is_some()
+        } else {
+            small_uploads()
+        }
 }
 
 fn spares_for(on: bool, tiles: bool) -> usize {
@@ -256,7 +263,7 @@ mod tests {
         let heaps: Vec<usize> = (0..6).map(|h| pool.install(h, 8 * MB, 8 * MB)).collect();
         let released = heaps.iter().filter(|&&h| pool.put_keeping(h, 0, 8 * MB, || 0, keep).is_some()).count();
         assert_eq!((released, pool.held()), (2, (4, 32 * MB, 4, 32 * MB)));
-        assert_eq!(pool.idle_spares_past(10_000, 10_000, 0).len(), 4, "a short PC takes them back once idle");
+        assert_eq!(pool.idle_spares_past(10_000, 10_000, crate::memory::heaps::pool::Keep::NONE).len(), 4, "a short PC takes them back once idle");
     }
 
     #[test]

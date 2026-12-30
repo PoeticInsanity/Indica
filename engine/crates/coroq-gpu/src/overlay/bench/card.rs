@@ -59,7 +59,7 @@ pub(super) fn shows(look: &Look) -> bool {
 
 fn lay_out(out: &mut DrawList, font: &Font, look: &Look, size: [u32; 2]) {
     let place = Place::of(super::super::BENCH_PLACE.load(Ordering::Relaxed));
-    benchmark::card(out, font, look, size, place);
+    benchmark::card(out, font, look, size, place, super::super::FLOW_SHOWN.load(Ordering::Relaxed));
 }
 
 pub(super) fn prepare(from: &mut LaidFrom, layout: &mut DrawList, look: Option<&Arc<Look>>) {

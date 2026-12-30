@@ -84,8 +84,11 @@ internal static class DiagnosticSystem {
         foreach (var monitor in Screen.AllScreens)
             s.AppendLine("Monitor: " + monitor.Bounds.Width + "x" + monitor.Bounds.Height + (monitor.Primary ? " (primary)" : ""));
         int game = 0;
-        foreach (var g in (p.library ?? new List<GameEntry>()).Take(GamesMost))
-            s.AppendLine(ProductNames.KeysTool + ", game " + (++game).ToString(CultureInfo.InvariantCulture) + ": " + TrueKeys.Report(g.path));
+        foreach (var g in (p.library ?? new List<GameEntry>()).Take(GamesMost)) {
+            string nth = ", game " + (++game).ToString(CultureInfo.InvariantCulture) + ": ";
+            s.AppendLine(ProductNames.KeysTool + nth + TrueKeys.Report(g.path));
+            if (g.driverWork != null) s.AppendLine("Shaders" + nth + g.driverWork.Report);
+        }
         EnvironmentReport(s,p,h,locale,dark,privacy);
         Space(s,"Cache",p.ActiveCache); Space(s,"Data",p.ActiveData);
         return s.ToString();

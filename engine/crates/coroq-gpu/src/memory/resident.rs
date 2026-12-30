@@ -6,6 +6,7 @@ use std::time::Instant;
 
 use super::card_budget::physical;
 
+mod by_class;
 mod kernel;
 
 const OUT_LEAST: u64 = 128 << 20;
@@ -50,6 +51,10 @@ pub(crate) fn moved_out() -> u64 {
     MOVED.load(Relaxed).saturating_sub(crate::textures::resource::cold::resting())
 }
 
+pub(crate) fn shown_out() -> u64 {
+    by_class::shown().unwrap_or_else(moved_out)
+}
+
 pub(crate) fn others() -> Option<u64> {
     OTHERS.known()
 }
@@ -63,6 +68,10 @@ pub(crate) fn missing_now() -> Option<u64> {
     Some(kernel::moved(ours, &kernel::read_if_open()?))
 }
 
+fn counted_too() -> bool {
+    physical::counters() == physical::Counters::Written && super::card_budget::pressure::by_count()
+}
+
 pub(crate) fn line() {
     let Some(host) = crate::host::host() else { return };
     let Some([own, shared]) = host.video_memory_groups() else { return };
@@ -70,7 +79,7 @@ pub(crate) fn line() {
     let (budget, ours, pc) = (own[0] as i64, own[1] as i64, shared[1] as i64);
     let card = crate::memory::ballast::card_memory();
     let start = Instant::now();
-    let by_kernel = if card.is_some() || physical::by_counters() { kernel::read() } else { None };
+    let by_kernel = if card.is_some() || physical::by_counters() || counted_too() { kernel::read() } else { None };
     let took = start.elapsed().as_secs_f64() * 1e3;
     if physical::by_counters() {
         OTHERS.told(by_kernel.as_ref());
@@ -85,7 +94,7 @@ pub(crate) fn line() {
             mb(budget),
             mb(pc),
             if by_kernel.is_some() { kernel_text(by_kernel, ours) } else { "; what lies on the card not known (no NVML)".to_owned() },
-            if missing >= OUT_LEAST { ": MOVED OUT, frames may be slow" } else { "" },
+            out_text(missing),
             read_text(by_kernel, took)
         );
         written(ours);
@@ -113,10 +122,14 @@ pub(crate) fn line() {
         mb(first),
         mb(guessed),
         kernel_text(by_kernel, ours),
-        if missing as u64 >= OUT_LEAST { ": MOVED OUT, frames may be slow" } else { "" },
+        out_text(missing as u64),
         ngx(),
         read_text(by_kernel, took)
     );
+}
+
+fn out_text(missing: u64) -> String {
+    if missing >= OUT_LEAST { format!(": MOVED OUT, frames may be slow{}", by_class::text()) } else { String::new() }
 }
 
 fn written(ours: i64) {

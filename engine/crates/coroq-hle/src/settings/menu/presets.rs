@@ -11,7 +11,7 @@ use coroq_gpu::presentation::framegen::offer::Tier;
 use coroq_gpu::presentation::upscale::dlss;
 use serde_json::{Map, Value, json};
 
-use super::super::{Pick, State, advised, editor, graphics, graphics_live};
+use super::super::{Pick, State, advised, editor, graphics, graphics_live, moved};
 use super::model::sizes::output_of;
 use super::model::{self, Item, card, choices, tell, tr};
 use super::pick::{self, put_field};
@@ -21,12 +21,14 @@ type Fields = graphics_live::Flat<Value>;
 
 const LEFT: [&str; 9] =
     ["format", "version", "updated_by", "updated_at", "language", "console_request", "recommended", "preset", "custom"];
-const ELSEWHERE: [&str; 15] = [
+const ELSEWHERE: [&str; 17] = [
     "vram_limit_mb",
     "skip_intro",
     "display.monitor",
     "display.monitor_id",
+    "display.color_filter",
     "display.hdr",
+    "display.hdr_look",
     "display.hdr_peak",
     "display.hdr_paper_white",
     "display.hdr_black",
@@ -83,7 +85,7 @@ fn machine(s: &State, now: &Fields) -> Machine {
         gib: whole_gib(mib),
         screen,
         lines: output_of(now, screen, series_s).pixels[1],
-        generates: model::option(s, "frame_generation").is_some_and(|i| model::reason(s, Item::Setting(i)).is_none()),
+        generates: model::option(s, "frame_generation").is_some_and(|i| model::fixed(s, Item::Setting(i)).is_none()),
         traces: !matches!(standing(), Standing::BelowTier11(_)),
         xess: dlss::not_offered(3).is_none(),
         console: if series_s { "series-s" } else { "series-x" },
@@ -303,7 +305,7 @@ fn at_rest(path: &str) -> Value {
 
 fn counted(path: &str) -> bool {
     let key = &contract()["keys"][path];
-    key["effect"].as_str() != Some("kept") && key.get("companion").is_none()
+    key["effect"].as_str() != Some("kept") && key.get("companion").is_none() && !graphics_live::RETIRED.contains(&path)
 }
 
 fn upscaling(fields: &Fields, pc: &Machine) -> bool {
@@ -626,16 +628,22 @@ pub(super) fn folder_of(graphics: &Path) -> Option<PathBuf> {
     Some(games.and_then(Path::parent).unwrap_or(beside).join("presets"))
 }
 
+fn without_kept_back(mut settings: Fields) -> Fields {
+    settings.retain(|path, _| !model::kept_back(path));
+    settings
+}
+
 fn read_own(folder: &Path) -> Vec<Own> {
     let files = std::fs::read_dir(folder).into_iter().flatten().flatten().map(|entry| entry.path());
     let mut found: Vec<Own> = files
         .filter(|path| path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("json")))
         .filter(|path| path.metadata().is_ok_and(|data| data.is_file() && data.len() <= MOST_BYTES))
         .filter_map(|path| {
-            let file: Value = serde_json::from_str(std::fs::read_to_string(path).ok()?.trim_start_matches('\u{feff}')).ok()?;
+            let mut file: Value = serde_json::from_str(std::fs::read_to_string(path).ok()?.trim_start_matches('\u{feff}')).ok()?;
+            moved::preset_into_place(file.get_mut("settings")?.as_object_mut()?);
             let name = file["name"].as_str().map(str::trim).filter(|name| !name.is_empty())?;
-            (file["format"].as_str() == Some(FORMAT) && file["settings"].is_object())
-                .then(|| Own { name: name.to_owned(), settings: flat(&file["settings"]) })
+            (file["format"].as_str() == Some(FORMAT))
+                .then(|| Own { name: name.to_owned(), settings: without_kept_back(flat(&file["settings"])) })
         })
         .collect();
     found.sort_by_key(|own| own.name.to_lowercase());
@@ -867,7 +875,7 @@ pub(super) fn save(s: &mut State) -> bool {
         theirs || folder.join(format!("{}.json", stem_of(name))).exists()
     };
     let name = free_name(&picture(&now, &pc).join(", "), taken);
-    let kept = held(scope(std::iter::empty(), true), &now);
+    let kept = without_kept_back(held(scope(std::iter::empty(), true), &now));
     let file = json!({
         "format": FORMAT,
         "version": 1,
@@ -1033,7 +1041,7 @@ mod tests {
             "texture_detail": 2, "draw_distance": 200, "crowd_density": 50, "traffic_density": 50,
             "dlss_rr": false, "rr_reflections": "off", "rt_tuning": "off", "rr_raw_shadows": "off", "full_reflections": "off",
             "anisotropic_filtering": "auto", "display": { "mode": "windowed", "width": 3840, "height": 2160 },
-            "title_settings": { "water_quality": "low", "motion_blur": "on" }
+            "title_settings": { "water_simulation_quality": "low", "motion_blur": "on" }
         }));
         let after = picked("ps5pronative", &now, &machine);
         for (key, value) in [
@@ -1045,14 +1053,14 @@ mod tests {
             ("title_settings.frame_rate", json!("60")), ("title_settings.resolution", json!("2560x1440")),
             ("title_settings.global_illumination_quality", json!("high")), ("title_settings.bvh_quality", json!("ultra")),
             ("title_settings.rt_lod_light_shadows", json!("on")), ("title_settings.rt_dynamic_shadows", json!("on")),
-            ("title_settings.reflection_quality", json!("high")), ("title_settings.mirror_quality", json!("high")),
+            ("title_settings.reflection_rays", json!("high")), ("title_settings.mirror_quality", json!("high")),
             ("title_settings.shadow_alpha_shadow_quality", json!("high")), ("title_settings.directional_shadow_quality", json!("high")),
             ("title_settings.local_shadow_quality", json!("high")), ("title_settings.shadow_soft_shadows", json!("high")),
-            ("title_settings.directional_screen_space_shadow_quality", json!("2")),
+            ("title_settings.sun_screen_shadows", json!("high")),
             ("title_settings.motion_blur_scale", json!("1.5")),
             ("title_settings.texture_streaming_quality", json!("high")),
-            ("title_settings.ped_max_texture_quality", json!("ultra")), ("title_settings.ped_prop_max_texture_quality", json!("ultra")),
-            ("title_settings.weapon_max_texture_quality", json!("high")), ("title_settings.max_tex_upgrades_per_frame", json!("20")),
+            ("title_settings.people_texture_quality", json!("ultra")), ("title_settings.ped_prop_max_texture_quality", json!("ultra")),
+            ("title_settings.weapon_texture_quality", json!("medium")), ("title_settings.max_tex_upgrades_per_frame", json!("20")),
         ] {
             let got = after.get(key).unwrap_or_else(|| panic!("PS5 Pro leaves out {key}"));
             if let Some(number) = value.as_f64() {
@@ -1061,7 +1069,7 @@ mod tests {
                 assert_eq!(got, &value, "PS5 Pro: {key}");
             }
         }
-        for key in ["dlss_rr", "rr_reflections", "rt_tuning", "rr_raw_shadows", "full_reflections", "anisotropic_filtering", "title_settings.water_quality"] {
+        for key in ["dlss_rr", "rr_reflections", "rt_tuning", "rr_raw_shadows", "full_reflections", "anisotropic_filtering", "title_settings.water_simulation_quality"] {
             assert_eq!(after.get(key), None, "PS5 Pro restores {key} to its default");
         }
         assert_eq!(after.get("display.mode"), Some(&json!("windowed")), "PS5 Pro has no display override");
@@ -1120,7 +1128,7 @@ mod tests {
             "upscaler": "fsr", "dlss_mode": "dlaa", "render_scale": 80, "frame_generation": "off", "reflex": "off",
             "ray_tracing_mode": "off", "texture_detail": 2, "draw_distance": 200, "crowd_density": 50, "traffic_density": 50,
             "anisotropic_filtering": "auto", "dlss_rr": false, "full_reflections": "off",
-            "title_settings": { "directional_shadow_quality": "ultra", "reflection_quality": "low" },
+            "title_settings": { "directional_shadow_quality": "ultra", "reflection_rays": "low" },
         }));
         let after = picked("quality", &now, &pc);
         for (key, value) in [
@@ -1132,25 +1140,26 @@ mod tests {
             ("texture_detail", json!(0)), ("draw_distance", json!(100)), ("crowd_density", json!(100)), ("traffic_density", json!(100)),
             ("display.mode", json!("borderless")), ("display.width", json!(2560)), ("display.height", json!(1440)),
             ("title_settings.async_compute_enabled", json!("on")), ("title_settings.bvh_quality", json!("high")),
-            ("title_settings.desired_fps", json!("60")), ("title_settings.directional_shadow_quality", json!("high")),
+            ("title_settings.desired_fps", json!("60")), ("title_settings.directional_shadow_quality", json!("ultra")),
             ("title_settings.frame_rate", json!("60")), ("title_settings.global_illumination_quality", json!("ultra")),
-            ("title_settings.graphics_quality_preset", json!("3")), ("title_settings.grass_lod", json!("4")),
+            ("title_settings.graphics_quality_preset", json!("3")), ("title_settings.grass_distance", json!("100%")),
             ("title_settings.hair_gpu_memory_budget", json!("ultra")), ("title_settings.lighting_quality", json!("medium")),
-            ("title_settings.local_shadow_quality", json!("medium")), ("title_settings.map_msaa", json!("on")),
-            ("title_settings.ped_max_texture_quality", json!("ultra")), ("title_settings.ped_prop_max_texture_quality", json!("ultra")),
-            ("title_settings.pom_quality", json!("ultra")), ("title_settings.reflection_quality", json!("medium")),
+            ("title_settings.local_shadow_quality", json!("ultra")), ("title_settings.map_msaa", json!("on")),
+            ("title_settings.people_texture_quality", json!("ultra")), ("title_settings.ped_prop_max_texture_quality", json!("ultra")),
+            ("title_settings.surface_relief", json!("medium")), ("title_settings.reflection_rays", json!("medium")),
             ("title_settings.resolution", json!("2560x1440")), ("title_settings.rt_directional_shadows", json!("medium")),
             ("title_settings.rt_dynamic_shadows", json!("on")), ("title_settings.rt_local_shadows", json!("medium")),
             ("title_settings.rt_lod_light_shadows", json!("on")), ("title_settings.shadow_alpha_shadow_quality", json!("high")),
-            ("title_settings.shadow_long_shadows", json!("on")), ("title_settings.shadow_soft_shadows", json!("medium")),
-            ("title_settings.sharpen_intensity", json!("2")), ("title_settings.ssro_sample_count", json!("8")),
-            ("title_settings.subsurface_scatter_quality", json!("high")), ("title_settings.texture_quality", json!("ultra")),
+            ("title_settings.long_shadows", json!("off")), ("title_settings.shadow_soft_shadows", json!("medium")),
+            ("title_settings.sharpen_intensity", json!("2")), ("title_settings.screen_occlusion", json!("high")),
+            ("title_settings.skin_scattering", json!("high")), ("title_settings.texture_quality", json!("ultra")),
             ("title_settings.texture_streaming_quality", json!("medium")), ("title_settings.timecycle_quality", json!("high")),
-            ("title_settings.transfer_queues_enabled", json!("on")), ("title_settings.vehicle_max_texture_quality", json!("high")),
-            ("title_settings.volumetrics_lighting_quality", json!("ultra")), ("title_settings.volumetrics_quality", json!("ultra")),
+            ("title_settings.transfer_queues", json!("on")), ("title_settings.vehicle_texture_quality", json!("ultra")),
+            ("title_settings.volumetrics_lighting_quality", json!("ultra")), ("title_settings.volumetrics_raymarch_quality", json!("ultra")),
             ("title_settings.volumetrics_raymarch_resolution_unclamped", json!("on")),
-            ("title_settings.water_lighting_quality", json!("medium")), ("title_settings.water_quality", json!("ultra")),
-            ("title_settings.water_reflection_ssr", json!("on")),
+            ("title_settings.water_lighting", json!("medium")), ("title_settings.water_simulation_quality", json!("ultra")),
+            ("title_settings.water_surface_wave_sim_quality", json!("ultra")), ("title_settings.water_tessellation_quality", json!("ultra")),
+            ("title_settings.water_screen_reflections", json!("on")),
         ] {
             let got = after.get(key).unwrap_or_else(|| panic!("Ultra leaves out {key}"));
             if let Some(number) = value.as_f64() {
@@ -1182,12 +1191,12 @@ mod tests {
             ("display.width", json!(5120)), ("display.height", json!(1440)),
             ("title_settings.frame_rate", json!("60")), ("title_settings.resolution", json!("2560x1440")),
             ("title_settings.global_illumination_quality", json!("high")), ("title_settings.bvh_quality", json!("ultra")),
-            ("title_settings.reflection_quality", json!("high")), ("title_settings.mirror_quality", json!("high")),
+            ("title_settings.reflection_rays", json!("high")), ("title_settings.mirror_quality", json!("high")),
             ("title_settings.shadow_alpha_shadow_quality", json!("high")), ("title_settings.directional_shadow_quality", json!("high")),
             ("title_settings.local_shadow_quality", json!("high")), ("title_settings.shadow_soft_shadows", json!("high")),
-            ("title_settings.directional_screen_space_shadow_quality", json!("2")), ("title_settings.motion_blur_scale", json!("1.5")),
-            ("title_settings.texture_streaming_quality", json!("high")), ("title_settings.ped_max_texture_quality", json!("ultra")),
-            ("title_settings.ped_prop_max_texture_quality", json!("ultra")), ("title_settings.weapon_max_texture_quality", json!("high")),
+            ("title_settings.sun_screen_shadows", json!("high")), ("title_settings.motion_blur_scale", json!("1.5")),
+            ("title_settings.texture_streaming_quality", json!("high")), ("title_settings.people_texture_quality", json!("ultra")),
+            ("title_settings.ped_prop_max_texture_quality", json!("ultra")), ("title_settings.weapon_texture_quality", json!("medium")),
             ("title_settings.max_tex_upgrades_per_frame", json!("20")),
         ] {
             let got = wide.get(key).unwrap_or_else(|| panic!("Ultrawide leaves out {key}"));
@@ -1210,7 +1219,7 @@ mod tests {
         let now = fields(json!({
             "upscaler": "fsr", "dlss_mode": "dlaa", "render_scale": 80, "frame_generation": "off", "reflex": "off",
             "ray_tracing_mode": "off", "texture_detail": 2, "draw_distance": 200, "crowd_density": 50, "traffic_density": 50,
-            "title_settings": { "directional_shadow_quality": "ultra", "reflection_quality": "low", "water_quality": "low" },
+            "title_settings": { "directional_shadow_quality": "ultra", "reflection_rays": "low", "water_simulation_quality": "low" },
         }));
         let after = picked("ultrawidemax", &now, &pc);
         let ultra = picked("quality", &now, &pc);
@@ -1224,25 +1233,26 @@ mod tests {
             ("display.mode", json!("borderless")), ("display.shape", json!("32:9")), ("display.wide_ui", json!("edges")),
             ("display.width", json!(5120)), ("display.height", json!(1440)),
             ("title_settings.async_compute_enabled", json!("on")), ("title_settings.bvh_quality", json!("high")),
-            ("title_settings.desired_fps", json!("60")), ("title_settings.directional_shadow_quality", json!("high")),
+            ("title_settings.desired_fps", json!("60")), ("title_settings.directional_shadow_quality", json!("ultra")),
             ("title_settings.frame_rate", json!("60")), ("title_settings.global_illumination_quality", json!("ultra")),
-            ("title_settings.graphics_quality_preset", json!("3")), ("title_settings.grass_lod", json!("4")),
+            ("title_settings.graphics_quality_preset", json!("3")), ("title_settings.grass_distance", json!("100%")),
             ("title_settings.hair_gpu_memory_budget", json!("ultra")), ("title_settings.lighting_quality", json!("medium")),
-            ("title_settings.local_shadow_quality", json!("medium")), ("title_settings.map_msaa", json!("on")),
-            ("title_settings.ped_max_texture_quality", json!("ultra")), ("title_settings.ped_prop_max_texture_quality", json!("ultra")),
-            ("title_settings.pom_quality", json!("ultra")), ("title_settings.reflection_quality", json!("medium")),
+            ("title_settings.local_shadow_quality", json!("ultra")), ("title_settings.map_msaa", json!("on")),
+            ("title_settings.people_texture_quality", json!("ultra")), ("title_settings.ped_prop_max_texture_quality", json!("ultra")),
+            ("title_settings.surface_relief", json!("medium")), ("title_settings.reflection_rays", json!("medium")),
             ("title_settings.resolution", json!("2560x1440")), ("title_settings.rt_directional_shadows", json!("medium")),
             ("title_settings.rt_dynamic_shadows", json!("on")), ("title_settings.rt_local_shadows", json!("medium")),
             ("title_settings.rt_lod_light_shadows", json!("on")), ("title_settings.shadow_alpha_shadow_quality", json!("high")),
-            ("title_settings.shadow_long_shadows", json!("on")), ("title_settings.shadow_soft_shadows", json!("medium")),
-            ("title_settings.sharpen_intensity", json!("2")), ("title_settings.ssro_sample_count", json!("8")),
-            ("title_settings.subsurface_scatter_quality", json!("high")), ("title_settings.texture_quality", json!("ultra")),
+            ("title_settings.long_shadows", json!("off")), ("title_settings.shadow_soft_shadows", json!("medium")),
+            ("title_settings.sharpen_intensity", json!("2")), ("title_settings.screen_occlusion", json!("high")),
+            ("title_settings.skin_scattering", json!("high")), ("title_settings.texture_quality", json!("ultra")),
             ("title_settings.texture_streaming_quality", json!("medium")), ("title_settings.timecycle_quality", json!("high")),
-            ("title_settings.transfer_queues_enabled", json!("on")), ("title_settings.vehicle_max_texture_quality", json!("high")),
-            ("title_settings.volumetrics_lighting_quality", json!("ultra")), ("title_settings.volumetrics_quality", json!("ultra")),
+            ("title_settings.transfer_queues", json!("on")), ("title_settings.vehicle_texture_quality", json!("ultra")),
+            ("title_settings.volumetrics_lighting_quality", json!("ultra")), ("title_settings.volumetrics_raymarch_quality", json!("ultra")),
             ("title_settings.volumetrics_raymarch_resolution_unclamped", json!("on")),
-            ("title_settings.water_lighting_quality", json!("medium")), ("title_settings.water_quality", json!("ultra")),
-            ("title_settings.water_reflection_ssr", json!("on")),
+            ("title_settings.water_lighting", json!("medium")), ("title_settings.water_simulation_quality", json!("ultra")),
+            ("title_settings.water_surface_wave_sim_quality", json!("ultra")), ("title_settings.water_tessellation_quality", json!("ultra")),
+            ("title_settings.water_screen_reflections", json!("on")),
         ] {
             let got = after.get(key).unwrap_or_else(|| panic!("Ultrawide Max leaves out {key}"));
             if let Some(number) = value.as_f64() {
@@ -1301,6 +1311,49 @@ mod tests {
     }
 
     #[test]
+    fn quality_writes_the_classic_curated_profile_even_on_a_small_card() {
+        let pc = pc(Tier::Rtx40, 8., 1440);
+        let now = fields(json!({
+            "upscaler": "dlss",
+            "dlss_mode": "dlaa",
+            "texture_detail": 0,
+            "draw_distance": 200,
+            "title_settings": { "directional_shadow_quality": "ultra", "bvh_quality": "low" },
+        }));
+        let after = picked("quality", &now, &pc);
+        assert_eq!(after.get("upscaler"), Some(&json!("dlss")));
+        assert_eq!(after.get("dlss_mode"), Some(&json!("quality")));
+        assert_eq!(after.get("texture_detail"), Some(&json!(0)));
+        assert_eq!(after.get("draw_distance"), Some(&json!(100)));
+        assert_eq!(after.get("title_settings.directional_shadow_quality"), Some(&json!("ultra")));
+        assert_eq!(after.get("title_settings.bvh_quality"), Some(&json!("high")));
+    }
+
+    #[test]
+    fn quality_gives_every_card_the_curated_full_textures() {
+        let textures = |gib: f64, now: Value| picked("quality", &fields(now), &pc(Tier::Rtx40, gib, 1080)).get("texture_detail").cloned();
+        for gib in [6., 8., 16.] {
+            assert_eq!(textures(gib, json!({})), Some(json!(0)), "{gib} GB");
+            assert_eq!(textures(gib, json!({ "texture_detail": 2 })), Some(json!(0)), "{gib} GB");
+        }
+    }
+
+    #[test]
+    fn classic_presets_keep_their_curated_values_on_every_card() {
+        for card in super::super::cards::that_start() {
+            let pc = Machine { name: card.name.clone(), traces: card.rays, ..pc(card.tier, card.gib, 1440) };
+            let balanced = picked("balanced", &Fields::new(), &pc);
+            assert_eq!(balanced.get("upscaler"), Some(&json!("off")), "{}", card.word);
+            assert_eq!(balanced.get("texture_detail"), Some(&json!(0)), "{}", card.word);
+            assert_eq!(balanced.get("ray_tracing_mode"), card.rays.then(|| json!("dxr")).as_ref(), "{}", card.word);
+            let quality = picked("quality", &Fields::new(), &pc);
+            assert_eq!(quality.get("upscaler"), Some(&json!("dlss")), "{}", card.word);
+            assert_eq!(quality.get("dlss_mode"), Some(&json!("quality")), "{}", card.word);
+            assert_eq!(quality.get("texture_detail"), Some(&json!(0)), "{}", card.word);
+        }
+    }
+
+    #[test]
     fn the_memory_a_card_reports_counts_as_the_gigabytes_it_is_sold_with() {
         let sold = [(0, 0.), (128, 1.), (421, 1.), (6052, 6.), (7957, 8.), (8151, 8.), (10077, 10.), (12118, 12.), (12242, 12.), (16303, 16.), (32607, 32.)];
         for (mib, gib) in sold {
@@ -1319,7 +1372,7 @@ mod tests {
         let mut now = picked("quality", &Fields::new(), &here);
         now.remove(RECORD);
         assert_eq!(in_use_of(&now, &here, &[]), InUse { from: Name::Built("quality"), changed: 0 });
-        now.insert("title_settings.reflection_quality".into(), json!("low"));
+        now.insert("title_settings.reflection_rays".into(), json!("low"));
         assert_eq!(in_use_of(&now, &here, &[]), InUse { from: Name::Built("quality"), changed: 1 });
 
         let stale = fields(json!({
@@ -1365,10 +1418,8 @@ mod tests {
         for card in super::super::cards::that_start() {
             let pc = Machine { name: card.name.clone(), traces: card.rays, ..pc(card.tier, card.gib, 1440) };
             let after = picked("fps", &Fields::new(), &pc);
-            let small = card.gib < 7.;
-            let mode = if small { card.rays.then(|| json!("dxr")) } else { Some(json!("off")) };
-            assert_eq!(after.get("ray_tracing_mode"), mode.as_ref(), "{}", card.word);
-            let said = if card.rays && !small { "preset.fps.line" } else { "preset.fps.line.plain" };
+            assert_eq!(after.get("ray_tracing_mode"), Some(&json!("off")), "{}", card.word);
+            let said = if card.rays { "preset.fps.line" } else { "preset.fps.line.plain" };
             let scaling = described(&after, &pc);
             assert!(scaling.ends_with(&tr("choice.performance")), "{}: {scaling}", card.word);
             let line = line(built("fps"), &Fields::new(), &pc);
@@ -1421,13 +1472,13 @@ mod tests {
         let pc = pc(Tier::Rtx40, 16., 1440);
         let mut now = fields(json!({ "title_settings": { "gamma": "20" } }));
         now = picked("ps5pro", &now, &pc);
-        assert_eq!(now.get("title_settings.reflection_quality"), Some(&json!("high")));
+        assert_eq!(now.get("title_settings.reflection_rays"), Some(&json!("high")));
         assert_eq!(now.get("display.shape"), Some(&json!("32:9")));
         assert_eq!(now.get("dlss_rr"), Some(&json!(true)));
-        now.insert("title_settings.water_quality".into(), json!("ultra"));
+        now.insert("title_settings.water_simulation_quality".into(), json!("ultra"));
         let balanced = picked("balanced", &now, &pc);
-        assert_eq!(balanced.get("title_settings.reflection_quality"), None);
-        assert_eq!(balanced.get("title_settings.water_quality"), None, "Series S resets the player's other preset rows to the game's own values");
+        assert_eq!(balanced.get("title_settings.reflection_rays"), None);
+        assert_eq!(balanced.get("title_settings.water_simulation_quality"), None, "Series S resets the player's other preset rows to the game's own values");
         assert_eq!(balanced.get("title_settings.gamma"), Some(&json!("20")), "brightness is not a preset row and stays");
         assert_eq!(balanced.get("frame_generation"), Some(&json!("off")));
         assert_eq!(balanced.get("upscaler"), Some(&json!("off")));
@@ -1438,7 +1489,7 @@ mod tests {
         assert_eq!(balanced.get("dlss_rr"), None);
         let own = Own { name: "Mine".into(), settings: fields(json!({ "upscaler": "off" })) };
         let left = overlaid(&now, &written_own(&own));
-        assert_eq!((left.get("title_settings.water_quality"), left.get("draw_distance")), (None, None));
+        assert_eq!((left.get("title_settings.water_simulation_quality"), left.get("draw_distance")), (None, None));
         assert_eq!(left.get("upscaler"), Some(&json!("off")));
     }
 
@@ -1506,6 +1557,22 @@ mod tests {
     }
 
     #[test]
+    fn a_row_kept_back_does_not_come_with_a_preset() {
+        let folder = std::env::temp_dir().join(format!("coroq-presets-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let file = json!({ "format": FORMAT, "name": "Theirs", "settings": { "upscaler": "dlss", "middle_image": "on" } });
+        std::fs::write(folder.join("Theirs.json"), file.to_string()).unwrap();
+        let keys = |shown: bool| {
+            model::KEPT_BACK.set(Some(if shown { &[] } else { &["middle_image"] }));
+            read_own(&folder).into_iter().flat_map(|own| own.settings.into_keys()).collect::<Vec<_>>()
+        };
+        let (shown, hidden) = (keys(true), keys(false));
+        model::KEPT_BACK.set(None);
+        std::fs::remove_dir_all(&folder).unwrap();
+        assert_eq!((shown, hidden), (vec!["middle_image".to_owned(), "upscaler".to_owned()], vec!["upscaler".to_owned()]));
+    }
+
+    #[test]
     fn a_preset_saved_without_an_upscaler_says_that_it_is_off() {
         let kept = held(scope(std::iter::empty(), true), &fields(json!({ "dlss_mode": "quality" })));
         assert_eq!((kept.get("upscaler"), kept.get("reflex")), (Some(&json!("off")), Some(&json!("off"))));
@@ -1553,7 +1620,7 @@ mod tests {
         let start = picked("quality", &Fields::new(), &pc);
         let changed = |change: Value| in_use_of(&overlaid(&start, &fields(change)), &pc, &[]).changed;
         assert_eq!(changed(json!({ "upscaler": "fsr" })), 1);
-        assert_eq!(changed(json!({ "upscaler": "fsr", "title_settings": { "water_quality": "high" } })), 2);
+        assert_eq!(changed(json!({ "upscaler": "fsr", "title_settings": { "water_simulation_quality": "high" } })), 2);
         assert_eq!(changed(json!({ "frame_generation": "4x", "frame_generation_multiplier": 4 })), 1);
         assert_eq!(changed(json!({ "dlss_mode": "quality" })), 0);
         assert_eq!(changed(json!({ "frame_rate_cap": 60 })), 1);

@@ -86,7 +86,7 @@
   "agentsFamilyBench": "Запускать бенчмарки",
   "agentsFamilyGame": "Запускать и останавливать игру",
   "agentsFamilySaves": "Копировать и восстанавливать сохранения",
-  "agentsFamilyMods": "Включать и выключать моды",
+  "agentsFamilyMods": "Устанавливать, включать и выключать моды",
   "agentsInstall": "Подключить",
   "agentsRemove": "Отключить",
   "agentsCopyConfig": "Копировать",
@@ -100,5 +100,12 @@
   "agentsRemoveAskBody": "Indica уберёт свою запись из {0}. Рядом сохранится копия файла.",
   "agentsInstalledToast": "{0}: подключено. Перезапустите, чтобы увидеть Indica.",
   "agentsRemovedToast": "{0}: отключено",
-  "agentsClientFailed": "{0}: без изменений. {1}"
+  "agentsClientFailed": "{0}: без изменений. {1}",
+  "agentConsentModAdd": "ИИ-агент просит установить мод",
+  "agentConsentModAddCli": "Команда просит установить мод",
+  "agentConsentModCopy": "Мод: {0}, из {1}. Indica скопирует его в свою папку модов и включит со следующего запуска.",
+  "agentConsentModPlugin": "Мод: {0}, из {1}. Indica скопирует его в папку программы {2}, которая загрузит его со следующего запуска.",
+  "agentConsentModPluginOff": "Мод: {0}, из {1}. Indica скопирует его в папку программы {2}. Программа {2} выключена: включите её, чтобы этот мод загружался.",
+  "agentConsentModFolder": "Папка: {0}. Файлов: {1}. Indica скопирует её в свою папку модов и включит {2} со следующего запуска.",
+  "agentConsentModUse": "Мод: {0}. Indica будет использовать его там, где он лежит, в {1}, со следующего запуска."
 }

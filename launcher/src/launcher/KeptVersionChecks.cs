@@ -346,8 +346,9 @@ internal static class KeptVersionChecks {
     static void Switching(string root) {
         const string suite = "versionSwitch";
         var f = Prepare(root,suite);
-        int lockedBefore = Updater.LockedRetries;
+        int lockedBefore = Updater.LockedRetries, heldBefore = Updater.HeldSeconds;
         try {
+            Updater.HeldSeconds = 1;
             var kept = KeptVersion.Find(f.Install,Newer);
             Need(suite,kept != null && kept.Version == f.Current,"no kept version");
             string record = Path.Combine(kept.Folder,KeptVersion.RecordName), keptText = File.ReadAllText(record);
@@ -380,22 +381,34 @@ internal static class KeptVersionChecks {
             Need(suite,untouched(),"the installation changed by a refusal");
             Console.WriteLine("versionSwitch: a damaged list, another version's list, an altered file and a file outside the list refused, nothing moved");
 
-            foreach (string failing in new[]{"exited","timeout","locked"}) {
+            string installed = Path.Combine(f.Install,"native","coroq-engine.exe"), installedText = File.ReadAllText(installed);
+            foreach (string failing in new[]{"exited","timeout","locked","playing"}) {
                 var plan = VersionSwitch.Plan(f.Store,KeptVersion.Find(f.Install,Newer),Newer);
                 int starts = 0;
                 string outcome;
                 if (failing == "locked") {
                     Updater.LockedRetries = 3;
-                    using (Hold(Path.Combine(f.Install,"native","coroq-engine.exe")))
+                    using (Hold(Path.Combine(f.Install,"added.txt")))
                         outcome = VersionSwitch.Run(f.Store,plan.target,0,folder => { starts++; return f.Run("/c exit 0"); },TimeSpan.FromSeconds(3));
                     Updater.LockedRetries = lockedBefore;
+                } else if (failing == "playing") {
+                    bool same = true, lives;
+                    using (var me = System.Diagnostics.Process.GetCurrentProcess()) File.Copy(me.MainModule.FileName,installed,true);
+                    long size = new FileInfo(installed).Length;
+                    using (var game = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(installed,"--stand-in-engine quit") { UseShellExecute = false, CreateNoWindow = true }))
+                        try {
+                            outcome = VersionSwitch.Run(f.Store,plan.target,0,folder => { starts++; same &= new FileInfo(installed).Length == size; return f.Run("/c exit 0"); },TimeSpan.FromSeconds(3));
+                            lives = !game.HasExited;
+                        } finally { ProcessTree.Kill(game,10000); }
+                    Updater.Retry(installed,() => File.WriteAllText(installed,installedText));
+                    Need(suite,same && lives,"going back while the engine runs: its files " + (same ? "kept" : "changed under it") + ", the engine " + (lives ? "still there" : "ended") + ", " + outcome);
                 } else outcome = VersionSwitch.Run(f.Store,plan.target,0,folder => {
                     starts++;
                     return f.Run(starts == 1 ? (failing == "exited" ? "/c exit 3" : "/c ping -n 30 127.0.0.1 >nul") : "/c exit 0");
                 },TimeSpan.FromSeconds(failing == "timeout" ? 3 : 60));
                 var after = VersionSwitch.Load(f.Store);
-                string reason = failing == "locked" ? @"locked:native\coroq-engine.exe" : failing;
-                Need(suite,outcome == "restored" && after.state == "restored" && after.reason == reason && starts == (failing == "locked" ? 1 : 2),
+                string reason = failing == "locked" ? "locked:added.txt" : failing == "playing" ? @"locked:native\coroq-engine.exe" : failing;
+                Need(suite,outcome == "restored" && after.state == "restored" && after.reason == reason && starts == (failing == "locked" || failing == "playing" ? 1 : 2),
                     failing + ": " + outcome + " " + (after == null ? "?" : after.state + " " + after.reason) + " " + starts);
                 Need(suite,f.Holds(f.New) && !Directory.Exists(f.KeptFolder(Newer)),failing + ": the version left not put back whole");
                 var still = KeptVersion.Find(f.Install,Newer);
@@ -404,7 +417,7 @@ internal static class KeptVersionChecks {
                 Need(suite,said != null && said.state == "restored" && VersionSwitch.Notice(f.Store,Newer) == null,failing + ": not said once");
                 Need(suite,KeptVersion.Left(f.Store,f.Current) == null,failing + ": the version left marked");
             }
-            Console.WriteLine("versionSwitch: an exit, no window in time and a held file each undone, every file back");
+            Console.WriteLine("versionSwitch: an exit, no window in time and a held file each undone, every file back; an engine still running: refused, nothing moved, the engine left alone");
             Need(suite,Updater.LockedRetries == lockedBefore,"the tries of a held file");
             using (var held = new FileStream(Path.Combine(f.Store.Root,VersionSwitch.JournalName),FileMode.Open,FileAccess.Read,FileShare.ReadWrite)) {
                 var letGo = System.Threading.Tasks.Task.Run(delegate { System.Threading.Thread.Sleep(1600); held.Dispose(); });
@@ -478,7 +491,7 @@ internal static class KeptVersionChecks {
             Need(suite,!VersionSwitch.Recover(f.Store,f.Current),"a switch waiting for its window undone by that version");
             Need(suite,VersionSwitch.Recover(f.Store,Newer) && VersionSwitch.Load(f.Store).state == "restored" && f.Holds(f.New),"a switch whose version never opened not undone");
             Console.WriteLine("versionSwitch: back again in one click; a helper gone handled at the next start");
-        } finally { Updater.LockedRetries = lockedBefore; f.Restore(); }
+        } finally { Updater.LockedRetries = lockedBefore; Updater.HeldSeconds = heldBefore; f.Restore(); }
     }
 
     static void Again(string root) {
@@ -553,6 +566,11 @@ internal sealed partial class Shell {
         shell.SwitchTo(shell.keptVersion);
         need(LogicalTexts(shell.toastHost).Contains(shell.T("rollbackBusy")),"going back while a game holds the launcher: nothing says why it waits");
         shell.working = false;
+        shell.toastHost.Children.Clear();
+        EngineRunningProbe = () => true;
+        shell.SwitchTo(shell.keptVersion);
+        EngineRunningProbe = () => false;
+        need(!shell.working && LogicalTexts(shell.toastHost).Contains(shell.T("rollbackBusy")),"going back while an engine this launcher did not start runs: nothing says why it waits");
         var beside = new Kept { Version = previous, Folder = Directory.CreateDirectory(Path.Combine(home,KeptVersion.Prefix + previous)).FullName };
         string record = Path.Combine(beside.Folder,KeptVersion.RecordName);
         File.WriteAllText(record,"{}");
@@ -564,7 +582,7 @@ internal sealed partial class Shell {
             need(shell.keptVersion == beside && LogicalTexts(shell.toastHost).Any(t => t.Contains(KeptVersion.RecordName)),"a list that another program holds: " + String.Join(" | ",LogicalTexts(shell.toastHost)));
             shell.SwitchTo(beside); Pump(() => !shell.working,20000);
             need(shell.keptVersion == null && LogicalTexts(shell.toastHost).Contains(shell.T("rollbackUntrusted",previous)),"a list that says nothing: " + String.Join(" | ",LogicalTexts(shell.toastHost)));
-        } finally { Updater.LockedRetries = tries; Files.RemoveTree(beside.Folder); }
+        } finally { Updater.LockedRetries = tries; EngineRunningProbe = null; Files.RemoveTree(beside.Folder); }
         shell.prefs.library = new List<GameEntry> { new GameEntry { path = @"C:\none\game.exe", title = "Game" } };
         shell.changelog = new ChangelogFile { releases = new List<ChangelogRelease> { ChangelogNote(Product.Version,"A note") } };
         foreach (string seen in new[]{ previous, Product.Version, left }) {

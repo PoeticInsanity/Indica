@@ -16,7 +16,7 @@ pub(crate) fn before() -> bool {
         .get_or_init(|| {
             let dir = coroq_base::logging::title_log_dir()?;
             let when = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
-            let line = format!("unix time {when}, process {}, coroq {}", std::process::id(), "0.3.3");
+            let line = format!("unix time {when}, process {}, coroq {}", std::process::id(), env!("CARGO_PKG_VERSION"));
             let found = replace_mark(dir, &line);
             super::exit_origin::record(super::exit_origin::Event::MarkAttempt(when));
             if let Some(was) = &found {
@@ -64,6 +64,8 @@ pub fn clean_exit() {
     crate::overlay::live::end();
     crate::diag::gpu_markers::file::finish();
     crate::host::ended_well();
+    crate::host::other_screen_ended_well();
+    crate::presentation::upscale::int8::ended_well();
     if BEFORE.get().is_some_and(|left| left.is_some())
         && let Some(dir) = coroq_base::logging::title_log_dir()
     {

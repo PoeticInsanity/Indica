@@ -28,29 +28,16 @@ internal static class PageFileRestore {
         return true;
     }
 
-    const string Command = @"
-$ErrorActionPreference = 'Stop'
-$env:PSModulePath = $PSHOME + '\Modules'
-try {
-    $pc = Get-CimInstance -ClassName Win32_ComputerSystem
-    $files = @(Get-CimInstance -ClassName Win32_PageFileSetting)
-    if ($null -eq $pc.AutomaticManagedPagefile -or $pc.AutomaticManagedPagefile) { exit 2 }
-    foreach ($file in $files) {
-        if ($file.InitialSize -le 0) { exit 2 }
-    }
-    Set-CimInstance -InputObject $pc -Property @{AutomaticManagedPagefile = $true}
-    if ($true -ne (Get-CimInstance -ClassName Win32_ComputerSystem).AutomaticManagedPagefile) { exit 3 }
-    foreach ($file in (Get-CimInstance -ClassName Win32_PageFileSetting)) {
-        if ($file.InitialSize -gt 0) {
-            Set-CimInstance -InputObject $file -Property @{InitialSize = [uint32]0; MaximumSize = [uint32]0}
-        }
-    }
-    foreach ($file in (Get-CimInstance -ClassName Win32_PageFileSetting)) {
-        if ($file.InitialSize -ne 0 -or $file.MaximumSize -ne 0) { exit 3 }
-    }
-    if ($true -ne (Get-CimInstance -ClassName Win32_ComputerSystem).AutomaticManagedPagefile) { exit 3 }
-} catch { exit 1 }
-exit 0";
+    internal const string Command = WindowsPowerShell.Strict + "try { "
+        + "$pc = Get-CimInstance -ClassName Win32_ComputerSystem; $files = @(Get-CimInstance -ClassName Win32_PageFileSetting); "
+        + "if ($null -eq $pc.AutomaticManagedPagefile -or $pc.AutomaticManagedPagefile) { exit 2 }; "
+        + "foreach ($file in $files) { if ($file.InitialSize -le 0) { exit 2 } }; "
+        + "Set-CimInstance -InputObject $pc -Property @{AutomaticManagedPagefile = $true}; "
+        + "if ($true -ne (Get-CimInstance -ClassName Win32_ComputerSystem).AutomaticManagedPagefile) { exit 3 }; "
+        + "foreach ($file in (Get-CimInstance -ClassName Win32_PageFileSetting)) { if ($file.InitialSize -gt 0) { Set-CimInstance -InputObject $file -Property @{InitialSize = [uint32]0; MaximumSize = [uint32]0} } }; "
+        + "foreach ($file in (Get-CimInstance -ClassName Win32_PageFileSetting)) { if ($file.InitialSize -ne 0 -or $file.MaximumSize -ne 0) { exit 3 } }; "
+        + "if ($true -ne (Get-CimInstance -ClassName Win32_ComputerSystem).AutomaticManagedPagefile) { exit 3 } "
+        + "} catch { exit 1 }; exit 0";
 
     internal static PageFileResult Restore(Func<string[]> read,Func<string,string,int> elevate,Func<string[],long?> room) {
         var entries = read();

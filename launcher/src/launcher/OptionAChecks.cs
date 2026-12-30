@@ -9,6 +9,8 @@ using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 
 namespace Coroq {
 internal static class OptionAChecks {
@@ -127,6 +129,7 @@ internal static class OptionAChecks {
         try {
             shell.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
             Pump(400);
+            Need(Shell.OptionANoForeignAutoScan(shell),"Option A launch does not scan for foreign saves, keep hidden state or show an offer");
         } finally {
             try { shell.Close(); } catch (Exception) {}
             Shell.ReopenedCount = 0; Shell.ReopenPage = null; Shell.ReopenQuiet = false;
@@ -142,6 +145,11 @@ internal static class OptionAChecks {
         string decoy = Path.Combine(area,"decoys");
         try {
             SeedDecoys(profile);
+            string foreignRunner = Path.Combine(profile,"Local","OtherRunner"), foreignData = Path.Combine(foreignRunner,"data");
+            SaveChecks.Story(Path.Combine(foreignData,"7952987A","saves","0009000000000001","00000000-0000-0000-0000-00007952987a"),
+                "SARC0000","Foreign runner",12,1,DateTime.UtcNow.AddDays(-2),0.3);
+            Need(ForeignSaves.Candidates(new[]{ Path.Combine(profile,"Local") },new string[0]).Contains(foreignData,Files.Names),
+                "a controlled scan can find the synthetic foreign fixture before Option A disables automatic discovery");
             foreach (string name in Legacy) Put(Path.Combine(decoy,name,"settings"),"{\"schema_version\":2}");
             Put(Path.Combine(decoy,"Coroq-data","7952987A","saves","x","v1","slot"),"save");
             Put(Path.Combine(decoy,"old-indica","settings"),"{\"schema_version\":2}");
@@ -149,8 +157,8 @@ internal static class OptionAChecks {
             Environment.SetEnvironmentVariable("COROQ_PROFILE_DIR",profile);
             string roaming = Path.Combine(profile,"Roaming"), local = Path.Combine(profile,"Local"), home = Path.Combine(roaming,"Indica");
             Directory.CreateDirectory(home);
-            string legacy0 = LegacyPrint(profile), top0 = TopPrint(profile), outside0 = Print(decoy);
-            Func<bool> unchanged = () => LegacyPrint(profile) == legacy0 && TopPrint(profile) == top0 && Print(decoy) == outside0;
+            string legacy0 = LegacyPrint(profile), top0 = TopPrint(profile), outside0 = Print(decoy), foreign0 = Print(foreignRunner);
+            Func<bool> unchanged = () => LegacyPrint(profile) == legacy0 && TopPrint(profile) == top0 && Print(decoy) == outside0 && Print(foreignRunner) == foreign0;
 
             // 1. Fresh Indica folders, no legacy read/move/import.
             var prefs = Preferences.Load(home);
@@ -225,6 +233,11 @@ internal static class OptionAChecks {
             Need(copy != null && File.Exists(copy) && copy.StartsWith(Path.Combine(local,"Indica","saves-copies") + "\\",StringComparison.OrdinalIgnoreCase),"save copy written under %LOCALAPPDATA%\\Indica");
             Need(unchanged(),"save snapshot and copy leave the legacy folders untouched");
 
+            // 5b. Option A: no automatic foreign-save discovery or offer; Saves > Import is the only way in and
+            //     only works through its explicit file/folder dialogs, leaving the synthetic foreign fixture untouched.
+            Shell.OptionAManualImportChecks(home);
+            Need(unchanged(),"manual Saves > Import surface leaves the synthetic foreign fixture and legacy folders untouched");
+
             // 6. Decoys outside the profile root stay untouched.
             Need(Print(decoy) == outside0,"the outside decoy folder is unchanged");
         } finally {
@@ -232,7 +245,53 @@ internal static class OptionAChecks {
             Motion.Still = still;
             Shell.ReopenedCount = 0; Shell.ReopenPage = null; Shell.ReopenQuiet = false;
         }
-        Console.WriteLine(Suite + ": Option A decoys: fresh Indica folders; launch, relaunch, update store, CLI, settings, screenshots path, mods, storage cleanup, profiles and save snapshots never create, modify or delete Coroq, Kelvaroq or VODKA folders");
+        Console.WriteLine(Suite + ": Option A decoys: fresh Indica folders; launch, relaunch, update store, CLI, settings, screenshots path, mods, storage cleanup, profiles and save snapshots never create, modify or delete Coroq, Kelvaroq or VODKA folders; synthetic foreign saves are never discovered or offered automatically, only the manual Saves > Import actions are shown");
+    }
+}
+
+internal sealed partial class Shell {
+    internal static bool OptionANoForeignAutoScan(Shell shell) {
+        return shell.foreign == null && !shell.foreignLooking && shell.foreignAt == default(DateTime) && shell.foreignOurs == -1
+            && shell.ForeignOffered().Count == 0 && shell.ForeignStrip() == null && !shell.ForeignLines().Any();
+    }
+
+    internal static void OptionAManualImportChecks(string home) {
+        UiContext();
+        bool still = Motion.Still;
+        Motion.Still = true;
+        string asked = Environment.GetEnvironmentVariable("COROQ_SCREENSHOTS");
+        try {
+            Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("optionA: " + what); };
+            string area = Directory.CreateDirectory(Path.Combine(home,"manual-import")).FullName;
+            string shots = Directory.CreateDirectory(Path.Combine(area,"shots")).FullName;
+            Environment.SetEnvironmentVariable("COROQ_SCREENSHOTS",shots);
+            string exe = Path.Combine(area,"runner.exe");
+            File.WriteAllText(exe,"stand-in");
+            var g = new GameEntry { path = exe, title = "Runner", shaders = "never" };
+            var shell = new Shell(home,Preferences.Load(home),false) { view = new Size(1280,800) };
+            try {
+                shell.prefs.library.Add(g);
+                shell.current = g; shell.page = "details"; shell.detailsTab = "saves"; shell.Draw();
+                shell.root.Measure(shell.view); shell.root.Arrange(new Rect(shell.view)); shell.root.UpdateLayout();
+                PumpUntil(() => shell.photoMore != null && shell.shotEmpty != null
+                    && shell.photoMore.Text == shell.T("photosMore",shell.Grouped(0)) && shell.photoMore.Visibility == Visibility.Collapsed
+                    && shell.shotEmpty.Visibility == Visibility.Visible,8000,"optionA: manual import Saves tab");
+                need(OptionANoForeignAutoScan(shell),"rendering Saves starts no automatic foreign-save discovery and shows no offer");
+                var import = Below<Button>(shell.stage).FirstOrDefault(b => NameOf(b) == shell.T("foreignImport"));
+                need(import != null && import.IsEnabled,"the manual Saves > Import action is shown");
+                import.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                need(shell.TopLayer != null,"the manual Saves > Import menu opens");
+                var items = LogicalAll<Button>(shell.TopLayer.Face).Select(NameOf).ToList();
+                need(items.Contains(shell.T("saveImportFiles")) && items.Contains(shell.T("saveImportFolder")),
+                    "the manual Saves > Import menu offers files/archive and folder actions: " + String.Join(" | ",items));
+                need(OptionANoForeignAutoScan(shell),"opening the manual Saves > Import menu starts no foreign-save discovery or offer");
+                shell.CloseTop();
+                need(shell.TopLayer == null,"the manual Saves > Import menu closes");
+            } finally { shell.Close(); }
+        } finally {
+            Environment.SetEnvironmentVariable("COROQ_SCREENSHOTS",asked);
+            Motion.Still = still;
+        }
     }
 }
 }

@@ -4,6 +4,9 @@
 use std::ffi::{c_ulong, c_void};
 use std::path::{Path, PathBuf};
 
+#[cfg(test)]
+mod by_age;
+
 type Hresult = i32;
 
 #[repr(C)]

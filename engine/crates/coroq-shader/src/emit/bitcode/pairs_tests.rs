@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use super::*;
+use crate::emit::bitcode::Cast;
 use crate::emit::shader::Shader;
 
 const BOTH: u32 = 1 | 8;
@@ -165,6 +166,37 @@ fn a_per_lane_branch_that_reads_and_writes_group_memory_is_refused() {
         m.store(b, q, old);
     });
     assert_eq!(m.pair_lanes(None), Err(ORDER_IN_REGION), "an atomic's old value written elsewhere");
+}
+
+fn two_products(m: &mut Module, block: usize, lane: V) {
+    let float = m.float();
+    let half = m.f32(0x3F00_0000);
+    let x = m.cast(block, Cast::UiToFp, lane, float);
+    let kept = m.bin(block, Bin::Mul, x, half);
+    m.keep_exact(kept);
+    m.bin(block, Bin::Add, x, half);
+}
+
+fn exact_and_not(m: &Module, of: Bin) -> [usize; 2] {
+    let mut counts = [0; 2];
+    for &i in m.blocks.iter().flat_map(|block| &block.body) {
+        let inst = &m.insts[i as usize];
+        if matches!(inst.op, Op::Bin(op, ..) if op == of) && m.types[inst.ty.0 as usize] == TypeDef::Float {
+            counts[usize::from(!m.exact_fp.contains(&i))] += 1;
+        }
+    }
+    counts
+}
+
+#[test]
+fn an_operation_kept_exact_is_kept_so_for_both_lanes_of_the_pair() {
+    let mut m = per_lane_branch(|m, b, _, lane| two_products(m, b, lane));
+    let lane = V::Inst(m.blocks[0].body[0]);
+    two_products(&mut m, 0, lane);
+    assert_eq!((exact_and_not(&m, Bin::Mul), exact_and_not(&m, Bin::Add)), ([2, 0], [0, 2]));
+    m.pair_lanes(None).expect("pairs");
+    assert_eq!(exact_and_not(&m, Bin::Mul), [4, 0], "in the branch and outside it, for each lane");
+    assert_eq!(exact_and_not(&m, Bin::Add), [0, 4], "what was free stays free");
 }
 
 #[test]

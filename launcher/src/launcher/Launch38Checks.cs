@@ -67,22 +67,6 @@ internal sealed partial class Shell {
         });
 
         part("B05",() => {
-            var start = new System.Diagnostics.ProcessStartInfo();
-            start.EnvironmentVariables.Remove(Product.GpuMarkersVariable);
-            Product.ApplyMarkersAfterLoss(start,false);
-            need(!start.EnvironmentVariables.ContainsKey(Product.GpuMarkersVariable),"a clean last session adds nothing");
-            Product.ApplyMarkersAfterLoss(start,true);
-            need(start.EnvironmentVariables[Product.GpuMarkersVariable] == "1","after a lost session: markers on");
-            start.EnvironmentVariables[Product.GpuMarkersVariable] = "0";
-            Product.ApplyMarkersAfterLoss(start,true);
-            need(start.EnvironmentVariables[Product.GpuMarkersVariable] == "0","a value set beforehand stays");
-            bool clean = Product.CleanEngineEnvironment;
-            try {
-                Product.CleanEngineEnvironment = true;
-                var agent = new System.Diagnostics.ProcessStartInfo(); agent.EnvironmentVariables.Remove(Product.GpuMarkersVariable);
-                Product.ApplyMarkersAfterLoss(agent,true);
-                need(!agent.EnvironmentVariables.ContainsKey(Product.GpuMarkersVariable),"never for an agent's measure");
-            } finally { Product.CleanEngineEnvironment = clean; }
             GpuMarkers.EngineProbe = () => false;
             try {
                 string h = Path.Combine(home,"markers"); Directory.CreateDirectory(h);

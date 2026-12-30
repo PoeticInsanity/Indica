@@ -32,20 +32,21 @@ internal sealed partial class Shell {
     FrameworkElement ShaderPane(GameEntry g) {
         var host = shaderPane = new StackPanel();
         string shown = null;
-        TextBlock made = null, time = null; ScaleTransform fill = null;
+        TextBlock made = null, time = null, held = null; ScaleTransform fill = null;
         Action say = delegate {
             var s = ShadersOf(g);
             string key = !PaneShows(s) ? null : String.Join("|",s.Phase,s.EssentialReady,s.Stopping,s.Can,s.Main,s.Running && !s.Percent.HasValue,PaneBarShown(s));
             if (key != shown) {
                 bool had = host.IsKeyboardFocusWithin;
-                shown = key; made = time = null; fill = null;
+                shown = key; made = time = held = null; fill = null;
                 host.Children.Clear();
-                if (key != null) BuildShaderPane(host,g,s,out made,out time,out fill);
+                if (key != null) BuildShaderPane(host,g,s,out made,out time,out held,out fill);
                 if (had && host.IsVisible) { var first = Below<Button>(host).FirstOrDefault(b => b.IsEnabled); if (first != null) first.Focus(); }
             }
             if (key == null) return;
             made.Text = PaneMade(s); time.Text = PaneTime(s);
             time.Visibility = time.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            SayHeld(held,s);
             if (fill != null && s.Percent.HasValue) Motion.To(fill,ScaleTransform.ScaleXProperty,s.Percent.Value,600);
         };
         say(); pageSays.Add(say);
@@ -58,7 +59,7 @@ internal sealed partial class Shell {
             default: return false;
         }
     }
-    void BuildShaderPane(Panel host,GameEntry g,ShaderState s,out TextBlock made,out TextBlock time,out ScaleTransform fill) {
+    void BuildShaderPane(Panel host,GameEntry g,ShaderState s,out TextBlock made,out TextBlock time,out TextBlock held,out ScaleTransform fill) {
         fill = null;
         var tools = new Flow { Right = true };
         if (PaneWorks(s) && !s.Stopping) {
@@ -79,8 +80,18 @@ internal sealed partial class Shell {
         }
         made = Words("",13,18,P("Muted"),400,true); time = Words("",13,18,P("Muted"));
         body.Children.Add(new SideRow(made,time) { Below = 2, Least = 200, Margin = new Thickness(0,9,0,0) });
+        body.Children.Add(held = HeldLine(4));
         string why = s.Phase == ShaderPhase.Rebuild ? null : WhyAgain(g);
         if (why != null) { var line = Words(why,13,18,P("Muted"),400,true); line.Margin = new Thickness(0,4,0,0); body.Children.Add(line); }
+    }
+    TextBlock HeldLine(double above) {
+        var line = Words("",13,18,P("Muted"),400,true);
+        line.Margin = new Thickness(0,above,0,0); line.Visibility = Visibility.Collapsed;
+        return line;
+    }
+    void SayHeld(TextBlock line,ShaderState s) {
+        line.Text = s.Held ? T("warmHeld") : "";
+        line.Visibility = s.Held ? Visibility.Visible : Visibility.Collapsed;
     }
     IEnumerable<Button> PaneButtons(GameEntry g,ShaderState s) {
         Func<ShaderAct,string,Button> act = (what,label) => Small(Btn(label ?? ShaderActWord(what),delegate { DoShaders(g,what); },"Button",Icons.Of(ActIcon(what))));
@@ -95,15 +106,17 @@ internal sealed partial class Shell {
         else if (open(ShaderAct.Prepare)) yield return act(ShaderAct.Prepare,T("warmUp"));
     }
     string PaneMade(ShaderState s) {
-        string count = s.Total > 0 ? T(!s.Complete ? "shaderPanePart" : !s.EssentialReady ? "shaderPaneOf" : s.CanWait ? "shaderPaneMeanwhile" : "shaderPaneEssential",Grouped(s.Done),Grouped(s.Total)) : "";
+        string count = s.Total > 0 ? T(s.Renews ? s.CanWait ? "shaderPaneMeanwhile" : "shaderPaneOf" : !s.Complete ? "shaderPanePart" : !s.EssentialReady ? "shaderPaneOf" : s.CanWait ? "shaderPaneMeanwhile" : "shaderPaneEssential",Grouped(s.Done),Grouped(s.Total)) : "";
         switch (s.Phase) {
             case ShaderPhase.Preparing:
                 if (s.Stopping && launchAfterWarm == s.Game) return count;
+                if (s.Step == ShaderStep.Finishing && !s.Stopping && !warmValue.Finishing && s.Still > 0) return T(s.CanWait && s.Offers(ShaderAct.Play) ? "shaderPaneDriverPlay" : "shaderPaneDriver");
                 if (s.Stopping || s.Step == ShaderStep.Finishing) return T("shaderPaneSaving");
                 if (s.Step == ShaderStep.Reading) return warmRead > 0 ? T("shaderPaneRead",Grouped(warmRead)) : T("shaderPaneReading");
                 return s.Step == ShaderStep.Counting ? T("shaderPaneCounting") : count;
             case ShaderPhase.Stalled: return T("shaderPaneStill");
             case ShaderPhase.Stopped: return s.Failure ?? T("playHeld");
+            case ShaderPhase.Renewed: return T("shaderPaneRenewed",Grouped(s.Renewed));
             case ShaderPhase.World: return T("shaderPaneWorld",Grouped(s.World));
             case ShaderPhase.Partial: return T("shaderPaneFailed",Grouped(Math.Max(1,s.Failed)));
             case ShaderPhase.Rest: return T("shaderPaneRest",Grouped(s.Rest > 0 ? s.Rest : ShaderPace.RestOf(s.Game)));
@@ -158,6 +171,9 @@ internal sealed partial class Shell {
         face.Margin = new Thickness(0,0,0,22); AutomationProperties.SetName(face,T("queueTitle",queue.Count));
         body.Children.Add(new SideRow(title,tools));
         for (int i = 0; i < queue.Count; i++) body.Children.Add(QueueRow(queue[i].Game,i,says));
+        var first = queue[0].Game; var held = HeldLine(12);
+        body.Children.Add(held);
+        says.Add(delegate { SayHeld(held,ShadersOf(first)); });
     }
     FrameworkElement QueueRow(GameEntry g,int place,List<Action> says) {
         var row = new Grid { Margin = new Thickness(0,12,0,0) };
@@ -212,15 +228,19 @@ internal sealed partial class Shell {
     }
     const double GateWidth = 520;
     void GateChoice(GameEntry g,string choice) { PlayLog(g,"the gate: " + choice); }
-    string GateText(string all,string first,ShaderTime needed) {
+    string GateText(GameEntry g) {
+        var s = ShadersOf(g);
+        bool rest = RestWaited(g);
+        var wait = !rest && s.UntilPlay.Known ? s.UntilPlay : s.Wait;
+        string all = wait.Known ? ShaderTimeText(wait) : null, first = s.UntilPlay.Known ? ShaderTimeText(s.UntilPlay) : all;
         if (!Precompile.NeededFirst) return all == null ? T("gateBody") : first == all ? T("gateBodyTime",all) : T("gateBodyTwo",all,first);
+        var needed = NeededTimeFor(g);
+        if (!rest) all = ShaderTimeText(ShaderTimeFor(g,true,prefs.warmMode));
         string now = needed.Known ? T("gateNeededSoon",ShaderTimeText(needed)) : T("gateNeededNow");
         return all == null ? now : Follow(now,first == all ? T("gateAll",all) : T("gateAllTwo",all,first));
     }
     void ShowGate(GameEntry g) {
-        var s = ShadersOf(g);
-        string all = s.Wait.Known ? ShaderTimeText(s.Wait) : null, first = s.UntilPlay.Known ? ShaderTimeText(s.UntilPlay) : all;
-        var sheet = OpenSheet(T("gateTitle"),GateText(all,first,NeededTimeFor(g)),GateWidth);
+        var sheet = OpenSheet(T("gateTitle"),GateText(g),GateWidth);
         if (WhyAgain(g) != null) { var why = Words(WhyAgain(g),13.5,20,P("Muted"),400,true); why.Margin = new Thickness(0,12,0,0); sheet.Body.Children.Add(why); }
         string choice = "cancelled";
         Action then = null;

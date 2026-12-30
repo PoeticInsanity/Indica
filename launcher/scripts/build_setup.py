@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Build IndicaSetup.exe.
 
-  python scripts/build_setup.py --out DIR --version X.Y.Z
+  python scripts/build_setup.py --out DIR --version X.Y.Z  (for example 0.4.0-rc.1)
       the light build, for the release tree: it uninstalls an installation ({app}\\IndicaSetup.exe)
   python scripts/build_setup.py --out DIR --version X.Y.Z --payload Indica-Setup-X.Y.Z.exe --payload-json payload.json
       the full build, the one download: the silent installer and its description embedded
@@ -20,12 +20,17 @@ from pathlib import Path
 
 def version_parts(version):
     text = version.strip().replace(" RC.", "-rc.")
-    match = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)(?:-(test|beta|rc)\.(\d+))?", text)
+    match = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)(?:-(alpha|test|beta|rc)\.(\d+))?", text)
     if not match:
         raise ValueError(f"unsupported version: {version}")
     core = ".".join(match.group(i) for i in (1, 2, 3))
     kind, number = match.group(4), match.group(5)
-    display = f"{core} RC.{number}" if kind == "rc" else (f"{core}-{kind}.{number}" if kind else core)
+    if kind == "alpha":
+        display = f"{core} Alpha {number}"
+    elif kind == "rc":
+        display = f"{core} RC.{number}"
+    else:
+        display = f"{core}-{kind}.{number}" if kind else core
     numeric = core + "." + (number if kind == "test" else "0")
     return text, display, numeric
 
@@ -86,8 +91,8 @@ def build(out, version, payload=None, payload_json=None):
                                            launcher / "SharedUpdateFile.cs", launcher / "InterfaceLanguages.cs",
                                            launcher / "ProductNames.cs", launcher / "GlassWindow.cs", launcher / "SecondPress.cs", launcher / "Glass.cs",
                                            launcher / "ScrollFade.cs", launcher / "KitPassing.cs", launcher / "LoaderMark.cs", launcher / "WindowsEntry.cs",
-                                           launcher / "ProfileRemoval.cs", launcher / "RecycleBin.cs", launcher / "TempFolder.cs",
-                                           launcher / "WindowFit.cs"]
+                                           launcher / "ProfileRemoval.cs", launcher / "RecycleBin.cs", launcher / "TempFolder.cs", launcher / "SetupCopy.cs",
+                                           launcher / "WindowFit.cs", launcher / "ProfileFolder.cs"]
     assemblies = ["System.Core", "System.Xml", "System.Web.Extensions", "System.Windows.Forms",
                   "WPF/PresentationCore", "WPF/PresentationFramework", "WPF/WindowsBase", "System.Xaml"]
     dest = out / "IndicaSetup.exe"

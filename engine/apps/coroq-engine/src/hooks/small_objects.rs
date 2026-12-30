@@ -14,12 +14,15 @@ use coroq_hle::diag::turns::Turns;
 use super::title_has;
 
 mod counted;
+mod kept;
+mod near;
 mod sizes;
 #[cfg(test)]
 mod tests;
 mod views;
 
 use counted::Counted;
+use kept::{Fate, Kept};
 use sizes::{Met, Objects};
 use views::{Asked, Held, KINDS, LAMP_SHADOWS, MIRROR, NO_VIEW, PICTURE, REFLECTION, SUN_SHADOWS, Views};
 
@@ -92,6 +95,7 @@ unsafe extern "system" fn prepared() {
     let mut now = held(&NOW);
     now.on = on && under > 0.0;
     now.views = unsafe { now.held.views(base, &asked, points) };
+    near::picture(&now.views);
     PICTURES.store(PICTURES.load(Acquire).wrapping_add(1), Release);
 }
 
@@ -107,9 +111,7 @@ impl OfAThread {
 
     unsafe fn look(&mut self, walked: usize, arrays: usize, count: u32) {
         let objects = unsafe { Objects::of(walked, arrays, count) };
-        let blocks = unsafe { ((walked + BLOCKS_OF_A_WALK) as *const u32).read() } as usize;
-        for block in (0..blocks).map(|k| unsafe { ((walked + BLOCKS + 8 * k) as *const usize).read() }) {
-            let bit = usize::from(unsafe { ((block + BIT_OF_A_BLOCK) as *const u8).read() });
+        for bit in unsafe { bits(walked) } {
             if let Some(view) = self.views.get(bit).and_then(Option::as_ref) {
                 self.met[view.kind] += unsafe { objects.look(bit, view) };
             }
@@ -117,7 +119,19 @@ impl OfAThread {
     }
 }
 
-unsafe extern "system" fn keep<const WHICH: usize>(walked: usize, kept: usize, arrays: usize, count: u32, with: usize) {
+unsafe fn bits(walked: usize) -> impl Iterator<Item = usize> {
+    let blocks = unsafe { ((walked + BLOCKS_OF_A_WALK) as *const u32).read() } as usize;
+    (0..blocks).map(move |k| {
+        let block = unsafe { ((walked + BLOCKS + 8 * k) as *const usize).read() };
+        usize::from(unsafe { ((block + BIT_OF_A_BLOCK) as *const u8).read() })
+    })
+}
+
+unsafe extern "system" fn keep<const WHICH: usize>(walked: usize, list: usize, arrays: usize, count: u32, with: usize) {
+    let before = near::looks().then(|| unsafe {
+        let objects = Objects::of(walked, arrays, count);
+        (kept::how_many(list), objects.away().collect::<Vec<_>>(), objects)
+    });
     if READY.load(Acquire) {
         OF_A_THREAD.with_borrow_mut(|thread| {
             thread.follow(PICTURES.load(Acquire));
@@ -125,7 +139,18 @@ unsafe extern "system" fn keep<const WHICH: usize>(walked: usize, kept: usize, a
         });
     }
     let original: Keep = unsafe { std::mem::transmute(TITLE.load(Acquire) + KEPT[WHICH].to) };
-    unsafe { original(walked, kept, arrays, count, with) };
+    unsafe { original(walked, list, arrays, count, with) };
+    if let Some((before, away, objects)) = before {
+        let numbers = unsafe { ((arrays + kept::NUMBERS) as *const usize).read() };
+        let kept = Kept { list, before, numbers, objects: with, apart: WHICH == 0 };
+        let seen_by = unsafe { bits(walked) }.filter(|bit| *bit < 64).fold(0, |all, bit| all | 1 << bit);
+        let away_now: Vec<_> = unsafe { objects.away() }.collect();
+        near::look(&objects, seen_by, |k, bit| match [away[k], away_now[k]].map(|away| away >> bit & 1 == 1) {
+            [true, _] => Fate::Away,
+            [false, true] => Fate::LeftOutByUs,
+            [false, false] => unsafe { kept.fate(k, bit) },
+        });
+    }
 }
 
 pub(super) fn drawn(objects: usize) {
@@ -180,19 +205,24 @@ fn kinds(asked: Option<&str>) -> Result<[bool; KINDS], String> {
 
 pub(crate) fn install(blake3_hex: &str, base: usize) {
     const AS_BEFORE: &str = "the title draws every object it finds";
-    let [pixels, views] = [SWITCH, VIEWS_SWITCH].map(|switch| std::env::var(switch).ok());
-    let asked = under(pixels.as_deref()).and_then(|under| Ok((under, kinds(views.as_deref())?)));
-    let (under, kinds) = match asked {
-        Ok((Some(under), kinds)) => (under, kinds),
-        Ok((None, _)) => return,
+    let [pixels, views, near] = [SWITCH, VIEWS_SWITCH, near::SWITCH].map(|switch| std::env::var(switch).ok());
+    let asked = under(pixels.as_deref())
+        .and_then(|under| Ok((under, near::within(near.as_deref())?, kinds(views.as_deref())?)));
+    let (under, within, kinds) = match asked {
+        Ok((None, None, _)) => return,
+        Ok((under, within, kinds)) => (under.unwrap_or(0.0), within, kinds),
         Err(why) => return tracing::warn!("small objects: {why}: {AS_BEFORE}"),
     };
-    let how = format!("{SWITCH}={}", pixels.unwrap_or_default());
+    let how = format!("{SWITCH}={}", pixels.as_deref().unwrap_or("count"));
     if !blake3_hex.eq_ignore_ascii_case(IMAGE) {
         tracing::warn!("small objects: not known for this build: {AS_BEFORE} ({how})");
         return;
     }
     *held(&LEFT_OUT) = (under, kinds);
+    near::ask(within.unwrap_or(0.0));
+    if let Some(metres) = within {
+        tracing::info!("objects near the camera: those within {metres} m, once a second, when they change ({})", near::SWITCH);
+    }
     match unsafe { place(base) } {
         Ok(()) if under == 0.0 => tracing::info!("small objects: counted in each view, all of them drawn ({how})"),
         Ok(()) => {

@@ -1,6 +1,8 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include "counted.hlsli"
+
 cbuffer UserData : register(b0, space0) { uint4 ud[2]; };
 
 ByteAddressBuffer table_lists : register(t252, space1);
@@ -118,7 +120,7 @@ void main(uint3 group : SV_GroupID, uint index : SV_GroupIndex)
         }
         else
         {
-            uint count = records.Load(rs);
+            uint count = counted(records.Load(rs), 1u);
             uint in00 = 0u, in10 = 0u, in01 = 0u, in11 = 0u;
             if (count != 0u)
             {
@@ -185,7 +187,7 @@ void main(uint3 group : SV_GroupID, uint index : SV_GroupIndex)
         if (c == 2u || bm != bn)
         {
             precise float dz = maxz - minz;
-            uint count = records.Load(rs);
+            uint count = counted(records.Load(rs), 1u);
             uint inside[8] = { 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u };
             if (count != 0u)
             {

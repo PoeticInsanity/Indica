@@ -16,6 +16,7 @@ use super::behind_flights::{
 #[cfg(feature = "diagnostics")]
 use super::deferred::PARALLEL_FLUSH_COUNTERS;
 
+pub(super) mod oldest;
 mod published;
 
 pub(crate) fn late() -> bool {
@@ -32,9 +33,35 @@ pub(super) fn count_retirable(line: &[Option<(usize, u64)>], completed: [u64; 2]
 }
 
 const LATE_MOST: usize = 256;
+const LISTS_AHEAD: &str = "COROQ_LISTS_AHEAD";
+
+static LONGER: crate::diag::turns::Turns = crate::diag::turns::Turns::of(LISTS_AHEAD);
+
+fn times_of(value: Option<&str>) -> usize {
+    value.and_then(|v| v.trim().parse::<usize>().ok()).map_or(1, |lists| (lists / LATE_MOST).clamp(1, 4))
+}
+
+fn times_asked() -> usize {
+    static ASKED: OnceLock<usize> = OnceLock::new();
+    *ASKED.get_or_init(|| {
+        let times = times_of(std::env::var(LISTS_AHEAD).ok().as_deref());
+        if times > 1 {
+            tracing::info!(
+                target: "coroq_gpu::host",
+                "submissions: a call of the title waits with {} lists before the card, in place of {LATE_MOST} ({LISTS_AHEAD}, \
+                 {LATE_MOST} by default and {} at most)",
+                times * LATE_MOST,
+                4 * LATE_MOST
+            );
+        }
+        times
+    })
+}
 
 pub(super) fn late_most() -> usize {
-    LATE_MOST * super::arc::commands::ahead()
+    let asked = times_asked();
+    let asked = if asked > 1 && LONGER.on() { asked } else { 1 };
+    LATE_MOST * super::arc::commands::ahead() * super::middle::times_the_lists().max(asked)
 }
 
 pub(super) type Declared = (std::sync::Arc<crate::memory::shadow::Shadow>, Vec<(usize, usize)>);
@@ -156,6 +183,7 @@ pub(super) enum Late {
 
 pub(super) struct Landed {
     pub(super) at: std::time::Instant,
+    pub(super) owes: bool,
     pub(super) lists: Vec<crate::submission::list::Detached>,
     pub(super) order: Vec<usize>,
     pub(super) bench: Option<crate::overlay::bench::drain::Ticket>,
@@ -168,7 +196,7 @@ pub(super) struct Line {
     pub(super) lists: usize,
     pub(super) settling: bool,
     pub(super) poke: bool,
-    pub(super) landed: Vec<Landed>,
+    pub(super) landed: std::collections::VecDeque<Landed>,
     pub(super) in_hand: Vec<(usize, crate::submission::queue::Written, usize)>,
 }
 
@@ -181,7 +209,7 @@ pub(super) static LINE: Mutex<Line> = Mutex::new(Line {
     lists: 0,
     settling: false,
     poke: false,
-    landed: Vec::new(),
+    landed: std::collections::VecDeque::new(),
     in_hand: Vec::new(),
 });
 pub(super) static LINE_MOVED: std::sync::Condvar = std::sync::Condvar::new();
@@ -417,14 +445,20 @@ pub(crate) fn late_met(wait: &crate::submission::list::ValueWait) -> Option<[u64
 }
 
 pub(crate) fn settle_now(why: usize) {
-    if !late() {
-        return;
-    }
-    let Some(host) = host() else {
-        return;
+    settled(why, || ());
+}
+
+fn settled<T>(why: usize, then: impl FnOnce() -> T) -> T {
+    let Some(host) = host().filter(|_| late()) else {
+        return then();
     };
     let mut submitted = turn::take(&host.submitted);
     host.settle(&mut submitted, why);
+    then()
+}
+
+pub(crate) fn once_the_card_rests<T>(then: impl FnOnce() -> T) -> T {
+    settled(WHY_SYNC, then)
 }
 
 pub(crate) fn settle_for_fence() {
@@ -449,12 +483,14 @@ pub(super) fn relay_wait(why: usize, done: impl Fn(&Line) -> bool) -> u64 {
     let zone = crate::diag::submit_zones::enter_inner_zone(crate::diag::submit_zones::Kind::Landings);
     let waiting = std::time::Instant::now();
     let chained = crate::diag::frame_chain::mark();
+    let _part = crate::diag::long_present::inside(crate::diag::long_present::Part::Landings);
     let noted = crate::diag::stall::doing(crate::diag::stall::Doing::LineWait, why as u64);
     while !done(&line) {
         if super::fence_state::lost() {
             drop(line);
             super::fence_state::stop("a wait for flights to land");
         }
+        super::middle::waited_for(&line);
         line = BATCH_RETIRED.wait(line).unwrap_or_else(|e| e.into_inner());
     }
     drop(noted);
@@ -793,6 +829,23 @@ pub(super) struct FlightReport {
     lists: Vec<ListReport>,
 }
 
+impl FlightReport {
+    pub(super) fn not_sent(&self) -> Option<String> {
+        use super::queue_trail::{Queue, sent};
+        let compute = self.queue == crate::submission::queue::host_queues::COMPUTE;
+        let queue = if compute { Queue::Compute } else { Queue::Graphics };
+        (!sent(queue, self.fence)).then(|| format!("submission {} is not known to be on {} yet", self.number, queue.name()))
+    }
+}
+
+impl FlightReport {
+    pub(super) fn may_run_one_of(&self, programs: &[&str]) -> bool {
+        let ran = |names: &std::collections::BTreeSet<String>| names.iter().any(|name| programs.iter().any(|hash| name.contains(hash)));
+        let some_not_read = self.lists.is_empty() || self.lists.len() < self.total;
+        some_not_read || self.lists.iter().any(|list| list.pipelines.as_ref().is_none_or(ran))
+    }
+}
+
 struct ListReport {
     index: usize,
     order: usize,
@@ -833,8 +886,32 @@ fn flight_snapshot(flights: &[&Flight], noted: usize) -> Vec<FlightReport> {
     reports
 }
 
-pub(super) fn say_flights(flights: &[&Flight], what: &str, noted: usize, error: bool) {
-    say_reports(&flight_snapshot(flights, noted), what, error);
+pub(super) fn named_at(places: &[usize]) -> Option<Vec<Option<String>>> {
+    let line = super::fence_state::line_within(super::fence_state::LINE_WAIT)?;
+    let flights = flights_of(&line);
+    Some(places.iter().map(|&place| named_among(&flights, place)).collect())
+}
+
+fn named_among(flights: &[&Flight], place: usize) -> Option<String> {
+    flights.iter().find_map(|f| {
+        let is_there = |&index: &usize| {
+            let list = f.lists.get(index).map(crate::submission::list::Detached::host);
+            list.is_some_and(|list| list.list.direct_list().as_raw() as usize == place)
+        };
+        let order = f.order.iter().position(is_there)?;
+        let list = f.lists.get(f.order[order]).map(crate::submission::list::Detached::host)?;
+        let pipelines = describe_pipelines(try_snapshot(&list.pipelines, |names| names.all()).as_ref());
+        Some(format!("list {} of {} of submission {}, pipelines {pipelines}", order + 1, f.order.len(), f.number))
+    })
+}
+
+pub(super) fn say_lost(flights: &[&Flight], seen: oldest::Seen, what: &str) {
+    let reports = flight_snapshot(flights, 3);
+    oldest::keep(seen, &reports);
+    super::removal::seen_at_loss(&reports);
+    if !reports.is_empty() {
+        say_reports(&reports, what, true);
+    }
 }
 
 pub(super) fn say_reports(flights: &[FlightReport], what: &str, error: bool) {
@@ -878,10 +955,28 @@ pub(super) fn unfinished_flights() {
 
 #[cfg(test)]
 mod tests {
-    use super::{Lined, SignalSent, sent_point};
+    use super::{Lined, SignalSent, sent_point, times_of};
 
     const FENCE: usize = 0x1000;
     const OTHER: usize = 0x2000;
+
+    #[test]
+    fn the_lists_before_the_card_go_up_to_four_times_as_many_and_never_down() {
+        for (asked, times) in [
+            (None, 1),
+            (Some(""), 1),
+            (Some("many"), 1),
+            (Some("0"), 1),
+            (Some("128"), 1),
+            (Some("256"), 1),
+            (Some("512"), 2),
+            (Some(" 768 "), 3),
+            (Some("1024"), 4),
+            (Some("9999"), 4),
+        ] {
+            assert_eq!(times_of(asked), times, "{asked:?}");
+        }
+    }
 
     #[test]
     fn a_sent_signal_waits_for_every_flight_before_it_on_each_queue() {

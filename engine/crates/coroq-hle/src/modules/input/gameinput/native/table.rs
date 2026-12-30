@@ -153,6 +153,15 @@ pub(crate) struct Table {
 }
 
 impl Table {
+    pub(crate) fn told(&self, name: &str) -> String {
+        let Some(index) = self.actions.of(name) else {
+            return format!("{name}: no action of the title in this controller scheme");
+        };
+        let alone = self.buttons.iter().filter(|(_, list)| list.contains(&index)).map(|(button, _)| button.name().to_owned());
+        let together = self.chords.iter().filter(|c| c.index == index).map(|c| format!("{} + {}", c.first.name(), c.second.name()));
+        let on: Vec<String> = alone.chain(together).collect();
+        if on.is_empty() { format!("{name}: on no button") } else { format!("{name}: {}", on.join(", ")) }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -259,6 +268,22 @@ mod tests {
             let from = usize::try_from(at.checked_sub(AT)?).ok()?;
             self.0.get(from..from.checked_add(N)?)?.try_into().ok()
         }
+    }
+
+    #[test]
+    fn the_buttons_of_a_named_action_are_told() {
+        let ids = ["RELOAD", "SPECIAL_ABILITY", "WALK"].iter().zip(0u16..).map(|(name, id)| (names::action_hash(name), id)).collect();
+        let table = Table {
+            actions: Actions { base: AT, len: 6, index: vec![Some(3), Some(4), Some(5)], ids },
+            buttons: vec![(Action::A, vec![1]), (Action::B, vec![2, 3]), (Action::X, vec![3])],
+            chords: vec![Chord { index: 4, first: Action::LeftStickClick, second: Action::RightStickClick }],
+            ..Table::default()
+        };
+        let told = ["RELOAD", "SPECIAL_ABILITY", "WALK", "FLY"].map(|name| table.told(name));
+        assert_eq!(
+            told,
+            ["RELOAD: B, X", "SPECIAL_ABILITY: LS + RS", "WALK: on no button", "FLY: no action of the title in this controller scheme"]
+        );
     }
 
     #[test]

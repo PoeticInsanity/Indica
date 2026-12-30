@@ -50,11 +50,11 @@ internal sealed partial class Shell {
                 need(alone.Title.Length > 0 && !alone.Title.EndsWith(".") && (alone.Why == null || why.EndsWith(alone.Why)),code + ": " + stop[0] + " in a title and what to do: " + alone.Title);
             }
             var full = new HardwareCheck { Key = "disk", Label = l.T("checkDisk"), Value = "1 GB, D:", State = CheckState.Fail, Advice = "advice" };
-            var found = StartObstacle.Find(new List<HardwareCheck> { full },@"D:\Coroq\cache","C:",null);
+            var found = StartObstacle.Find(new List<HardwareCheck> { full },@"C:\Coroq\cache","C:",null);
             var start = new Crash { Summary = "The engine could not start: something else", EngineCode = 1 };
             var known = StopWords.Of(start,found,l);
             need(known.Title == l.T("diagCacheFull") && known.Why == "1 GB, D:",code + ": the cause the check found is the title: " + known.Title);
-            var unknown = StopWords.Of(start,StartObstacle.Find(new List<HardwareCheck>(),@"D:\Coroq\cache","C:",null),l);
+            var unknown = StopWords.Of(start,StartObstacle.Find(new List<HardwareCheck>(),@"C:\Coroq\cache","C:",null),l);
             need(unknown.Why == null && String.Equals(unknown.Title,l.T("reasonStart").TrimEnd('.','\u3002'),StringComparison.InvariantCultureIgnoreCase),code + ": nothing known, the plain reason: " + unknown.Title);
         }
         need(StopWords.Cause(null) == null && StopWords.Cause("failed (os error 50)") == null && StopWords.Why(english,null) == null && StopWords.Why(english," ") == null && StopWords.Why(english,"The engine stopped on an internal error: index out of bounds") == null

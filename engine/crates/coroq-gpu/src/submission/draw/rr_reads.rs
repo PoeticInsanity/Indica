@@ -4,7 +4,7 @@
 use crate::device::object::This;
 use crate::host::HostList;
 use crate::pipeline::host::HostPipeline;
-use crate::presentation::upscale::rr::{hit, water};
+use crate::presentation::upscale::rr::{beer, hit, water};
 use crate::submission::descriptor::View;
 
 use super::{Root, State};
@@ -14,12 +14,13 @@ impl State {
         let Some(program) = p.stages.first().map(|stage| stage.shader.hash.as_str()) else {
             return false;
         };
+        let by_beer = || beer::does(beer::Part::Guides) && self.beer_draws(true);
         let kept = match hit::view(program) {
-            Some(distance) => self.reflection_hits(list, distance),
+            Some(distance) => !by_beer() && self.reflection_hits(list, distance, hit::measured(program)),
             None if !water::asked() => false,
             None => match hit::water_views(program) {
-                Some(views) => hit::asked_on_water() && self.water_hits(list, views),
-                None => water::traces(program) && self.water_surface(list),
+                Some(views) => hit::asked_on_water() && !by_beer() && self.water_hits(list, views),
+                None => water::traces(program) && !by_beer() && self.water_surface(list),
             },
         };
         if kept {
@@ -28,7 +29,7 @@ impl State {
         kept
     }
 
-    fn reflection_hits(&self, list: &HostList, distance: (usize, u64)) -> bool {
+    fn reflection_hits(&self, list: &HostList, distance: (usize, u64), measured: hit::MeasuredFrom) -> bool {
         if !hit::asked() {
             return false;
         }
@@ -39,7 +40,7 @@ impl State {
             Some(View::Constant(at, len)) => hit::read_size(at, len),
             _ => None,
         };
-        hit::snapshot(list, texture as This, size)
+        hit::snapshot(list, texture as This, size, measured)
     }
 
     fn water_hits(&self, list: &HostList, views: [(usize, u64); 2]) -> bool {
@@ -60,8 +61,12 @@ impl State {
         }
     }
 
-    fn view_read(&self, (slot, entry): (usize, u64)) -> Option<View> {
-        let Some(&Root::Table(table)) = self.roots_ref(true).get(slot) else {
+    pub(super) fn view_read(&self, at: (usize, u64)) -> Option<View> {
+        self.view_at(true, at)
+    }
+
+    pub(super) fn view_at(&self, compute: bool, (slot, entry): (usize, u64)) -> Option<View> {
+        let Some(&Root::Table(table)) = self.roots_ref(compute).get(slot) else {
             return None;
         };
         let at = table.checked_add(entry * hit::ENTRY_BYTES)?;

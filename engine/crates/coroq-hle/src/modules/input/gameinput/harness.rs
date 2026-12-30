@@ -34,6 +34,9 @@ fn key_code(name: &str) -> Option<u8> {
         "Ctrl" => 0xA2,
         "Shift" => 0xA0,
         "Slash" | "/" => 0xBF,
+        "Mouse1" => 0x01,
+        "Mouse2" => 0x02,
+        "Mouse3" => 0x04,
         k if k.len() == 1 && k.as_bytes()[0].is_ascii_alphanumeric() => k.as_bytes()[0].to_ascii_uppercase(),
         _ => return None,
     })
@@ -341,4 +344,21 @@ pub(super) fn wrap(inner: Box<dyn Source>) -> Box<dyn Source> {
     let file = file.map(Follower::new);
     FOLLOWED.store(file.is_some(), std::sync::atomic::Ordering::Relaxed);
     Box::new(Harness { inner, keys, start: None, file, polled: None, input_time: Duration::ZERO, was_held: false })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::settings::bindings::{MOUSE_BUTTONS, key_name};
+
+    #[test]
+    fn a_line_holds_a_button_of_the_mouse_by_the_name_of_the_keys_file() {
+        let read = Instant::now();
+        for (name, vk) in [("Mouse1", 0x01), ("Mouse2", 0x02), ("Mouse3", 0x04)] {
+            assert!(MOUSE_BUTTONS.contains(&vk) && key_name(vk) == name, "{name}");
+            let held = line(&format!("{name} 0.5 2"), read).map(|h| (h.vk, h.from - read, h.until - h.from));
+            assert_eq!(held, Some((vk, Duration::from_secs(2), Duration::from_millis(500))), "{name}");
+        }
+        assert!(["Mouse", "Mouse9", "Mouse2 0.5 2 1"].iter().all(|text| !is_key_line(text)));
+    }
 }

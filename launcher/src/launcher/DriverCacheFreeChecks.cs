@@ -59,6 +59,11 @@ internal sealed partial class Shell {
                     "clearing by hand while " + (runs ? "an engine" : "nothing") + " runs: " + String.Join(" | ",LogicalTexts(shell.toastHost)));
             }
 
+            Func<Shell,int> told = s => LogicalTexts(s.toastHost).Count(t => t == s.T("driverCacheEmptied"));
+            need(p.driverCacheEmptied && told(shell) == 0,"emptied by the player: noted for the next benchmark, not told twice");
+            shell.DriverCacheFilled();
+            need(!p.driverCacheEmptied,"a game or a preparation filled it again: no longer noted");
+
             const string one = "00000000000000e1.nvph", two = "00000000000000e2.nvph";
             var q = new Preferences { onboarded = true, language = "en" };
             var keyed = new Shell(home,q,false);
@@ -70,7 +75,10 @@ internal sealed partial class Shell {
             Func<string,int> start = key => { keyed.build.cache_digest = key; return keyed.DriverCacheNewKey(folder).Count; };
             fill();
             need(start(first) == 0 && there(one) && there(two),"the same key: the driver's files touched");
+            need(!q.driverCacheEmptied && told(keyed) == 0,"nothing emptied: nothing said");
             need(start("k2") == 2 && !there(one) && !there(two) && q.driverCacheKey == "k2" && there(held) && there(notDue),"another key: the driver's files not given back");
+            keyed.SayDriverCache(); keyed.SayDriverCache();
+            need(q.driverCacheEmptied && told(keyed) == 1,"emptied under a new key: said once (" + told(keyed) + ")");
             fill();
             need(start("k2") == 0 && there(one) && there(two),"filled again by the preparation: deleted at the next start");
             need(start(null) == 0 && there(one) && q.driverCacheKey == "k2","a version without a key: something deleted");
@@ -82,6 +90,10 @@ internal sealed partial class Shell {
             need(start("k4") == 0 && there(one) && q.driverCacheKey == "k4","no game prepared ahead: nothing would fill the files again, deleted");
             game.preload = true; q.driverCacheKey = null;
             need(start("k5") == 0 && there(one) && q.driverCacheKey == "k5","from a version without a key: the files deleted");
+            keyed.build.cache_digests = ByMaker("k5","a1","i1");
+            need(start("every") == 0 && there(one) && there(two) && q.driverCacheKey == "k5","a fix for the cards of other makers: the NVIDIA driver's files deleted");
+            keyed.build.cache_digests = ByMaker("k6","a1","i1");
+            need(start("every") == 2 && !there(one) && !there(two) && q.driverCacheKey == "k6","another key for NVIDIA cards: the driver's files not given back");
         } finally { DriverCache.DeleteProbe = null; EnginePidsProbe = null; EngineRunningProbe = null; }
         Console.WriteLine("driverCacheFree: the driver's files deleted, the bytes given back said; renamed when Windows holds them, deleted at the next start; given back once under a new key, when a preparation fills them again; nothing else of the folder");
     }

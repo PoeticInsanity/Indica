@@ -33,6 +33,7 @@ fn a_slow_one_made_first_is_noted_at_its_first_dispatch_like_any_other() {
             assert!(began.elapsed() < Duration::from_secs(60), "{}", p.key);
         }
     }
+    blobs::end();
     let text = noted();
     let keys: Vec<&str> = text.lines().collect();
     assert_eq!(keys.len(), 2, "each of them once: {keys:?}");

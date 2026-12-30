@@ -1,5 +1,8 @@
+// Copyright (C) 2026 the Coroq contributors.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 use super::{
-    Aspect, Config, Layout, SCREEN_LINES, SCREEN_WIDTH_MAX, Shape, TALL, TALL_LINES_LEAST, fit,
+    Aspect, Config, Layout, Mode, SCREEN_LINES, SCREEN_WIDTH_MAX, Shape, TALL, TALL_LINES_LEAST, fit,
     imposed_output, larger, screen_output_size, shapes_match, taller,
 };
 use std::sync::OnceLock;
@@ -22,19 +25,32 @@ pub fn supported([w, h]: [u32; 2]) -> bool {
         && w * 9 <= h * 32
 }
 
-pub fn offered(size: [u32; 2], stage: Option<[u32; 2]>) -> bool {
+pub fn offered(size: [u32; 2], stage: Option<[u32; 2]>, shape: Shape) -> bool {
     let [w, h] = size;
     let tall = (TALL_LINES_LEAST..=SCREEN_LINES).contains(&h)
         && w >= 1280
         && w.is_multiple_of(8)
         && shapes_match(size, TALL);
-    supported(size) || tall && stage.is_some_and(taller)
+    if tall && stage.is_some_and(taller) {
+        return true;
+    }
+    supported(size) && (shape != Shape::Tall || stage.is_none())
+}
+
+fn tall_lines(size: [u32; 2], room: Option<[u32; 2]>) -> u32 {
+    let wider = |[w, h]: [u32; 2]| w * TALL[1] > h * TALL[0] && !shapes_match([w, h], TALL);
+    if room.is_some_and(wider) || !shapes_match(size, [16, 9]) {
+        return size[1];
+    }
+    size[0] / TALL[0] * TALL[1]
 }
 
 fn unchosen_lines(config: &Config, shape: Shape, monitor: Option<[u32; 2]>, snap: bool) -> Option<u32> {
     if stage(shape, monitor, snap).is_some_and(taller) {
-        let listed = config.listed.map(|[columns, _]| columns / TALL[0] * TALL[1]);
-        return listed.or_else(|| super::default_lines_on().then(|| super::default_tall_lines(monitor)));
+        let chosen = config.size.filter(|&size| shape == Shape::Tall && enabled() && supported(size));
+        let room = chosen.filter(|_| config.mode == Mode::Windowed).or(monitor);
+        let lines = chosen.or(config.listed).map(|size| tall_lines(size, room));
+        return lines.or_else(|| super::default_lines_on().then(|| super::default_tall_lines(monitor)));
     }
     super::unchosen_lines(monitor.map(|m| m[1]))
 }
@@ -43,6 +59,7 @@ fn stage(shape: Shape, size: Option<[u32; 2]>, snap: bool) -> Option<[u32; 2]> {
     match shape {
         Shape::Own => None,
         Shape::Screen => screen_output_size(size?),
+        Shape::Tall => super::tall_wanted().then_some(super::TALL_STAGE),
         Shape::Wide21 | Shape::Wide32 => shape.ratio().map(|r| imposed_output(r, size, snap)),
     }
 }
@@ -71,7 +88,7 @@ fn resolve(
         None => return None,
     };
     let own = stage(shape, Some(size), snap);
-    (offered(size, own) && (lines_on || own.is_none())).then_some(size)
+    (offered(size, own, shape) && (lines_on || own.is_none())).then_some(size)
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -246,12 +263,13 @@ mod tests {
     #[test]
     fn a_16_by_10_size_is_offered_and_kept_only_on_a_screen_of_that_shape() {
         for size in [[1280, 800], [1920, 1200], [2560, 1600], [2880, 1800], [3456, 2160]] {
-            assert!(offered(size, Some(TALL_STAGE)) && !offered(size, None) && !offered(size, Some([5160, 2160])), "{size:?}");
+            let on = |stage| offered(size, stage, Shape::Screen);
+            assert!(on(Some(TALL_STAGE)) && !on(None) && !on(Some([5160, 2160])), "{size:?}");
             let kept = Planned { stage: Some(TALL_STAGE), size: Some(size) };
             assert_eq!(planned(&sized(size), Some([2560, 1600])), kept);
         }
         for size in [[3840, 2400], [1152, 720], [2560, 1700], [1600, 1200]] {
-            assert!(!offered(size, Some(TALL_STAGE)), "{size:?}");
+            assert!(!offered(size, Some(TALL_STAGE), Shape::Screen), "{size:?}");
         }
         assert_eq!(planned(&sized([3840, 2400]), Some([3840, 2400])).size, Some([2560, 1600]));
         assert_eq!(planned(&sized([2560, 1440]), Some([2560, 1600])), Planned { stage: None, size: Some([2560, 1440]) });
@@ -274,6 +292,45 @@ mod tests {
             assert_eq!(planned(&lines, Some([2560, 1600])).size, Some([1920, 1200]));
             assert_eq!(planned(&config, Some([2560, 1440])), Planned::default());
             assert_eq!(planned(&config, Some([3440, 1440])).size, Some([3440, 1440]));
+        }
+    }
+
+    #[test]
+    fn a_16_by_10_picture_can_be_asked_on_any_screen() {
+        let asked = Config { shape: Some(Shape::Tall), ..by_default() };
+        for (monitor, scene) in [
+            ([2560, 1600], [2560, 1600]),
+            ([1920, 1080], [1728, 1080]),
+            ([2560, 1440], [2304, 1440]),
+            ([3840, 2160], [2560, 1600]),
+            ([3440, 1440], [2304, 1440]),
+        ] {
+            let made = Planned { stage: Some(TALL_STAGE), size: Some(scene) };
+            assert_eq!(planned(&asked, Some(monitor)), made, "{monitor:?}");
+        }
+        for (monitor, chosen, scene) in [
+            ([2560, 1600], [2560, 1440], [2560, 1600]),
+            ([2560, 1600], [1920, 1080], [1920, 1200]),
+            ([2560, 1600], [1920, 1200], [1920, 1200]),
+            ([2560, 1600], [3440, 1440], [2304, 1440]),
+            ([2256, 1504], [1920, 1080], [1920, 1200]),
+            ([2560, 1440], [2560, 1440], [2304, 1440]),
+            ([3840, 2160], [2560, 1440], [2304, 1440]),
+            ([3440, 1440], [3440, 1440], [2304, 1440]),
+        ] {
+            let made = Planned { stage: Some(TALL_STAGE), size: Some(scene) };
+            let by_hand = Config { size: Some(chosen), ..asked.clone() };
+            assert_eq!(planned(&by_hand, Some(monitor)), made, "{monitor:?} {chosen:?}");
+            assert_eq!(explicit(&by_hand), (chosen == scene).then_some(scene), "{monitor:?} {chosen:?}");
+            let listed = Config { listed: Some(chosen), ..asked.clone() };
+            if supported(chosen) {
+                assert_eq!(planned(&listed, Some(monitor)), made, "{monitor:?} {chosen:?}");
+            }
+        }
+        let window = Config { mode: Mode::Windowed, size: Some([2560, 1440]), ..asked };
+        assert_eq!(planned(&window, Some([2560, 1600])).size, Some([2304, 1440]));
+        for size in [[1920, 1080], [2560, 1440], [3440, 1440]] {
+            assert!(!offered(size, Some(TALL_STAGE), Shape::Tall) && offered(size, None, Shape::Tall), "{size:?}");
         }
     }
 

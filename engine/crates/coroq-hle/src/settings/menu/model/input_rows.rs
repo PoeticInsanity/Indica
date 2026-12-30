@@ -3,10 +3,12 @@
 
 use super::choices::{Choices, Look, factors, list_or, listed, percents, switch, times};
 use super::{tr, vehicle_camera_key};
+use crate::modules::input::gameinput::pad_effects::{self, limiter};
+use crate::modules::input::gameinput::{speaker, stars, touch_map_forced};
 use crate::settings::profile::Profile;
 use crate::settings::profile_text::{
-    MouseSettings, OnFootSettings, SprintMode, Steer, SteerSettings, SteeringSettings, StickSettings, Touchpad, VehicleCamera,
-    VehicleKind,
+    MouseSettings, OnFootSettings, PadEffectSettings, RestLight, Speaker, SprintMode, Steer, SteerSettings, SteeringSettings,
+    StickSettings, Touchpad, VehicleCamera, VehicleKind,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -22,7 +24,17 @@ pub(in crate::settings) enum InputRow {
     LeftCurve,
     RightStick,
     RightCurve,
+    TriggerVibration,
+    SpeedLimiter,
     Touchpad,
+    TouchMap,
+    LightRest,
+    LightBrightness,
+    WantedStars,
+    Speaker,
+    SpeakerVolume,
+    SpeakerPhone,
+    SpeakerRadio,
     SteerMode(Steer),
     SteerSpeed(Steer),
     BikeLean,
@@ -42,6 +54,42 @@ fn touchpad_key(t: Touchpad) -> &'static str {
     }
 }
 
+fn rest_key(light: RestLight) -> &'static str {
+    match light {
+        RestLight::Off => "menu.dualsense.light.rest.off",
+        RestLight::Blue => "menu.dualsense.light.rest.blue",
+        RestLight::White => "menu.dualsense.light.rest.white",
+        RestLight::Red => "menu.dualsense.light.rest.red",
+        RestLight::Orange => "menu.dualsense.light.rest.orange",
+        RestLight::Green => "menu.dualsense.light.rest.green",
+        RestLight::Purple => "menu.dualsense.light.rest.purple",
+        RestLight::Pink => "menu.dualsense.light.rest.pink",
+    }
+}
+
+fn speaker_key(speaker: Speaker) -> &'static str {
+    match speaker {
+        Speaker::Off => "off",
+        Speaker::Both => "menu.dualsense.speaker.both",
+        Speaker::Controller => "menu.dualsense.speaker.controller",
+    }
+}
+
+pub(super) fn id(row: InputRow) -> Option<&'static str> {
+    Some(match row {
+        InputRow::TriggerVibration => "dualsense.trigger_vibration",
+        InputRow::SpeedLimiter => "dualsense.speed_limiter",
+        InputRow::TouchMap => "dualsense.touch_map",
+        InputRow::LightRest => "dualsense.light_rest",
+        InputRow::LightBrightness => "dualsense.light_brightness",
+        InputRow::Speaker => "dualsense.speaker",
+        InputRow::SpeakerVolume => "dualsense.speaker_volume",
+        InputRow::SpeakerPhone => "dualsense.speaker_phone",
+        InputRow::SpeakerRadio => "dualsense.speaker_radio",
+        _ => return None,
+    })
+}
+
 fn sprint_key(mode: SprintMode) -> &'static str {
     match mode {
         SprintMode::TapA => "menu.sprint.tap",
@@ -54,6 +102,14 @@ fn sprint_key(mode: SprintMode) -> &'static str {
 pub(super) fn lock(row: InputRow) -> Option<&'static str> {
     match row {
         InputRow::Touchpad => crate::modules::input::gameinput::touchpad_forced().then_some("COROQ_DS_TOUCHPAD"),
+        InputRow::TouchMap => touch_map_forced().map(|(_, switch)| switch),
+        InputRow::TriggerVibration | InputRow::LightRest | InputRow::LightBrightness => {
+            pad_effects::off().then_some("COROQ_PAD_EFFECTS")
+        }
+        InputRow::SpeedLimiter if pad_effects::off() => Some("COROQ_PAD_EFFECTS"),
+        InputRow::SpeedLimiter => limiter::forced().map(|_| limiter::SWITCH),
+        InputRow::WantedStars => stars::forced().map(|_| stars::SWITCH),
+        InputRow::Speaker => speaker::forced().map(|_| speaker::SWITCH),
         InputRow::WalkScale => OnFootSettings::walk_forced().then_some("COROQ_WALK_SCALE"),
         InputRow::BumperYaw => crate::modules::input::gameinput::native::flight::switched_off(),
         _ => None,
@@ -73,7 +129,17 @@ fn keys(row: InputRow) -> (String, &'static str) {
         InputRow::LeftCurve => ("menu.sticks.left_curve", "menu.sticks.curve.help"),
         InputRow::RightStick => ("menu.sticks.right", "menu.sticks.right.help"),
         InputRow::RightCurve => ("menu.sticks.right_curve", "menu.sticks.curve.help"),
+        InputRow::TriggerVibration => ("menu.dualsense.trigger_vibration", "menu.dualsense.trigger_vibration.help"),
+        InputRow::SpeedLimiter => ("menu.dualsense.speed_limiter", "menu.dualsense.speed_limiter.help"),
         InputRow::Touchpad => ("menu.dualsense.touchpad", "menu.dualsense.touchpad.help"),
+        InputRow::TouchMap => ("menu.dualsense.touch_map", "menu.dualsense.touch_map.help"),
+        InputRow::LightRest => ("menu.dualsense.light.rest", "menu.dualsense.light.rest.help"),
+        InputRow::LightBrightness => ("menu.dualsense.light.brightness", "menu.dualsense.light.brightness.help"),
+        InputRow::WantedStars => ("menu.dualsense.stars", "menu.dualsense.stars.help"),
+        InputRow::Speaker => ("menu.dualsense.speaker", "menu.dualsense.speaker.help"),
+        InputRow::SpeakerVolume => ("menu.dualsense.speaker.volume", "menu.dualsense.speaker.volume.help"),
+        InputRow::SpeakerPhone => ("menu.dualsense.speaker.phone", "menu.dualsense.speaker.phone.help"),
+        InputRow::SpeakerRadio => ("menu.dualsense.speaker.radio", "menu.dualsense.speaker.radio.help"),
         InputRow::SteerMode(Steer::Aircraft) => ("menu.steer.fly", "menu.steer.help"),
         InputRow::SteerMode(_) => ("menu.steer", "menu.steer.help"),
         InputRow::SteerSpeed(_) => ("menu.steer.speed", "menu.steer.speed.help"),
@@ -122,7 +188,17 @@ pub(super) fn choices(p: &Profile, row: InputRow) -> Choices {
         InputRow::RightStick => percents(&StickSettings::STEPS, st.right, Look::Slider),
         InputRow::LeftCurve => two("menu.sticks.linear", "menu.sticks.quadratic", st.left_quadratic),
         InputRow::RightCurve => two("menu.sticks.linear", "menu.sticks.quadratic", st.right_quadratic),
+        InputRow::TriggerVibration => switch(p.dualsense.trigger_vibration),
+        InputRow::SpeedLimiter => switch(limiter::asked(&p.dualsense)),
         InputRow::Touchpad => named(&Touchpad::ALL, p.dualsense.touchpad, touchpad_key),
+        InputRow::TouchMap => switch(touch_map_forced().map_or(p.dualsense.touch_map, |(on, _)| on)),
+        InputRow::LightRest => named(&RestLight::ALL, p.dualsense.light_rest, rest_key),
+        InputRow::LightBrightness => percents(&PadEffectSettings::STEPS, p.dualsense.light_brightness, Look::Segments),
+        InputRow::WantedStars => switch(stars::forced().unwrap_or(p.dualsense.wanted_stars)),
+        InputRow::Speaker => named(&Speaker::ALL, speaker::asked(&p.dualsense), speaker_key),
+        InputRow::SpeakerVolume => percents(&PadEffectSettings::STEPS, p.dualsense.speaker_volume, Look::Segments),
+        InputRow::SpeakerPhone => switch(p.dualsense.speaker_phone),
+        InputRow::SpeakerRadio => switch(p.dualsense.speaker_radio),
         InputRow::SteerMode(kind) => two("menu.steer.key", "menu.steer.always", steer.of(kind).always),
         InputRow::SteerSpeed(kind) => percents(&SteerSettings::STEPS, u16::from(steer.of(kind).speed), Look::Levels),
         InputRow::BikeLean => switch(steer.vehicle.lean),
@@ -152,7 +228,17 @@ pub(in crate::settings) fn pick(p: &mut Profile, row: InputRow, k: usize) {
         InputRow::RightStick => p.sticks.right = at(&StickSettings::STEPS, k),
         InputRow::LeftCurve => p.sticks.left_quadratic = on,
         InputRow::RightCurve => p.sticks.right_quadratic = on,
+        InputRow::TriggerVibration => p.dualsense.trigger_vibration = on,
+        InputRow::SpeedLimiter => p.dualsense.speed_limiter = on,
         InputRow::Touchpad => p.dualsense.touchpad = at(&Touchpad::ALL, k),
+        InputRow::TouchMap => p.dualsense.touch_map = on,
+        InputRow::LightRest => p.dualsense.light_rest = at(&RestLight::ALL, k),
+        InputRow::LightBrightness => p.dualsense.light_brightness = at(&PadEffectSettings::STEPS, k),
+        InputRow::WantedStars => p.dualsense.wanted_stars = on,
+        InputRow::Speaker => p.dualsense.speaker = at(&Speaker::ALL, k),
+        InputRow::SpeakerVolume => p.dualsense.speaker_volume = at(&PadEffectSettings::STEPS, k),
+        InputRow::SpeakerPhone => p.dualsense.speaker_phone = on,
+        InputRow::SpeakerRadio => p.dualsense.speaker_radio = on,
         InputRow::SteerMode(steer) => p.steering.of_mut(steer).always = on,
         InputRow::SteerSpeed(steer) => p.steering.of_mut(steer).speed = at(&SteerSettings::STEPS, k) as u8,
         InputRow::BikeLean => p.steering.vehicle.lean = on,
@@ -183,7 +269,17 @@ mod tests {
             InputRow::LeftCurve,
             InputRow::RightStick,
             InputRow::RightCurve,
+            InputRow::TriggerVibration,
+            InputRow::SpeedLimiter,
             InputRow::Touchpad,
+            InputRow::TouchMap,
+            InputRow::LightRest,
+            InputRow::LightBrightness,
+            InputRow::WantedStars,
+            InputRow::Speaker,
+            InputRow::SpeakerVolume,
+            InputRow::SpeakerPhone,
+            InputRow::SpeakerRadio,
             InputRow::SteerMode(Steer::Boat),
             InputRow::SteerSpeed(Steer::Aircraft),
             InputRow::BikeLean,

@@ -8,17 +8,18 @@ use super::deferred::Step;
 use super::fence_state;
 use super::flights::{
     BATCH_RETIRED, Declared, Flight, LINE_MOVED, Landed, Late, Line, RELAY_MOVED, closed_in_line,
-    count_retirable, in_air_changed, line, release, say_flights,
+    count_retirable, in_air_changed, line, oldest, release, say_lost,
 };
 use super::objects::bury;
 pub(super) mod priority;
 use super::present::presents_landed;
-use super::submit::{COPY_BACK, FINISHED, wait_card};
+use super::submit::{COPY_BACK, FINISHED, title_told_after, wait_card};
 use crate::platform::processors::apart;
 
 pub(crate) mod after_copies;
 pub(super) mod declarations;
 mod progress;
+pub(crate) mod slots;
 
 pub(super) static RELAY_STATS: [std::sync::atomic::AtomicU64; 5] = [const { std::sync::atomic::AtomicU64::new(0) }; 5];
 
@@ -28,19 +29,20 @@ fn recycle_retired_lists() {
     frame_thread();
     let _priority = priority::enter_recycler();
     let reuse = crate::submission::recycling::enabled();
-    let mut landed = Vec::new();
+    let mut landed = std::collections::VecDeque::new();
     loop {
-        {
+        let slots = {
             let mut line = line();
-            while line.landed.is_empty() {
+            while line.landed.is_empty() || slots::starved() {
                 let _noted = crate::diag::stall::doing(crate::diag::stall::Doing::Idle, 0);
                 line = BATCH_RETIRED.wait(line).unwrap_or_else(|e| e.into_inner());
             }
-            std::mem::swap(&mut landed, &mut line.landed);
-        }
+            slots::taken(&mut line.landed, &mut landed)
+        };
         apart::settle();
         let _zones = crate::diag::submit_zones::enter_zone(crate::diag::submit_zones::SubmitZone::Land);
-        for Landed { at, lists, order, bench } in landed.drain(..) {
+        slots.give_back();
+        for Landed { at, lists, order, bench, .. } in landed.drain(..) {
             crate::submission::list::recycle(lists, &order);
             if let Some(ticket) = bench {
                 ticket.confirm();
@@ -48,7 +50,7 @@ fn recycle_retired_lists() {
             LAND_STATS[1].fetch_max(at.elapsed().as_micros() as u64, Ordering::Relaxed);
         }
         if !reuse || landed.capacity() > super::flights::late_most() {
-            landed = Vec::new();
+            landed = Default::default();
         }
     }
 }
@@ -101,6 +103,7 @@ fn relay_worker() {
     };
     let mut fetch: Option<RelayFetch> = None;
     let mut progress = progress::Progress::from_env();
+    let mut patience = super::middle::Patience::default();
     loop {
         apart::settle();
         let next = {
@@ -150,8 +153,17 @@ fn relay_worker() {
                     trace.observe([graphics, compute]);
                 }
                 super::submit_check::sample(&line.line, completed, n);
+                const GRAPHICS: usize = crate::submission::queue::host_queues::GRAPHICS;
+                let n = match super::middle::look(&line, n, completed[GRAPHICS].unwrap_or(0)) {
+                    super::middle::Look::Land(n) => n,
+                    super::middle::Look::Until(fence) => break Err((GRAPHICS, fence)),
+                    super::middle::Look::Unsent(first) => {
+                        line = patience.stand(line, first, n);
+                        continue;
+                    }
+                };
                 if n == 0 {
-                    break Err(fences[0].unwrap_or((crate::submission::queue::host_queues::GRAPHICS, 0)));
+                    break Err(fences[0].unwrap_or((GRAPHICS, 0)));
                 }
                 line.settling = true;
                 let items: Vec<Late> = line.line.drain(..n).collect();
@@ -293,7 +305,7 @@ impl Host {
                 .collect();
             if !flights.is_empty() {
                 if let Err(reason) = unsafe { self.device.GetDeviceRemovedReason() } {
-                    say_flights(&flights, "landing at the removal", 3, true);
+                    say_lost(&flights, oldest::Seen::Landing, "landing at the removal");
                     let runs: Vec<&HostList> = flights.iter().flat_map(|f| f.order.iter().map(|&i| f.lists[i].host())).collect();
                     let text = format!(
                         "host GPU device removed after {} submissions sent ahead of {} lists",
@@ -351,8 +363,14 @@ impl Host {
                     }
                     landed.push((flight.lists, flight.order, flight.bench));
                 }
-                Late::Write(at, what, bytes, _) => what.write(at as *mut u8, bytes),
-                Late::Signal(fence, value) => crate::device::fence::set(fence.this(), value),
+                Late::Write(at, what, bytes, _) => {
+                    title_told_after(last);
+                    what.write(at as *mut u8, bytes);
+                }
+                Late::Signal(fence, value) => {
+                    title_told_after(last);
+                    crate::device::fence::set(fence.this(), value);
+                }
             }
         }
         if last > 0 {
@@ -377,8 +395,10 @@ impl Host {
             } = &mut *line;
             if !landed.is_empty() {
                 let at = std::time::Instant::now();
+                slots::landed(landed.len());
                 kept.extend(landed.into_iter().map(|(lists, order, bench)| Landed {
                     at,
+                    owes: true,
                     lists,
                     order,
                     bench,

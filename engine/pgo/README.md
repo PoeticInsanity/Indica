@@ -13,6 +13,15 @@ runs 20 to 25 % slower.
 > [!IMPORTANT]
 > A profile only fits the code it was recorded on: record it again after the last code change of a release.
 
+> [!NOTE]
+> **Indica Classic 0.4.0 RC1 - frozen optimized engine.** This public prerelease tree carries the profile recorded
+> for the internal 0.4.0 Alpha 1 preview (`coroq.profdata`, 21,575,216 bytes, SHA-256
+> `f7a4226e527d7367131736a3d3fe659334484581d6c344dde8d92212f25717d2`). RC1 ships the frozen verified optimized
+> engine and watch built from that preview without a new PGO capture, profile commit or engine rebuild; those
+> binaries keep internal `0.4.0-alpha.1` metadata while the launcher, CLI and package report `0.4.0-rc.1` /
+> `0.4.0 RC.1`. The package passed to `--package` is an Indica package with `Indica.exe` (the script also accepts a
+> legacy `Coroq.exe` name) and `native/`.
+
 | File | What |
 | --- | --- |
 | `coroq.profdata` | The profile the release is built with (versioned). |
@@ -41,6 +50,10 @@ runs 20 to 25 % slower.
 - The crate versions, features and dependencies are final too. They are part of every function's symbol name (a
   crate's hash covers those of the crates it uses), so bumping the version (for example `1.2.6` to `1.2.7`)
   or changing a `Cargo.toml` after recording leaves that crate, and every crate built on it, without a profile.
+- A repair that takes the profile of the release before it keeps the number of `Cargo.toml`. Then
+  `engine/crates/coroq-gpu/release.rs` holds both numbers: the one in the names of the functions, and the one the
+  engine tells everywhere (its log, its reports, F10, the properties of its programs). The next number written in
+  `Cargo.toml` is told as it is, and `release.rs` changes nothing any more.
 - A package of the same build (assets, shaders) to play: the scripts swap its two programs for the instrumented ones.
 - The game was already started once with this package, so the launcher has nothing to prepare.
 
@@ -48,10 +61,10 @@ runs 20 to 25 % slower.
 
 ```bash
 cd engine
-bash pgo/record.sh all --package "D:/path/to/package"
+bash pgo/record.sh all --package "C:/path/to/package"
 ```
 
-`--package` is the folder with `Coroq.exe` and `native\` (or `COROQ_PGO_PACKAGE`). The script then:
+`--package` is the folder with `Indica.exe` (or a legacy `Coroq.exe`) and `native\` (or `COROQ_PGO_PACKAGE`). The script then:
 
 1. **Builds the instrumented engine** (`-Cprofile-generate`, the same toolchain, target CPU, fat LTO, crates and path
    prefix as the release; a target folder of its own, `<target>/pgo-gen`), and checks that both programs carry
@@ -75,7 +88,7 @@ bash pgo/record.sh all --package "D:/path/to/package"
 6. **Verifies the coverage**: the functions in the profile, how many ran, and what each scene adds that no other does.
 7. **Builds the optimized engine** with `build.sh` and its gates (below).
 
-Then commit `pgo/coroq.profdata`. The raw profiles stay in `<target>/pgo-runs/<run>/` (`<target>` is
+Then commit `pgo/coroq.profdata` (a profile-only commit whose diff is exactly that file). The raw profiles stay in `<target>/pgo-runs/<run>/` (`<target>` is
 `CARGO_TARGET_DIR`, or `engine/target`).
 
 ## Scenes
@@ -96,12 +109,12 @@ on that PC, copy its `.profdata` into the run's `scenes/` folder, add its line, 
 
 ```bash
 bash pgo/record.sh build                                # instrumented build and its checks
-bash pgo/record.sh scene downtown --package "D:/path"   # one scene (again), in the last run
-bash pgo/record.sh scene drive180 --package "D:/path" --seconds 300   # ends the game by itself 300 s after it starts
+bash pgo/record.sh scene downtown --package "C:/path"   # one scene (again), in the last run
+bash pgo/record.sh scene drive180 --package "C:/path" --seconds 300   # ends the game by itself 300 s after it starts
 bash pgo/record.sh stop                                 # ends the game being recorded
 bash pgo/record.sh merge [<run>]                        # scenes of a run -> pgo/coroq.profdata
 bash pgo/record.sh verify                               # coverage, then build.sh and its gates
-bash pgo/record.sh restore --package "D:/path"          # the package's own programs back
+bash pgo/record.sh restore --package "C:/path"          # the package's own programs back
 ```
 
 ## The engine's switches

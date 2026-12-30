@@ -75,7 +75,8 @@ fn notify(path: &Path, info: &TitleInfo) -> Result<()> {
     ensure!(path.is_absolute(), "expected an absolute DLL path");
     let module: HMODULE = crate::mods::load_library(path, |wide| unsafe {
         LoadLibraryExW(wide, std::ptr::null_mut(), LOAD_WITH_ALTERED_SEARCH_PATH)
-    })?;
+    })
+    .map_err(|error| anyhow::Error::msg(crate::mods::why(path, &error, true)))?;
     let lookup = |name: &CStr| unsafe { GetProcAddress(module, name.as_ptr().cast()) };
     let raw = match lookup(c"coroq_on_title_mapped").or_else(|| lookup(c"kelvaroq_on_title_mapped")) {
         Some(entry) => entry,
@@ -89,13 +90,11 @@ fn notify(path: &Path, info: &TitleInfo) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn load(image: &LoadedImage, exe: &Path) {
-    let Some(value) = std::env::var_os("COROQ_LOAD_DLLS") else {
-        return;
-    };
-    let paths = paths(&value);
+pub(super) fn load(image: &LoadedImage, exe: &Path) -> Vec<PathBuf> {
+    let mut loaded = Vec::new();
+    let paths = paths(&std::env::var_os("COROQ_LOAD_DLLS").unwrap_or_default());
     if paths.is_empty() {
-        return;
+        return loaded;
     }
     let info = TitleInfo::new(image, exe);
     for path in paths {
@@ -107,8 +106,12 @@ pub(super) fn load(image: &LoadedImage, exe: &Path) {
             }
         };
         match result {
-            Ok(()) => println!("host dll       {path:?} loaded"),
+            Ok(()) => {
+                println!("host dll       {path:?} loaded");
+                loaded.push(path);
+            }
             Err(error) => println!("host dll       {path:?} refused: {error:#}"),
         }
     }
+    loaded
 }

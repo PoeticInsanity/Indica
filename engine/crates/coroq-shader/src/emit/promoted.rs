@@ -948,7 +948,7 @@ impl Lower<'_> {
     }
 
     pub(super) fn packed_shifts_enabled() -> bool {
-        if !super::super::promote_bindings_enabled() {
+        if !super::super::promote_bindings_enabled() && !super::shifts_in_every_list() {
             return false;
         }
         static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();

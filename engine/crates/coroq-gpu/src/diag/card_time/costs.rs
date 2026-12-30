@@ -22,6 +22,7 @@ mod beside;
 mod calls;
 mod leaves;
 mod meetings;
+mod named;
 mod network;
 mod objects;
 mod pages;
@@ -1071,7 +1072,11 @@ fn costs(bench: &Bench) -> Vec<(&'static str, f64)> {
     costs
 }
 
-fn errors(messages: &ID3D12InfoQueue) -> Vec<String> {
+pub(crate) fn errors(messages: &ID3D12InfoQueue) -> Vec<String> {
+    said(messages, D3D12_MESSAGE_SEVERITY_ERROR)
+}
+
+fn said(messages: &ID3D12InfoQueue, least: D3D12_MESSAGE_SEVERITY) -> Vec<String> {
     let mut said = Vec::new();
     unsafe {
         for i in 0..messages.GetNumStoredMessages() {
@@ -1081,7 +1086,7 @@ fn errors(messages: &ID3D12InfoQueue) -> Vec<String> {
             let place = place.as_mut_ptr().cast::<D3D12_MESSAGE>();
             messages.GetMessage(i, Some(place), &mut len).expect("a message");
             let message = &*place;
-            if message.Severity.0 <= D3D12_MESSAGE_SEVERITY_ERROR.0 {
+            if message.Severity.0 <= least.0 {
                 let text = std::slice::from_raw_parts(message.pDescription.cast::<u8>(), message.DescriptionByteLength);
                 said.push(String::from_utf8_lossy(text).into_owned());
             }

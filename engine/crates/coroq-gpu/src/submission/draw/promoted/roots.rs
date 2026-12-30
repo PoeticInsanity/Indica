@@ -5,6 +5,7 @@ use crate::diag::refresh_asks::{Ask, Who};
 use crate::host::HostList;
 use crate::memory::shadow::Shadow;
 use crate::submission::descriptor::View;
+use crate::submission::tablefill::{self, N};
 
 use super::super::memo::Asker;
 use super::super::{Root, State, off_256};
@@ -19,6 +20,11 @@ pub(super) enum ConstantSource {
 
 fn zeros() -> Option<u64> {
     crate::memory::shadow::zeros()
+}
+
+fn zeros_for(why: PromotedNull, steady_out: &mut bool) -> Option<(u64, u32)> {
+    why.mark(steady_out);
+    Some((zeros()?, 0))
 }
 
 pub(super) fn fixed_read_padding(read_end: u32, size: u32) -> Option<u64> {
@@ -264,6 +270,45 @@ impl State {
         }
     }
 
+    fn srv_over_constants(
+        &mut self,
+        list: &HostList,
+        compute: bool,
+        (table_slot, entry): (u8, u32),
+        (address, size): (u64, u32),
+        need: u64,
+        steady_out: &mut bool,
+    ) -> Option<(u64, u32)> {
+        if address == 0 || size == 0 || !address.is_multiple_of(4) {
+            return zeros_for(PromotedNull::Described, steady_out);
+        }
+        if u64::from(size) >= need {
+            let buffers = crate::submission::descriptor::stage::buffer_seq();
+            self.prepare_cbv_cache(list.refresh_key(), list.indirect_epoch(), buffers);
+            return Some((self.promoted_cbv_gpu(list, compute, (table_slot, entry, 0), steady_out)?, 0));
+        }
+        match self.constant_source(list, address, u64::from(size)) {
+            ConstantSource::Copy(shadow) => {
+                *steady_out = false;
+                match list.card_srv_padded(&shadow, address, u64::from(size), need) {
+                    Some(gpu) => Some((gpu, 0)),
+                    None => zeros_for(PromotedNull::Missed, steady_out),
+                }
+            }
+            ConstantSource::Missing => zeros_for(PromotedNull::Missed, steady_out),
+            ConstantSource::Cpu => match list.scratch_view(need) {
+                Some((_, _, sg, to)) => {
+                    let copy_len = size as usize;
+                    unsafe { std::ptr::write_bytes(to.add(copy_len), 0, need as usize - copy_len) };
+                    list.defer_fill(to, address as *const u8, copy_len, crate::host::StepFrom::FillTable);
+                    *steady_out = false;
+                    Some((sg, 0))
+                }
+                None => zeros_for(PromotedNull::Missed, steady_out),
+            },
+        }
+    }
+
     pub(super) fn promoted_srv_gpu(
         &mut self,
         list: &HostList,
@@ -273,10 +318,6 @@ impl State {
         max_bytes: u32,
         steady_out: &mut bool,
     ) -> Option<(u64, u32)> {
-        let zeros_for = |why: PromotedNull, steady_out: &mut bool| {
-            why.mark(steady_out);
-            Some((zeros()?, 0u32))
-        };
         let need = bytes_read(max_bytes);
         let Some(&Root::Table(table)) = self.roots_ref(compute).get(usize::from(table_slot)) else {
             return zeros_for(PromotedNull::Described, steady_out);
@@ -286,33 +327,7 @@ impl State {
             let Some(View::Constant(address, size)) = crate::submission::descriptor::view(handle) else {
                 return zeros_for(PromotedNull::Described, steady_out);
             };
-            if address == 0 || size == 0 || !address.is_multiple_of(4) {
-                return zeros_for(PromotedNull::Described, steady_out);
-            }
-            if u64::from(size) >= need {
-                self.prepare_cbv_cache(list.refresh_key(), list.indirect_epoch(), crate::submission::descriptor::stage::buffer_seq());
-                return Some((self.promoted_cbv_gpu(list, compute, (table_slot, entry, 0), steady_out)?, 0));
-            }
-            return match self.constant_source(list, address, u64::from(size)) {
-                ConstantSource::Copy(shadow) => {
-                    *steady_out = false;
-                    match list.card_srv_padded(&shadow, address, u64::from(size), need) {
-                        Some(gpu) => Some((gpu, 0)),
-                        None => zeros_for(PromotedNull::Missed, steady_out),
-                    }
-                }
-                ConstantSource::Missing => zeros_for(PromotedNull::Missed, steady_out),
-                ConstantSource::Cpu => match list.scratch_view(need) {
-                    Some((_, _, sg, to)) => {
-                        let copy_len = size as usize;
-                        unsafe { std::ptr::write_bytes(to.add(copy_len), 0, need as usize - copy_len) };
-                        list.defer_fill(to, address as *const u8, copy_len, crate::host::StepFrom::FillTable);
-                        *steady_out = false;
-                        Some((sg, 0))
-                    }
-                    None => zeros_for(PromotedNull::Missed, steady_out),
-                },
-            };
+            return self.srv_over_constants(list, compute, (table_slot, entry), (address, size), need, steady_out);
         };
         if let Some((at, len)) = crate::submission::descriptor::stage::carried_bytes(&r) {
             if len == 0 || !at.is_multiple_of(4) {
@@ -367,6 +382,12 @@ impl State {
         let Some(view) = crate::submission::descriptor::view(handle) else {
             return zeros_for(PromotedNull::Missed, steady_out);
         };
+        if let View::Constant(address, size) = view
+            && super::views::long_constants()
+        {
+            tablefill::add(N::LongConstants, 1);
+            return self.srv_over_constants(list, compute, (table_slot, entry), (address, size), need, steady_out);
+        }
         if let Some((address, len)) = crate::submission::descriptor::host::buffer_range(&view)
             && len > 0
             && address.is_multiple_of(4)
@@ -438,11 +459,15 @@ impl State {
                 shadow.refresh(list, address, refresh_len, Ask::sized(Who::TableSrv, refresh_len));
             }
             let object_asked = shadow.uploaded().then_some(self.seen.objects_emptied);
+            list.follows_a_read(&shadow);
             if direct {
                 let gpu = gpu - u64::from(bias);
-                self.promoted.srv_gpu_cache.insert(cache_key, CachedSrv { gpu, bias, object_asked });
+                if !crate::host::middle::asks_each_time(shadow.is_filled_once()) {
+                    self.promoted.srv_gpu_cache.insert(cache_key, CachedSrv { gpu, bias, object_asked });
+                }
                 return Some((gpu, bias));
             }
+            list.follows_a_copy_of(&shadow);
             let gpu = list.card_srv_padded(&shadow, address, copy_len, need);
             return self.bind_srv_snapshot(cache_key, gpu, object_asked, steady_out);
         }

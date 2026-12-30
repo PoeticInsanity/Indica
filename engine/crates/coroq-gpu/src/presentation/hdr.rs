@@ -16,8 +16,14 @@ use windows::Win32::Graphics::Dxgi::{
 use windows::core::Interface;
 
 pub mod dolby;
+mod look;
 mod next;
+mod screen_as;
 mod tone;
+pub(crate) use look::{Curve, curve, curve_in};
+pub use look::{
+    LOOK_SWITCH, Look, ROLLOFF_SWITCH, look, look_failed, look_forced, look_shown, set_drawn_peak, set_look,
+};
 pub use next::{chosen, next_mode, next_peak, set_next_mode, set_next_peak};
 pub use tone::{
     BLACK_UNIT, BLACKS, DEFAULT_PAPER, PAPER_WHITES, black_asked, chosen_tone, configure_tone,
@@ -184,6 +190,10 @@ pub fn configure(mode: Mode, peak: u32) {
 }
 
 pub fn forced() -> Option<Mode> {
+    of_the_switch().or_else(|| screen_as::on().then_some(Mode::On))
+}
+
+fn of_the_switch() -> Option<Mode> {
     let value = std::env::var(SWITCH).ok()?;
     let mode = Mode::of_word(&value);
     if mode.is_none() {
@@ -361,7 +371,7 @@ pub fn screens() -> Vec<Screen> {
                 {
                     continue;
                 }
-                all.push(Screen {
+                all.push(screen_as::passed(Screen {
                     name,
                     monitor: desc.Monitor.0 as isize,
                     hdr: desc.ColorSpace == DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020,
@@ -370,7 +380,7 @@ pub fn screens() -> Vec<Screen> {
                         max: desc.MaxLuminance,
                         full_frame: desc.MaxFullFrameLuminance,
                     },
-                });
+                }));
             }
         }
     }
@@ -566,7 +576,7 @@ pub fn output_pq() -> bool {
     OUTPUT.load(Ordering::Relaxed) == 1
 }
 
-#[cfg(feature = "overlay-shot")]
+#[cfg(any(test, feature = "overlay-shot"))]
 pub(crate) fn shot_output_pq(on: bool) {
     OUTPUT.store(u8::from(on), Ordering::Relaxed);
 }
@@ -577,6 +587,12 @@ pub fn output_refused() -> bool {
 
 pub const FORMAT: DXGI_FORMAT =
     windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_R10G10B10A2_UNORM;
+
+fn in_pq() {
+    OUTPUT.store(1, Ordering::Relaxed);
+    crate::presentation::planes::prepare_curve();
+    crate::presentation::display::set_output_space(crate::presentation::display::OutputSpace::Hdr10);
+}
 
 pub(crate) fn show_on(swap_chain: &IDXGISwapChain3) -> bool {
     let Some(luminance) = given() else {
@@ -591,6 +607,11 @@ pub(crate) fn show_on(swap_chain: &IDXGISwapChain3) -> bool {
         } else {
             Err("not offered".into())
         };
+        if set.is_err() && screen_as::on() {
+            in_pq();
+            tracing::warn!(support, "HDR: the HDR picture goes as it is to a screen Windows shows in SDR: it looks pale there");
+            return true;
+        }
         if let Err(why) = &set {
             let _ = swap_chain.SetColorSpace1(DXGI_COLOR_SPACE_RGB_FULL_G22_NONE_P709);
             OUTPUT.store(2, Ordering::Relaxed);
@@ -619,10 +640,7 @@ pub(crate) fn show_on(swap_chain: &IDXGISwapChain3) -> bool {
                 c.SetHDRMetaData(DXGI_HDR_METADATA_TYPE_HDR10, Some(bytes))
             }
         });
-        OUTPUT.store(1, Ordering::Relaxed);
-        crate::presentation::display::set_output_space(
-            crate::presentation::display::OutputSpace::Hdr10,
-        );
+        in_pq();
         tracing::info!(
             support,
             max = metadata.MaxMasteringLuminance,
@@ -783,10 +801,16 @@ impl PhotoTone {
 }
 
 #[cfg(test)]
+pub(crate) fn on_a_screen_of(peak: f32) {
+    let screen = tests::screen(true, peak);
+    DECIDED.set(decide(Mode::On, Some(&screen), &[], 0, 0)).expect("decided once");
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
-    fn screen(hdr: bool, max: f32) -> Screen {
+    pub(super) fn screen(hdr: bool, max: f32) -> Screen {
         Screen { name: "\\\\.\\DISPLAY1".to_owned(), monitor: 1, hdr, luminance: Luminance { min: 0.05, max, full_frame: max } }
     }
 

@@ -48,7 +48,27 @@ def qol_tool():
     return module
 
 
-def write_tree(root: Path) -> dict[str, bytes]:
+def derived_cache(root: Path) -> Path:
+    """Build an isolated temporary cache from read-only pinned raw archives."""
+    qol = qol_tool()
+    raw_source = qol.default_cache_root() / "raw"
+    if not raw_source.is_dir():
+        raise unittest.SkipTest(f"pinned QoL raw cache not present: {raw_source}")
+    cache = root / "cache"
+    raw = cache / "raw"
+    raw.mkdir(parents=True)
+    copied = 0
+    for source in sorted(raw_source.iterdir()):
+        if source.is_file():
+            shutil.copyfile(source, raw / source.name)
+            copied += 1
+    if not copied:
+        raise unittest.SkipTest(f"pinned QoL raw cache is empty: {raw_source}")
+    qol.build_cache(cache, qol.MANIFEST_PATH)
+    return cache
+
+
+def write_tree(root: Path, cache: Path) -> dict[str, bytes]:
     files: dict[str, bytes] = {}
     for i, name in enumerate(REQUIRED_FILES):
         if name in ("docs/f10-controls.md", "docs/f10-controls.fr.md"):
@@ -64,7 +84,7 @@ def write_tree(root: Path) -> dict[str, bytes]:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data)
     qol = qol_tool()
-    qol.stage_tree(qol.default_cache_root(), root)
+    qol.stage_tree(cache, root)
     for path in sorted(root.rglob("*")):
         if path.is_file():
             files[path.relative_to(root).as_posix()] = path.read_bytes()
@@ -84,11 +104,24 @@ def run(cmd: list[str]) -> subprocess.CompletedProcess[str]:
 
 
 class BuildToolsTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls._cache_tmp = Path(tempfile.mkdtemp(prefix="indica-tools-cache-"))
+        try:
+            cls.cache = derived_cache(cls._cache_tmp)
+        except Exception:
+            shutil.rmtree(cls._cache_tmp, ignore_errors=True)
+            raise
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        shutil.rmtree(cls._cache_tmp, ignore_errors=True)
+
     def setUp(self) -> None:
         self.tmp = Path(tempfile.mkdtemp(prefix="indica-tools-test-"))
         self.tree = self.tmp / "tree"
         self.tree.mkdir()
-        self.files = write_tree(self.tree)
+        self.files = write_tree(self.tree, self.cache)
 
     def tearDown(self) -> None:
         shutil.rmtree(self.tmp, ignore_errors=True)
@@ -123,6 +156,10 @@ class BuildToolsTest(unittest.TestCase):
             self.assertIn("qol/live/FairRaces.asi", zf.namelist())
             self.assertIn("qol/live/vi_radio.asi", zf.namelist())
             self.assertIn("qol/licenses/Spotify/LICENSE", zf.namelist())
+            self.assertIn("qol/live/Kerosene/themes/indica-purple-haze.ini", zf.namelist())
+            self.assertIn("qol/live/Kerosene/themes/indica-logo.png", zf.namelist())
+            self.assertIn("qol/live/Kerosene/themes/indica-purple-haze-credits.txt", zf.namelist())
+            self.assertIn("qol/licenses/Indica-Purple-Haze/CREDITS.txt", zf.namelist())
             self.assertNotIn("qol/live/Kerosene/update.bat", zf.namelist())
         parity = json.loads((self.tmp / "parity.json").read_text(encoding="utf-8"))
         self.assertTrue(parity["complete_tree"])
@@ -132,8 +169,9 @@ class BuildToolsTest(unittest.TestCase):
         self.assertEqual(parity["payload_sha256"], hashlib.sha256(zip_path.read_bytes()).hexdigest())
         self.assertEqual(parity["payload_size"], zip_path.stat().st_size)
         self.assertEqual(parity["file_count"], len(self.files))
-        self.assertEqual(parity["groups"]["qol"], 259)
-        self.assertEqual(parity["qol"]["file_count"], 259)
+        self.assertEqual(parity["groups"]["qol"], 263)
+        self.assertEqual(parity["qol"]["file_count"], 263)
+        self.assertEqual(parity["qol"]["total_bytes"], 27759037 + (self.tree / "qol" / "manifest.json").stat().st_size)
         self.assertEqual(parity["qol"]["manifest_sha256"], hashlib.sha256((self.tree / "qol" / "manifest.json").read_bytes()).hexdigest())
         self.assertEqual(sorted(row["path"] for row in parity["files"]), sorted(self.files))
         self.assertEqual(parity["file_list_sha256"], hashlib.sha256((self.tree / "indica-files.json").read_bytes()).hexdigest())

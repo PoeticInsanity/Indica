@@ -1,19 +1,40 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use std::collections::VecDeque;
-use std::sync::atomic::{AtomicBool, AtomicU16, Ordering::Relaxed};
+use std::collections::{BTreeMap, VecDeque};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering::Relaxed};
 use std::sync::{Mutex, MutexGuard};
 
 const KEPT: usize = 32;
-const MIXES: usize = 1 << MIX_BITS;
-const MIX_BITS: u32 = 6;
+const MIX_BITS: u32 = u16::BITS;
 const TURN_BITS: u32 = 4;
 const MARKS: usize = 4;
 
 static NOTED: AtomicBool = AtomicBool::new(false);
-static RESTING: AtomicU16 = AtomicU16::new(0);
+static RESTING: AtomicU32 = AtomicU32::new(0);
 static FRAMES: Mutex<Frames> = Mutex::new(Frames::new());
+static PACED: Paced = Paced::new();
+
+struct Paced {
+    pictures: AtomicU64,
+    rested: AtomicU64,
+}
+
+impl Paced {
+    const fn new() -> Paced {
+        Paced { pictures: AtomicU64::new(0), rested: AtomicU64::new(0) }
+    }
+
+    fn picture(&self, what: u16) {
+        self.rested.fetch_add(u64::from(what != 0), Relaxed);
+        self.pictures.fetch_add(1, Relaxed);
+    }
+
+    fn so_far(&self) -> Option<[u64; 2]> {
+        let pictures = self.pictures.load(Relaxed);
+        (pictures > 0).then(|| [pictures, self.rested.load(Relaxed)])
+    }
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Card {
@@ -42,22 +63,22 @@ impl Turn {
     }
 }
 
-fn mark(what: u8, turn: Option<Turn>) -> u16 {
-    let turn = turn.map_or(0, |turn| u16::from(turn.place) | u16::from(turn.of) << TURN_BITS);
-    u16::from(what) % MIXES as u16 | turn << MIX_BITS
+fn mark(what: u16, turn: Option<Turn>) -> u32 {
+    let turn = turn.map_or(0, |turn| u32::from(turn.place) | u32::from(turn.of) << TURN_BITS);
+    u32::from(what) | turn << MIX_BITS
 }
 
-fn mix_of(mark: u16) -> usize {
-    usize::from(mark) % MIXES
+fn mix_of(mark: u32) -> u16 {
+    mark as u16
 }
 
-fn turn_of(mark: u16) -> Option<Turn> {
-    let part = |bit: u32| u32::from(mark >> bit & (1 << TURN_BITS) - 1);
+fn turn_of(mark: u32) -> Option<Turn> {
+    let part = |bit: u32| mark >> bit & (1 << TURN_BITS) - 1;
     Turn::new(part(MIX_BITS), part(MIX_BITS + TURN_BITS))
 }
 
 #[derive(Default)]
-pub(crate) struct Recorded([AtomicU16; 2]);
+pub(crate) struct Recorded([AtomicU32; 2]);
 
 impl Recorded {
     pub(crate) fn opened(&self) {
@@ -68,7 +89,7 @@ impl Recorded {
         self.0[1].store(RESTING.load(Relaxed), Relaxed);
     }
 
-    fn under(&self) -> Option<u16> {
+    fn under(&self) -> Option<u32> {
         let [opened, closed] = [0, 1].map(|end| self.0[end].load(Relaxed));
         (opened == closed).then_some(opened)
     }
@@ -76,21 +97,21 @@ impl Recorded {
 
 #[derive(Clone, Copy)]
 struct Sent {
-    marks: [(u16, u32); MARKS],
+    marks: [(u32, u32); MARKS],
     lists: u32,
 }
 
 impl Sent {
     const NONE: Sent = Sent { marks: [(0, 0); MARKS], lists: 0 };
 
-    fn note(&mut self, mark: u16) {
+    fn note(&mut self, mark: u32) {
         self.lists += 1;
         if let Some(known) = self.marks.iter_mut().find(|known| known.1 == 0 || known.0 == mark) {
             *known = (mark, known.1 + 1);
         }
     }
 
-    fn most(&self) -> Option<u16> {
+    fn most(&self) -> Option<u32> {
         let (mark, lists) = self.marks.into_iter().max_by_key(|&(_, lists)| lists)?;
         (lists > 0 && 4 * lists >= 3 * self.lists).then_some(mark)
     }
@@ -98,16 +119,16 @@ impl Sent {
 
 struct Frames {
     sent: Sent,
-    timed: VecDeque<(u64, usize)>,
-    card: [Card; MIXES],
+    timed: VecDeque<(u64, u16)>,
+    card: BTreeMap<u16, Card>,
 }
 
 impl Frames {
     const fn new() -> Frames {
-        Frames { sent: Sent::NONE, timed: VecDeque::new(), card: [Card { busy_ms: 0.0, frames: 0 }; MIXES] }
+        Frames { sent: Sent::NONE, timed: VecDeque::new(), card: BTreeMap::new() }
     }
 
-    fn sent(&mut self, mark: u16) {
+    fn sent(&mut self, mark: u32) {
         self.sent.note(mark);
     }
 
@@ -126,15 +147,14 @@ impl Frames {
     fn measured(&mut self, timed: u64, busy_ms: f64) {
         let Some(at) = self.timed.iter().position(|&(of, _)| of == timed) else { return };
         if let Some((_, mix)) = self.timed.remove(at) {
-            let card = &mut self.card[mix];
+            let card = self.card.entry(mix).or_default();
             card.busy_ms += busy_ms;
             card.frames += 1;
         }
     }
 
-    fn take(&mut self) -> Vec<(u8, Card)> {
-        let card = std::mem::replace(&mut self.card, [Card::default(); MIXES]);
-        (0..).zip(card).filter(|(_, card)| card.frames > 0).collect()
+    fn take(&mut self) -> Vec<(u16, Card)> {
+        std::mem::take(&mut self.card).into_iter().collect()
     }
 }
 
@@ -142,7 +162,12 @@ fn frames() -> MutexGuard<'static, Frames> {
     FRAMES.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-pub fn resting(what: u8, turn: Option<Turn>) {
+pub(crate) fn paced() -> Option<[u64; 2]> {
+    PACED.so_far()
+}
+
+pub fn resting(what: u16, turn: Option<Turn>) {
+    PACED.picture(what);
     RESTING.store(mark(what, turn), Relaxed);
     NOTED.store(true, Relaxed);
 }
@@ -170,7 +195,7 @@ pub(crate) fn measured(timed: u64, busy_ms: f64) {
     }
 }
 
-pub fn take() -> Vec<(u8, Card)> {
+pub fn take() -> Vec<(u16, Card)> {
     frames().take()
 }
 
@@ -199,10 +224,18 @@ mod tests {
     }
 
     #[test]
+    fn the_pictures_with_something_at_rest_are_counted_among_all() {
+        let paced = Paced::new();
+        assert_eq!(paced.so_far(), None);
+        [0, 1, 0, 0b10_0001, 0b10].into_iter().for_each(|what| paced.picture(what));
+        assert_eq!(paced.so_far(), Some([5, 3]));
+    }
+
+    #[test]
     fn a_frame_of_two_minds_or_of_no_list_is_left_out() {
         let mut frames = Frames::new();
         frames.ended(1);
-        (0..100).for_each(|list| frames.sent(u16::from(list % 3 == 0)));
+        (0..100).for_each(|list| frames.sent(u32::from(list % 3 == 0)));
         frames.ended(2);
         frames.sent(1);
         frames.ended(3);
@@ -213,7 +246,7 @@ mod tests {
     #[test]
     fn a_list_counts_only_when_it_was_opened_and_closed_under_one_choice() {
         let list = Recorded::default();
-        let recorded = |[opened, closed]: [u16; 2]| {
+        let recorded = |[opened, closed]: [u32; 2]| {
             RESTING.store(opened, Relaxed);
             list.opened();
             RESTING.store(closed, Relaxed);
@@ -226,7 +259,7 @@ mod tests {
     #[test]
     fn the_frame_being_shown_knows_its_place_in_the_turn() {
         let mut frames = Frames::new();
-        let marks = |title: u32| mark(u8::from(!title.is_multiple_of(3)), Turn::new(title % 3, 3));
+        let marks = |title: u32| mark(u16::from(!title.is_multiple_of(3)), Turn::new(title % 3, 3));
         assert_eq!(frames.turn(), None);
         for title in 1..=60u32 {
             (0..200).for_each(|_| frames.sent(marks(title)));
@@ -243,10 +276,10 @@ mod tests {
 
     #[test]
     fn a_mark_holds_what_rests_and_the_place_in_the_turn() {
-        for what in [0, 1, 0b10_0110, 0b11_1111] {
+        for what in [0, 1, 0b10_0110, 1 << 6, 1 << 15, u16::MAX] {
             for turn in [None, Turn::new(0, 2), Turn::new(1, 2), Turn::new(4, 9), Turn::new(14, 15)] {
                 let mark = mark(what, turn);
-                assert_eq!((mix_of(mark), turn_of(mark)), (usize::from(what), turn));
+                assert_eq!((mix_of(mark), turn_of(mark)), (what, turn));
             }
         }
         assert_eq!([(0, 1), (2, 2), (0, 16), (0, 0)].map(|(place, of)| Turn::new(place, of)), [None; 4]);

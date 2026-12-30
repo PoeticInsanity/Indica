@@ -7,6 +7,7 @@ pub const RAISED: i32 = 1;
 pub const UNREAD: i32 = i32::MAX;
 pub const RAISE_FROM: usize = 16;
 pub const RAISE_FROM_FAST: usize = 12;
+pub const BARE_CORES: usize = 6;
 pub const HEAVY_US: u32 = 1_200;
 pub const PICK_US: u32 = 3_000;
 pub const SHIFT_US: u32 = 100;
@@ -94,14 +95,75 @@ pub fn raise_on(value: Option<&str>, processors: impl FnOnce() -> [usize; 2]) ->
     }
 }
 
+pub fn bare_cores(usable_fast_and_cores: [usize; 3]) -> bool {
+    usable_fast_and_cores == [BARE_CORES; 3]
+}
+
 pub const SEAT: i32 = 2;
 
-pub fn recorder_seat(value: Option<&str>, raise: bool) -> Option<i32> {
-    match value.map(|v| v.trim().to_ascii_lowercase()).as_deref() {
-        Some("0" | "off" | "false" | "no") => None,
-        Some("1" | "above") => Some(RAISED),
-        Some("2" | "highest") => Some(SEAT),
-        _ => raise.then_some(SEAT),
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Seat {
+    rank: i32,
+    below_a_late_update: bool,
+    only_without_flow: bool,
+}
+
+impl Seat {
+    const WHILE_LATE: Seat = Seat { below_a_late_update: true, ..Seat::at(SEAT) };
+    const WITHOUT_FLOW: Seat = Seat { only_without_flow: true, ..Seat::at(SEAT) };
+
+    pub const fn at(rank: i32) -> Seat {
+        Seat { rank, below_a_late_update: false, only_without_flow: false }
+    }
+
+    pub fn now(self, rays_are_off: fn() -> bool, update_is_late: fn() -> bool, flow_shows: fn() -> bool) -> Option<i32> {
+        if self.only_without_flow && flow_shows() {
+            return None;
+        }
+        Some(if self.below_a_late_update && rays_are_off() && update_is_late() { RAISED } else { self.rank })
+    }
+
+    pub fn told(self) -> String {
+        let late = if self.below_a_late_update {
+            format!(", {RAISED:+} without ray tracing, while the title's update is done after the render thread")
+        } else if self.only_without_flow {
+            ", while Indica Flow shows no image,".to_owned()
+        } else {
+            String::new()
+        };
+        format!("{:+}{late}", self.rank)
+    }
+}
+
+fn asked_seat(value: Option<&str>) -> Option<Option<Seat>> {
+    match value?.trim().to_ascii_lowercase().as_str() {
+        "0" | "off" | "false" | "no" => Some(None),
+        "1" | "above" => Some(Some(Seat::at(RAISED))),
+        "2" | "highest" => Some(Some(Seat::at(SEAT))),
+        "auto" => Some(Some(Seat::WHILE_LATE)),
+        _ => None,
+    }
+}
+
+pub fn recorder_seat(value: Option<&str>, raise: bool, bare: bool) -> Option<Seat> {
+    asked_seat(value).unwrap_or(match (raise, bare) {
+        (true, _) => Some(Seat::at(SEAT)),
+        (false, true) => Some(Seat::WITHOUT_FLOW),
+        (false, false) => None,
+    })
+}
+
+pub fn recorder_seats(value: Option<&str>, raise: bool, bare: bool) -> [Option<Seat>; 2] {
+    let [usual, asked] = [None, value].map(|value| recorder_seat(value, raise, bare));
+    [usual.filter(|_| asked != usual), asked]
+}
+
+pub fn seat_rule(value: Option<&str>, raise: bool, bare: bool) -> &'static str {
+    match asked_seat(value) {
+        Some(_) => "as the switch asks",
+        None if raise => "critical phases are raised here",
+        None if bare => "six processors here, each on a core of its own",
+        None => "no default speaks for this PC",
     }
 }
 
@@ -176,6 +238,15 @@ pub fn restore(thread: &mut impl ThreadPriority, raised: Raise) -> bool {
         Raise::From(before) => thread.set(before),
         Raise::Kept | Raise::Failed => true,
     }
+}
+
+pub fn reseat(thread: &mut impl ThreadPriority, held: Raise, seat: Option<i32>) -> (Raise, bool) {
+    let Raise::From(own) = held else {
+        return (seat.map_or(Raise::Kept, |seat| raise(thread, seat)), true);
+    };
+    let higher = seat.filter(|&seat| seat > own);
+    let done = thread.set(higher.unwrap_or(own));
+    (if done && higher.is_none() { Raise::Kept } else { held }, done)
 }
 
 pub fn smoothed(last: u32, sample_us: u64) -> u32 {
@@ -640,11 +711,123 @@ mod tests {
 
     #[test]
     fn recording_threads_sit_at_highest_where_phases_are_raised() {
-        assert_eq!(recorder_seat(None, true), Some(SEAT));
-        assert_eq!(recorder_seat(None, false), None);
-        assert_eq!(recorder_seat(Some(" 1 "), false), Some(RAISED));
-        assert_eq!(recorder_seat(Some("highest"), false), Some(SEAT));
-        assert_eq!(recorder_seat(Some("off"), true), None);
+        assert_eq!(recorder_seat(None, true, false), Some(Seat::at(SEAT)));
+        assert_eq!(recorder_seat(None, false, false), None);
+        assert_eq!(recorder_seat(Some(" 1 "), false, false), Some(Seat::at(RAISED)));
+        assert_eq!(recorder_seat(Some("highest"), false, false), Some(Seat::at(SEAT)));
+        assert_eq!(recorder_seat(Some("off"), true, false), None);
+        assert_eq!(recorder_seat(Some(" Auto"), false, false), Some(Seat::WHILE_LATE));
+    }
+
+    #[test]
+    fn six_processors_without_a_second_thread_record_first_and_no_other_small_pc_does() {
+        let seat = |seen: [usize; 3], value: Option<&str>| {
+            let raise = raise_on(None, || [seen[0], seen[1]]);
+            let bare = !raise && bare_cores(seen);
+            (raise, recorder_seats(value, raise, bare), seat_rule(value, raise, bare))
+        };
+        let [first, alone] = [Seat::at(SEAT), Seat::WITHOUT_FLOW].map(Some);
+        let six = "six processors here, each on a core of its own";
+        assert_eq!(seat([6, 6, 6], None), (false, [None, alone], six));
+        assert_eq!(seat([6, 6, 6], Some("x")), (false, [None, alone], six));
+        assert_eq!(seat([6, 6, 6], Some("0")), (false, [alone, None], "as the switch asks"));
+        assert_eq!(seat([6, 6, 6], Some("2")), (false, [alone, first], "as the switch asks"));
+        for seen in [[4, 4, 4], [8, 8, 8], [6, 6, 3], [6, 2, 6], [6, 6, 0], [8, 8, 4]] {
+            assert_eq!(seat(seen, None), (false, [None; 2], "no default speaks for this PC"), "{seen:?}");
+        }
+        for seen in [[12, 12, 6], [16, 16, 8], [32, 32, 16]] {
+            assert!(!bare_cores(seen));
+            assert_eq!(seat(seen, None), (true, [None, first], "critical phases are raised here"), "{seen:?}");
+        }
+    }
+
+    #[test]
+    fn six_bare_cores_have_no_seat_while_coroq_flow_shows_images() {
+        let [no, yes]: [fn() -> bool; 2] = [|| false, || true];
+        let now = |value, raise| [no, yes].map(|flow| recorder_seat(value, raise, true).and_then(|seat| seat.now(no, no, flow)));
+        assert_eq!(now(None, false), [Some(SEAT), None]);
+        assert_eq!(now(None, true), [Some(SEAT); 2], "where phases are raised it does not matter");
+        for (asked, seat) in [("0", None), ("1", Some(RAISED)), ("2", Some(SEAT)), ("auto", Some(SEAT))] {
+            assert_eq!(now(Some(asked), false), [seat; 2], "{asked}");
+        }
+        let told = recorder_seat(None, false, true).map(Seat::told);
+        assert_eq!(told.as_deref(), Some("+2, while Indica Flow shows no image,"));
+    }
+
+    #[test]
+    fn a_seat_follows_the_update_only_where_it_is_asked_to() {
+        let [off, on]: [fn() -> bool; 2] = [|| false, || true];
+        let now = |seat: Seat| [(off, off), (off, on), (on, off), (on, on)].map(|(rays, late)| seat.now(rays, late, off).unwrap());
+        assert_eq!([Seat::at(RAISED), Seat::at(SEAT)].map(now), [[RAISED; 4], [SEAT; 4]]);
+        assert_eq!(now(Seat::WHILE_LATE), [SEAT, SEAT, SEAT, RAISED]);
+        assert_eq!(Seat::at(RAISED).told(), "+1");
+        let told = "+2, +1 without ray tracing, while the title's update is done after the render thread";
+        assert_eq!(Seat::WHILE_LATE.told(), told);
+    }
+
+    struct Seated {
+        at: i32,
+        moves: Vec<i32>,
+        holds: bool,
+    }
+
+    impl ThreadPriority for Seated {
+        fn get(&mut self) -> i32 {
+            self.at
+        }
+
+        fn set(&mut self, priority: i32) -> bool {
+            self.moves.push(priority);
+            if !self.holds {
+                self.at = priority;
+            }
+            !self.holds
+        }
+    }
+
+    #[test]
+    fn a_thread_goes_from_one_seat_to_the_next_without_its_own_in_between() {
+        let mut thread = Seated { at: 0, moves: Vec::new(), holds: false };
+        let mut held = Raise::Kept;
+        let steps = [Some(2), Some(1), Some(2), Some(0), Some(1), None, None].map(|seat| {
+            let done;
+            (held, done) = reseat(&mut thread, held, seat);
+            (thread.at, held, done, std::mem::take(&mut thread.moves))
+        });
+        let from = Raise::From(0);
+        let expected = [
+            (2, from, true, vec![2]),
+            (1, from, true, vec![1]),
+            (2, from, true, vec![2]),
+            (0, Raise::Kept, true, vec![0]),
+            (1, from, true, vec![1]),
+            (0, Raise::Kept, true, vec![0]),
+            (0, Raise::Kept, true, vec![]),
+        ];
+        assert_eq!(steps, expected);
+    }
+
+    #[test]
+    fn a_thread_that_could_not_move_still_knows_its_own_seat() {
+        let mut thread = Seated { at: 2, moves: Vec::new(), holds: true };
+        assert_eq!(reseat(&mut thread, Raise::From(-1), Some(1)), (Raise::From(-1), false));
+        thread.holds = false;
+        assert_eq!(reseat(&mut thread, Raise::From(-1), None), (Raise::Kept, true));
+        assert_eq!((thread.at, thread.moves), (-1, vec![1, -1]));
+        let mut higher = Seated { at: 15, moves: Vec::new(), holds: false };
+        assert_eq!(reseat(&mut higher, Raise::Kept, Some(2)), (Raise::Kept, true));
+        assert!(higher.moves.is_empty(), "a thread the title seats higher is left there");
+    }
+
+    #[test]
+    fn a_seat_asked_for_takes_turns_with_the_one_they_have_unasked() {
+        let turns = |value| recorder_seats(value, true, false);
+        let [usual, below] = [SEAT, RAISED].map(|rank| Some(Seat::at(rank)));
+        assert_eq!(turns(Some("1")), [usual, below]);
+        assert_eq!(turns(Some("auto")), [usual, Some(Seat::WHILE_LATE)]);
+        assert_eq!(turns(Some("0")), [usual, None]);
+        assert_eq!([None, Some(""), Some("2")].map(turns), [[None, usual]; 3]);
+        assert_eq!([None, Some("1")].map(|value| recorder_seats(value, false, false)), [[None; 2], [None, below]]);
     }
 
     #[test]

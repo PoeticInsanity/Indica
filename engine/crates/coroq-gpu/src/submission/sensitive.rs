@@ -1,7 +1,12 @@
 use std::ffi::c_void;
+use std::sync::atomic::{AtomicU8, Ordering::Relaxed};
 use std::sync::{OnceLock, RwLock, RwLockReadGuard, RwLockWriteGuard};
 use windows::Win32::Graphics::Direct3D12::*;
 use windows::core::Interface;
+
+use crate::diag::turns::Turns;
+use crate::presentation::framegen::dlssfg;
+use crate::presentation::upscale::{dlss, nr};
 
 pub(crate) const KEEP: u64 = 8;
 const PRUNE: usize = 64;
@@ -47,9 +52,92 @@ fn write() -> RwLockWriteGuard<'static, Noted> {
     NOTED.write().unwrap_or_else(|e| e.into_inner())
 }
 
-pub(crate) fn on() -> bool {
+fn on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| std::env::var("COROQ_DEFERRED_SENSITIVE").map_or(true, |v| v.trim() != "0"))
+}
+
+const SHOWN: &str = "COROQ_DEFERRED_SHOWN";
+
+#[cfg(test)]
+thread_local! {
+    pub(crate) static ASKED_AND_UPSCALED_FORCED: std::cell::Cell<Option<(bool, bool)>> = const { std::cell::Cell::new(None) };
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Because {
+    NoRule,
+    NotAsked,
+    AnotherTurn,
+    Upscaler,
+    NoUpscaler,
+}
+
+impl Because {
+    fn of(rule: bool, asked: bool, in_turn: bool, upscaled: impl FnOnce() -> bool) -> Because {
+        match (rule, asked) {
+            (false, _) => Because::NoRule,
+            (_, false) => Because::NotAsked,
+            _ if upscaled() => Because::Upscaler,
+            _ if in_turn => Because::NoUpscaler,
+            _ => Because::AnotherTurn,
+        }
+    }
+
+    fn finished_by_who_records(self) -> bool {
+        !matches!(self, Because::NoRule | Because::NoUpscaler)
+    }
+
+    fn said(self) -> &'static str {
+        match self {
+            Because::NoRule => "COROQ_DEFERRED_SENSITIVE=0 lets every list go with them",
+            Because::NotAsked => "COROQ_DEFERRED_SHOWN=1 would let them go with the others while no upscaler, generated image nor DLSS 5 is asked for",
+            Because::AnotherTurn => "this turn goes without COROQ_DEFERRED_SHOWN, as COROQ_TURNS asks",
+            Because::Upscaler => "an upscaler, generated images or DLSS 5 are asked for or still there, and COROQ_DEFERRED_SHOWN=1 is not for them",
+            Because::NoUpscaler => "COROQ_DEFERRED_SHOWN=1 asks for it, and no upscaler, generated image nor DLSS 5 is asked for or there",
+        }
+    }
+
+    fn say_once(self) {
+        static SAID: AtomicU8 = AtomicU8::new(0);
+        let this = 1 << self as u8;
+        if SAID.load(Relaxed) & this != 0 || SAID.fetch_or(this, Relaxed) & this != 0 {
+            return;
+        }
+        tracing::info!(
+            target: "coroq_gpu::host",
+            "deferred list recording: the lists that write the picture the title shows are {}: {}",
+            if self.finished_by_who_records() {
+                "finished by the thread that records them"
+            } else {
+                "written to their end by the stream workers, like the others"
+            },
+            self.said()
+        );
+    }
+}
+
+fn because() -> Because {
+    #[cfg(test)]
+    if let Some((asked, upscaled)) = ASKED_AND_UPSCALED_FORCED.get() {
+        return Because::of(true, asked, true, || upscaled);
+    }
+    static ASKED: OnceLock<bool> = OnceLock::new();
+    static TURNS: Turns = Turns::of(SHOWN);
+    let asked = *ASKED.get_or_init(|| asked_by(std::env::var(SHOWN).ok().as_deref()));
+    let upscaled =
+        || !dlss::own_asked() || dlssfg::requested() || dlss::on() || dlss::context_upscale().is_some() || nr::wanted();
+    Because::of(on(), asked, asked && TURNS.on(), upscaled)
+}
+
+fn asked_by(value: Option<&str>) -> bool {
+    value.is_some_and(|v| v.trim() == "1")
+}
+
+pub(crate) fn finished_by_who_records() -> bool {
+    let because = because();
+    because.say_once();
+    because.finished_by_who_records()
 }
 
 pub(crate) fn presented<'a>(pictures: impl IntoIterator<Item = &'a ID3D12Resource>) {
@@ -123,4 +211,23 @@ pub(crate) fn writes_layout(layout: u32, access: u32) -> bool {
     ];
     let no_access = access == D3D12_BARRIER_ACCESS_NO_ACCESS.0 as u32;
     !no_access && (LAYOUTS.iter().any(|l| l.0 as u32 == layout) || ACCESSES.iter().any(|a| access & a.0 as u32 != 0))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Because, asked_by};
+
+    #[test]
+    fn a_list_of_the_shown_picture_goes_with_the_others_only_if_asked_and_without_an_upscaler() {
+        assert_eq!([None, Some("0"), Some(""), Some("on"), Some(" 1 ")].map(asked_by), [false, false, false, false, true]);
+        let because = |rule, asked, in_turn| [false, true].map(|upscaled| Because::of(rule, asked, in_turn, || upscaled));
+        assert_eq!(because(true, false, false), [Because::NotAsked; 2], "as before");
+        assert_eq!(because(true, true, true), [Because::NoUpscaler, Because::Upscaler]);
+        assert_eq!(because(true, true, false), [Because::AnotherTurn, Because::Upscaler]);
+        assert_eq!(because(false, true, true), [Because::NoRule; 2]);
+        let every = [Because::NoRule, Because::NotAsked, Because::AnotherTurn, Because::Upscaler, Because::NoUpscaler];
+        assert_eq!(every.map(Because::finished_by_who_records), [false, true, true, true, false]);
+        let said: std::collections::BTreeSet<&str> = every.into_iter().map(Because::said).collect();
+        assert_eq!(said.len(), every.len(), "each for its own reason");
+    }
 }

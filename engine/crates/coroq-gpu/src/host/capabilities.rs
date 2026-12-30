@@ -87,6 +87,16 @@ pub(crate) fn compute_features(device: &ID3D12Device) -> Compute {
     }
 }
 
+pub(crate) fn loads_from_any_texture_it_writes(device: &ID3D12Device) -> bool {
+    ask::<D3D12_FEATURE_DATA_D3D12_OPTIONS>(device, D3D12_FEATURE_D3D12_OPTIONS)
+        .is_some_and(|o| o.TypedUAVLoadAdditionalFormats.as_bool())
+}
+
+pub(crate) fn loads_from(device: &ID3D12Device, format: DXGI_FORMAT) -> bool {
+    let (_, uses) = format_support(device, format);
+    uses & D3D12_FORMAT_SUPPORT2_UAV_TYPED_LOAD.0 != 0
+}
+
 fn gather(host: &Host) -> line::Caps {
     let device = &host.device;
     let mut c = line::Caps::default();
@@ -110,11 +120,9 @@ fn gather(host: &Host) -> line::Caps {
         }
     }
     c.emulated_mb = crate::memory::ballast::emulated() >> 20;
-    let regeneration = crate::presentation::upscale::regeneration::asked_on(c.vendor, c.device);
-    c.share_under_mb = crate::memory::card_budget::pool_sharing::under(regeneration) >> 20;
+    c.share_by_need = crate::memory::card_budget::pool_sharing::goes_by_need();
     c.share_asked = crate::memory::card_budget::share_asked();
     c.share_setting = crate::memory::card_budget::share_setting();
-    c.apart_by_maker = crate::memory::card_budget::pool_sharing::apart_on(super::vendor_profile::posed(c.vendor, c.device));
     c.shader_model = shader_model(device);
     let options = ask::<D3D12_FEATURE_DATA_D3D12_OPTIONS>(device, D3D12_FEATURE_D3D12_OPTIONS);
     let options1 = ask::<D3D12_FEATURE_DATA_D3D12_OPTIONS1>(device, D3D12_FEATURE_D3D12_OPTIONS1);
@@ -131,8 +139,6 @@ fn gather(host: &Host) -> line::Caps {
     c.native_16 = ask::<D3D12_FEATURE_DATA_D3D12_OPTIONS4>(device, D3D12_FEATURE_D3D12_OPTIONS4)
         .is_some_and(|o| o.Native16BitShaderOpsSupported.as_bool());
     c.ray_tracing_tier = crate::raytracing::absent::device_tier(device).max(0) as u32;
-    let traces = crate::raytracing::structures::requested() && c.ray_tracing_tier >= D3D12_RAYTRACING_TIER_1_1.0 as u32;
-    c.apart = crate::memory::card_budget::pool_sharing::apart(!traces);
     c.mesh_shader_tier = ask::<D3D12_FEATURE_DATA_D3D12_OPTIONS7>(device, D3D12_FEATURE_D3D12_OPTIONS7)
         .map_or(0, |o| o.MeshShaderTier.0 as u32);
     c.unaligned_block = ask::<D3D12_FEATURE_DATA_D3D12_OPTIONS8>(device, D3D12_FEATURE_D3D12_OPTIONS8)

@@ -1,16 +1,21 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+mod camera;
+mod card;
+mod lately;
 mod limit;
 mod pace;
+mod update;
 
 pub(crate) use limit::watched as follows_a_limit;
 #[cfg(test)]
-pub(crate) use pace::Law;
-pub(super) use pace::turn as own_turn;
+pub(crate) use pace::{Law, camera_comes_in_time_for_test};
+pub(crate) use pace::{chose_its_camera, has_the_next_camera_in_time, placed_again, sooner_for_the_camera};
+pub(super) use pace::{began, handed_over as update_handed_over, turn as own_turn};
 
 use std::collections::VecDeque;
-use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 use std::sync::{Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -20,6 +25,7 @@ const MOST_QUEUED: u32 = 4;
 pub const MOST_WAIT: Duration = Duration::from_millis(50);
 
 static PRESENTS: Mutex<VecDeque<u64>> = Mutex::new(VecDeque::new());
+static BETWEEN: Mutex<VecDeque<u64>> = Mutex::new(VecDeque::new());
 
 static TICKS: AtomicU64 = AtomicU64::new(0);
 static LEAD_SUM: AtomicU64 = AtomicU64::new(0);
@@ -29,6 +35,10 @@ static WAITED_US: AtomicU64 = AtomicU64::new(0);
 
 pub(crate) fn presented(submission: u64) {
     remember(&mut PRESENTS.lock().unwrap_or_else(PoisonError::into_inner), submission);
+}
+
+pub(crate) fn presented_between(submission: u64) {
+    remember(&mut BETWEEN.lock().unwrap_or_else(PoisonError::into_inner), submission);
 }
 
 pub fn remember(presents: &mut VecDeque<u64>, submission: u64) {
@@ -42,9 +52,14 @@ pub fn lead_of(presents: &VecDeque<u64>, finished: u64) -> u64 {
     presents.iter().filter(|&&submission| submission > finished).count() as u64
 }
 
-pub(super) fn waiting_for_the_screen(queued: u32) -> u64 {
-    let on_card = lead_of(&PRESENTS.lock().unwrap_or_else(PoisonError::into_inner), crate::host::finished());
-    waiting_of(queued, on_card)
+pub(super) fn waiting_for_the_screen(queued: u32, between: bool) -> u64 {
+    let finished = crate::host::finished();
+    let on_card = |presents: &Mutex<VecDeque<u64>>| lead_of(&presents.lock().unwrap_or_else(PoisonError::into_inner), finished);
+    waiting_beside([on_card(&PRESENTS), on_card(&BETWEEN)], queued, between)
+}
+
+fn waiting_beside([on_card, between_them]: [u64; 2], queued: u32, between: bool) -> u64 {
+    waiting_of(queued, on_card + if between { between_them } else { 0 })
 }
 
 pub(super) fn waiting_of(queued: u32, on_card: u64) -> u64 {
@@ -81,8 +96,22 @@ pub(super) fn layer_generates() -> bool {
     dlssfg::generated_each() > 0 && !streamline::live() && !xefg::live()
 }
 
+pub(crate) fn asks_when_an_image_is_done() -> bool {
+    pace::on() && card::watched()
+}
+
+pub(super) fn images_added() -> bool {
+    layer_generates() || super::middle_image::running().is_some()
+}
+
+static WAITS_AFTER: AtomicBool = AtomicBool::new(false);
+
 pub fn at_tick() {
-    pace::wait();
+    let after = super::low_latency::waits_after_xell();
+    WAITS_AFTER.store(after, Relaxed);
+    if !after {
+        pace::wait();
+    }
     let finished = crate::host::finished();
     let (lead, target) = {
         let presents = PRESENTS.lock().unwrap_or_else(PoisonError::into_inner);
@@ -107,6 +136,12 @@ pub fn at_tick() {
     WAITED_US.fetch_add(us, Relaxed);
 }
 
+pub(super) fn the_maker_has_slept() {
+    if WAITS_AFTER.swap(false, Relaxed) {
+        pace::wait();
+    }
+}
+
 pub(crate) fn line() {
     let ticks = TICKS.swap(0, Relaxed);
     if ticks == 0 {
@@ -123,4 +158,16 @@ pub(crate) fn line() {
         waited,
         WAITED_US.swap(0, Relaxed) as f64 / 1e3 / waited.max(1) as f64,
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_image_between_two_that_the_card_still_draws_does_not_wait_for_the_screen() {
+        let on_card = [VecDeque::from([4, 7]), VecDeque::from([5, 8])].map(|presents| lead_of(&presents, 6));
+        assert_eq!(on_card, [1, 1]);
+        assert_eq!([false, true].map(|between| waiting_beside(on_card, 4, between)), [2, 1]);
+    }
 }

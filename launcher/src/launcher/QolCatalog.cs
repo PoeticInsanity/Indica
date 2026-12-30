@@ -116,6 +116,16 @@ internal sealed class QolCatalog {
         return !String.IsNullOrEmpty(a) && !String.IsNullOrEmpty(b) && String.Equals(a,b,StringComparison.OrdinalIgnoreCase);
     }
 
+    // The installed record is trusted for health only when it is a valid
+    // indica-qol-installation v1 record and matches the current verified
+    // official descriptor; otherwise callers fall back to catalog pins.
+    internal static InstalledModRelease VerifiedInstalledRecord(string qolStore,QolCatalogItem item) {
+        if (item == null || !item.DownloadOnly || String.IsNullOrEmpty(qolStore)) return null;
+        OfficialModRelease descriptor = OfficialModUpdates.Descriptor(item.Id);
+        if (descriptor == null || !String.Equals(item.Version,descriptor.Version,StringComparison.Ordinal) || PinMismatch(item) != null) return null;
+        return OfficialModUpdates.VerifiedInstalledRecord(qolStore,item.Id);
+    }
+
     internal bool ManifestOk;
     internal string ManifestError;
     internal readonly List<QolCatalogItem> Items = new List<QolCatalogItem>();

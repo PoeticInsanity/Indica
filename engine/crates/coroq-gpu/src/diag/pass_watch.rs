@@ -9,7 +9,7 @@ pub(crate) const DEFAULT_PROGRAMS: [u64; 7] = [
     0x6fad_2980_c277_4c90,
     0xbf41_04c2_4fc7_1d49,
     0xdf58_31eb_7400_953d,
-    0x34fb_51b8_a031_0e82,
+    0x34fb_51b8_a031_2e82,
     0x8cb2_7ccf_2d50_c606,
     0x51b2_cf55_e244_b3f5,
 ];
@@ -147,7 +147,7 @@ fn watch() -> Option<&'static Watch> {
 }
 
 pub(crate) fn watches(hash: &str) -> bool {
-    watch().is_some_and(|watch| {
+    super::sky_watch::watches(hash) || watch().is_some_and(|watch| {
         let tally = watch.tally.lock().unwrap_or_else(|e| e.into_inner());
         u64::from_str_radix(hash, 16).is_ok_and(|hash| tally.programs.contains(&hash))
     })

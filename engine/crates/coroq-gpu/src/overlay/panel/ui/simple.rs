@@ -8,7 +8,7 @@ const SIDE: f32 = 18.0;
 const TOP: f32 = 18.0;
 const BOTTOM: f32 = 16.0;
 pub(super) const HERO: f32 = 46.0;
-const BESIDE: f32 = 10.0;
+pub(super) const BESIDE: f32 = 10.0;
 const UNDER: f32 = 28.0;
 const LOWER: f32 = 18.0;
 const GRAPH_GAP: f32 = 15.0;
@@ -30,8 +30,12 @@ pub(super) fn draw(pen: &mut Pen, i: &Inputs) -> ([f32; 2], Option<GraphAt>) {
     if let Some(room) = facts::video_memory(i.sample) {
         y = memory(pen, i.words(), &room, left, right, y) + GAP * s;
     }
-    if let Some(note) = i.note() {
-        y = pen.note(&note, left, y, right - left) + GAP * s;
+    if let Some((name, ms)) = facts::latency(i.sample) {
+        y = delay(pen, name, [&ms, &i.words().units.ms], left, right, y) + GAP * s;
+    }
+    let notes = i.notes();
+    if !notes.is_empty() {
+        y = pen.notes(&notes, left, y, right - left) + GAP * s;
     }
     let guide = Guide { label: "", ..THIRTY };
     ([WIDTH * s, y + (BOTTOM - GAP) * s], Some(GraphAt { rect: graph, guides: vec![guide], bare: pen.bare }))
@@ -40,17 +44,23 @@ pub(super) fn draw(pen: &mut Pen, i: &Inputs) -> ([f32; 2], Option<GraphAt>) {
 fn hero(pen: &mut Pen, w: &Words, rate: &Rate, sides: [f32; 2], top: f32) -> f32 {
     let s = pen.s;
     let Some(number) = rate.hero.map(whole) else { return top + HERO * s };
-    if let Some((second, word)) = second_of(rate, w) {
-        return large(pen, &number, [&w.fps, ""], Some(["", &second, &word]), sides, top);
+    let [left, right] = sides;
+    if let Some((second, word)) = pen.second_of(rate, w, Style::SecondWide, right - left) {
+        let kind = pen.flow_above(rate, w, right - unit_end(pen, &number, &w.fps, left)).unwrap_or_default();
+        return large(pen, &number, [&w.fps, &kind], Some(["", &second, &word]), sides, top);
     }
     let x = digits(pen, &number, sides[0], top);
     let unit = pen.base(figures::UNIT, top + 16.0 * s, 12.0);
     figures::caps(pen.out, pen.font, x, unit, &w.fps, ink(pen.inks.muted, 1.0));
     if let Some(what) = rate.beside() {
         let base = pen.base(Style::Count, top + 32.0 * s, 14.0);
-        pen.beside(w, what, x, base);
+        pen.beside(w, what, [x, sides[1]], base);
     }
     top + HERO * s
+}
+
+pub(super) fn unit_end(pen: &Pen, number: &str, unit: &str, left: f32) -> f32 {
+    left + figures::hero_width(pen.font, Style::Hero, number) + BESIDE * pen.s + figures::caps_width(pen.font, unit) + WORD_GAP * pen.s
 }
 
 fn digits(pen: &mut Pen, number: &str, left: f32, top: f32) -> f32 {
@@ -128,5 +138,15 @@ fn memory(pen: &mut Pen, w: &Words, room: &Room, left: f32, right: f32, top: f32
     if r.w > 0.0 {
         figures::bar(pen.out, r, room.fraction(), ink(bar, 1.0), pen.bare);
     }
+    top + 14.0 * s
+}
+
+fn delay(pen: &mut Pen, name: &str, [ms, unit]: [&str; 2], left: f32, right: f32, top: f32) -> f32 {
+    let s = pen.s;
+    let label = pen.base(Style::Label, top, 14.0);
+    pen.text(Style::Label, left, label, name, pen.inks.muted);
+    let base = pen.base(Style::Count, top, 14.0);
+    let unit = pen.text_right(Style::Label, right, base, unit, pen.inks.faint);
+    pen.text_right(Style::Count, unit - UNIT_GAP * s, base, ms, pen.inks.ink);
     top + 14.0 * s
 }

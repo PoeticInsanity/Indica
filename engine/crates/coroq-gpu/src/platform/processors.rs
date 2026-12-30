@@ -6,9 +6,12 @@ use std::sync::OnceLock;
 pub mod alone;
 pub mod apart;
 pub mod cpu_as;
+pub mod few_cores;
+pub mod pairs;
 pub mod power;
 mod diagnostic;
 pub mod rest;
+pub(crate) mod slower;
 pub(crate) mod speed;
 pub use diagnostic::report_cpu_sets;
 
@@ -217,6 +220,22 @@ pub fn fast() -> usize {
     *FAST.get_or_init(|| {
         let mask = affinity().map_or(0, |(process, _)| process);
         fast_of(&system_cpu_sets(), mask, &default_cpu_set_ids().unwrap_or_default()).unwrap_or_else(usable)
+    })
+}
+
+pub(crate) fn cores_of(sets: &[CpuSet], mask: usize, defaults: &[u32]) -> usize {
+    let mut cores: Vec<(u16, u8)> =
+        sets.iter().filter(|s| s.allowed(mask, defaults)).map(|s| (s.group, s.core)).collect();
+    cores.sort_unstable();
+    cores.dedup();
+    cores.len()
+}
+
+pub fn cores() -> usize {
+    static CORES: OnceLock<usize> = OnceLock::new();
+    *CORES.get_or_init(|| {
+        let mask = affinity().map_or(0, |(process, _)| process);
+        cores_of(&system_cpu_sets(), mask, &default_cpu_set_ids().unwrap_or_default())
     })
 }
 

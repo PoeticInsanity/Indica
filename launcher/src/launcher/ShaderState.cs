@@ -5,7 +5,7 @@ using System.Collections.Generic;
 using System.Linq;
 
 namespace Coroq {
-internal enum ShaderPhase { Unavailable, ToPrepare, Rebuild, Queued, Preparing, Paused, Stalled, Stopped, World, Partial, Rest, Ready }
+internal enum ShaderPhase { Unavailable, ToPrepare, Rebuild, Queued, Preparing, Paused, Stalled, Stopped, Renewed, World, Partial, Rest, Ready }
 internal enum ShaderStep { None, Counting, Reading, Compiling, Finishing }
 
 [Flags]
@@ -14,7 +14,7 @@ internal enum ShaderAct { None = 0, Play = 1, PlayNow = 2, PrepareThenPlay = 4, 
 internal sealed class ShaderFacts {
     internal GameEntry Game;
     internal bool Available, CompleteChosen, Queued, ThenPlay, WaitsBoth, Blocked, Closed;
-    internal bool Running, Full, HadRead, Stopping;
+    internal bool Running, Full, HadRead, Stopping, Renews, Held;
     internal ShaderStep Step;
     internal int Before, Done, Total, Still;
     internal string Failure;
@@ -27,8 +27,8 @@ internal sealed class ShaderState {
     internal GameEntry Game;
     internal ShaderPhase Phase;
     internal ShaderStep Step;
-    internal int Pass, Passes, Done, Total, Rest, World, Later, Failed, Still;
-    internal bool Complete, EssentialReady, ThenPlay, Stopping;
+    internal int Pass, Passes, Done, Total, Rest, Renewed, World, Later, Failed, Still;
+    internal bool Complete, EssentialReady, ThenPlay, Stopping, Renews, Held;
     internal double? Percent;
     internal ShaderTime Left, UntilPlay, Wait;
     internal string Cause, Failure;
@@ -48,9 +48,10 @@ internal sealed class ShaderState {
 
     internal static ShaderState Of(ShaderFacts f) {
         var g = f.Game;
-        var s = new ShaderState { Game = g, EssentialReady = g.shaders == "ready", ThenPlay = f.ThenPlay, Stopping = f.Running && f.Stopping, Failure = f.Failure };
+        var s = new ShaderState { Game = g, EssentialReady = g.shaders == "ready", ThenPlay = f.ThenPlay, Stopping = f.Running && f.Stopping, Renews = f.Running && f.Renews, Failure = f.Failure };
         if (s.EssentialReady) {
             s.Rest = g.fullChecked ? Math.Max(0,g.fullLeft) : 0;
+            s.Renewed = Math.Max(0,g.renewed);
             s.World = g.WorldSincePrep ? g.prepMissing : 0;
             s.Later = g.prepMissing - s.World;
             s.Failed = g.prepFailed;
@@ -58,6 +59,7 @@ internal sealed class ShaderState {
         bool wants = f.CompleteChosen || g.fullWanted;
         s.Phase = PhaseOf(f,s,wants);
         if (s.Phase == ShaderPhase.Rebuild) s.Cause = g.staleBy;
+        s.Held = f.Held && s.Running && s.Step == ShaderStep.Compiling && !s.Stopping;
         if (f.Running) CountRun(f,s); else CountRest(g,s,wants);
         s.Can = Offer(f,s);
         s.Main = First(s);
@@ -100,10 +102,11 @@ internal sealed class ShaderState {
         }
         if (!f.Available) return ShaderPhase.Unavailable;
         if (f.Queued) return ShaderPhase.Queued;
-        bool due = !s.EssentialReady || Shell.CompleteDue(g);
+        bool due = !s.EssentialReady || s.Renewed > 0 || Shell.CompleteDue(g);
         if (due && (f.Blocked || f.Failure != null)) return ShaderPhase.Stopped;
         if (due && g.prepPaused) return ShaderPhase.Paused;
         if (!s.EssentialReady) return g.staleBy != null && g.prepared <= 0 ? ShaderPhase.Rebuild : ShaderPhase.ToPrepare;
+        if (s.Renewed > 0) return ShaderPhase.Renewed;
         if (s.World > 0) return ShaderPhase.World;
         if (g.PartlyPrepared) return ShaderPhase.Partial;
         return !wants || CompleteDone(g) ? ShaderPhase.Ready : ShaderPhase.Rest;
@@ -113,7 +116,7 @@ internal sealed class ShaderState {
         s.Complete = f.Full;
         if (f.Total <= 0 || (f.Step != ShaderStep.Compiling && f.Step != ShaderStep.Finishing)) return;
         s.Done = f.Before + f.Done; s.Total = f.Before + f.Total;
-        double part = (double)s.Done / s.Total;
+        double part = ShaderPace.Share(f.Full,s.Done,s.Total);
         if (f.ThenPlay && f.WaitsBoth) {
             double essential = EssentialTotal(f.Game) / ShaderPace.EssentialThread, rest = ShaderPace.RestOf(f.Game) / ShaderPace.CompleteThread;
             if (essential > 0 && rest > 0) part = (f.Full ? essential + rest * f.Done / f.Total : essential * part) / (essential + rest);
@@ -121,19 +124,19 @@ internal sealed class ShaderState {
         if (f.Step != ShaderStep.Finishing || (f.ThenPlay && f.WaitsBoth && !f.Full)) s.Percent = Math.Min(MostWhileRunning,part);
     }
     static void CountRest(GameEntry g,ShaderState s,bool wants) {
-        s.Complete = s.EssentialReady && wants && g.fullChecked && CompleteTotal(g) > 0 && s.Phase != ShaderPhase.World && s.Phase != ShaderPhase.Partial;
+        s.Complete = s.EssentialReady && wants && g.fullChecked && CompleteTotal(g) > 0 && s.Phase != ShaderPhase.Renewed && s.Phase != ShaderPhase.World && s.Phase != ShaderPhase.Partial;
         s.Total = s.Complete ? Math.Max(CompleteTotal(g),g.fullLeft) : EssentialTotal(g);
-        s.Done = s.Complete ? s.Total - Math.Max(0,g.fullLeft) : EssentialDone(g);
+        s.Done = s.Complete ? s.Total - Math.Max(0,g.fullLeft) : Math.Max(0,EssentialDone(g) - s.Renewed);
         bool uncounted = s.EssentialReady && !s.Complete && (s.Phase == ShaderPhase.Paused || s.Phase == ShaderPhase.Stopped);
         if (s.Phase == ShaderPhase.Ready) s.Percent = 1;
-        else if (s.Total > 0 && !uncounted) s.Percent = (double)s.Done / s.Total;
+        else if (s.Total > 0 && !uncounted) s.Percent = ShaderPace.Share(s.Complete,s.Done,s.Total);
     }
 
     static ShaderAct Offer(ShaderFacts f,ShaderState s) {
         if (f.Closed || s.Stopping) return ShaderAct.None;
         var can = s.EssentialReady ? ShaderAct.Play : ShaderAct.Play | ShaderAct.PlayNow;
         if (!f.Available && !f.Running) return can;
-        if (!s.ThenPlay && (!s.EssentialReady || (f.CompleteChosen && !CompleteDone(f.Game)))) can |= ShaderAct.PrepareThenPlay;
+        if (!s.ThenPlay && (!s.EssentialReady || s.Renewed > 0 || (f.CompleteChosen && !CompleteDone(f.Game)))) can |= ShaderAct.PrepareThenPlay;
         switch (s.Phase) {
             case ShaderPhase.Preparing: return can | ShaderAct.Pause | ShaderAct.Cancel;
             case ShaderPhase.Stalled: return can | ShaderAct.Pause | ShaderAct.Cancel | ShaderAct.Retry;
@@ -158,7 +161,7 @@ internal sealed class ShaderState {
     }
     internal bool Same(ShaderState o) {
         return o != null && Game == o.Game && Phase == o.Phase && Step == o.Step && Pass == o.Pass && Passes == o.Passes && Done == o.Done && Total == o.Total
-            && Rest == o.Rest && World == o.World && Later == o.Later && Failed == o.Failed && Still == o.Still && Complete == o.Complete
+            && Rest == o.Rest && Renewed == o.Renewed && Renews == o.Renews && Held == o.Held && World == o.World && Later == o.Later && Failed == o.Failed && Still == o.Still && Complete == o.Complete
             && EssentialReady == o.EssentialReady && ThenPlay == o.ThenPlay && Stopping == o.Stopping && Percent == o.Percent
             && Near(Left,o.Left) && Near(UntilPlay,o.UntilPlay) && Near(Wait,o.Wait) && Cause == o.Cause && Failure == o.Failure && Can == o.Can && Main == o.Main;
     }
@@ -189,14 +192,14 @@ internal sealed partial class Shell {
     }
 
     ShaderFacts ShaderFactsOf(GameEntry g) {
-        bool running = g == warmGame, full = running ? warmFull : g.shaders == "ready";
+        bool running = g == warmGame, full = running ? warmFull : g.shaders == "ready" && !RenewedShaders.Left(g);
         string failure = null;
         if (!running) prepFailures.TryGetValue(g,out failure);
         return new ShaderFacts {
             Game = g, Available = (demo || Precompile.Available) && CopyIssue(g) == null && (g.shaders == "ready" || FirstStateOf(g) != "launchOnce"),
             CompleteChosen = CompleteChosen, Queued = warmQueue.Contains(g), ThenPlay = warmThenPlay == g, WaitsBoth = warmBoth,
             Blocked = WarmRetry.Blocked(g,full,Product.Version), Closed = playing || working,
-            Running = running, Full = full, HadRead = running && warmHadRead, Stopping = running && warmSkip, Step = running ? StepNow() : ShaderStep.None,
+            Running = running, Full = full, Renews = running && warmRenews, Held = running && warmValue.MemoryHeld, HadRead = running && warmHadRead, Stopping = running && warmSkip, Step = running ? StepNow() : ShaderStep.None,
             Before = running && warmValue.Total > 0 ? warmBefore : 0, Done = running ? warmValue.Done : 0, Total = running ? warmValue.Total : 0,
             Still = running ? StillNow() : 0, Failure = failure };
     }

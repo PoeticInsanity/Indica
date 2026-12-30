@@ -59,7 +59,7 @@ internal static class ProfileRemovalChecks {
         }
         internal Pc Fill() {
             foreach (string file in new[]{ "graphics.json","launcher.log",@"agent\backups\1.json",@"presets\Le mien.json",@"snapshots\1.zip",@"profiles\" + Player + @"\graphics.json" }) Put(Path.Combine(Home,file),300);
-            foreach (string file in new[]{ "notice.json",".coroq-moved",@"mods\hud.dll",@"fonts\a.ttf",@"updates\1.zip",@"settings\note",@"data-save-copies\" + Title + @"\1.zip",@"profiles\" + Player + @"\snapshots\2.zip",
+            foreach (string file in new[]{ "notice.json",".indica-moved",@"mods\hud.dll",@"fonts\a.ttf",@"updates\1.zip",@"settings\note",@"data-save-copies\" + Title + @"\1.zip",@"profiles\" + Player + @"\snapshots\2.zip",
                 KelvaroqImport.StageName + @"\a",ProductNames.Marker + Player + @"\b",FormerFolders.BackupPrefix + @"1\c" }) Put(Path.Combine(Near,file),700);
             Put(Path.Combine(Cache,@"ab\cd\1.bin"),5000); Put(Path.Combine(Cache,"pipelines.bin"),9000);
             File.SetAttributes(Path.Combine(Cache,"pipelines.bin"),FileAttributes.ReadOnly);

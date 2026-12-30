@@ -10,7 +10,7 @@ use super::input::{Input, now_us};
 use super::pose::{Motion, Prediction};
 
 const SWITCH: &str = "COROQ_FRAME_WARP_TRACE";
-const HEADER: &str = "shown_us,picture,turned_us,part,image,own_yaw,own_pitch,added_yaw,added_pitch,yaw,pitch,by,even,mouse_x,mouse_y,mouse_age_us,image_age_us";
+const HEADER: &str = "shown_us,picture,turned_us,part,image,own_yaw,own_pitch,added_yaw,added_pitch,yaw,pitch,by,even,mouse_x,mouse_y,mouse_age_us,image_age_us,round";
 
 #[derive(Clone, Copy, Debug)]
 struct Turned {
@@ -24,6 +24,7 @@ struct Turned {
     mouse: [i32; 2],
     mouse_age_us: u64,
     image_age_us: u64,
+    round: bool,
 }
 
 impl Turned {
@@ -31,7 +32,7 @@ impl Turned {
         let shown = shown_us.map_or_else(String::new, |at| at.to_string());
         let ([yaw, pitch], [more_yaw, more_pitch]) = (self.own, self.added);
         format!(
-            "{shown},{picture},{},{:.3},{},{yaw:.4},{pitch:.4},{more_yaw:.4},{more_pitch:.4},{:.4},{:.4},{},{},{},{},{},{}",
+            "{shown},{picture},{},{:.3},{},{yaw:.4},{pitch:.4},{more_yaw:.4},{more_pitch:.4},{:.4},{:.4},{},{},{},{},{},{},{}",
             self.at_us,
             self.part,
             self.image,
@@ -43,6 +44,7 @@ impl Turned {
             self.mouse[1],
             self.mouse_age_us,
             self.image_age_us,
+            u8::from(self.round),
         )
     }
 }
@@ -110,6 +112,7 @@ pub(super) fn turned(motion: &Motion, now: Input, image: u64, part: f64, inverte
         mouse: now.mouse,
         mouse_age_us: now.time_us.saturating_sub(now.mouse_us),
         image_age_us: now.time_us.saturating_sub(motion.current.input.time_us),
+        round: motion.round.is_some(),
     };
     if let Some(earlier) = swap(Some(turned)) {
         send(to, earlier.line(None, "not said"));
@@ -119,7 +122,7 @@ pub(super) fn turned(motion: &Motion, now: Input, image: u64, part: f64, inverte
 pub(crate) fn shown(picture: &str) {
     let Some(to) = lines() else { return };
     let at = now_us();
-    let line = swap(None).map_or_else(|| format!("{at},{picture}{}", ",".repeat(15)), |turned| turned.line(Some(at), picture));
+    let line = swap(None).map_or_else(|| format!("{at},{picture}{}", ",".repeat(16)), |turned| turned.line(Some(at), picture));
     send(to, line);
 }
 
@@ -170,7 +173,7 @@ mod tests {
         assert_eq!([1, 2, 3].map(|row| at(row, "picture")), ["generated", "title", "title"]);
         assert!((angle(2, "own_yaw") - angle(1, "own_yaw") - 1.0).abs() < 1e-3, "half of the image's two degrees: {text}");
         for row in [1, 2] {
-            assert_eq!([at(row, "by"), at(row, "even"), at(row, "image")], ["stick", "1", "7"]);
+            assert_eq!(["by", "even", "image", "round"].map(|name| at(row, name)), ["stick", "1", "7", "0"]);
             assert!(angle(row, "added_yaw").abs() > 0.0, "{text}");
             assert!((angle(row, "yaw") - angle(row, "own_yaw") - angle(row, "added_yaw")).abs() < 2e-4, "{text}");
         }

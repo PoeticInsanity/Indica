@@ -9,16 +9,52 @@ use super::trees;
 const LOW: f64 = 0.0;
 pub(super) const ASYNC_COMPUTE: &str = "async_compute_enabled";
 
-static ASYNC_COMPUTE_HELD: AtomicBool = AtomicBool::new(false);
+struct AsyncCompute {
+    held: AtomicBool,
+    taken: AtomicBool,
+}
 
-pub fn hold_async_compute_off() {
-    if !ASYNC_COMPUTE_HELD.swap(true, Ordering::AcqRel) {
+static ASYNC: AsyncCompute = AsyncCompute::free();
+
+impl AsyncCompute {
+    const fn free() -> Self {
+        Self { held: AtomicBool::new(false), taken: AtomicBool::new(false) }
+    }
+
+    fn hold(&self) -> bool {
+        !self.held.swap(true, Ordering::AcqRel)
+    }
+
+    fn take(&self) -> bool {
+        self.taken.store(true, Ordering::Release);
+        self.hold()
+    }
+
+    fn held(&self) -> bool {
+        self.held.load(Ordering::Acquire)
+    }
+
+    fn taken(&self) -> bool {
+        self.taken.load(Ordering::Acquire)
+    }
+}
+
+fn say_held(first: bool) {
+    if first {
         tracing::info!("settings: asynchronous compute reads off: the title's queue for it is not used in this run");
     }
 }
 
-fn async_compute_held() -> bool {
-    ASYNC_COMPUTE_HELD.load(Ordering::Acquire)
+pub fn hold_async_compute_off() {
+    say_held(ASYNC.hold());
+}
+
+pub fn take_async_compute() {
+    say_held(ASYNC.take());
+}
+
+pub(super) fn async_compute_taken() -> bool {
+    ASYNC.taken()
 }
 
 #[derive(Clone, Copy)]
@@ -66,7 +102,7 @@ pub(super) fn cap(key: &str, written: Option<f64>, title: Option<f64>) -> Option
 }
 
 pub(super) fn in_effect(key: &str, written: Option<f64>, title: Option<f64>) -> Option<f64> {
-    in_effect_with(&caps(), async_compute_held(), key, written, title)
+    in_effect_with(&caps(), ASYNC.held(), key, written, title)
 }
 
 pub(super) fn key_lifted(key: &str) -> bool {
@@ -77,7 +113,7 @@ fn lifted_with(caps: &Caps, key: &str) -> bool {
     match key {
         "rt_directional_shadows" => caps.sun_free,
         "rt_local_shadows" => caps.local_free,
-        "tree_quality" | "imposter_quality" => caps.trees_free,
+        "tree_quality" | "imposter_detail" => caps.trees_free,
         "alpha_transmission" => caps.thin_free,
         "tree_tessellation_enabled" => caps.tessellation_free,
         _ => true,
@@ -92,7 +128,7 @@ fn cap_with(caps: &Caps, key: &str, written: Option<f64>, title: Option<f64>) ->
     match key {
         "rt_directional_shadows" if !caps.sun_free && written.or(title).is_some_and(|v| v > LOW) => Some(LOW),
         "rt_local_shadows" => above_title(caps.local_free),
-        "tree_quality" | "imposter_quality" => above_title(caps.trees_free),
+        "tree_quality" | "imposter_detail" => above_title(caps.trees_free),
         "alpha_transmission" => above_title(caps.thin_free),
         "tree_tessellation_enabled" if !caps.tessellation_free && written.or(title).is_some_and(|v| v != 0.0) => {
             Some(0.0)
@@ -111,7 +147,7 @@ fn held_off(held: bool, written: Option<f64>, title: Option<f64>) -> Option<f64>
 
 #[cfg(test)]
 mod tests {
-    use super::{ASYNC_COMPUTE, Caps, cap_with, in_effect_with, lifted_with};
+    use super::{ASYNC_COMPUTE, AsyncCompute, Caps, cap_with, in_effect_with, lifted_with};
 
     const HELD: Caps =
         Caps { sun_free: false, local_free: false, trees_free: false, thin_free: false, tessellation_free: false };
@@ -128,13 +164,20 @@ mod tests {
 
     #[test]
     fn the_others_stay_at_the_title_value_at_most() {
-        for key in ["rt_local_shadows", "tree_quality", "imposter_quality", "alpha_transmission"] {
+        for key in ["rt_local_shadows", "tree_quality", "imposter_detail", "alpha_transmission"] {
             assert_eq!(cap_with(&HELD, key, Some(3.0), Some(1.0)), Some(1.0), "{key}");
             assert_eq!(cap_with(&HELD, key, Some(1.0), Some(2.0)), None, "{key}");
             assert_eq!(cap_with(&HELD, key, None, Some(2.0)), None, "{key}");
             assert_eq!(cap_with(&FREE, key, Some(3.0), Some(1.0)), None, "{key}");
         }
         assert_eq!(cap_with(&HELD, "global_illumination_quality", Some(3.0), Some(2.0)), None);
+    }
+
+    #[test]
+    fn far_trees_held_at_a_series_s_own_low_stay_as_it_draws_them() {
+        let own = super::super::levels::own("imposter_detail", 0.0);
+        assert_eq!(cap_with(&HELD, "imposter_detail", Some(3.0), Some(own)), Some(1.0));
+        assert_eq!(cap_with(&HELD, "imposter_detail", Some(0.0), Some(own)), None);
     }
 
     #[test]
@@ -152,6 +195,16 @@ mod tests {
         assert_eq!(shown(true, None, Some(1.0)), Some(0.0));
         assert_eq!(shown(true, None, Some(0.0)), None);
         assert_eq!(shown(false, Some(1.0), Some(1.0)), None);
+    }
+
+    #[test]
+    fn async_compute_is_told_as_taken_only_when_the_recording_threads_take_it() {
+        let by_the_player = AsyncCompute::free();
+        assert!(!by_the_player.held() && by_the_player.hold() && !by_the_player.hold());
+        assert!(by_the_player.held() && !by_the_player.taken());
+        let by_the_threads = AsyncCompute::free();
+        assert!(by_the_threads.take() && !by_the_threads.take());
+        assert!(by_the_threads.held() && by_the_threads.taken());
     }
 
     #[test]
@@ -182,7 +235,7 @@ mod tests {
         let contract: serde_json::Value = serde_json::from_str(include_str!("graphics_contract.json")).unwrap();
         let held = contract["menu"]["held"].as_object().unwrap();
         let mut found = 0;
-        for option in coroq_game::settings::PLAYER_OPTIONS.iter().filter(|o| !matches!(o.key, "tree_quality" | "imposter_quality")) {
+        for option in coroq_game::settings::PLAYER_OPTIONS.iter().filter(|o| !matches!(o.key, "tree_quality" | "imposter_detail")) {
             for own in option.choices {
                 let most = held.get(option.key).map(|said| match said["at"].as_str().unwrap() {
                     "own" => own.value,

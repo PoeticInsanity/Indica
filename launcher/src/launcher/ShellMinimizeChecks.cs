@@ -86,7 +86,10 @@ internal sealed partial class Shell {
                 shell.savesCalm.Start();
                 journal.Push("coroq-state startup world");
                 shell.JournalTick();
-                if (benchmark) need(shell.WindowSeen && !shell.quiet && Motion.Held && shell.sessionTimer.IsEnabled,"benchmark minimized, or animated");
+                if (benchmark) {
+                    need(shell.WindowSeen && !shell.quiet && Motion.Held && shell.sessionTimer.IsEnabled,"benchmark minimized, or animated");
+                    need(shell.eased && shell.journalTimer.Interval == JournalQuiet && shell.leaving.IsEnabled,"benchmark: at rest as in the game");
+                }
                 else {
                     need(shell.IsVisible && shell.ShowInTaskbar && !shell.WindowSeen && shell.quiet,"taskbar");
                     need(Motion.Held && !shell.sessionTimer.IsEnabled && !shell.sharedTimer.IsEnabled && !shell.savesCalm.IsEnabled,"pause");
@@ -113,7 +116,7 @@ internal sealed partial class Shell {
                 need(shell.WindowSeen,"window back: " + shell.WindowState + ", visible " + shell.IsVisible);
                 need(new WindowInteropHelper(shell).Handle == handle && shell.journalWindow == null,"single window");
                 need(!activated && GetForegroundWindow() == foreground,"foreground");
-                need(!shell.quiet && !Motion.Held && !shell.playing && shell.sharedTimer.IsEnabled && shell.savesCalm.IsEnabled,"resume");
+                need(!shell.quiet && !shell.eased && (shell.leaving == null || !shell.leaving.IsEnabled) && !Motion.Held && !shell.playing && shell.sharedTimer.IsEnabled && shell.savesCalm.IsEnabled,"resume");
                 need(LogicalTexts(shell.overlay).Contains(shell.T("crashTitle")) == unexpected,"reliability panel");
             } finally {
                 if (!child.HasExited) { child.Kill(); child.WaitForExit(5000); }

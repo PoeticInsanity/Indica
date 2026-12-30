@@ -4,7 +4,7 @@
 
 Où sont les fichiers de paramètres d'un jeu, comment le lanceur et le menu en jeu les partagent, et ce que veut dire chaque clé de `graphics.json`.
 
-**Sur cette page :** [En bref](#en-bref) · [Où sont les fichiers](#où-sont-les-fichiers) · [Un seul fichier pour le lanceur et F10](#un-seul-fichier-pour-le-lanceur-et-f10) · [Partager ou comparer des paramètres](#partager-ou-comparer-des-paramètres) · [Clés de `graphics.json`](#clés-de-graphics-json)
+**Sur cette page :** [En bref](#en-bref) · [Apparence et accessibilité du lanceur](#apparence-et-accessibilité-du-lanceur) · [Sauvegardes et restauration des paramètres](#sauvegardes-et-restauration-des-paramètres) · [Où sont les fichiers](#où-sont-les-fichiers) · [Mode portable](#mode-portable) · [Un seul fichier pour le lanceur et F10](#un-seul-fichier-pour-le-lanceur-et-f10) · [Partager ou comparer des paramètres](#partager-ou-comparer-des-paramètres) · [Clés de `graphics.json`](#clés-de-graphics-json)
 
 Pour les joueurs. Version anglaise : `settings.md`.
 
@@ -13,6 +13,23 @@ Pour les joueurs. Version anglaise : `settings.md`.
 - Chaque jeu garde ses paramètres dans son propre dossier. Les **Paramètres du jeu** du lanceur et le menu en jeu (F10) sont un seul menu, avec les mêmes pages, les mêmes noms et les mêmes valeurs : ils lisent et écrivent les mêmes fichiers, et un changement fait dans l'un apparaît dans l'autre.
 - Pour comparer deux configurations, ou en porter une sur un autre PC, exportez un préréglage et importez-le là-bas.
 - Indica ne modifie jamais les fichiers du jeu.
+
+## Apparence et accessibilité du lanceur
+
+**Paramètres › Général** contient les choix d’affichage et d’accessibilité propres au lanceur ; ils ne modifient pas les réglages graphiques d’un jeu :
+
+| Paramètre | Choix | Effet |
+| --- | --- | --- |
+| **Langue d’affichage** | Système et les langues disponibles | Change la langue du lanceur et du menu en jeu (F10). |
+| **Thème** | **Système**, **Sombre**, **Clair** | Suit Windows ou garde le lanceur sombre ou clair. |
+| **Taille du texte** | **Petite**, **Moyenne**, **Grande** | Met à l’échelle le texte du lanceur ; il est réduit pour tenir dans la fenêtre au besoin. |
+| **Réduire la transparence** | activé ou non | Utilise des panneaux opaques dans le lanceur et dans les panneaux du jeu (F9, F10). Activé par Windows quand la transparence est désactivée. |
+| **Réduire les animations** | activé ou non | Réduit les transitions et animations. Activé par Windows quand les animations sont désactivées. |
+| **Déplier toutes les sections** | activé ou non | Ouvre les sections des pages de paramètres du lanceur ; dans F10, s’applique au prochain lancement du jeu. |
+
+## Sauvegardes et restauration des paramètres
+
+**Paramètres › Général** › **Sauvegardes des réglages** conserve des copies de vos réglages du lanceur, touches, préréglages et choix de modules avant les changements, ainsi que les copies manuelles créées avec **Sauvegarder maintenant**. Les sauvegardes de jeu et les caches ne sont jamais inclus. Choisissez une sauvegarde puis **Revenir** pour la restaurer ; Indica enregistre d’abord vos réglages, touches, préréglages et choix de modules actuels pour que vous puissiez revenir en arrière à nouveau. La restauration remet les fichiers de la sauvegarde et laisse en place les fichiers ajoutés après elle ; en cas d’échec en cours de route, elle rétablit les fichiers déjà modifiés.
 
 ## Où sont les fichiers
 
@@ -27,6 +44,23 @@ Pour les joueurs. Version anglaise : `settings.md`.
 
 > [!IMPORTANT]
 > Les deux fichiers sont du texte : n'importe quel éditeur les ouvre, mais fermez d'abord le jeu et les paramètres du lanceur, sinon votre modification peut être écrasée.
+
+## Mode portable
+
+Indica peut garder ses fichiers dans son propre dossier, pour l'utiliser depuis un autre disque ou sur un autre PC : Paramètres › Shaders et stockage › **Mode portable** › **Activer…**. Il copie les paramètres, les sauvegardes, les shaders, les mods et les journaux de ce PC dans un dossier nommé `portable`, à côté de `Indica.exe`, puis redémarre. Les fichiers de ce PC restent où ils sont : supprimez-les vous-même si vous n'en avez plus besoin. Un script hook gardé hors du dossier des mods n'est pas copié : mettez-le d'abord dans ce dossier.
+
+| Dans ces guides | En mode portable |
+| --- | --- |
+| `%APPDATA%\Indica` | `portable\Roaming\Indica` |
+| `%LOCALAPPDATA%\Indica` | `portable\Local\Indica` |
+| `Images\Indica` | `portable\Screenshots` |
+
+- **Pour le déplacer**, fermez Indica, puis copiez son dossier entier. Il retrouve ses fichiers tout seul, et le jeu aussi s'il est au même endroit sur le disque de Indica. Les shaders sont préparés de nouveau sur un autre PC, et avec une carte NVIDIA dès que le dossier change.
+- **Désactiver…** revient aux paramètres et aux sauvegardes de ce PC. Le dossier reste, renommé `portable-off`, et ses sauvegardes sont proposées sur la page du jeu, sous **Sauvegardes**.
+- Pour démarrer sans rien de ce PC, créez vous-même un dossier vide nommé `portable` à côté de `Indica.exe`, puis ouvrez Indica.
+- Indica doit être dans un dossier à vous, par exemple `C:\Jeux\Indica`, pas dans Program Files. Sur une clé USB, préférez exFAT ou NTFS : FAT32 refuse les fichiers de plus de 4 Go.
+- Mettre à jour, réparer ou désinstaller Indica laisse le dossier `portable` en place. Les versions d'avant la 1.6.0 ne le connaissent pas : elles ouvrent les fichiers du PC.
+- Ce que gardent Windows et le pilote graphique reste sur chaque PC : le profil et le cache de shaders du pilote, les raccourcis, les fichiers temporaires. Les captures déjà prises aussi.
 
 ## Un seul fichier pour le lanceur et F10
 
@@ -62,9 +96,11 @@ Les clés écrites `groupe.nom` sont dans l'objet `groupe` (`display`, `audio`).
 | `sharpen_dlss` | Netteté | 0 – 1 (pas 0.1) ou `null` | — | Mémorisé |
 | `sharpen_fsr` | Netteté | 0 – 1 (pas 0.1) ou `null` | — | Mémorisé |
 | `sharpen_xess` | Netteté | 0 – 1 (pas 0.1) ou `null` | — | Mémorisé |
-| `dlss_sharpener` | Netteté | `nis`, `cas` | `nis` | En direct |
+| `dlss_sharpener` | Netteté | `nis`, `cas`, `rcas` | `nis` | En direct |
 | `fsr_sharpener` | Netteté | `rcas`, `nis` | `rcas` | Prochain lancement |
-| `frame_rate_cap` | Limite de FPS | `0`, `20`, `30`, `40`, `60`, `75`, `90`, `120`, `144` | `0` | En direct |
+| `frame_rate_cap` | Limite de FPS | `0`, `20`, `30`, `40`, `60`, `75`, `80`, `90`, `120`, `144` | `0` | En direct |
+| `middle_image` | Indica Flow | `auto`, `on`, `off` | `auto` | En direct ; prochain lancement pour l'activer si le jeu a démarré sans |
+| `middle_image_steps` | Minimum d'images du jeu | `24`, `20`, `30`, `35`, `40` | `24` | En direct |
 | `frame_generation` | Génération d’images | `off`, `2x`, `3x`, `4x`, `5x`, `6x`, `8x`, `dynamic` | `off` | En direct |
 | `frame_generation_multiplier` | Génération d’images | `2`, `3`, `4`, `5`, `6`, `8` | `2` | En direct |
 | `frame_generator` | Générateur d’images | `dlss`, `fsr`, `xess` | `auto` | En direct |
@@ -85,6 +121,7 @@ Les clés écrites `groupe.nom` sont dans l'objet `groupe` (`display`, `audio`).
 | `traffic_density` | Densité du trafic | `20`, `30`, `40`, `50`, `60`, `70`, `80`, `90`, `100` ou `null` | `100` | En direct |
 | `rain_fix` | Pluie hors mission | `true`, `false` | `true` | En direct |
 | `dlss_preset` | Modèle DLSS | `default`, `recommended`, `j`, `k`, `l`, `m` | `default` | Prochain lancement |
+| `dlss_int8` | DLSS allégé | `off`, `precision`, `performance` | `off` | En direct |
 | `render_grid` | Taille de rendu sur une grille de 16 pixels | `on`, `off` | `on` | Prochain lancement |
 | `dlss_nr` | DLSS 5 (expérimental) | `off`, `auto`, `on` | `off` | En direct |
 | `dlss_nr_scale` | Résolution de DLSS 5 | `100`, `75`, `50`, `25` | `100` | En direct |
@@ -101,16 +138,20 @@ Les clés écrites `groupe.nom` sont dans l'objet `groupe` (`display`, `audio`).
 | `frame_warp` | Frame Warp (expérimental) | `true`, `false` | `false` | En direct |
 | `frame_warp_reach` | Rotation maximale | `10`, `15`, `19`, `25`, `30`, `40` | `19` | En direct |
 | `frame_warp_edges` | Bords | `mirror`, `stretch` | `mirror` | En direct |
-| `mfg_unlocker` | Débloquer la génération multiple (non officiel) | `true`, `false` ou `null` | `true` | Prochain lancement |
+| `mfg_unlocker` | Débloquer la génération multiple (non officiel) | `true`, `false` ou `null` ; sur RTX 40, `true` charge MFG Unlocker à chaque lancement, quel que soit `frame_generation`. Un `graphics.json` qui contient `3x` à `6x` sans cette clé est lu comme `true` ; un préréglage sans elle laisse le réglage tel quel | `false` | Prochain lancement |
 | `dlss_fg_rtx2030` | Génération d’images DLSS (non officielle) | `true`, `false` ou `null` | `true` | Prochain lancement |
-| `xefg_mfg` | XeSS FG ×3 et ×4 (non officiel) | `true`, `false` ou `null` | `true` | Prochain lancement |
+| `mfg_unlocker_version` | Version de MFG Unlocker (non officiel) | `auto`, `1.7.3`, `1.8.1`, `own` (votre fichier, choisi dans le lanceur) ; sur RTX 50, `1.7.3` et `1.8.1` ne chargent rien | `auto` | Prochain lancement |
+| `xefg_mfg` | XeSS FG ×3 et ×4 (non officiel) | `true`, `false` ou `null` | `false` | Prochain lancement |
 | `fg_motion_repair` | Réparation du mouvement | `on`, `off` | `on` | Prochain lancement |
 | `rr_raw_shadows` | Ombres sous Ray Reconstruction | `off`, `sun`, `both` | `off` | Prochain lancement |
 | `rt_hold_frames` | Attente après un chargement | `auto`, `off` | `auto` | Prochain lancement |
 | `rt_tuning` | Ajustement du débruitage RT | `off`, `auto`, `crisp`, `max`, `raw` | `off` | Prochain lancement |
 | `gi_ultra` | Éclairage global Ultra | `off`, `on` | `off` | Prochain lancement |
+| `gi_hold` | Lumière indirecte plus stable | `off`, `on` | `off` | Prochain lancement |
 | `full_reflections` | Reflets en pleine résolution | `off`, `on` | `off` | Prochain lancement |
-| `rr_reflections` | Débruiteurs des reflets (RR) | `title`, `strip`, `raw` | `title` | Prochain lancement |
+| `rr_reflections` | Reflets de la Ray Reconstruction | `title`, `strip`, `raw`, `sharp` | `title` | Prochain lancement |
+| `rr_grain_filter` | Filtre de grain des reflets | `off`, `on` | `off` | En direct |
+| `sun_shadow_full` | Carte d’ombre du soleil entière | `off`, `on` | `off` | Prochain lancement |
 | `rr_model` | Modèle de Ray Reconstruction | `auto`, `d`, `e`, `f`, `default` | `auto` | Prochain lancement |
 | `rt_compact_prebuilt` | Compacter les structures préconstruites | `auto`, `on`, `off` | `auto` | Prochain lancement |
 | `rt_experimental` | Améliorations RT expérimentales | `off`, `on` | `off` | Prochain lancement |
@@ -142,13 +183,15 @@ Les clés écrites `groupe.nom` sont dans l'objet `groupe` (`display`, `audio`).
 | `display.width` | Résolution | 320 – 16384 ou `null` | absent | Prochain lancement |
 | `display.height` | Résolution | 320 – 16384 ou `null` | absent | Prochain lancement |
 | `display.refresh` | Résolution | 1 – 1000 ou `null` | absent | Prochain lancement |
-| `display.shape` | Format d’image | `16:9`, `screen`, `21:9`, `32:9` | `screen` | Prochain lancement |
+| `display.shape` | Format d’image | `16:9`, `screen`, `16:10`, `21:9`, `32:9` | `screen` | Prochain lancement |
 | `display.aspect` | Ajustement de l’image | `wide`, `pillarbox`, `stretch`, `screen` | `screen` | En direct |
 | `display.wide_ui` | Interface ultra-large | `edges`, `centered` ou `null` | absent | Prochain lancement |
 | `display.tearing` | Autoriser le tearing | `true`, `false` | `true` | Prochain lancement |
 | `display.monitor` | Écran | texte ou `null` | absent | Prochain lancement |
 | `display.monitor_id` | Écran | texte ou `null` | absent | Prochain lancement |
+| `display.color_filter` | Filtre de couleur | `0`, `25`, `50`, `75`, `100` | `0` | En direct |
 | `display.hdr` | HDR | `auto`, `on`, `off` | `off` | Prochain lancement |
+| `display.hdr_look` | Rendu HDR | `original`, `soft`, `contrast` | `original` | En direct |
 | `display.hdr_peak` | Pic de luminosité | `0`, `400`, `600`, `800`, `1000`, `1500`, `2000`, `4000` | `0` | Prochain lancement |
 | `display.hdr_paper_white` | Luminosité de l’interface | `80`, `100`, `120`, `150`, `180`, `200`, `250`, `300`, `400`, `500` | `200` | En direct |
 | `display.hdr_black` | Niveau de noir | `0`, `1`, `10`, `50`, `100`, `500`, `1000` | `0` | Prochain lancement |

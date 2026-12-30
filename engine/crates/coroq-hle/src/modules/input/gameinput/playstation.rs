@@ -104,6 +104,16 @@ pub(super) struct Report {
     pub pad: PadState,
     pub home: bool,
     pub battery: Option<(u8, bool)>,
+    pub headset: Option<bool>,
+}
+
+fn headset_of(pad: Sony, report: &[u8], bluetooth: bool) -> Option<bool> {
+    let at = match (pad, *report.first()?, bluetooth) {
+        (Sony::DualSense, 0x01, false) => 54,
+        (Sony::DualSense, 0x31, true) => 55,
+        _ => return None,
+    };
+    Some(report.get(at)? & 0x01 != 0)
 }
 
 fn battery_of(pad: Sony, report: &[u8], bluetooth: bool) -> Option<(u8, bool)> {
@@ -179,6 +189,7 @@ fn apply_split_click(state: &mut PadState, create_held: bool) {
 pub(super) fn read(pad: Sony, report: &[u8], bluetooth: bool) -> Option<Report> {
     let (sticks, triggers, buttons) = offsets(pad, *report.first()?, bluetooth)?;
     let battery = battery_of(pad, report, bluetooth);
+    let headset = headset_of(pad, report, bluetooth);
     if report.len() < sticks + 4 || report.len() < triggers + 2 || report.len() < buttons + 3 {
         return None;
     }
@@ -199,6 +210,7 @@ pub(super) fn read(pad: Sony, report: &[u8], bluetooth: bool) -> Option<Report> 
         pad,
         home: bytes[HOME.0] & HOME.1 != 0,
         battery,
+        headset,
     })
 }
 
@@ -210,6 +222,7 @@ fn dongle_empty(report: &[u8]) -> bool {
 pub(super) enum Mode {
     Off,
     Auto,
+    Alone,
     Both,
 }
 
@@ -219,6 +232,7 @@ pub(super) fn mode() -> Mode {
         let mode = match value.trim() {
             "0" => Mode::Off,
             v if v.eq_ignore_ascii_case("off") => Mode::Off,
+            v if v.eq_ignore_ascii_case("alone") => Mode::Alone,
             v if v.eq_ignore_ascii_case("both") => Mode::Both,
             _ => Mode::Auto,
         };
@@ -260,8 +274,10 @@ mod host {
 
     use super::super::dualsense::{FREE, Haptics, Hold, Out, Sent, report as out_report};
     use super::super::haptics::in_use::PAD_IN_USE;
+    use super::super::haptics::radio::{self, Radio};
     use super::super::haptics::{self, Carrier};
-    use super::super::pad_effects;
+    use super::super::stars::Stars;
+    use super::super::{pad_effects, speaker};
     use super::discovery::Reports;
     use super::super::touchpad::{self, TouchpadMode, TouchpadTracker};
     use super::{QUIET_MS, Report, Retry, Sony, apply_split_click, dongle_empty, patience, raw_clicks, read as parse};
@@ -277,6 +293,8 @@ mod host {
     pub(super) const LIGHT_SETTLE: Duration = Duration::from_millis(3500);
 
     pub(super) const LIGHT_REFRESH: Duration = Duration::from_secs(1);
+
+    const SPEAKER_REFRESH: Duration = Duration::from_secs(2);
 
     struct Pad {
         id: u64,
@@ -414,6 +432,7 @@ mod host {
         } = link;
         let connected = Instant::now();
         let mut light_at: Option<Instant> = None;
+        let (mut speaker_at, mut headset) = (None::<Instant>, None);
         let set = |state: Option<Report>| {
             lock().iter_mut().find(|pad| pad.id == id).map(|pad| {
                 pad.state = state;
@@ -426,9 +445,10 @@ mod host {
                 CreateEventW(std::ptr::null(), 1, 0, std::ptr::null()),
             )
         };
-        let mut stream = haptics::radio::carries(kind, bluetooth, reports.output, haptics::switch(), haptics::feel())
-            .then(|| Stream::start(&device, reports.output))
+        let mut stream = radio::carries(kind, bluetooth, reports.output, haptics::switch(), haptics::feel())
+            .then(|| Stream::start(&device, reports.output, Radio::default()))
             .flatten();
+        let mut speaks_by_radio = radio::can_speak(kind, bluetooth, reports.output) && speaker::over_bluetooth();
         let mut sent = Sent::default();
         let (mut wanted, mut levels, mut seated) = ((0u16, 0u16), (0.0f32, 0.0f32), false);
         let mut retry = Retry::default();
@@ -437,6 +457,7 @@ mod host {
         let mut seen: Vec<u8> = Vec::new();
         let mut touch = TouchpadTracker::new();
         let mut pulse: Option<(u32, Instant)> = None;
+        let mut stars = Stars::default();
         let why = 'pad: loop {
             if event.is_null() {
                 break 'pad "no event";
@@ -454,11 +475,25 @@ mod host {
                 title: PAD_IN_USE.plays_title(id, super::super::prompts::hands()),
                 releasing,
             };
+            if speaks_by_radio && stream.is_none() && speaker::wanted() {
+                stream = Stream::start(&device, reports.output, Radio::for_speaker_only());
+                speaks_by_radio = stream.is_some();
+            }
             let carrier = match &stream {
                 Some(stream) => Carrier::Radio { radio: &stream.radio, seated },
                 None => Carrier::Endpoint { pad: id },
             };
             let plan = haptics::plan_for(carrier, asked, pad_effects::vibration());
+            PAD_IN_USE.feels(id, plan.plays_title());
+            let plays = match &stream {
+                Some(stream) => speaks_by_radio && stream.radio.carries_speaker(),
+                None => haptics::audio_for(id),
+            };
+            let held = kind == Sony::DualSense && seated && !releasing;
+            let speaker_volume = (plays && held).then(|| speaker::volume(id, headset)).flatten();
+            if speaker_volume.is_none() {
+                speaker::leave(id);
+            }
             let hold = Hold {
                 motors: plan.motors,
                 left,
@@ -468,6 +503,10 @@ mod host {
                 light_ready: connected.elapsed() >= LIGHT_SETTLE,
                 light_stale: light_at.is_some_and(|at| at.elapsed() >= LIGHT_REFRESH),
                 player: super::super::lighting::player_led(),
+                stars: stars.lamps(held, Instant::now()),
+                dim: if held { pad_effects::dim() } else { 0 },
+                speaker: speaker_volume,
+                speaker_stale: speaker_at.is_some_and(|at| at.elapsed() >= SPEAKER_REFRESH),
             };
             if releasing
                 && (reports.output == 0 || sent.next(&hold).is_none())
@@ -482,7 +521,7 @@ mod host {
                     write(handle, wrote, &report)
                 };
                 match &stream {
-                    Some(stream) => stream.radio.state(out.haptics, send),
+                    Some(stream) => stream.radio.state(out, send),
                     None => Some(send(sequence)),
                 }
             };
@@ -494,8 +533,11 @@ mod host {
             {
                 reports_sent += 1;
                 if went {
-                    if out.light.is_some() {
+                    if out.light.is_some() || out.player.is_some() {
                         light_at = Some(Instant::now());
+                    }
+                    if out.speaker.is_some() {
+                        speaker_at = Some(Instant::now());
                     }
                     if out.light_setup {
                         tracing::info!(
@@ -532,6 +574,9 @@ mod host {
                     }
                 }
             }
+            if speaker_volume.is_some() && sent.speaker == speaker_volume {
+                speaker::take(id, bluetooth);
+            }
             let mut overlapped: OVERLAPPED = unsafe { std::mem::zeroed() };
             overlapped.hEvent = event;
             let mut got = 0;
@@ -562,6 +607,9 @@ mod host {
                 }
                 if let Some(stream) = &stream {
                     stream.stalled();
+                    if !stream.radio.carries_speaker() {
+                        speaker::leave(id);
+                    }
                 }
                 silent += wait;
                 if silent < QUIET_MS {
@@ -617,7 +665,9 @@ mod host {
                         if out.click_as_menu {
                             apply_split_click(&mut state.pad, create_held);
                         }
-                        let _ = (out.map_pan, out.map_zoom);
+                        if seated && touchpad::moves_map() {
+                            super::super::mouse::menus::touch_map(out.map_pan, out.map_zoom);
+                        }
                         if out.clear_pulse {
                             pulse = None;
                         }
@@ -634,6 +684,9 @@ mod host {
                     Some(state)
                 })
             };
+            if let Some(state) = state {
+                headset = state.and_then(|state: Report| state.headset);
+            }
             if let Some(state) = state
                 && let Some((asked, asked_levels, in_seat)) = set(state)
             {
@@ -649,6 +702,8 @@ mod host {
             reports_sent,
             "PlayStation pad disconnected"
         );
+        speaker::leave(id);
+        PAD_IN_USE.feels(id, false);
         haptics::gone(id);
         lock().retain(|pad| pad.id != id);
         unsafe {
@@ -712,6 +767,26 @@ mod tests {
                 let (here, next) = pulled(along, along + 1);
                 assert!((next - here - step).abs() < 1e-6, "{along}");
             }
+        }
+    }
+
+    #[test]
+    fn a_dualsense_says_whether_headphones_are_plugged_into_it() {
+        for (id, bluetooth, at) in [(0x01, false, 54), (0x31, true, 55)] {
+            let said = |report: &[u8]| read(Sony::DualSense, report, bluetooth).expect("a whole report").headset;
+            let mut report = [0; 78];
+            report[0] = id;
+            assert_eq!(said(&report), Some(false));
+            report[at] = 0x06;
+            assert_eq!(said(&report), Some(false), "a microphone is not headphones");
+            report[at] = 0x01;
+            assert_eq!(said(&report), Some(true));
+            assert_eq!(said(&report[..at]), None, "cut before it is said");
+        }
+        let mut short = [0; 78];
+        short[0] = 0x01;
+        for (pad, bluetooth) in [(Sony::DualSense, true), (Sony::DualShock4, false), (Sony::DualShock4, true)] {
+            assert_eq!(read(pad, &short, bluetooth).expect("a whole report").headset, None);
         }
     }
 

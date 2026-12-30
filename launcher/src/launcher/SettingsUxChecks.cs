@@ -122,7 +122,7 @@ internal sealed partial class Shell {
                     pages++;
                 }
                 shell.section = "updates";
-                foreach (string state in new[]{ "waiting","downloading","login","closed" }) {
+                foreach (string state in new[]{ "waiting","downloading","login","closed","blocked" }) {
                     shell.demoFeed = shell.DemoFeedOf(state); shell.LayPage(new Size(960,620));
                     NeedFit(shell.sectionHost,code + ": updates, " + state + ", at 960 x 620",need);
                     NeedStops(shell.sectionHost,code + ": updates, " + state,need);

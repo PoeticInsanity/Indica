@@ -3,6 +3,7 @@
 
 mod beside;
 pub(super) mod draw;
+pub(crate) mod extra;
 pub(crate) mod facts;
 #[cfg(any(test, feature = "menu-captures", feature = "overlay-shot"))]
 pub(super) mod given;
@@ -170,6 +171,7 @@ struct Key {
     view: View,
     hidden: u8,
     large_rendered: bool,
+    flow_shown: bool,
     fast: bool,
     key: bool,
     opacity: u8,
@@ -221,8 +223,8 @@ struct State {
     fade_from: f32,
     graph_top: f32,
     fast: bool,
-    units: [[f32; 2]; 3],
-    sampled: [f32; 3],
+    units: [[f32; 2]; 4],
+    sampled: [f32; 4],
     widest: ui::band::Widest,
     laid: Option<Laid>,
     layout: DrawList,
@@ -232,6 +234,15 @@ struct State {
 fn risen(since: Duration) -> [f32; 2] {
     let t = (since.as_secs_f32() / FADE.as_secs_f32()).min(1.0);
     [t, 1.0 - (1.0 - t).powi(3)]
+}
+
+fn view_of(advanced: bool, rate_alone: bool, band: impl FnOnce() -> bool) -> View {
+    match (advanced, rate_alone) {
+        (true, _) => View::Advanced,
+        (false, true) => View::Rate,
+        _ if band() => View::Band,
+        _ => View::Simple,
+    }
 }
 
 fn turns_fast(fast: bool, rate: f32) -> bool {
@@ -293,15 +304,12 @@ pub(super) fn record(
     let factor = super::panel_scale();
     let wanted = scale::requested(size, sample.dpi, factor).clamp(0.5, 4.0);
     let unit = |view: View| st.units[view as usize];
-    let mut view = if perf::advanced() {
-        View::Advanced
-    } else if asked.centred() && scale::holds(size, wanted, unit(View::Band)[0]) {
-        View::Band
-    } else {
-        View::Simple
-    };
+    let rate_alone = super::rate_alone();
+    let mut view = view_of(perf::advanced(), rate_alone, || {
+        asked.centred() && scale::holds(size, wanted, unit(View::Band)[0])
+    });
     let chosen = view;
-    let mut place = if bench || view == View::Band { asked } else { corner };
+    let mut place = if bench || matches!(view, View::Band | View::Rate) { asked } else { corner };
     let mut scale = if view == View::Band { wanted } else { scale::scale_for(size, sample.dpi, factor, unit(view)) };
     let (mut stands, mut area, mut room, mut share) = (Stands::Place, None, None, 1.0);
     if let Some(menu) = menu {
@@ -320,11 +328,12 @@ pub(super) fn record(
                 }
             }
             Standing::Away => {
-                let (simple, own) = (unit(View::Simple), scale::scale_for(size, sample.dpi, factor, unit(View::Simple)));
-                let at = |scale: f32| corner.rect(simple.map(|side| side * scale), size, scale, 0.0);
+                let least = view_of(false, rate_alone, || false);
+                let (sides, own) = (unit(least), scale::scale_for(size, sample.dpi, factor, unit(least)));
+                let at = |scale: f32| corner.rect(sides.map(|side| side * scale), size, scale, 0.0);
                 match beside::smaller(at, size, own, menu).filter(|_| !bench && super::panel_small_beside_menu()) {
                     Some((small, free)) => {
-                        (view, place, scale) = (View::Simple, corner, small);
+                        (view, place, scale) = (least, corner, small);
                         (stands, area) = (Stands::Small, Some(free));
                     }
                     None => stands = Stands::Away,
@@ -368,6 +377,7 @@ pub(super) fn record(
         view,
         hidden: perf::hidden(),
         large_rendered: super::LARGE_RENDERED.load(Relaxed),
+        flow_shown: super::FLOW_SHOWN.load(Relaxed),
         fast: st.fast,
         key: since < KEY_FOR,
         opacity: percent,
@@ -381,18 +391,22 @@ pub(super) fn record(
         .as_ref()
         .is_none_or(|l| l.key != key || !Arc::ptr_eq(&l.font, &font) || !Arc::ptr_eq(&l.sample, &sample));
     let night = opacity < ui::BARE_UNDER;
+    if st.laid.as_ref().is_some_and(|l| l.key.flow_shown != key.flow_shown) {
+        st.widest = ui::band::Widest::default();
+    }
     if key.fading || stale {
         let out = &mut st.layout;
         out.clear();
         let look = bench.then(super::bench::look).flatten();
         let said = bench.then(|| look.as_ref().map_or_else(super::bench::said, |l| l.said.clone()));
+        let without_flow = (!key.flow_shown).then(|| sample.without_flow());
         let (rect, graph) = super::design::night(night, || {
             let _step = super::step("its layout");
             ui::corner(
                 out,
                 &ui::Inputs {
                     font: &font,
-                    sample: &sample,
+                    sample: without_flow.as_ref().unwrap_or(&sample),
                     info: system::info(),
                     size,
                     view,
@@ -504,5 +518,12 @@ mod tests {
             })
             .collect();
         assert_eq!(said, [false, true, true, true, false, false, true]);
+    }
+
+    #[test]
+    fn the_rate_alone_takes_the_place_of_the_simple_view_only() {
+        let views = [(true, true), (true, false), (false, true), (false, false)];
+        assert_eq!(views.map(|(advanced, rate)| view_of(advanced, rate, || true)), [View::Advanced, View::Advanced, View::Rate, View::Band]);
+        assert_eq!(view_of(false, false, || false), View::Simple);
     }
 }

@@ -22,6 +22,10 @@ internal static class FolderPath {
     struct AttributeTag { internal uint Attributes, Tag; }
     [DllImport("kernel32.dll",SetLastError=true)]
     static extern bool GetFileInformationByHandleEx(SafeFileHandle h,int info,out AttributeTag tag,uint bytes);
+    [StructLayout(LayoutKind.Sequential)]
+    struct Basic { internal long Created, Read, Written, Changed; internal uint Attributes; }
+    [DllImport("kernel32.dll",SetLastError=true)]
+    static extern bool GetFileInformationByHandleEx(SafeFileHandle h,int info,out Basic basic,uint bytes);
     [DllImport("kernel32.dll",SetLastError=true)]
     static extern bool DeviceIoControl(SafeFileHandle h,uint code,IntPtr input,uint inputSize,byte[] output,uint outputSize,out uint returned,IntPtr overlapped);
 
@@ -73,12 +77,21 @@ internal static class FolderPath {
         const uint attributes = 0x80, shareAll = 7, existing = 3, directory = 0x02000000, reparse = 0x00200000;
         return CreateFileW(path,attributes,shareAll,IntPtr.Zero,existing,directory | reparse,IntPtr.Zero);
     }
+    internal static bool NoTags;
+    static bool Tagged(SafeFileHandle h,out AttributeTag info) {
+        if (!NoTags && GetFileInformationByHandleEx(h,9,out info,8)) return true;
+        info = new AttributeTag();
+        Basic basic;
+        if (!GetFileInformationByHandleEx(h,0,out basic,(uint)Marshal.SizeOf(typeof(Basic)))) return false;
+        info.Attributes = basic.Attributes;
+        return (basic.Attributes & 0x400) == 0;
+    }
     internal static Func<string,bool> CloudProbe;
     static bool Cloud(string path) {
         if (CloudProbe != null) return CloudProbe(path);
         using (var h = Inspect(path)) {
             AttributeTag info;
-            return !h.IsInvalid && GetFileInformationByHandleEx(h,9,out info,8) && ((info.Attributes & 0x400) == 0 || CloudItem(info.Attributes,info.Tag));
+            return !h.IsInvalid && Tagged(h,out info) && ((info.Attributes & 0x400) == 0 || CloudItem(info.Attributes,info.Tag));
         }
     }
     internal static string Install = Product.Base;
@@ -100,7 +113,7 @@ internal static class FolderPath {
         const uint getReparsePoint = 0x900a8;
         using (var h = Inspect(path)) {
             AttributeTag info;
-            if (h.IsInvalid || !GetFileInformationByHandleEx(h,9,out info,8)) return false;
+            if (h.IsInvalid || !Tagged(h,out info)) return false;
             var data = new byte[16384];
             uint size;
             if (DeviceIoControl(h,getReparsePoint,IntPtr.Zero,0,data,(uint)data.Length,out size,IntPtr.Zero)) return false;
@@ -149,7 +162,7 @@ internal static class FolderPath {
                     continue;
                 }
                 AttributeTag info;
-                if (!GetFileInformationByHandleEx(h,9,out info,8)) throw Refused("folderAccess");
+                if (!Tagged(h,out info)) throw Refused("folderAccess");
                 if ((info.Attributes & 0x10) == 0) throw Refused("folderFile");
                 if ((info.Attributes & 0x400) != 0 && !CloudDirectory(info.Attributes,info.Tag)) {
                     string target = Confined.FinalFolder(child);

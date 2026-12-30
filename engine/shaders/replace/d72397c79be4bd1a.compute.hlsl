@@ -1,6 +1,8 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include "counted.hlsli"
+
 cbuffer UserData : register(b0, space0) { uint4 ud[2]; };
 
 ByteAddressBuffer table_lists : register(t252, space1);
@@ -57,7 +59,7 @@ void main(uint3 group : SV_GroupID, uint3 tid : SV_GroupThreadID)
         uint ve = table_entry(0x0u);
         ByteAddressBuffer vols = ResourceDescriptorHeap[min(ve, NULL_SLOT)];
         uint vs = view_shifts.Load(min(ve, 2097151u) << 2u);
-        uint n = vols.Load(vs);
+        uint n = counted(vols.Load(vs), 1u);
 
         uint t;
         if (n == 0u)

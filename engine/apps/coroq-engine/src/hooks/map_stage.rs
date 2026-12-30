@@ -110,7 +110,7 @@ unsafe extern "C" fn cursor_px_before(regs: *mut Regs) {
 
 unsafe extern "C" fn cursor_px_returned(_rax: u64, slot: *mut u64) {
     let Some((ret, out, size, margin)) = PX_CALLS.with(|c| c.borrow_mut().pop()) else {
-        std::process::abort();
+        coroq_loader::hook_stop::lost_return("map cursor: its place in pixels");
     };
     unsafe { *slot = ret };
     if margin != [0.0, 0.0] {
@@ -282,7 +282,7 @@ unsafe extern "C" fn cursor_get_entered(regs: *mut Regs) {
 
 unsafe extern "C" fn cursor_get_returned(_rax: u64, slot: *mut u64) {
     let Some((ret, out)) = GET_CALLS.with(|c| c.borrow_mut().pop()) else {
-        std::process::abort();
+        coroq_loader::hook_stop::lost_return("map cursor: its place");
     };
     unsafe {
         *slot = ret;
@@ -299,7 +299,7 @@ unsafe extern "C" fn cursor_norm_entered(regs: *mut Regs) {
 
 unsafe extern "C" fn cursor_norm_returned(_rax: u64, slot: *mut u64) {
     let Some((ret, out)) = NORM_CALLS.with(|c| c.borrow_mut().pop()) else {
-        std::process::abort();
+        coroq_loader::hook_stop::lost_return("map cursor: its place as a share of the screen");
     };
     let [mx, my] = unpack(MARGIN.load(Ordering::Relaxed));
     let [w, h] = unpack(SIZE.load(Ordering::Relaxed));
@@ -449,5 +449,20 @@ mod margin_tests {
         let margin = stage_margin_with([1920.0, 1200.0], true);
         assert_eq!(to_output(to_stage([960.0, 600.0], margin), margin), [960.0, 600.0]);
         assert_eq!(to_stage([960.0, 600.0], margin), [960.0, 540.0]);
+    }
+}
+
+#[cfg(test)]
+mod lost_return_tests {
+    use super::super::lost_returns;
+    use super::*;
+
+    #[test]
+    fn a_cursor_without_its_return_is_named_before_the_process_stops() {
+        lost_returns::are_named(&[
+            (cursor_px_returned, "map cursor: its place in pixels"),
+            (cursor_get_returned, "map cursor: its place"),
+            (cursor_norm_returned, "map cursor: its place as a share of the screen"),
+        ]);
     }
 }

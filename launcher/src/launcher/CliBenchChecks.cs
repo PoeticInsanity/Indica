@@ -26,6 +26,16 @@ internal static class CliBenchChecks {
                     Need(GameMenu.Chosen(GraphicsSettings.Load(one),s) == choice,s.Key + " = " + choice + " through graphics.json");
                 }
             }
+            foreach (var pick in SwitchKeys.All) {
+                var s = GameMenu.Swept(pick.Key);
+                Need(GameMenu.Find(pick.Key) == null && s.Env == pick.Env && s.Choices.SequenceEqual(pick.Words),pick.Key + ": a switch to sweep");
+                foreach (var choice in s.Choices.Concat(new string[]{null})) {
+                    var g = GraphicsSettings.Defaults();
+                    GameMenu.Choose(g,s,choice);
+                    Need(GameMenu.Chosen(g,s) == (choice ?? s.Choices[0]),pick.Key + " = " + CliBench.Said(choice) + " read back (" + GameMenu.Chosen(g,s) + ")");
+                }
+            }
+            Need(GameMenu.Swept("reflex") == GameMenu.Find("reflex") && GameMenu.Swept("frob") == null && GameMenu.Swept(null) == null,"what a sweep takes");
             var title = GraphicsSettings.Defaults();
             GameMenu.Choose(title,GameMenu.Find("motion_blur"),"on");
             GameMenu.Choose(title,GameMenu.Find("motion_blur"),null);
@@ -65,6 +75,17 @@ internal static class CliBenchChecks {
         values = CliBench.Values(GameMenu.Find("motion_blur"),blur,new[]{"off","on","default"},none,noVariable,out refused);
         Need(refused == null && values.Select(v => v.Name).SequenceEqual(new[]{"off",null}),"the values asked, \"default\" the game's own, the reference's own left out");
 
+        var flow = GameMenu.Swept(SwitchKeys.MiddleImage);
+        values = CliBench.Values(flow,reference,new[]{"off","on"},none,noVariable,out refused);
+        Need(refused == null && values.Select(v => v.Name).SequenceEqual(new[]{"off","on"}) && values.All(v => v.Skipped == null),"Indica Flow from Auto: off and on");
+        var always = GraphicsSettings.Defaults(); always.SetSwitch(SwitchKeys.MiddleImage,"on");
+        values = CliBench.Values(flow,always,new[]{"off","on","default"},none,noVariable,out refused);
+        Need(refused == null && values.Select(v => v.Name).SequenceEqual(new[]{"off","auto"}),"Indica Flow from On: the reference measures it, \"default\" is Auto");
+        CliBench.Values(flow,reference,null,none,v => v == "COROQ_MIDDLE_IMAGE" ? "1" : null,out refused);
+        Need(refused != null && refused.Contains("COROQ_MIDDLE_IMAGE"),"Indica Flow imposed by its variable: refused");
+        values = CliBench.Values(GameMenu.Swept("rr_model"),reference,new[]{"default"},none,noVariable,out refused);
+        Need(refused == null && values.Single().Name == "default","a value named default stays that value");
+
         Func<List<CliBench.Step>,string> shape = steps => String.Join(" ",steps.Select(x => x.Reference ? "R" : x.Value));
         var abcd = new[]{"a","b","c","d"};
         Need(shape(CliBench.Steps(abcd,2,"r")) == "R a b c d R" && shape(CliBench.Steps(abcd,3,"r")) == "R a b R c d R"
@@ -87,6 +108,21 @@ internal static class CliBenchChecks {
         Need(CliBench.Compare("x",M(60.0,45.2,3),noise).Verdict == CliBench.NoEffect && CliBench.Compare("x",M(60.0,45.2,4),noise).Verdict == CliBench.Effect,"frames over 100 ms against their spread");
         var failed = CliBench.Compare("x",M(60.0,45.2,0,"failed"),noise);
         Need(failed.Verdict == CliBench.Unknown && failed.Reason.Contains("did not complete"),"a value's run that failed: unknown");
+        Func<double,double,double,double,CliBench.Measure> drawn = (fps,low1,all,allLow1) => { var m = M(fps,low1,0); m.Rendered = all; m.RenderedLow1 = allLow1; return m; };
+        var alone = CliBench.NoiseOf(new List<CliBench.Measure> { drawn(59.7,45,59.7,45), drawn(60.3,45.4,60.3,45.4) });
+        var added = CliBench.Compare("on",drawn(60.1,45.2,118.8,84.4),alone);
+        Need(!alone.Flow && added.Flow && added.Verdict == CliBench.Effect && Math.Abs(added.RenderedPct.Value - 98) < 1e-6 && Math.Abs(added.FpsPct.Value) < 0.2,
+            "Indica Flow's frames count: an effect though the game's own frames stay within the noise");
+        Need(CliBench.RowText(added) == "on: 118.8 fps rendered, 1% low 84.4, 60.1 of them the game's own; +98.0 % fps rendered, +86.7 % 1% low, +0.2 % of the game's own, 0 frame(s) over 100 ms: effect",
+            "a value with Indica Flow in words: " + CliBench.RowText(added));
+        var none_ = new List<CliBench.Row> { CliBench.Compare("off",drawn(60.1,45.2,60.1,45.2),alone), CliBench.Compare("on",drawn(60.1,45.2,60.1,45.2),alone) };
+        CliBench.SayNoFlow(none_); CliBench.SayNoFlow(new[]{ added });
+        Need(none_[0].Reason == null && none_[1].Reason == CliBench.NoFlow && added.Reason == null && CliBench.Placebo(none_) == null && CliBench.RowText(none_[1]).EndsWith("no measurable effect (" + CliBench.NoFlow + ")",StringComparison.Ordinal),
+            "Indica Flow asked for and none drawn: said, never called a placebo: " + CliBench.RowText(none_[1]));
+        var same = CliBench.Compare("x",drawn(60.1,45.2,60.1,45.2),alone);
+        Need(!same.Flow && same.Verdict == CliBench.NoEffect && CliBench.RowText(same) == "x: +0.2 % fps, 0.0 % 1% low, 0 frame(s) over 100 ms: no measurable effect","a value without it, as before: " + CliBench.RowText(same));
+        var slower = CliBench.NoiseOf(new List<CliBench.Measure> { drawn(59.7,45,118,84), drawn(60.3,45.4,118.4,84.4) });
+        Need(slower.Flow && CliBench.Compare("x",drawn(57,45.2,118.2,84.2),slower).Verdict == CliBench.Effect,"fewer frames of the game's own under the same total: an effect");
         var single = CliBench.NoiseOf(new List<CliBench.Measure> { M(60,45,0), M(0,0,0,"failed") });
         Need(!single.Known && CliBench.Compare("x",M(60,45,0),single).Verdict == CliBench.Unknown,"one complete reference: the noise unknown, never guessed");
         var still = CliBench.NoiseOf(new List<CliBench.Measure> { M(60,45,0), M(60,45,0) });

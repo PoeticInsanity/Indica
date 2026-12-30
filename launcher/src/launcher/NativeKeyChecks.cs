@@ -239,10 +239,10 @@ internal sealed partial class Shell {
             var real = ShellIn(home,new Preferences { onboarded = true, language = "en" });
             need(real.PressureNow() == GameMenu.PressureDefault,"the file: Left Alt");
             need(real.PressureRefusal(0x47) == real.T("nativeKeyHeld",GameMenu.Tr("en","bind.X"),GameMenu.Tr("en","menu.keys.context.on_foot"))
-                && real.PressureRefusal(0x14) == null,"the file (legacy stock baseline): G refused (on foot's X), Caps Lock free");
-            real.SavePressure(0x14);
+                && real.PressureRefusal(0x91) == null,"the file (legacy stock baseline): G refused (on foot's X), Scroll Lock free");
+            real.SavePressure(0x91);
             string text = File.ReadAllText(path);
-            need(GameMenu.ReadPressure(text) == 0x14 && real.PressureNow() == 0x14 && text.EndsWith(GameMenu.NativeText(0x14)) && GameMenu.ReadKeys(text)[x][0] == 0x47
+            need(GameMenu.ReadPressure(text) == 0x91 && real.PressureNow() == 0x91 && text.EndsWith(GameMenu.NativeText(0x91)) && GameMenu.ReadKeys(text)[x][0] == 0x47
                 && KeyContextChecks.Same(GameMenu.ReadContextKeys(text,1),real.KeysIn(1)) && real.KeysIn(1)[rb][1] == 0x05 && GameMenu.SectionField(text,"mouse","enabled") == "false",
                 "the file: [keys.native] written, the rest kept");
             real.SavePressure(GameMenu.PressureDefault);

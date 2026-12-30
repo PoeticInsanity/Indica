@@ -5,6 +5,7 @@ use std::cell::Cell;
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
 use crate::device::object::This;
+use crate::submission::indirect::whole;
 
 use super::State;
 
@@ -82,6 +83,11 @@ impl State {
         let because = BECAUSE.replace(Why::Reads);
         let why = if self.left_out_on_purpose() { Why::OnPurpose } else { because };
         note(why);
+        let pipeline = self.pipeline as This;
+        let computes = || crate::pipeline::host_pipeline(pipeline).is_some_and(|p| p.compute);
+        if !crate::pipeline::is_builder(pipeline) && (crate::pipeline::is_skipped(pipeline) || computes()) {
+            whole::left_out();
+        }
         why
     }
 

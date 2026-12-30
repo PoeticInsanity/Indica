@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use coroq_game::hooks::{GuestFunction, MouseHooks, MouseHud};
 use coroq_loader::callhook::{self, Regs};
 
-use super::menus::{self, DragStep};
+use super::menus::{self, DragStep, MapTouch};
 use super::{CameraGate, UiMode};
 
 mod visibility;
@@ -24,6 +24,7 @@ static LOOK_AFTER: AtomicUsize = AtomicUsize::new(0);
 static MAP_CAM_AFTER: AtomicUsize = AtomicUsize::new(0);
 static CAMERA_HOOKED: AtomicBool = AtomicBool::new(false);
 static MAP_HOOKED: AtomicBool = AtomicBool::new(false);
+static MAP_DRAG: OnceLock<bool> = OnceLock::new();
 static MAP_ZOOM_HOOKED: AtomicBool = AtomicBool::new(false);
 static MAP_HELPERS_OK: AtomicBool = AtomicBool::new(false);
 static MAP_RAYCAST_OK: AtomicBool = AtomicBool::new(false);
@@ -52,6 +53,10 @@ pub fn camera_hooked() -> bool {
     CAMERA_HOOKED.load(Ordering::Acquire)
 }
 
+pub fn map_drag() -> Option<bool> {
+    MAP_DRAG.get().copied()
+}
+
 pub fn map_zoom_hooked() -> bool {
     MAP_ZOOM_HOOKED.load(Ordering::Relaxed)
 }
@@ -72,7 +77,23 @@ fn install_hooks(blake3_hex: &str, base: usize) {
         let _ = HUD.set((base, hooks.hud));
     }
     super::turn::install(base, found.and_then(|h| h.turn_limit), enabled);
+    let touch = super::super::touchpad::asked_for_map();
+    if found.is_none() {
+        let _ = MAP_DRAG.set(false);
+    }
     if !enabled {
+        let made = super::made::asked();
+        if (made || touch)
+            && let Some(hooks) = found
+            && PLACED.set(Placed { base, hooks }).is_ok()
+        {
+            if made {
+                unsafe { install_camera(base, &hooks) };
+            }
+            if touch {
+                unsafe { install_map(base, &hooks) };
+            }
+        }
         tracing::info!(
             "mouse: {}: no hook in the title",
             if super::super::truekeys::in_charge() {
@@ -100,6 +121,9 @@ fn install_hooks(blake3_hex: &str, base: usize) {
     }
     if super::off("COROQ_MOUSE_MENUS") {
         tracing::info!("mouse: no map or menus hooks (COROQ_MOUSE_MENUS=0)");
+        if touch {
+            unsafe { install_map(base, &hooks) };
+        }
     } else {
         unsafe { install_menus(base, &hooks) };
     }
@@ -119,6 +143,7 @@ unsafe fn install_camera(base: usize, hooks: &MouseHooks) {
         Ok(()) => {
             CAMERA_HOOKED.store(true, Ordering::Release);
             coroq_gpu::presentation::framewarp::input::set_input_source(super::warp_input);
+            super::made::begins();
             tracing::info!(at = format_args!("title+{:#x}", f.rva), "mouse: the camera turned one to one by the captured mouse");
         }
         Err(e) => tracing::warn!("mouse: no camera hook (its entry is not the code expected: {e}); its motion is the stick"),
@@ -129,7 +154,7 @@ unsafe extern "C" fn look_entered(regs: *mut Regs) {
     let regs = unsafe { &mut *regs };
     let block = regs.rcx;
     let after = LOOK_AFTER.load(Ordering::Acquire);
-    if after == 0 || !ptr_ok(block) || !super::captured() {
+    if after == 0 || !ptr_ok(block) || !(super::captured() || super::made::asked()) {
         return;
     }
     LOOK_CALLS.with(|c| c.borrow_mut().push((regs.ret, block)));
@@ -153,7 +178,7 @@ unsafe extern "C" fn look_returned(_rax: u64, slot: *mut u64) {
             [b.add(o.zoom_at).cast::<f32>().read_unaligned(), b.add(o.zoom_at + 4).cast::<f32>().read_unaligned()]
         };
         let fov = unsafe { ((placed.base + o.camera_fov) as *const f32).read_unaligned() };
-        super::warp_turn_scale(zoom, fov);
+        super::turn_scale(zoom, fov);
         if dx == 0 && dy == 0 {
             return;
         }
@@ -382,6 +407,7 @@ fn forget_map() {
     LIVE_MAP_CAM.store(0, Ordering::Release);
     LAST_MAP_UPDATE_US.store(0, Ordering::Release);
     menus::set_map_cursor_active(false);
+    let _ = menus::take_touch();
     visibility::reset();
 }
 
@@ -540,6 +566,67 @@ pub(super) fn zoom_factor(wheel: i32) -> f32 {
     1.24_f32.powf((wheel as f32 / 120.0).clamp(-12.0, 12.0))
 }
 
+unsafe fn pan_map(placed: &Placed, handler: u64, cam: u64, step: DragStep) {
+    unsafe {
+        ensure_map_cursor(placed, handler);
+        cancel_pan_lerp(cam);
+        let delta = drag_world_delta(placed, cam, step).unwrap_or_else(|| {
+            let heading = ((cam + layout::CAMERA_HEADING) as *const f32).read_unaligned();
+            let zoom = ((cam + layout::CAMERA_ZOOM) as *const f32).read_unaligned();
+            drag_pixels_delta(step.dx_px, step.dy_px, heading, zoom)
+        });
+        if delta.iter().all(|d| d.is_finite()) && delta != [0.0, 0.0] {
+            let d = Vec4([delta[0], delta[1], 0.0, 0.0]);
+            let add: unsafe extern "C" fn(u64, *const [f32; 4]) -> u8 =
+                std::mem::transmute(placed.base + placed.hooks.map.add_target_delta.rva);
+            let _ = add(cam, &d.0);
+            after_pan_or_zoom(placed, handler, cam);
+        }
+    }
+}
+
+unsafe fn zoom_map(placed: &Placed, handler: u64, cam: u64, wheel: i32, [x, y]: [f32; 2]) {
+    let (base, m) = (placed.base, &placed.hooks.map);
+    unsafe {
+        ensure_map_cursor(placed, handler);
+        cancel_pan_lerp(cam);
+        if ((cam + layout::CAMERA_INTERIOR) as *const u8).read() != 0 {
+            let manager = ((base + m.manager) as *const u64).read_unaligned();
+            let locked = ptr_ok(manager) && ((manager + layout::MANAGER_INTERIOR_LOCK) as *const u8).read() != 0;
+            if wheel < 0 && !locked && MAP_HELPERS_OK.load(Ordering::Relaxed) {
+                let set_interior: unsafe extern "C" fn(u64, u8, u8) = std::mem::transmute(base + m.set_interior_mode.rva);
+                let set_active: unsafe extern "C" fn(u64, u8) = std::mem::transmute(base + m.set_cursor_active.rva);
+                set_interior(cam, 0, 1);
+                set_active(handler, 1);
+                after_pan_or_zoom(placed, handler, cam);
+            }
+        } else {
+            let factor = zoom_factor(wheel);
+            if factor.is_finite() && factor > 0.0 {
+                let pivot = Vec4([x, y, 0.0, 0.0]);
+                let zoom: unsafe extern "C" fn(u64, f32, *const [f32; 4]) -> u8 = std::mem::transmute(base + m.zoom_step_pivot.rva);
+                let _ = zoom(cam, factor, &pivot.0);
+                after_pan_or_zoom(placed, handler, cam);
+            }
+        }
+    }
+}
+
+unsafe fn follow_touch(placed: &Placed, handler: u64, cam: u64, touch: MapTouch) {
+    static SAID: AtomicBool = AtomicBool::new(false);
+    if !SAID.swap(true, Ordering::Relaxed) {
+        tracing::info!(zoom = map_zoom_hooked(), "a PlayStation touchpad moves the map");
+    }
+    unsafe {
+        if let Some(step) = touch.step() {
+            pan_map(placed, handler, cam, step);
+        }
+        if touch.zoom != 0 && map_zoom_hooked() {
+            zoom_map(placed, handler, cam, touch.zoom, [0.5; 2]);
+        }
+    }
+}
+
 unsafe extern "C" fn map_cam_returned(rax: u64, slot: *mut u64) {
     let Some(ret) = MAP_CAM_CALLS.with(|c| c.borrow_mut().pop()) else {
         super::super::hook_stop::lost_return("map_cam_returned");
@@ -548,12 +635,17 @@ unsafe extern "C" fn map_cam_returned(rax: u64, slot: *mut u64) {
     let Some(placed) = PLACED.get() else { return };
     let handler = LIVE_MAP_HANDLER.load(Ordering::Acquire) as u64;
     let cam = rax;
+    let touch = menus::take_touch();
     if !ptr_ok(cam) || cam & 0x0f != 0 || !unsafe { map_active_at(placed, handler, cam, true) } {
         let _ = (menus::take_drag(), menus::take_zoom_wheel());
         return;
     }
     LIVE_MAP_CAM.store(cam as usize, Ordering::Release);
     LAST_MAP_UPDATE_US.store(now_us(), Ordering::Release);
+    let opening = unsafe { ((cam + layout::CAMERA_OPENING) as *const u32).read_unaligned() } != 0;
+    if let Some(touch) = touch.filter(|_| !opening) {
+        let _ = std::panic::catch_unwind(|| unsafe { follow_touch(placed, handler, cam, touch) });
+    }
     if super::kbm_ignore::blocked() || ui_mode() != UiMode::Map {
         let _ = (menus::take_drag(), menus::take_zoom_wheel());
         return;
@@ -561,7 +653,7 @@ unsafe extern "C" fn map_cam_returned(rax: u64, slot: *mut u64) {
     if !LOGGED_MAP.swap(true, Ordering::Relaxed) {
         tracing::info!("mouse: the map is open, its cursor follows the mouse");
     }
-    if unsafe { ((cam + layout::CAMERA_OPENING) as *const u32).read_unaligned() } != 0 {
+    if opening {
         return;
     }
     let drag = menus::take_drag();
@@ -585,43 +677,10 @@ unsafe extern "C" fn map_cam_returned(rax: u64, slot: *mut u64) {
                 set_active(handler, 1);
             }
             if let Some(step) = drag {
-                ensure_map_cursor(placed, handler);
-                cancel_pan_lerp(cam);
-                let delta = drag_world_delta(placed, cam, step).unwrap_or_else(|| {
-                    let heading = ((cam + layout::CAMERA_HEADING) as *const f32).read_unaligned();
-                    let zoom = ((cam + layout::CAMERA_ZOOM) as *const f32).read_unaligned();
-                    drag_pixels_delta(step.dx_px, step.dy_px, heading, zoom)
-                });
-                if delta.iter().all(|d| d.is_finite()) && delta != [0.0, 0.0] {
-                    let d = Vec4([delta[0], delta[1], 0.0, 0.0]);
-                    let add: unsafe extern "C" fn(u64, *const [f32; 4]) -> u8 = std::mem::transmute(base + m.add_target_delta.rva);
-                    let _ = add(cam, &d.0);
-                    after_pan_or_zoom(placed, handler, cam);
-                }
+                pan_map(placed, handler, cam, step);
             }
             if wheel != 0 && MAP_ZOOM_HOOKED.load(Ordering::Relaxed) {
-                ensure_map_cursor(placed, handler);
-                cancel_pan_lerp(cam);
-                if ((cam + layout::CAMERA_INTERIOR) as *const u8).read() != 0 {
-                    let manager = ((base + m.manager) as *const u64).read_unaligned();
-                    let locked = ptr_ok(manager) && ((manager + layout::MANAGER_INTERIOR_LOCK) as *const u8).read() != 0;
-                    if wheel < 0 && !locked && MAP_HELPERS_OK.load(Ordering::Relaxed) {
-                        let set_interior: unsafe extern "C" fn(u64, u8, u8) = std::mem::transmute(base + m.set_interior_mode.rva);
-                        let set_active: unsafe extern "C" fn(u64, u8) = std::mem::transmute(base + m.set_cursor_active.rva);
-                        set_interior(cam, 0, 1);
-                        set_active(handler, 1);
-                        after_pan_or_zoom(placed, handler, cam);
-                    }
-                } else {
-                    let factor = zoom_factor(wheel);
-                    if factor.is_finite() && factor > 0.0 {
-                        let [x, y] = menus::cursor_norm();
-                        let pivot = Vec4([x, y, 0.0, 0.0]);
-                        let zoom: unsafe extern "C" fn(u64, f32, *const [f32; 4]) -> u8 = std::mem::transmute(base + m.zoom_step_pivot.rva);
-                        let _ = zoom(cam, factor, &pivot.0);
-                        after_pan_or_zoom(placed, handler, cam);
-                    }
-                }
+                zoom_map(placed, handler, cam, wheel, menus::cursor_norm());
             }
         }
     });
@@ -844,8 +903,7 @@ unsafe extern "C" fn ui_screens_before(regs: *mut Regs) {
     });
 }
 
-unsafe fn install_menus(base: usize, hooks: &MouseHooks) {
-    MENUS_ON.store(true, Ordering::Release);
+unsafe fn install_map(base: usize, hooks: &MouseHooks) {
     let m = &hooks.map;
     match unsafe { callhook::hook_entry(base + m.update.rva, m.update.entry, map_update_entered) } {
         Ok(()) => {
@@ -869,6 +927,7 @@ unsafe fn install_menus(base: usize, hooks: &MouseHooks) {
                 MAP_CAM_AFTER.store(stub, Ordering::Release);
                 match unsafe { callhook::redirect_call(base + m.get_camera_site, base + m.get_camera, map_get_cam_before) } {
                     Ok(()) => {
+                        let _ = MAP_DRAG.set(true);
                         MAP_ZOOM_HOOKED.store(same(base, &m.zoom_step_pivot), Ordering::Release);
                         MAP_RAYCAST_OK.store(same(base, &m.screen_to_world), Ordering::Release);
                         let helpers = [m.set_interior_mode, m.on_drag_post, m.set_cursor_norm, m.init_cursor, m.set_cursor_active, m.mark_panned, m.reset_idle]
@@ -899,6 +958,12 @@ unsafe fn install_menus(base: usize, hooks: &MouseHooks) {
             Err(e) => tracing::warn!("mouse: no map drag (no return stub: {e})"),
         }
     }
+    let _ = MAP_DRAG.set(false);
+}
+
+unsafe fn install_menus(base: usize, hooks: &MouseHooks) {
+    MENUS_ON.store(true, Ordering::Release);
+    unsafe { install_map(base, hooks) };
     let n = &hooks.menus;
     let fwui = [
         n.widget_bounds,
@@ -920,5 +985,113 @@ unsafe fn install_menus(base: usize, hooks: &MouseHooks) {
     match unsafe { callhook::hook_entry(base + n.screens_loop.rva, n.screens_loop.entry, ui_screens_before) } {
         Ok(()) => tracing::info!("mouse: hover-to-select on the title's menus hooked"),
         Err(e) => tracing::warn!("mouse: no hover-to-select ({e})"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Mutex;
+
+    use coroq_game::hooks::{MouseMap, find_build_hooks};
+
+    use super::super::super::pins::file::TITLE;
+    use super::*;
+
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum Asked {
+        Moved([f32; 2]),
+        Zoomed(f32, [f32; 2]),
+        LeftTheInterior,
+    }
+
+    static ASKED: Mutex<Vec<Asked>> = Mutex::new(Vec::new());
+
+    fn ask(asked: Asked) {
+        ASKED.lock().unwrap().push(asked);
+    }
+
+    unsafe extern "C" fn moved(_: u64, by: *const [f32; 4]) -> u8 {
+        let [x, y, ..] = unsafe { by.read() };
+        ask(Asked::Moved([x, y]));
+        1
+    }
+
+    unsafe extern "C" fn zoomed(_: u64, factor: f32, about: *const [f32; 4]) -> u8 {
+        let [x, y, ..] = unsafe { about.read() };
+        ask(Asked::Zoomed(factor, [x, y]));
+        1
+    }
+
+    unsafe extern "C" fn ground(_: u64, at: *const [f32; 4], plane: f32, ground: *mut [f32; 4]) -> u8 {
+        let [x, y, ..] = unsafe { at.read() };
+        unsafe { ground.write([1000.0 * x, -1000.0 * y, plane, 0.0]) };
+        1
+    }
+
+    unsafe extern "C" fn left_the_interior(_: u64, _: u8, _: u8) {
+        ask(Asked::LeftTheInterior);
+    }
+
+    unsafe extern "C" fn told(_: u64) {}
+
+    unsafe extern "C" fn told_with(_: u64, _: u8) {}
+
+    #[repr(C, align(16))]
+    struct Object([u8; 0x500]);
+
+    impl Object {
+        fn put(&mut self, at: u64, bytes: &[u8]) {
+            self.0[at as usize..][..bytes.len()].copy_from_slice(bytes);
+        }
+
+        fn at(&mut self) -> u64 {
+            (&raw mut self.0).addr() as u64
+        }
+    }
+
+    #[test]
+    fn a_touch_moves_the_map_by_the_ground_under_the_finger_and_zooms_about_the_middle() {
+        let recorded = find_build_hooks(TITLE).and_then(|build| build.mouse).unwrap();
+        let function = |at: *const ()| GuestFunction { rva: at.addr(), entry: &[], rip_relative: &[] };
+        let [mut manager, mut handler, mut cam] = [const { Object([0; 0x500]) }; 3];
+        let manager_at = manager.at();
+        let map = MouseMap {
+            manager: (&raw const manager_at).addr(),
+            add_target_delta: function(moved as *const ()),
+            zoom_step_pivot: function(zoomed as *const ()),
+            screen_to_world: function(ground as *const ()),
+            set_interior_mode: function(left_the_interior as *const ()),
+            on_drag_post: function(told as *const ()),
+            init_cursor: function(told as *const ()),
+            reset_idle: function(told as *const ()),
+            set_cursor_active: function(told_with as *const ()),
+            mark_panned: function(told_with as *const ()),
+            ..recorded.map
+        };
+        let placed = Placed { base: 0, hooks: MouseHooks { map, ..recorded } };
+        for known in [&MAP_RAYCAST_OK, &MAP_HELPERS_OK] {
+            known.store(true, Ordering::Relaxed);
+        }
+        cam.put(layout::CAMERA_VIEWPORT, &manager_at.to_le_bytes());
+        cam.put(layout::CAMERA_LERP, &7u32.to_le_bytes());
+        let asked = || std::mem::take(&mut *ASKED.lock().unwrap());
+
+        unsafe { follow_touch(&placed, handler.at(), cam.at(), MapTouch { pan: [0.25, 0.125], zoom: 0 }) };
+        assert_eq!(asked(), [Asked::Moved([-250.0, 125.0])], "the ground follows the finger, right and down");
+        assert_eq!((cam.0[layout::CAMERA_LERP as usize], cam.0[layout::CAMERA_PULL as usize]), (0, 2));
+
+        let mut zoom = |wheel: i32, interior: u8, locked: u8| {
+            cam.put(layout::CAMERA_INTERIOR, &[interior]);
+            manager.put(layout::MANAGER_INTERIOR_LOCK, &[locked]);
+            unsafe { zoom_map(&placed, handler.at(), cam.at(), wheel, [0.5; 2]) };
+            asked()
+        };
+        assert_eq!(zoom(240, 0, 0), [Asked::Zoomed(zoom_factor(240), [0.5; 2])]);
+        assert_eq!(zoom(120, 1, 0), []);
+        assert_eq!(zoom(-120, 1, 1), []);
+        assert_eq!(zoom(-120, 1, 0), [Asked::LeftTheInterior]);
+        for known in [&MAP_RAYCAST_OK, &MAP_HELPERS_OK] {
+            known.store(false, Ordering::Relaxed);
+        }
     }
 }

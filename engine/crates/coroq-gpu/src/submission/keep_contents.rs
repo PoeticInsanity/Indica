@@ -58,7 +58,7 @@ fn scope_asked() -> bool {
             "contents kept at the title's barriers: a texture taken into use {} (COROQ_KEEP_TITLE_SCOPE: off by default, \
              1 on)",
             if on {
-                "waits for what the title asks, and for all earlier work where it was let go in the same submission"
+                "waits for what the title asks, in a call of its own where earlier work of the submission used it"
             } else {
                 "waits for all earlier work"
             }
@@ -379,7 +379,7 @@ pub(crate) fn entries(
             }
             Keep::Start(from) => {
                 let from = crate::submission::barriers::compute_side::starts_in(list, from);
-                let scoped = title_scope();
+                let scoped = title_scope() && textures[i].access[0] == ACCESS_NO_ACCESS && !copy.taken_again();
                 list.kept_from_start(copy, sub, from, marked(textures[i].flags, scoped));
                 apply(&mut textures[i], from, scoped);
                 COUNT[START].fetch_add(1, Relaxed);
@@ -399,25 +399,37 @@ fn marked(flags: u32, scoped: bool) -> u32 {
     if scoped { flags | FLAG_SCOPED } else { flags }
 }
 
-fn waits_ahead(flags: u32, named_in: u64, submission: u64) -> bool {
+fn used_again(flags: u32, named_in: u64, submission: u64) -> bool {
     flags & FLAG_SCOPED != 0 && named_in == submission
+}
+
+#[derive(Default)]
+pub(crate) struct Ahead {
+    pub(crate) wait: Option<GlobalBarrier>,
+    pub(crate) textures: Vec<TextureBarrier>,
+    pub(crate) apart: bool,
 }
 
 pub(crate) fn ahead(
     starts: &[(std::sync::Arc<crate::textures::resource::HostTexture>, [u32; 6], u32, u32)],
     submission: u64,
-) -> (Option<GlobalBarrier>, Vec<TextureBarrier>) {
+    after_ours: bool,
+) -> Ahead {
     use windows::core::Interface;
     let mut barriers = Vec::new();
-    let named = starts.iter().any(|(copy, _, _, flags)| waits_ahead(*flags, copy.named_in(), submission));
     let mut written_over = false;
-    if named {
-        COUNT[WAITED_AHEAD].fetch_add(1, Relaxed);
-    }
+    let mut apart = false;
     for (copy, sub, to, flags) in starts {
+        let scoped = flags & FLAG_SCOPED != 0;
+        if used_again(*flags, copy.named_in(), submission) {
+            copy.note_taken_again();
+            apart = true;
+        }
+        apart |= scoped && after_ours;
         let flags = flags & !FLAG_SCOPED;
         let mut gone = false;
         for (range, from) in moves(copy.shape(), *sub, &copy.layouts(), *to) {
+            apart |= scoped;
             let mut barrier = onto(copy.texture.as_raw(), range, from, *to, flags);
             COUNT[MOVED].fetch_add(1, Relaxed);
             announced::moved(copy, [from, *to]);
@@ -436,7 +448,8 @@ pub(crate) fn ahead(
         written_over |= gone;
         copy.stated(*sub, *to);
     }
-    ((named || written_over).then_some(ORDER_ALL), barriers)
+    COUNT[APART].fetch_add(u64::from(apart), Relaxed);
+    Ahead { wait: written_over.then_some(ORDER_ALL), textures: barriers, apart }
 }
 
 pub(crate) fn onto(resource: *mut core::ffi::c_void, sub: [u32; 6], from: u32, to: u32, flags: u32) -> TextureBarrier {
@@ -457,7 +470,7 @@ const LEFT_MIXED: usize = 8;
 const LEFT_USED: usize = 9;
 const LEFT_UNKEPT: usize = 10;
 const DROPPED: usize = 11;
-const WAITED_AHEAD: usize = 12;
+const APART: usize = 12;
 static COUNT: [AtomicU64; 13] = [const { AtomicU64::new(0) }; 13];
 
 fn count_left(why: Left) {
@@ -485,8 +498,8 @@ pub(crate) fn second() {
          {} on the alias pool's shared memory, {} depth textures with a twin, {} left UNDEFINED earlier in the list, {} \
          partly named or in several layouts, {} used earlier in the list, {} on a shared pool not read first; {} entries \
          left out that neither wait nor change a layout (COROQ_DROP_IDLE_BARRIERS); with the title's own waits \
-         (COROQ_KEEP_TITLE_SCOPE) {} lists behind a wait ahead of them for a texture an earlier list of their submission \
-         named; {}",
+         (COROQ_KEEP_TITLE_SCOPE) {} lists in a call of their own, for a texture that earlier work of their submission \
+         used; {}",
         c[EARLIER],
         c[START],
         c[HELD],
@@ -499,7 +512,7 @@ pub(crate) fn second() {
         c[LEFT_USED],
         c[LEFT_UNKEPT],
         c[DROPPED],
-        c[WAITED_AHEAD],
+        c[APART],
         crate::memory::alias_pool::rules::line(),
     );
     announced::second();
@@ -508,10 +521,8 @@ pub(crate) fn second() {
 #[cfg(test)]
 mod tests {
     use windows::Win32::Foundation::HANDLE;
-    use windows::Win32::Graphics::Direct3D::D3D_FEATURE_LEVEL_12_0;
     use windows::Win32::Graphics::Direct3D12::*;
     use windows::Win32::Graphics::Dxgi::Common::{DXGI_FORMAT_R32_UINT, DXGI_FORMAT_UNKNOWN, DXGI_SAMPLE_DESC};
-    use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory2, DXGI_CREATE_FACTORY_FLAGS, IDXGIAdapter1, IDXGIFactory4};
     use windows::core::Interface;
 
     use super::*;
@@ -563,9 +574,9 @@ mod tests {
     }
 
     #[test]
-    fn a_list_recorded_with_the_titles_own_waits_keeps_its_wait_ahead_after_the_turn_ends() {
-        for (recorded, named_in, waits) in [(true, 7, true), (true, 6, false), (false, 7, false)] {
-            assert_eq!(waits_ahead(marked(FLAG_DISCARD, recorded), named_in, 7), waits, "{recorded} {named_in}");
+    fn a_list_recorded_with_the_titles_own_waits_goes_in_a_call_of_its_own_after_the_turn_ends() {
+        for (recorded, named_in, again) in [(true, 7, true), (true, 6, false), (false, 7, false)] {
+            assert_eq!(used_again(marked(FLAG_DISCARD, recorded), named_in, 7), again, "{recorded} {named_in}");
         }
         assert_eq!(marked(FLAG_DISCARD, true) & !FLAG_SCOPED, FLAG_DISCARD);
     }
@@ -644,21 +655,17 @@ mod tests {
     const TEXELS: [u32; 4] = [7, 11, 13, 17];
 
     struct Card {
-        device: ID3D12Device,
         queue: ID3D12CommandQueue,
         texture: ID3D12Resource,
         given: ID3D12Resource,
         read: ID3D12Resource,
+        device: crate::host::SoftwareDevice,
     }
 
     impl Card {
         fn new() -> Card {
             unsafe {
-                let factory: IDXGIFactory4 = CreateDXGIFactory2(DXGI_CREATE_FACTORY_FLAGS(0)).expect("DXGI");
-                let adapter: IDXGIAdapter1 = factory.EnumWarpAdapter().expect("WARP");
-                let mut device: Option<ID3D12Device> = None;
-                D3D12CreateDevice(&adapter, D3D_FEATURE_LEVEL_12_0, &mut device).expect("a device");
-                let device = device.expect("a device");
+                let device = crate::host::software_device();
                 let mut texture: Option<ID3D12Resource> = None;
                 device
                     .CreateCommittedResource(
@@ -757,7 +764,6 @@ mod tests {
 
     #[test]
     fn a_texture_kept_from_an_earlier_submission_holds_its_contents_with_no_wait() {
-        let _alone = crate::host::software_device_alone();
         let card = Card::new();
         let given = |l: &ID3D12GraphicsCommandList7| {
             record_groups(l, &[], &[card.on(there())]);

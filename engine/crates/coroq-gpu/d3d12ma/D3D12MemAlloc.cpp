@@ -34,6 +34,14 @@
 #endif
 
 static std::atomic<void (*)(unsigned, unsigned long long)> g_CoroqCreated{nullptr};
+typedef HRESULT (*CoroqHeapMaker)(ID3D12Device*, const D3D12_HEAP_DESC*, ID3D12Heap**);
+static std::atomic<CoroqHeapMaker> g_CoroqHeapMaker{nullptr};
+
+static bool CoroqMakesHeap(ID3D12Device* device, const D3D12_HEAP_DESC& desc, bool isProtected, ID3D12Heap** heap)
+{
+    const CoroqHeapMaker maker = isProtected ? nullptr : g_CoroqHeapMaker.load(std::memory_order_relaxed);
+    return maker && SUCCEEDED(maker(device, &desc, heap)) && *heap;
+}
 
 struct CoroqCreation
 {
@@ -7376,6 +7384,9 @@ HRESULT AllocatorPimpl::AllocateHeap(
     CoroqCreation coroqCreation(1);
     HRESULT hr;
     ID3D12Heap* heap = nullptr;
+    if (CoroqMakesHeap(m_Device, heapDesc, committedAllocParams.m_ProtectedSession != NULL, &heap))
+        hr = S_OK;
+    else
 #ifdef __ID3D12Device4_INTERFACE_DEFINED__
     if (m_Device4)
         hr = m_Device4->CreateHeap1(&heapDesc, committedAllocParams.m_ProtectedSession, D3D12MA_IID_PPV_ARGS(&heap));
@@ -7921,6 +7932,11 @@ HRESULT MemoryBlock::Init(ID3D12ProtectedResourceSession* pProtectedSession, boo
     HRESULT hr;
 #ifdef __ID3D12Device4_INTERFACE_DEFINED__
     ID3D12Device4* const device4 = m_Allocator->GetDevice4();
+#endif
+    if (CoroqMakesHeap(m_Allocator->GetDevice(), heapDesc, pProtectedSession != NULL, &m_Heap))
+        hr = S_OK;
+    else
+#ifdef __ID3D12Device4_INTERFACE_DEFINED__
     if (device4)
         hr = m_Allocator->GetDevice4()->CreateHeap1(&heapDesc, pProtectedSession, D3D12MA_IID_PPV_ARGS(&m_Heap));
     else
@@ -8178,12 +8194,28 @@ HRESULT BlockVector::Allocate(
 
 static std::atomic<ID3D12Heap*> g_CoroqDrain[4];
 static std::atomic<UINT> g_CoroqDrainCount{0};
+static std::atomic<ID3D12Heap*> g_CoroqLeaving{nullptr};
+static thread_local const UINT64* g_CoroqAvoided = nullptr;
+static thread_local size_t g_CoroqAvoidedCount = 0;
+
+static bool CoroqDrains()
+{
+    return g_CoroqDrainCount.load(std::memory_order_relaxed) != 0 || g_CoroqLeaving.load(std::memory_order_relaxed) != nullptr;
+}
+
+static bool CoroqAvoids(ID3D12Heap* heap)
+{
+    return g_CoroqAvoidedCount != 0 &&
+        std::binary_search(g_CoroqAvoided, g_CoroqAvoided + g_CoroqAvoidedCount, static_cast<UINT64>(reinterpret_cast<UINT_PTR>(heap)));
+}
 
 enum class CoroqEmptyBlock { AsThePool, Stays, Goes };
 static thread_local CoroqEmptyBlock g_CoroqEmptyBlock = CoroqEmptyBlock::AsThePool;
 
 static bool CoroqDraining(ID3D12Heap* heap)
 {
+    if (g_CoroqLeaving.load(std::memory_order_relaxed) == heap)
+        return true;
     const UINT n = g_CoroqDrainCount.load(std::memory_order_acquire);
     for (UINT i = 0; i < n && i < 4; ++i)
     {
@@ -8219,8 +8251,7 @@ void BlockVector::Free(Allocation* hAllocation)
         const size_t blockCount = m_Blocks.size();
         if (pBlock->m_pMetadata->IsEmpty())
         {
-            if ((m_HasEmptyBlock || budgetExceeded || coroqGoes ||
-                 g_CoroqDrainCount.load(std::memory_order_relaxed) != 0) &&
+            if ((m_HasEmptyBlock || budgetExceeded || coroqGoes || CoroqDrains()) &&
                 blockCount > m_MinBlockCount && !coroqStays)
             {
                 pBlockToDelete = pBlock;
@@ -8441,13 +8472,15 @@ HRESULT BlockVector::AllocatePage(
         (m_Blocks.size() < m_MaxBlockCount);
 
     {
-        const bool coroqDrain = g_CoroqDrainCount.load(std::memory_order_relaxed) != 0;
+        const bool coroqDrain = CoroqDrains();
         for (UINT coroqPass = 0; coroqPass < (coroqDrain ? 2u : 1u); ++coroqPass)
         for (size_t blockIndex = 0; blockIndex < m_Blocks.size(); ++blockIndex)
         {
             NormalBlock* const pCurrBlock = m_Blocks[blockIndex];
             D3D12MA_ASSERT(pCurrBlock);
             if (coroqDrain && CoroqDraining(pCurrBlock->GetHeap()) != (coroqPass == 1))
+                continue;
+            if (CoroqAvoids(pCurrBlock->GetHeap()))
                 continue;
             HRESULT hr = AllocateFromBlock(
                 pCurrBlock,
@@ -10179,6 +10212,11 @@ extern "C" void coroq_d3d12ma_on_create(void (*callback)(unsigned, unsigned long
     g_CoroqCreated.store(callback, std::memory_order_relaxed);
 }
 
+extern "C" void coroq_d3d12ma_heap_maker(CoroqHeapMaker maker)
+{
+    g_CoroqHeapMaker.store(maker, std::memory_order_relaxed);
+}
+
 extern "C" void coroq_d3d12ma_drain(ID3D12Heap* const* heaps, unsigned n)
 {
     const UINT count = n < 4 ? n : 4;
@@ -10186,6 +10224,17 @@ extern "C" void coroq_d3d12ma_drain(ID3D12Heap* const* heaps, unsigned n)
     for (UINT i = 0; i < count; ++i)
         D3D12MA::g_CoroqDrain[i].store(heaps[i], std::memory_order_relaxed);
     D3D12MA::g_CoroqDrainCount.store(count, std::memory_order_release);
+}
+
+extern "C" void coroq_d3d12ma_leaving(ID3D12Heap* heap)
+{
+    D3D12MA::g_CoroqLeaving.store(heap, std::memory_order_release);
+}
+
+extern "C" void coroq_d3d12ma_avoid(const UINT64* sorted, size_t n)
+{
+    D3D12MA::g_CoroqAvoided = sorted;
+    D3D12MA::g_CoroqAvoidedCount = n;
 }
 
 extern "C" void coroq_d3d12ma_free_whole(D3D12MA::Allocation* piece, int stays)

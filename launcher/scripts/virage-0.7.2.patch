@@ -1,29 +1,176 @@
 --- a/crates/virage/src/flight.rs
 +++ b/crates/virage/src/flight.rs
-@@ -519,11 +519,15 @@
+@@ -17,6 +17,10 @@
+ const POSITION_TOLERANCE: f32 = 2.0;
+ const ROUTE_TOLERANCE: f32 = 6.0;
+ const CAMERA_PITCH: f32 = -0.12;
++const CAMERA_REST_MS: u64 = 250;
++const CAMERA_LOST: f32 = 1.0;
++const CAMERAS_AGAIN: u32 = 3;
++const FALL: f32 = 0.05;
+ const FIELD_OF_VIEW: f32 = 50.0;
+ const UNSET_DENSITY: u64 = 1001;
+ 
+@@ -276,6 +280,20 @@
+ 
+ struct Camera(i32);
+ 
++fn camera_at(
++    opening: &Sample,
++    events: &Events,
++    next_tick: &dyn Fn(),
++) -> Result<Camera, &'static str> {
++    let asked = qpc();
++    loop {
++        match Camera::create(opening.position, opening.yaw, opening.pitch) {
++            Err("script_camera_not_created") if events.since(asked) < 10.0 => next_tick(),
++            made => return made,
++        }
++    }
++}
++
+ impl Camera {
+     fn create(position: Vec3, heading: f32, pitch: f32) -> Result<Camera, &'static str> {
+         if !owner_tick() {
+@@ -322,6 +340,7 @@
+     ped: Entity,
+     frozen: bool,
+     hidden: bool,
++    level: f32,
+ }
+ 
+ impl Parked {
+@@ -330,6 +349,7 @@
+             ped,
+             frozen: false,
+             hidden: false,
++            level: f32::NEG_INFINITY,
+         }
+     }
+     fn hide(&mut self) {
+@@ -344,6 +364,20 @@
+             self.frozen = true;
+         }
+     }
++    fn hold(&mut self, at: Vec3) -> bool {
++        let fell = self.frozen && falls(self.level, at);
++        if fell {
++            n::entity::freeze_position(self.ped, true);
++        }
++        if usable(at) {
++            self.level = if fell { at.z } else { self.level.max(at.z) };
++        }
++        fell
++    }
++}
++
++fn falls(level: f32, at: Vec3) -> bool {
++    usable(at) && at.z < level - FALL
+ }
+ 
+ impl Drop for Parked {
+@@ -519,7 +553,7 @@
              }
          }
      };
 -    let cam = match Camera::create(opening.position, opening.yaw, opening.pitch) {
--        Ok(cam) => cam,
--        Err(reason) => {
--            events.emit("error", reason, opening.position);
--            return false;
-+    let asked = qpc();
-+    let cam = loop {
-+        match Camera::create(opening.position, opening.yaw, opening.pitch) {
-+            Ok(cam) => break cam,
-+            Err("script_camera_not_created") if events.since(asked) < 10.0 => next_tick(),
++    let mut cam = match camera_at(&opening, events, &next_tick) {
+         Ok(cam) => cam,
+         Err(reason) => {
+             events.emit("error", reason, opening.position);
+@@ -544,9 +578,11 @@
+             let mut ready_since = -1.0;
+             while events.since(teleport) < 20.0 {
+                 next_tick();
+-                let near = distance(player_position(), start) <= POSITION_TOLERANCE;
++                let at = player_position();
++                let near = distance(at, start) <= POSITION_TOLERANCE;
+                 if near {
+                     parked.freeze();
++                    parked.hold(at);
+                 }
+                 let elapsed = events.since(teleport);
+                 if !near || !n::cam::is_screen_faded_in() {
+@@ -571,8 +607,41 @@
+         }
+     }
+     let warmup = events.emit("phase", "warmup", if from_spawn { anchor } else { start });
+-    while events.since(warmup) < 14.0 {
++    let (mut look, mut end, mut held, mut cameras) = (2.0, 14.0, 0, 0);
++    while events.since(warmup) < end {
+         next_tick();
++        let at = player_position();
++        if parked.hold(at) {
++            held += 1;
++            if held == 1 {
++                events.emit("again", "character", at);
++            }
++        }
++        let elapsed = events.since(warmup);
++        if elapsed < look || cameras == CAMERAS_AGAIN {
++            continue;
++        }
++        look = elapsed + 1.0;
++        let seen = n::cam::final_rendered_coord();
++        if usable(seen) && distance(seen, opening.position) <= CAMERA_LOST {
++            continue;
++        }
++        cameras += 1;
++        events.emit(
++            "again",
++            "camera",
++            if usable(seen) { seen } else { Vec3::ZERO },
++        );
++        drop(cam);
++        wait(CAMERA_REST_MS);
++        cam = match camera_at(&opening, events, &next_tick) {
++            Ok(cam) => cam,
 +            Err(reason) => {
 +                events.emit("error", reason, opening.position);
 +                return false;
 +            }
++        };
++        end = f64::max(end, events.since(warmup) + 3.0);
+     }
+     let actual = player_position();
+     if !usable(actual) || distance(actual, start) > POSITION_TOLERANCE || n::player::ped_id() != ped
+@@ -885,6 +954,7 @@
+     for index in 1..=passes {
+         if index > 1 {
+             use_pass_settings(index);
++            wait(CAMERA_REST_MS);
          }
-     };
-     parked.hide();
+         let at = if index == 1 {
+             anchor
+@@ -921,6 +991,14 @@
+         );
+         assert_eq!(read_hour_changes(50_000), None);
+         unsafe { std::env::remove_var("BENCHMARK_FLIGHT_HOUR_CHANGES") };
++    }
++
++    #[test]
++    fn a_fall_is_told_from_a_rise() {
++        let at = |z: f32| Vec3::new(-2054.6, -5476.8, z);
++        assert!(!falls(f32::NEG_INFINITY, at(16.679)));
++        assert!(!falls(16.679, at(17.621)) && !falls(17.621, at(17.6)));
++        assert!(falls(17.621, at(17.5)) && !falls(17.621, at(f32::NAN)));
+     }
+ 
+     #[test]
 --- a/crates/virage/src/script.rs
 +++ b/crates/virage/src/script.rs
-@@ -11,7 +11,6 @@
+@@ -5,13 +5,15 @@
+ //! switches back until enough time has passed. Natives therefore always run on the game's
+ //! script thread, inside a tick.
+ //!
+-//! Which tick: as ScriptHook VI does it, after the outermost `script_call` of one thread
+-//! (pinned; another thread takes over after 250 ms of silence), at most once per 15 ms.
++//! Which tick: until the script starts, as ScriptHook VI does it, after the outermost
++//! `script_call` of one thread (pinned; another thread takes over after 250 ms of silence),
++//! at most once per 15 ms. From then on after that of any thread, at most once per 5 ms: the
++//! game gives a frame's scripts to whichever of its job threads is free, and one thread alone
++//! would miss frames.
+ //! A scripted camera needs a tick that follows a script able to own it: `owner_tick` asks
  //! for one, and the next outermost call where the game's owner check (RVA 0x4F61E80)
  //! answers yes ticks too.
  
@@ -31,7 +178,15 @@
  use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering};
  use std::time::{Duration, Instant};
  
-@@ -38,11 +37,7 @@
+@@ -28,6 +30,7 @@
+ const ARM_TICKS: u32 = 30;
+ const SPACING_US: u64 = 15_000;
+ const REPIN_US: u64 = 250_000;
++const FRAME_US: u64 = 5_000;
+ 
+ static BASE: AtomicUsize = AtomicUsize::new(0);
+ static SCRIPT: AtomicUsize = AtomicUsize::new(0);
+@@ -38,11 +41,7 @@
  static PINNED: AtomicU32 = AtomicU32::new(0);
  static STORY_STREAK: AtomicU32 = AtomicU32::new(0);
  static LAST_US: AtomicU64 = AtomicU64::new(0);
@@ -44,7 +199,22 @@
  
  /// When the current wait ends.
  static RESUME_AT_US: AtomicU64 = AtomicU64::new(0);
-@@ -114,7 +109,7 @@
+@@ -104,6 +103,14 @@
+     true
+ }
+ 
++fn next_frame(now: u64) -> bool {
++    if now - LAST_US.load(Ordering::Relaxed) < FRAME_US {
++        return false;
++    }
++    LAST_US.store(now, Ordering::Relaxed);
++    true
++}
++
+ unsafe extern "system" fn fiber_main(_: *mut core::ffi::c_void) {
+     let entry: fn() = unsafe { core::mem::transmute(ENTRY.load(Ordering::Acquire)) };
+     entry();
+@@ -114,7 +121,7 @@
  }
  
  fn switch_back() {
@@ -53,7 +223,17 @@
      // SAFETY: the tick's fiber on this thread, set before switching here.
      unsafe { SwitchToFiber(to as *mut _) };
  }
-@@ -168,7 +163,7 @@
+@@ -147,8 +154,7 @@
+     let owner = WANT_OWNER.load(Ordering::Relaxed)
+         && owner_may_create()
+         && WANT_OWNER.swap(false, Ordering::Relaxed);
+-    if (gate_allows(thread, now) || owner) && (owner || now >= RESUME_AT_US.load(Ordering::Relaxed))
+-    {
++    if (next_frame(now) || owner) && (owner || now >= RESUME_AT_US.load(Ordering::Relaxed)) {
+         run_fiber();
+     }
+     BUSY.store(false, Ordering::Release);
+@@ -168,7 +174,7 @@
          if current.is_null() {
              return;
          }

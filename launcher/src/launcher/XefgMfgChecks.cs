@@ -25,33 +25,33 @@ internal static class XefgMfgChecks {
         string game = Path.Combine(root,"xefg-game"), file = GraphicsSettings.PathIn(game);
         Func<Dictionary<string,object>> json = () => Files.Json.Deserialize<Dictionary<string,object>>(File.ReadAllText(file));
         var g = GraphicsSettings.Ensure(game,"en");
-        Need(XefgMfg.Field == "xefg_mfg" && XefgMfg.On(g) && XefgMfg.ByDefault(g) && !json().ContainsKey(XefgMfg.Field),"on by default, no key in a new file");
-        XefgMfg.Set(g,false); g.Save(game,"launcher");
-        Need(json()[XefgMfg.Field] is bool && !(bool)json()[XefgMfg.Field] && !XefgMfg.On(GraphicsSettings.Load(game)) && !XefgMfg.ByDefault(GraphicsSettings.Load(game)),"off: false written");
-        g = GraphicsSettings.Load(game); XefgMfg.Set(g,true); g.Save(game,"launcher");
-        Need(!json().ContainsKey(XefgMfg.Field) && XefgMfg.On(GraphicsSettings.Load(game)) && XefgMfg.ByDefault(GraphicsSettings.Load(game)),"on again: the key removed");
+        Need(XefgMfg.Field == "xefg_mfg" && !XefgMfg.On(g) && !json().ContainsKey(XefgMfg.Field),"off by default, no key in a new file");
+        XefgMfg.Set(g,true); g.Save(game,"launcher");
+        Need(Equals(json()[XefgMfg.Field],true) && XefgMfg.On(GraphicsSettings.Load(game)),"on: true written");
+        g = GraphicsSettings.Load(game); XefgMfg.Set(g,false); g.Save(game,"launcher");
+        Need(!json().ContainsKey(XefgMfg.Field) && !XefgMfg.On(GraphicsSettings.Load(game)),"off again: the key removed");
         var raw = json(); raw[XefgMfg.Field] = null; File.WriteAllText(file,Files.Json.Serialize(raw));
         var read = GraphicsSettings.LoadFile(file);
-        Need(XefgMfg.On(read) && XefgMfg.ByDefault(read) && !read.Refused.Contains(XefgMfg.Field),"null: on, not refused");
-        raw[XefgMfg.Field] = "false"; File.WriteAllText(file,Files.Json.Serialize(raw));
+        Need(!XefgMfg.On(read) && !read.Refused.Contains(XefgMfg.Field),"null: off, not refused");
+        raw[XefgMfg.Field] = "true"; File.WriteAllText(file,Files.Json.Serialize(raw));
         read = GraphicsSettings.LoadFile(file);
-        Need(XefgMfg.On(read) && read.Refused.Contains(XefgMfg.Field),"a word: on, as the engine reads it, and refused");
+        Need(!XefgMfg.On(read) && read.Refused.Contains(XefgMfg.Field),"a word: off, as the engine reads it, and refused");
         raw.Remove(XefgMfg.Field); File.WriteAllText(file,Files.Json.Serialize(raw));
         Need(GraphicsSettings.Effects[XefgMfg.Field] == "next_start" && Shell.When(XefgMfg.Field) == "next","at the next start: the row's clock");
-        Need(Presets.Refused(new Dictionary<string,object> { {XefgMfg.Field,false} }) == null && Presets.Refused(new Dictionary<string,object> { {XefgMfg.Field,null} }) == null
+        Need(Presets.Refused(new Dictionary<string,object> { {XefgMfg.Field,true} }) == null && Presets.Refused(new Dictionary<string,object> { {XefgMfg.Field,null} }) == null
             && Presets.Refused(new Dictionary<string,object> { {XefgMfg.Field,"no"} }).HasValue,"a preset shares it, a word refused");
         var spec = (SettingsContractChecks.Contract().Get("keys") as Dictionary<string,object>).Get(XefgMfg.Field) as Dictionary<string,object>;
-        Need(spec != null && spec.Get("type") as string == "bool" && Equals(spec.Get("nullable"),true) && Equals(spec.Get("default"),true)
+        Need(spec != null && spec.Get("type") as string == "bool" && Equals(spec.Get("nullable"),true) && Equals(spec.Get("default"),false)
             && spec.Get("effect") as string == "next_start" && spec.Get("label") as string == XefgMfg.MenuKey,"the contract's key");
         var changed = GraphicsSettings.Defaults();
-        Need(SettingsChanged.Of(changed).All(c => c.Name != XefgMfg.Field),"on by default: not counted");
-        changed.SetField(XefgMfg.Field,true);
-        Need(SettingsChanged.Of(changed).All(c => c.Name != XefgMfg.Field),"true: as none");
-        XefgMfg.Set(changed,false); changed.SetField("alias_share","off");
-        var off = SettingsChanged.Of(changed).FirstOrDefault(c => c.Name == XefgMfg.Field);
-        Need(off != null && Equals(off.Value,false) && SettingsChanged.Names.Contains(XefgMfg.Field),"off: counted");
+        Need(SettingsChanged.Of(changed).All(c => c.Name != XefgMfg.Field),"off by default: not counted");
+        changed.SetField(XefgMfg.Field,false);
+        Need(SettingsChanged.Of(changed).All(c => c.Name != XefgMfg.Field),"false: as none");
+        XefgMfg.Set(changed,true); changed.SetField("alias_share","off");
+        var counted = SettingsChanged.Of(changed).FirstOrDefault(c => c.Name == XefgMfg.Field);
+        Need(counted != null && Equals(counted.Value,true) && SettingsChanged.Names.Contains(XefgMfg.Field),"on: counted");
         SettingsChanged.Reset(changed);
-        Need(changed.Field(XefgMfg.Field) == null && XefgMfg.On(changed),"put back: on, the key gone");
+        Need(changed.Field(XefgMfg.Field) == null && !XefgMfg.On(changed),"put back: off, the key gone");
 
         string forced = GameMenu.Tr("fr","menu.status.forced");
         Need(XefgMfg.Lock(null,forced) == null && XefgMfg.Lock(" ",forced) == null && XefgMfg.Lock("0",forced).Contains(XefgMfg.Env) && XefgMfg.Lock("1",forced).Contains(XefgMfg.Env),
@@ -59,86 +59,82 @@ internal static class XefgMfgChecks {
         foreach (string word in new[]{"0","off","OFF","false","no"," No "}) Need(XefgMfg.ForcedOn(word) == false,"\"" + word + "\" keeps x2");
         foreach (string word in new[]{"1","on","true","YES"," yes "}) Need(XefgMfg.ForcedOn(word) == true,"\"" + word + "\" unlocks");
         foreach (string word in new[]{null,""," ","force","2","maybe"}) Need(XefgMfg.ForcedOn(word) == null,"\"" + word + "\": the option decides");
-        Need(!XefgMfg.Effective(null) && !XefgMfg.Effective(" ") && XefgMfg.Effective("1") && XefgMfg.Effective(" yes ") && !XefgMfg.Effective("0")
-            && !XefgMfg.Effective("force"),"the next start: the variable alone, the option no longer counts");
+        foreach (bool option in new[]{false,true}) {
+            var chosen = GraphicsSettings.Defaults(); XefgMfg.Set(chosen,option);
+            Need(XefgMfg.Effective(chosen,null) == option && XefgMfg.Effective(chosen,"force") == option && XefgMfg.Effective(chosen," yes ") && !XefgMfg.Effective(chosen,"0"),
+                "the next start: the variable, else the option (" + option + ")");
+        }
         var start = new ProcessStartInfo();
         start.EnvironmentVariables.Remove(XefgMfg.Env);
-        g = GraphicsSettings.Load(game); XefgMfg.Set(g,false); g.Apply(start,file); MfgUnlocker.Prepare(start,game,g);
+        g = GraphicsSettings.Load(game); XefgMfg.Set(g,true); g.Apply(start,file); MfgUnlocker.Prepare(start,game,g);
         Need(!start.EnvironmentVariables.ContainsKey(XefgMfg.Env) && XefgMfg.Env == "COROQ_XEFG_MFG","never set by a launch");
 
         Func<string,int,Gpu> card = (name,vendor) => new Gpu { name = name, vendor = vendor, vram = 12L << 30 };
         Gpu rtx40 = card("NVIDIA GeForce RTX 4070",0x10de), rtx30 = card("NVIDIA GeForce RTX 3070",0x10de), rtx20 = card("NVIDIA GeForce RTX 2070",0x10de),
             rtx50 = card("NVIDIA GeForce RTX 5080",0x10de), gtx = card("NVIDIA GeForce GTX 1660",0x10de), amd = card("AMD Radeon RX 7900 XTX",0x1002),
             rdna4 = card("AMD Radeon RX 9070 XT",0x1002), intel = card("Intel Arc B580",0x8086);
-        Func<Gpu,string,bool,FrameGen> before = (gpu,variable,xess) => {
-            var x = FrameGen.For(gpu,true,null); x.MfgNext(true,true); x.RouteNext(false,true); x.XessNext(xess); x.XefgNext(variable); return x;
+        Func<Gpu,bool,string,bool,FrameGen> before = (gpu,option,variable,xess) => {
+            var x = FrameGen.For(gpu,true,null); x.MfgNext(true,true); x.RouteNext(false,true); x.XessNext(xess); x.XefgNext(option,variable); return x;
         };
         var two = new[]{"2x"};
         var four = new[]{"2x","3x","4x"};
         foreach (var gpu in new[]{rtx40,rtx30,rtx20,rtx50,gtx,amd,rdna4}) {
-            var f = before(gpu,null,true);
-            Need(f.Intel == false && f.Xefg == "not_offered" && f.Accepts["xess"].SetEquals(two) && f.Locked("2x","xess") == null && f.Locked("3x","xess") == "xefgNoMfgModel"
-                && f.Locked("4x","xess") == "xefgNoMfgModel" && f.Locked("6x","xess") == "fgNotOffered" && f.Generator("2x","xess") == "xess",gpu.name + ": XeSS x2 alone, x3 and x4 for Intel's model");
-            Need(before(gpu,"force",true).Xefg == "not_offered" && before(gpu,"maybe",true).Locked("3x","xess") == "xefgNoMfgModel",gpu.name + ": a word the engine does not read, as none");
-            f = before(gpu,"1",true);
-            Need(f.Xefg == "on" && f.Accepts["xess"].SetEquals(four) && f.Locked("3x","xess") == null && f.Locked("4x","xess") == null && f.Generator("4x","xess") == "xess",
-                gpu.name + ": the variable on, XeSS x2 to x4");
-            Need(new[]{"5x","6x","8x","dynamic"}.All(c => f.Locked(c,"xess") == "fgNotOffered") && f.ExperimentalOn("3x","xess"),gpu.name + ": beyond x4 not offered, x3 experimental");
-            f = before(gpu,"0",true);
+            var f = before(gpu,false,null,true);
+            Need(f.Intel == false && f.Xefg == "not_chosen" && f.Accepts["xess"].SetEquals(two) && f.Locked("2x","xess") == null && f.Locked("3x","xess") == "fgXefgTurnOn"
+                && f.Locked("4x","xess") == "fgXefgTurnOn" && f.Locked("6x","xess") == "fgNotOffered" && f.Generator("2x","xess") == "xess",gpu.name + ": XeSS x2 alone, x3 and x4 name the option");
+            Need(before(gpu,false,"force",true).Xefg == "not_chosen" && before(gpu,true,"maybe",true).Xefg == "on",gpu.name + ": a word the engine does not read, as none");
+            foreach (var on in new[]{before(gpu,true,null,true),before(gpu,false,"1",true),before(gpu,true,"1",true)}) {
+                Need(on.Xefg == "on" && on.Accepts["xess"].SetEquals(four) && on.Locked("3x","xess") == null && on.Locked("4x","xess") == null && on.Generator("4x","xess") == "xess",
+                    gpu.name + ": the option or the variable on, XeSS x2 to x4");
+                Need(new[]{"5x","6x","8x","dynamic"}.All(c => on.Locked(c,"xess") == "fgNotOffered") && on.ExperimentalOn("3x","xess"),gpu.name + ": beyond x4 not offered, x3 experimental");
+            }
+            f = before(gpu,true,"0",true);
             Need(f.Xefg == "off" && f.Accepts["xess"].SetEquals(two) && f.Locked("2x","xess") == null && f.Locked("3x","xess") == "fgXefgOff"
                 && f.Locked("4x","xess") == "fgXefgOff" && f.Locked("6x","xess") == "fgNotOffered",gpu.name + ": the variable off, x2 alone, x3 and x4 say why");
         }
-        Need(before(amd,null,true).Locked("3x",null) == before(amd,"1",true).Locked("3x",null) && before(amd,null,true).Locked("3x",null) != "xefgNoMfgModel"
-            && before(amd,null,true).Generator("2x",null) == "fsr","Automatique as before");
-        foreach (string variable in new[]{null,"1","0"}) {
-            var f = before(intel,variable,true);
+        Need(before(amd,false,null,true).Locked("3x",null) == before(amd,true,null,true).Locked("3x",null) && before(amd,false,null,true).Locked("3x",null) != "fgXefgTurnOn"
+            && before(amd,true,null,true).Generator("2x",null) == "fsr","Automatique the same with and without");
+        foreach (bool option in new[]{false,true}) foreach (string variable in new[]{null,"1","0"}) {
+            var f = before(intel,option,variable,true);
             Need(f.Intel == true && f.Xefg == null && f.Accepts["xess"].SetEquals(four) && f.Locked("3x","xess") == null && f.Locked("4x","xess") == null
-                && new[]{"5x","6x","8x"}.All(c => f.Locked(c,"xess") == "fgNotOffered"),"Intel, the variable " + (variable ?? "unset") + ": the runtime's own, x2 to x4");
+                && new[]{"5x","6x","8x"}.All(c => f.Locked(c,"xess") == "fgNotOffered"),"Intel, the option " + option + ", the variable " + (variable ?? "unset") + ": the runtime's own, x2 to x4");
         }
-        var unknown = before(null,null,true);
-        Need(unknown.Intel == null && unknown.Xefg == "not_offered" && unknown.Accepts["xess"].SetEquals(two) && before(null,"1",true).Accepts["xess"].SetEquals(four),
-            "a card not known yet: x2 alone, x2 to x4 with the variable");
-        foreach (string variable in new[]{null,"1"}) {
-            var none = before(amd,variable,false);
-            Need(!none.Available["xess"] && none.Accepts["xess"].Count == 0 && none.Locked("3x","xess") == "xessNotPackaged","no runtime: nothing (the variable " + (variable ?? "unset") + ")");
+        var unknown = before(null,false,null,true);
+        Need(unknown.Intel == null && unknown.Xefg == "not_chosen" && unknown.Accepts["xess"].SetEquals(two) && before(null,true,null,true).Accepts["xess"].SetEquals(four),
+            "a card not known yet: x2 alone, x2 to x4 with the option");
+        foreach (bool option in new[]{false,true}) {
+            var none = before(amd,option,null,false);
+            Need(!none.Available["xess"] && none.Accepts["xess"].Count == 0 && none.Locked("3x","xess") == "xessNotPackaged","no runtime: nothing (the option " + option + ")");
         }
 
         string caps = Path.Combine(root,"xefg-caps","capabilities.json"); Directory.CreateDirectory(Path.GetDirectoryName(caps));
-        Func<string,FrameGen> after = variable => { var x = FrameGen.FromFile(caps); x.XessNext(true); x.XefgNext(variable); return x; };
-        File.WriteAllText(caps,Capabilities("rtx30","2x","off","not_offered","rtx30","2x"));
-        var last = XefgReport.Read(caps);
-        Need(last != null && last.State == "off" && last.ReasonId == "not_offered" && last.Most == "2x" && !last.Unlocked && XefgMfg.Status(last) == null,"the engine's block: off, not offered");
-        var fa = after(null);
-        Need(fa.Intel == false && fa.Xefg == "not_offered" && fa.Accepts["xess"].SetEquals(two) && fa.Locked("3x","xess") == "xefgNoMfgModel" && fa.Locked("4x","xess") == "xefgNoMfgModel",
-            "not offered: x2 alone, x3 and x4 for Intel's model");
-        fa = after("1");
-        Need(fa.Xefg == "on" && fa.Accepts["xess"].SetEquals(four),"not offered, the variable on now: x2 to x4");
+        Func<bool,string,FrameGen> after = (option,variable) => { var x = FrameGen.FromFile(caps); x.XessNext(true); x.XefgNext(option,variable); return x; };
         File.WriteAllText(caps,Capabilities("rtx40","4x","unlocked","unlocked","rtx40","4x"));
-        last = XefgReport.Read(caps);
+        var last = XefgReport.Read(caps);
         Need(last != null && last.Unlocked && last.State == "unlocked" && last.ReasonId == "unlocked" && last.Setting == true && last.Family == "rtx40" && last.Runtime == "1.3.1.78"
             && last.Most == "4x" && !last.Ring && last.Experimental,"the block read");
-        fa = after("1");
+        var fa = after(true,null);
         Need(fa.XefgReport != null && fa.Intel == false && fa.Xefg == "on" && fa.Accepts["xess"].SetEquals(four) && fa.XessOffer.Most == "4x" && XefgMfg.Status(fa.XefgReport) == null,
             "unlocked: x2 to x4, nothing said on the row");
-        fa = after("0");
-        Need(fa.Xefg == "off" && fa.Accepts["xess"].SetEquals(two) && fa.Locked("4x","xess") == "fgXefgOff","unlocked, off since: x2 alone");
-        fa = after(null);
-        Need(fa.Xefg == "not_offered" && fa.Accepts["xess"].SetEquals(two) && fa.Locked("4x","xess") == "xefgNoMfgModel","unlocked, the variable gone since: x2 alone");
+        fa = after(true,"0");
+        Need(fa.Xefg == "off" && fa.Accepts["xess"].SetEquals(two) && fa.Locked("4x","xess") == "fgXefgOff","unlocked, the variable off since: x2 alone");
+        fa = after(false,null);
+        Need(fa.Xefg == "not_chosen" && fa.Accepts["xess"].SetEquals(two) && fa.Locked("4x","xess") == "fgXefgTurnOn","unlocked, the option off since: x2 alone");
         File.WriteAllText(caps,Capabilities("amd",null,"unlocked","unlocked","amd","4x"));
-        Need(after("1").Accepts["xess"].SetEquals(four) && after(null).Accepts["xess"].SetEquals(two),"unlocked, XeSS's most not said yet: x2 to x4 with the variable alone");
+        Need(after(true,null).Accepts["xess"].SetEquals(four) && after(false,null).Accepts["xess"].SetEquals(two),"unlocked, XeSS's most not said yet: x2 to x4 with the option alone");
         File.WriteAllText(caps,Capabilities("amd","2x","unlocked","unlocked","amd","4x"));
-        fa = after("1");
+        fa = after(true,null);
         Need(fa.Xefg == "on" && fa.Accepts["xess"].SetEquals(two) && fa.Locked("3x","xess") == "fgNotOffered","unlocked, the engine's x2: x2 alone");
         foreach (string id in new[]{"runtime_version","runtime_digest","runtime_image","site_changed","page_refused","write_failed"}) {
             File.WriteAllText(caps,Capabilities("rtx30","2x","refused",id,"rtx30","2x"));
-            fa = after("1");
+            fa = after(true,null);
             Need(fa.Xefg == "refused" && fa.XefgReport.State == "refused" && fa.XefgReport.ReasonId == id && fa.Accepts["xess"].SetEquals(two)
                 && fa.Locked("3x","xess") == "fgXefgRefused" && fa.Locked("4x","xess") == "fgXefgRefused",id + ": x2 alone, x3 and x4 refused");
             var said = XefgMfg.Status(fa.XefgReport);
             Need(said != null && said[0] == "xefgRefused" && said[1] == XefgMfg.RefusedWhy(id) && said[1] != null && XefgMfg.RefusedKeys.Contains(said[1])
                 && said[2] == "the engine's words for " + id,id + ": the row's line");
-            Need(after("0").Locked("3x","xess") == "fgXefgOff" && XefgMfg.Status(after("0").XefgReport) != null,id + ": off since, the variable's reason, the line kept");
-            Need(after(null).Locked("3x","xess") == "xefgNoMfgModel",id + ": the variable gone since, Intel's model");
+            Need(after(true,"0").Locked("3x","xess") == "fgXefgOff" && XefgMfg.Status(after(true,"0").XefgReport) != null,id + ": the variable off since, its reason, the line kept");
+            Need(after(false,null).Locked("3x","xess") == "fgXefgTurnOn",id + ": the option off since, its name");
         }
         File.WriteAllText(caps,Capabilities("amd","2x","refused","a_later_check","amd","2x"));
         last = XefgReport.Read(caps);
@@ -147,31 +143,31 @@ internal static class XefgMfgChecks {
         Need(XefgMfg.Status(new XefgReport { State = "refused", ReasonId = "a_later_check" })[2] == "a_later_check","without the engine's words: its reason_id");
         foreach (var x in new[]{new[]{"off","off_by_player","rtx40","2x"},new[]{"off","off_by_env","amd","2x"},new[]{"not_loaded","not_asked",null,null}}) {
             File.WriteAllText(caps,Capabilities("rtx40",x[0] == "not_loaded" ? null : "2x",x[0],x[1],x[2],x[3]));
-            fa = after("1");
-            Need(fa.Xefg == "on" && fa.Accepts["xess"].SetEquals(four) && XefgMfg.Status(fa.XefgReport) == null && fa.XefgReport.ReasonId == x[1],x[1] + ": the variable on now, x2 to x4");
-            Need(after("0").Accepts["xess"].SetEquals(two) && after(null).Accepts["xess"].SetEquals(two),x[1] + ": the variable off or unset, x2 alone");
+            fa = after(true,null);
+            Need(fa.Xefg == "on" && fa.Accepts["xess"].SetEquals(four) && XefgMfg.Status(fa.XefgReport) == null && fa.XefgReport.ReasonId == x[1],x[1] + ": the option on now, x2 to x4");
+            Need(after(true,"0").Accepts["xess"].SetEquals(two) && after(false,null).Accepts["xess"].SetEquals(two),x[1] + ": the variable off or the option off, x2 alone");
         }
         File.WriteAllText(caps,Capabilities("rtx40","2x","off","off_by_player","rtx40","2x"));
         Need(XefgReport.Read(caps).Setting == false,"off_by_player: the option read as off");
         foreach (string family in new[]{"intel",null}) {
             File.WriteAllText(caps,Capabilities("intel","4x","native","intel_native",family,null));
             foreach (string variable in new[]{null,"1","0"}) {
-                fa = after(variable);
+                fa = after(false,variable);
                 Need(fa.Intel == true && fa.Xefg == null && fa.Accepts["xess"].SetEquals(four) && XefgMfg.Status(fa.XefgReport) == null,"Intel's own (family " + (family ?? "none") + ")");
             }
         }
         File.WriteAllText(caps,Capabilities("intel",null,"not_loaded","not_asked",null,null));
-        Need(!after(null).XessOffer.Known && after(null).Accepts["xess"].SetEquals(four),"Intel, XeSS not asked at the last start: the runtime's own, x2 to x4");
+        Need(!after(false,null).XessOffer.Known && after(false,null).Accepts["xess"].SetEquals(four),"Intel, XeSS not asked at the last start: the runtime's own, x2 to x4");
         File.WriteAllText(caps,Capabilities("intel","2x","native","intel_native","intel",null));
-        Need(after(null).XessOffer.Known && after(null).Accepts["xess"].SetEquals(two),"Intel, the runtime's word at the last start: x2 alone");
+        Need(after(false,null).XessOffer.Known && after(false,null).Accepts["xess"].SetEquals(two),"Intel, the runtime's word at the last start: x2 alone");
         File.WriteAllText(caps,Capabilities("intel",null,"not_loaded","not_asked",null,null).Replace("\"version\":null,\"most\":null}","\"version\":null,\"most\":\"4x\"}"));
-        Need(!after(null).XessOffer.Known && after(null).Accepts["xess"].SetEquals(four),"Intel, XeSS not asked at the last start: what it offered before, x2 to x4");
+        Need(!after(false,null).XessOffer.Known && after(false,null).Accepts["xess"].SetEquals(four),"Intel, XeSS not asked at the last start: what it offered before, x2 to x4");
         Need(XefgMfg.IntelSaid("amd","intel") == false && XefgMfg.IntelSaid(null,"intel") == true && XefgMfg.IntelSaid("unknown","rtx40") == false
             && XefgMfg.IntelSaid(null,"not_checked") == null && XefgMfg.IntelSaid(null,null) == null,"the engine's word on the card");
         File.WriteAllText(caps,Capabilities("rtx40","2x",null,null,null,null));
-        fa = after(null);
-        Need(fa.XefgReport == null && XefgReport.Read(caps) == null && fa.Intel == false && fa.Xefg == "not_offered" && fa.Accepts["xess"].SetEquals(two),"no block: the family, x2 alone");
-        Need(after("1").Xefg == "on" && after("1").Accepts["xess"].SetEquals(four),"no block, the variable on: x2 to x4");
+        fa = after(false,null);
+        Need(fa.XefgReport == null && XefgReport.Read(caps) == null && fa.Intel == false && fa.Xefg == "not_chosen" && fa.Accepts["xess"].SetEquals(two),"no block: the family, x2 alone");
+        Need(after(true,null).Xefg == "on" && after(true,null).Accepts["xess"].SetEquals(four),"no block, the option on: x2 to x4");
         var under = Files.Json.Deserialize<Dictionary<string,object>>(Capabilities("rtx40","4x","unlocked","unlocked","rtx40","4x"));
         var fg = (Dictionary<string,object>)under["frame_generation"];
         ((Dictionary<string,object>)fg["generators"])["xess"] = fg["xess"]; fg.Remove("xess");
@@ -188,7 +184,7 @@ internal static class XefgMfgChecks {
             foreach (string key in new[]{XefgMfg.MenuKey,XefgMfg.MenuKey + ".help","search." + XefgMfg.MenuKey})
                 Need(menu.ContainsKey(key) && menu[key].Trim().Length > 0 && menu[key].IndexOf("://",StringComparison.Ordinal) < 0,code + ": " + key);
             string label = menu[XefgMfg.MenuKey], hint = menu[XefgMfg.MenuKey + ".help"], keywords = menu["search." + XefgMfg.MenuKey];
-            Need(label.StartsWith("XeSS",StringComparison.Ordinal) && label.Contains("×3") && label.Contains("×4") && label.EndsWith(")",StringComparison.Ordinal) && label.Length <= 50,
+            Need(label.StartsWith("XeSS",StringComparison.Ordinal) && label.Contains("×3") && label.Contains("×4") && (label.EndsWith(")",StringComparison.Ordinal) || label.EndsWith("）",StringComparison.Ordinal)) && label.Length <= 50,
                 code + ": the name, unofficial (" + label + ")");
             Need(hint.Contains("×2") && hint.Contains("NVIDIA") && hint.Contains("AMD") && hint.IndexOf(label,StringComparison.OrdinalIgnoreCase) < 0,code + ": the line, never the name again");
             Need(keywords.Contains("xess") && keywords.Contains("fg"),code + ": the keywords");
@@ -205,9 +201,9 @@ internal static class XefgMfgChecks {
                 Need(said.Contains(l.T(why)) && said.Length <= 120,code + ": " + why + " (" + said + ")");
             }
         }
-        Console.WriteLine("xefgMfg: the option (on without the key, false written, true removes it, null on, a word refused), at the next start, in presets, the contract and the settings"
-            + " off their defaults (left out of a session's document); COROQ_XEFG_MFG alone decides, never set; XeSS x2 alone on NVIDIA and AMD for players (x3 and x4 for Intel's model),"
-            + " x2 to x4 with the variable, Intel's own x2 to x4 until the runtime has its word; the engine's block (not offered, unlocked, refused by reason, an unknown reason kept, off, not asked, Intel's, none);"
+        Console.WriteLine("xefgMfg: the option (off without the key, true written, off removes it, null off, a word refused), at the next start, in presets, the contract and the settings"
+            + " off their defaults (left out of a session's document); COROQ_XEFG_MFG over it, never set; XeSS x2 alone on NVIDIA and AMD without the option, which the reason names,"
+            + " x2 to x4 with it, Intel's own x2 to x4 until the runtime has its word; the engine's block (unlocked, refused by reason, an unknown reason kept, off, not asked, Intel's, none);"
             + " the journal's line; the words in " + Locale.Codes.Length + " languages");
     }
 }
@@ -232,82 +228,83 @@ internal sealed partial class Shell {
                 Func<GraphicsSettings> xess = () => { var g = GraphicsSettings.Defaults(); g.Upscaler = "dlss"; g.FrameGeneration = "2x"; g.FrameGenerator = "xess"; return g; };
                 Func<bool> shown = () => shell.RowNow(XefgMfg.Field) != null || PageTexts(shell).Contains(name);
                 Func<bool,bool> held = turned => { var row = shell.RowNow(XefgMfg.Field); return row != null && !row.Free && row.Lock.Contains(XefgMfg.Env) && row.Value == shell.M(turned ? "on" : "off"); };
+                Func<bool,bool> free = turned => { var row = shell.RowNow(XefgMfg.Field); return row != null && row.Free && row.Value == shell.M(turned ? "on" : "off"); };
                 Func<string,bool> offered = label => shell.RowNow("frame_generation").Labels.Contains(label);
-                Func<string,string,bool> refusedWith = (label,text) => !offered(label)
-                    && generation.Any(t => t.EndsWith(text,StringComparison.Ordinal) && t.Substring(0,t.Length - text.Length).Contains(label));
-                Func<string,string,bool> refused = (label,key) => refusedWith(label,shell.T(key));
+                Func<string,string,bool> refused = (label,key) => !offered(label)
+                    && generation.Any(t => t.EndsWith(shell.T(key),StringComparison.Ordinal) && t.Substring(0,t.Length - shell.T(key).Length).Contains(label));
+                Func<bool> four = () => offered("×3") && offered("×4"), two = () => refused("×3","fgXefgTurnOn") && refused("×4","fgXefgTurnOn");
                 Func<string> said = () => String.Join(" | ",generation);
-                string model = shell.T("xefgNoMfgModel"), modelRoute = shell.Follow(model,shell.T("xefgTryRoute"));
                 string refusedHead = shell.T("xefgRefused","\u0001").Split('\u0001')[0];
                 Func<List<string>> rowTexts = () => shell.RowSaid(XefgMfg.Field);
 
-                foreach (var card in new[]{Tuple.Create("NVIDIA GeForce RTX 4070",0x10de,model),Tuple.Create("NVIDIA GeForce RTX 3070",0x10de,modelRoute),
-                        Tuple.Create("AMD Radeon RX 7900 XTX",0x1002,model)}) {
-                    foreach (bool option in new[]{true,false}) {
-                        var g = xess(); XefgMfg.Set(g,option);
-                        build(card.Item1,card.Item2,null,g);
-                        need(!shown(),code + " " + card.Item1 + ": no row without the variable (the option " + (option ? "on" : "off") + ")");
-                        need(refusedWith("×3",card.Item3) && refusedWith("×4",card.Item3),code + " " + card.Item1 + ": XeSS ×3 and ×4 refused for Intel's model (" + said() + ")");
-                    }
+                foreach (var card in new Dictionary<string,int> { {"NVIDIA GeForce RTX 4070",0x10de}, {"NVIDIA GeForce RTX 3070",0x10de}, {"AMD Radeon RX 7900 XTX",0x1002} }) {
+                    string at = code + " " + card.Key + ": ";
+                    var other = xess(); other.FrameGenerator = "fsr"; XefgMfg.Set(other,true);
+                    build(card.Key,card.Value,null,other);
+                    need(!shown() && shell.HiddenRow(XefgMfg.Field,shell.RowsFor(shell.current)).HiddenBy == "frame_generator",at + "no row under another generator, which the search names");
+                    build(card.Key,card.Value,null,xess());
+                    var ids = shell.RowsShown("graphics");
+                    int place = ids.IndexOf(XefgMfg.Field), generatorAt = ids.IndexOf("frame_generator");
+                    need(generatorAt >= 0 && place > generatorAt && MenuMap.HomeOf(XefgMfg.Field).Id == "advanced_frame_generation",at + "the row after the frame generator, under Advanced frame generation");
+                    var latency = shell.RowNow("reflex");
+                    need(card.Value == 0x10de ? latency.Label == reflexName : latency == null || latency.Label == shell.M("menu.antilag"),at + "no Reflex off NVIDIA");
+                    var row = shell.RowNow(XefgMfg.Field); var texts = rowTexts();
+                    need(row.Label == name && row.Flag == shell.M("menu.flag.unofficial") && texts.Contains(name) && texts.Contains(shell.M(XefgMfg.MenuKey + ".help")),at + "F10's name and line, unofficial");
+                    need(row.When == SettingRow.Next && texts.Contains(shell.M("menu.when.launch")) && !texts.Any(t => t.StartsWith(refusedHead,StringComparison.Ordinal)),at + "at the next start, no line before any game");
+                    need(free(false) && two(),at + "off, XeSS x2 alone, ×3 and ×4 name the option (" + said() + ")");
+                    shell.RowPick(XefgMfg.Field,shell.M("on")); generation = shell.RowSaid("frame_generation");
+                    need(free(true) && Equals(shell.demoGraphics.Field(XefgMfg.Field),true) && four(),at + "turned on, ×3 and ×4 offered (" + said() + ")");
+                    shell.RowPick("frame_generation","×4");
+                    need(shell.RowNow("frame_generation").Value == "×4" && shell.RowSaid("frame_generation").Contains(shell.T("fgExperimental")),at + "×4, experimental");
+                    shell.RowPick("frame_generation","×2"); shell.RowPick(XefgMfg.Field,shell.M("off")); generation = shell.RowSaid("frame_generation");
+                    need(free(false) && shell.demoGraphics.Field(XefgMfg.Field) == null && two(),at + "off again, as before");
+                    var warped = xess(); warped.FrameWarp = true; XefgMfg.Set(warped,true);
+                    build(card.Key,card.Value,null,warped);
+                    need(!shown() && shell.HiddenRow(XefgMfg.Field,shell.RowsFor(shell.current)) == null,at + "no row with Frame Warp, which XeSS does not run with");
                 }
-                build("NVIDIA GeForce RTX 3070",0x10de,XefgMfgChecks.Capabilities("rtx30","2x","off","not_offered","rtx30","2x"),xess());
-                need(!shown() && refusedWith("×3",modelRoute) && refusedWith("×4",modelRoute),code + ": not offered at the last game, no row (" + said() + ")");
-                build("Intel Arc B580",0x8086,null,xess());
-                need(!shown() && offered("×3") && offered("×4"),code + ": no row on Intel's card, XeSS ×2 to ×4 (" + said() + ")");
+                foreach (bool option in new[]{true,false}) {
+                    var g = xess(); XefgMfg.Set(g,option);
+                    build("Intel Arc B580",0x8086,null,g);
+                    need(!shown() && four(),code + ": no row on Intel's card, XeSS ×2 to ×4 (" + said() + ")");
+                }
                 build("NVIDIA GeForce RTX 4070",0x10de,XefgMfgChecks.Capabilities("intel","4x","native","intel_native","intel",null),xess());
-                need(!shown() && (AdapterSettings.Enabled ? refused("×3","xefgNoMfgModel") : offered("×3")),code + ": RTX with an Intel report (" + said() + ")");
+                need(AdapterSettings.Enabled ? free(false) && two() : !shown() && four(),code + ": RTX with an Intel report (" + said() + ")");
                 build("Intel Arc B580",0x8086,XefgMfgChecks.Capabilities("amd","2x","off","off_by_player","amd","2x"),xess());
-                need(!shown() && (AdapterSettings.Enabled ? offered("×3") && offered("×4") : refused("×3","xefgNoMfgModel")),code + ": Intel with an AMD report, its own ×2 to ×4 (" + said() + ")");
+                need(AdapterSettings.Enabled ? !shown() && four() : free(false) && two(),code + ": Intel with an AMD report, its own ×2 to ×4 (" + said() + ")");
+                var asked = xess(); XefgMfg.Set(asked,true);
+                build("NVIDIA GeForce RTX 3070",0x10de,XefgMfgChecks.Capabilities("rtx30","2x","off","off_by_player","rtx30","2x"),asked);
+                need(free(true) && four(),code + ": off at the last game, on since (" + said() + ")");
+                build("NVIDIA GeForce RTX 3070",0x10de,XefgMfgChecks.Capabilities("rtx30","2x","refused","page_refused","rtx30","2x"),asked);
+                string line = shell.T("xefgRefused",shell.T("xefgWhyPage"));
+                need(rowTexts().Contains(line),code + ": the line after a refusal (" + String.Join(" | ",rowTexts()) + ")");
+                need(free(true) && refused("×3","fgXefgRefused") && refused("×4","fgXefgRefused"),code + ": the option on, ×3 and ×4 refused for it (" + said() + ")");
+                build("AMD Radeon RX 7900 XTX",0x1002,XefgMfgChecks.Capabilities("amd","4x","unlocked","unlocked","amd","4x"),asked);
+                need(free(true) && !rowTexts().Any(t => t.StartsWith(refusedHead,StringComparison.Ordinal)) && four(),code + ": unlocked, nothing more");
                 build("NVIDIA GeForce RTX 4070",0x10de,null,xess());
-                need(!shell.SearchFor("xess").Contains(XefgMfg.Field),code + ": not found without the variable");
-
+                foreach (string query in new[]{"xess","unofficial xess",code == "fr" ? "officiel" : code == "ru" ? "неофициально" : "unlock"}) {
+                    var found = shell.SearchFor(query);
+                    if (!found.Contains(XefgMfg.Field)) { missed.Add(code + " \"" + query + "\" (" + String.Join(" | ",found) + ")"); continue; }
+                    need(shell.pane.Found[XefgMfg.Field].Id == "advanced_frame_generation" && LogicalTexts(shell.pane.Rows[XefgMfg.Field].View.Host).Contains(shell.PlaceWords(MenuMap.HomeOf(XefgMfg.Field))),
+                        code + ": found with its place");
+                }
+                build("Intel Arc B580",0x8086,null,xess());
+                need(!shell.SearchFor("xess").Contains(XefgMfg.Field),code + ": not found on Intel's card");
                 try {
                     Environment.SetEnvironmentVariable(XefgMfg.Env,"1");
-                    foreach (var card in new Dictionary<string,int> { {"NVIDIA GeForce RTX 4070",0x10de}, {"NVIDIA GeForce RTX 3070",0x10de}, {"AMD Radeon RX 7900 XTX",0x1002} }) {
-                        build(card.Key,card.Value,null,xess());
-                        var ids = shell.RowsShown("graphics");
-                        int at = ids.IndexOf(XefgMfg.Field), generatorAt = ids.IndexOf("frame_generator");
-                        need(generatorAt >= 0 && at > generatorAt && MenuMap.HomeOf(XefgMfg.Field).Id == "advanced_frame_generation",code + " " + card.Key + ": the row after the frame generator, under Advanced frame generation");
-                        var latency = shell.RowNow("reflex");
-                        need(card.Value == 0x10de ? latency.Label == reflexName : latency == null || latency.Label == shell.M("menu.antilag"),code + " " + card.Key + ": no Reflex off NVIDIA");
-                        var row = shell.RowNow(XefgMfg.Field); var texts = rowTexts();
-                        need(row.Label == name && row.Flag == shell.M("menu.flag.unofficial") && texts.Contains(name) && texts.Contains(shell.M(XefgMfg.MenuKey + ".help")),code + ": F10's name and line, unofficial");
-                        need(row.When == SettingRow.Next && texts.Contains(shell.M("menu.when.launch")),code + ": at the next start");
-                        need(!texts.Any(t => t.StartsWith(refusedHead,StringComparison.Ordinal)),code + ": no line before any game");
-                        need(held(true) && texts.Contains(row.Lock),code + ": locked by the variable, on");
-                        need(offered("×3") && offered("×4"),code + " " + card.Key + ": XeSS ×3 and ×4 offered");
-                    }
-                    need(XefgMfg.On(shell.demoGraphics) && shell.demoGraphics.Field(XefgMfg.Field) == null,code + ": the option left as it was");
-                    var cut = xess(); XefgMfg.Set(cut,false);
-                    build("NVIDIA GeForce RTX 4070",0x10de,null,cut);
-                    need(held(true) && offered("×3") && Equals(shell.demoGraphics.Field(XefgMfg.Field),false),code + ": the option off, the variable decides");
-                    build("NVIDIA GeForce RTX 3070",0x10de,XefgMfgChecks.Capabilities("rtx30","2x","refused","page_refused","rtx30","2x"),xess());
-                    string line = shell.T("xefgRefused",shell.T("xefgWhyPage"));
-                    need(rowTexts().Contains(line),code + ": the line after a refusal (" + String.Join(" | ",rowTexts()) + ")");
-                    need(held(true) && refused("×3","fgXefgRefused") && refused("×4","fgXefgRefused"),code + ": the switch on, ×3 and ×4 refused for it (" + said() + ")");
-                    build("AMD Radeon RX 7900 XTX",0x1002,XefgMfgChecks.Capabilities("amd","4x","unlocked","unlocked","amd","4x"),xess());
-                    need(held(true) && !rowTexts().Any(t => t.StartsWith(refusedHead,StringComparison.Ordinal)) && offered("×3") && offered("×4"),code + ": unlocked, nothing more");
+                    build("AMD Radeon RX 7900 XTX",0x1002,null,xess());
+                    need(held(true) && rowTexts().Contains(shell.RowNow(XefgMfg.Field).Lock) && four() && shell.demoGraphics.Field(XefgMfg.Field) == null,code + ": locked by the variable, on, the option left as it was");
                     build("Intel Arc B580",0x8086,null,xess());
-                    need(!shown() && offered("×3") && offered("×4"),code + ": no row on Intel's card with the variable, XeSS ×2 to ×4");
-                    build("NVIDIA GeForce RTX 4070",0x10de,null,xess());
-                    foreach (string query in new[]{"xess","unofficial xess",code == "fr" ? "officiel" : code == "ru" ? "неофициально" : "unlock"}) {
-                        var found = shell.SearchFor(query);
-                        if (!found.Contains(XefgMfg.Field)) { missed.Add(code + " \"" + query + "\" (" + String.Join(" | ",found) + ")"); continue; }
-                        need(shell.pane.Found[XefgMfg.Field].Id == "advanced_frame_generation" && LogicalTexts(shell.pane.Rows[XefgMfg.Field].View.Host).Contains(shell.PlaceWords(MenuMap.HomeOf(XefgMfg.Field))),
-                            code + ": found with its place");
-                    }
-                    build("Intel Arc B580",0x8086,null,xess());
-                    need(!shell.SearchFor("xess").Contains(XefgMfg.Field),code + ": not found on Intel's card");
+                    need(!shown() && four(),code + ": no row on Intel's card with the variable, XeSS ×2 to ×4");
                     Environment.SetEnvironmentVariable(XefgMfg.Env,"0");
-                    build("NVIDIA GeForce RTX 4070",0x10de,null,xess());
-                    need(held(false) && refused("×3","fgXefgOff"),code + ": locked off by the variable, x2 alone (" + said() + ")");
+                    build("NVIDIA GeForce RTX 4070",0x10de,null,asked);
+                    need(held(false) && refused("×3","fgXefgOff"),code + ": locked off by the variable over the option, x2 alone (" + said() + ")");
                 } finally { Environment.SetEnvironmentVariable(XefgMfg.Env,null); }
             }
-            need(missed.Count == 0,"the row with the variable, not found by " + String.Join(", ",missed));
+            need(missed.Count == 0,"the row not found by " + String.Join(", ",missed));
         } finally { Environment.SetEnvironmentVariable(XefgMfg.Env,variableBefore); }
-        Console.WriteLine("xefgMfg (window): no row of the XeSS unlock for players on NVIDIA and AMD cards (before and after a game, the option on or off), XeSS ×3 and ×4 refused"
-            + " for Intel's model, the adapter's vendor over another card's report; with COROQ_XEFG_MFG, the row after the frame generator, never on Intel's, F10's name and line,"
-            + " the next start said, locked with the variable's word; a refusal's line, nothing once unlocked; found by the search only with it");
+        Console.WriteLine("xefgMfg (window): with XeSS as the generator on NVIDIA and AMD cards, the row of the XeSS unlock after the frame generator, F10's name and line, the next start said,"
+            + " off until it is turned on, ×3 and ×4 offered by it alone; no row under another generator, which the search names, with Frame Warp nor on Intel's cards, the adapter's vendor over"
+            + " another card's report; a refusal's line, nothing once unlocked; locked with COROQ_XEFG_MFG's word; found by the search");
     }
 }
 }

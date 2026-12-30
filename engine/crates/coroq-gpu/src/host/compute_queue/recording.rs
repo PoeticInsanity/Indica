@@ -1,5 +1,10 @@
+use super::deferred_record::again::Own;
+use super::deferred_record::behind;
+use super::deferred_record::constant_rows;
+use super::deferred_record::copy_rows::Copied;
 use super::deferred_record::depth_first::Twins;
 use super::deferred_record::{Chunk, Command, NativeSection, Stream};
+use super::left_out::LeftOut;
 use super::notes::Notes;
 use super::rate::HostRate;
 use super::spent::Spent;
@@ -8,8 +13,10 @@ use crate::host::arc::commands;
 use crate::host::lists::KeptByList;
 use crate::host::lists::finish::Trace;
 use crate::submission::barriers::coalesce::{self, Held};
+use crate::submission::barriers::origins::{self, Joins, Taken};
 use crate::submission::barriers::structure_chain::{self, Access, Chain, Join};
 use crate::submission::barriers::{GlobalBarrier, TextureBarrier};
+use crate::submission::draw::reach::Touch;
 use std::ops::Deref;
 use std::panic::Location;
 use std::sync::{
@@ -74,6 +81,7 @@ pub(crate) struct Recording<T> {
     pub(in crate::host) finish: Option<Arc<Trace>>,
     mesh: Arc<MeshSlot>,
     pub(super) rate: Arc<HostRate>,
+    pub(super) left_out: Arc<LeftOut>,
     pending: Arc<PendingBarriers>,
     notes: Arc<Notes>,
     pub(super) spent: Arc<Spent>,
@@ -329,6 +337,7 @@ impl<T> Recording<T> {
         if let Some(stream) = &self.stream {
             stream.native(site);
         }
+        self.left_out.before_direct(&self.seven);
         if let Some(c) = &self.shared {
             c.valid.store(false, Ordering::Relaxed);
         }
@@ -344,20 +353,21 @@ impl<T> Recording<T> {
         self.pending.queue(&self.seven, globals, textures);
     }
 
-    pub(super) fn capture_barriers(&self, wide: bool, globals: &[GlobalBarrier], textures: &[TextureBarrier]) -> bool {
-        let Some(stream) = &self.stream else { return false };
+    pub(super) fn capture_barriers(&self, wide: bool, globals: &[GlobalBarrier], textures: &[TextureBarrier]) -> Taken {
+        let Some(stream) = &self.stream else { return Taken::Refused };
         if wide && !crate::submission::record_workers::wide() {
-            return false;
+            return Taken::Refused;
         }
         self.pending_into_stream();
-        if !stream.capture_barriers(globals, textures) {
-            return false;
+        let taken = stream.takes_barriers(globals, textures);
+        if taken == Taken::Refused {
+            return taken;
         }
         self.work.fetch_or(work::BARRIER, Ordering::Release);
         if let Some(c) = &self.shared {
             c.valid.store(false, Ordering::Relaxed);
         }
-        true
+        taken
     }
 
     fn pending_into_stream(&self) {
@@ -388,6 +398,12 @@ impl<T> Recording<T> {
         &self.native
     }
 
+    pub(crate) fn names_pass(&self, ends: bool, name: Option<&[u8]>) {
+        if !self.stream.as_ref().is_some_and(|stream| stream.capture_name(ends, name)) {
+            crate::diag::card_time::named::turns(&self.seven, ends, name);
+        }
+    }
+
     #[track_caller]
     pub(crate) fn for_a_timestamp(&self) -> &T {
         self.notes.timestamp();
@@ -398,6 +414,7 @@ impl<T> Recording<T> {
     fn set_apart(&self) -> &T {
         self.park_mesh();
         self.shading_rate(0);
+        self.leaves_nothing_out();
         self.direct_now(Location::caller());
         &self.native
     }
@@ -407,7 +424,7 @@ impl<T> Recording<T> {
         if !self.capture_wide(|_| Command::OwnPipeline(pso.clone())) {
             let site = Location::caller();
             self.direct_now(site);
-            unsafe { self.seven.SetPipelineState(pso) };
+            super::deferred_record::first_bind::set(&self.seven, pso);
         }
     }
 
@@ -461,11 +478,27 @@ impl<T> Recording<T> {
         section
     }
 
-    fn enter_section(&self, site: &'static Location<'static>) -> NativeSection<'_> {
+    #[track_caller]
+    pub(crate) fn section_unless_in_packets(&self, in_packets: bool) -> Option<NativeSection<'_>> {
+        let captures = || self.stream.as_ref().is_some_and(|stream| stream.capturing());
+        if in_packets && crate::submission::record_workers::wide() && captures() {
+            self.before_own_work();
+            return None;
+        }
+        Some(self.native_section())
+    }
+
+    #[track_caller]
+    fn before_own_work(&self) {
         self.notes.unknown();
         self.spend_besides(commands::SECTION);
         self.park_mesh();
         self.shading_rate(0);
+        self.leaves_nothing_out();
+    }
+
+    fn enter_section(&self, site: &'static Location<'static>) -> NativeSection<'_> {
+        self.before_own_work();
         if crate::submission::record_workers::wide() {
             NativeSection::enter(self.stream.as_ref(), site)
         } else {
@@ -482,6 +515,7 @@ impl<T> Recording<T> {
         self.spend_besides(commands::SECTION);
         self.park_mesh();
         self.shading_rate(0);
+        self.leaves_nothing_out();
         if let Some(stream) = &self.stream
             && stream.capturing()
         {
@@ -497,12 +531,14 @@ impl<T> Recording<T> {
     #[track_caller]
     pub(crate) fn guard_sensitive(&self, written: impl IntoIterator<Item = *mut std::ffi::c_void>) {
         let Some(stream) = &self.stream else { return };
-        if !crate::submission::sensitive::on() || !crate::submission::record_workers::wide() || !stream.capturing() {
+        if !crate::submission::record_workers::wide() || !stream.capturing() || !crate::submission::sensitive::any(written) {
             return;
         }
-        if crate::submission::sensitive::any(written) {
+        if crate::submission::sensitive::finished_by_who_records() {
             stream.mark_sensitive();
             stream.native(Location::caller());
+        } else {
+            stream.mark_shown();
         }
     }
 
@@ -513,6 +549,7 @@ impl<T> Recording<T> {
             let lean = s.lean();
             s.capture(|chunk| {
                 let command = make(chunk);
+                self.left_out.before(chunk, &command);
                 note_captured(lean, work, unchanged, command.work());
                 command
             })
@@ -525,6 +562,54 @@ impl<T> Recording<T> {
 
     pub(super) fn capture_wide(&self, make: impl FnOnce(&mut Chunk) -> Command) -> bool {
         self.stream.is_some() && crate::submission::record_workers::wide() && self.capture(make)
+    }
+
+    pub(super) fn goes_apart(&self, kind: u64) -> bool {
+        !self.compute && self.stream.as_ref().is_some_and(|stream| stream.goes_apart(kind))
+    }
+
+    pub(in crate::host) fn was_written_past(&self) -> bool {
+        self.stream.as_ref().is_some_and(|stream| stream.was_written_past())
+    }
+
+    pub(in crate::host) fn written_again(&self) -> Option<Arc<Own>> {
+        self.stream.as_ref()?.written_again()
+    }
+
+    #[cfg(test)]
+    pub(super) fn written_again_onto(&self, list: &ID3D12GraphicsCommandList7) -> super::deferred_record::again::Told {
+        self.stream.as_ref().expect("packets").written_again_onto(list)
+    }
+
+    pub(super) fn capture_in_row(&self, copy: &Copied, after: GlobalBarrier) -> bool {
+        let Some(stream) = self.stream.as_ref().filter(|_| !self.pending.has()) else { return false };
+        if !stream.copy_joins(copy, after) {
+            return false;
+        }
+        note_captured(stream.lean(), &self.work, &self.unchanged, work::COPY);
+        if let Some(c) = &self.shared {
+            invalidate(stream.lean(), &c.valid);
+        }
+        true
+    }
+
+    pub(super) fn row_begins(&self, copy: &Copied) {
+        self.stream.iter().for_each(|stream| stream.copy_begins(copy));
+    }
+
+    pub(super) fn constants_begin(&self, row: &Arc<constant_rows::Row>) -> bool {
+        self.left_out.leaves_nothing() && self.stream.as_ref().is_some_and(|stream| stream.constants_begin(row))
+    }
+
+    pub(super) fn constants_join(&self, copied: constant_rows::Copied) -> Result<(), constant_rows::Copied> {
+        let Some(stream) = &self.stream else { return Err(copied) };
+        stream.constants_join(copied)?;
+        self.spend(commands::COPY);
+        note_captured(stream.lean(), &self.work, &self.unchanged, work::OTHER);
+        if let Some(c) = &self.shared {
+            invalidate(stream.lean(), &c.valid);
+        }
+        Ok(())
     }
 
     pub(super) fn run_begins(&self) {
@@ -565,7 +650,11 @@ impl Recording<ID3D12GraphicsCommandList7> {
         self.park_mesh();
         coalesce::tally::add(coalesce::tally::ASKED, 1);
         if coalesce::layer_on() {
-            if !self.capture_barriers(false, &[barrier], &[]) {
+            let taken = self.capture_barriers(false, &[barrier], &[]);
+            if origins::on() {
+                origins::note(Location::caller(), taken);
+            }
+            if taken == Taken::Refused {
                 self.queue_barriers(Location::caller(), &[barrier], &[]);
             }
             return;
@@ -573,6 +662,26 @@ impl Recording<ID3D12GraphicsCommandList7> {
         if !self.capture(|_| Command::Global(barrier)) {
             crate::submission::barriers::record_global(self, barrier);
         }
+    }
+
+    pub(crate) fn reach_wanted(&self) -> bool {
+        self.stream.as_ref().is_some_and(|stream| stream.reach_wanted())
+    }
+
+    pub(crate) fn reaches(&self, touches: &[Touch]) {
+        self.capture_wide(|chunk| Command::Reach(chunk.stash(touches)));
+    }
+
+    pub(crate) fn ends_launch(&self) {
+        self.stream.iter().for_each(|stream| stream.ends_launch());
+    }
+
+    pub(crate) fn joins_launch(&self) -> bool {
+        let joins = self.stream.as_ref().map_or(Joins::WrittenInPlace, |stream| stream.how_a_launch_joins());
+        if origins::on() {
+            origins::note_row(joins);
+        }
+        joins == Joins::Yes
     }
 }
 
@@ -608,6 +717,7 @@ impl Recording<ID3D12GraphicsCommandList> {
         let finish = Trace::for_recording();
         let mesh = Arc::new(MeshSlot::default());
         let rate = Arc::new(HostRate::default());
+        let left_out = Arc::new(LeftOut::default());
         let notes = Arc::new(Notes::default());
         let spent = Arc::new(Spent::default());
         let shared = device.filter(|_| !compute).map(|d| {
@@ -630,6 +740,7 @@ impl Recording<ID3D12GraphicsCommandList> {
                 finish: finish.clone(),
                 mesh: mesh.clone(),
                 rate: rate.clone(),
+                left_out: left_out.clone(),
                 pending: pending.clone(),
                 notes: notes.clone(),
                 spent: spent.clone(),
@@ -645,6 +756,7 @@ impl Recording<ID3D12GraphicsCommandList> {
                 finish,
                 mesh,
                 rate,
+                left_out,
                 pending,
                 notes,
                 spent,
@@ -664,6 +776,7 @@ impl Recording<ID3D12GraphicsCommandList> {
         self.notes.begin();
         self.mesh_forgotten();
         self.rate.forget();
+        self.left_out.forget();
         if !markers_open && let Some(stream) = &self.stream {
             stream.begin();
         }
@@ -673,6 +786,11 @@ impl Recording<ID3D12GraphicsCommandList> {
         self.stream.is_some()
     }
 
+    #[cfg(test)]
+    pub(crate) fn captures(&self) -> bool {
+        self.stream.as_ref().is_some_and(|stream| stream.capturing())
+    }
+
     pub(in crate::host) fn open_late(&self, opening: Box<dyn FnOnce() + Send>) {
         match &self.stream {
             Some(stream) => stream.open_late(opening),
@@ -680,10 +798,12 @@ impl Recording<ID3D12GraphicsCommandList> {
         }
     }
 
-    pub(in crate::host) fn close_deferred(&self, closed: Option<Box<dyn FnOnce() + Send>>) -> bool {
+    pub(in crate::host) fn close_deferred(&self, closed: Option<Box<dyn FnOnce() + Send>>, to_be_sent: bool) -> bool {
         self.park_mesh();
+        self.leaves_nothing_out();
         self.pending_into_stream();
-        if !self.stream.as_ref().is_some_and(|s| s.close(closed)) {
+        let may_be_held = to_be_sent && !self.compute && behind::on();
+        if !self.stream.as_ref().is_some_and(|s| s.closes(closed, may_be_held)) {
             return false;
         }
         if let Some(c) = &self.shared {
@@ -717,6 +837,28 @@ impl Recording<ID3D12GraphicsCommandList> {
         self.stream.as_ref().is_some_and(|s| s.foldable())
     }
 
+    pub(super) fn stream(&self) -> Option<&Arc<Stream>> {
+        self.stream.as_ref()
+    }
+
+    pub(in crate::host) fn barriers_alone(&self) -> Option<Vec<super::Folded>> {
+        self.stream.as_ref()?.barriers_alone()
+    }
+
+    pub(in crate::host) fn goes_on_with(&self, barriers: &[super::Folded]) -> Option<bool> {
+        self.stream.as_ref()?.goes_on_with(barriers)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn refuses_to_close_for_test(&self) {
+        self.stream.as_ref().expect("packets").refuses_to_close_for_test();
+    }
+
+    #[cfg(test)]
+    pub(crate) fn takes_more_for_test(&self) -> bool {
+        self.goes_on_with(&[]).is_some()
+    }
+
     pub(in crate::host) fn waiting_commands(&self) -> usize {
         self.stream.as_ref().map_or(0, |s| s.waiting_commands())
     }
@@ -743,6 +885,7 @@ impl Recording<ID3D12GraphicsCommandList> {
         self.unchanged.store(false, Ordering::Relaxed);
         self.mesh_forgotten();
         self.rate.forget();
+        self.left_out.forget();
         self.notes.clear();
         self.pending.discard();
         if let Some(stream) = &self.stream {
@@ -771,6 +914,7 @@ impl Recording<ID3D12GraphicsCommandList> {
         if let Some(stream) = &self.stream {
             stream.native(Location::caller());
         }
+        self.left_out.before_direct(&self.seven);
         self.pending.flush(&self.seven);
         if dispatch {
             self.note_work(work::DRAW);
@@ -792,6 +936,7 @@ impl Recording<ID3D12GraphicsCommandList> {
             let lean = s.lean();
             s.capture(|chunk| {
                 let command = make(chunk);
+                self.left_out.before(chunk, &command);
                 note_captured(lean, work, unchanged, command.work());
                 command
             })
@@ -857,7 +1002,7 @@ impl Recording<ID3D12GraphicsCommandList> {
         self.mirror(
             false,
             |_| Command::Pipeline(kept.lent()),
-            |l| super::deferred_record::first_bind::run(pso, || unsafe { l.SetPipelineState(pso) }),
+            |l| super::deferred_record::first_bind::set(l, pso),
         );
     }
 
@@ -866,6 +1011,7 @@ impl Recording<ID3D12GraphicsCommandList> {
         self.notes.unknown();
         self.park_mesh();
         self.shading_rate(0);
+        self.leaves_nothing_out();
         self.direct_prepare(Location::caller());
         self.pending.flush_outside_chain(&self.seven);
         &self.native
@@ -915,6 +1061,14 @@ impl Recording<ID3D12GraphicsCommandList> {
     pub(in crate::host) fn direct_list(&self) -> ID3D12CommandList {
         self.join();
         self.native.cast().expect("direct command list")
+    }
+
+    pub(super) fn has_pending(&self) -> bool {
+        self.pending.has()
+    }
+
+    pub(super) fn left_out_is_over(&self) -> bool {
+        self.left_out.is_over()
     }
 
     pub(in crate::host) fn has_counterpart(&self) -> bool {

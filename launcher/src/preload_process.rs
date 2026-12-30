@@ -9,11 +9,16 @@ use std::{sync::mpsc, thread};
 use windows::Win32::System::Threading::CREATE_NO_WINDOW;
 
 use crate::preload::visual::tf;
-use crate::preload::{Progress, Window, needed_only};
+use crate::preload::{Frame, Progress, Stage, Window, needed_only};
 
 #[cfg(test)]
 mod count_tests;
+#[cfg(test)]
+mod handoff_tests;
 mod kept_answer;
+
+const FINALIZING: &str = "precompile-finalizing";
+const CLOSE_HOLD: Duration = Duration::from_millis(380);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Checked {
@@ -55,6 +60,16 @@ fn skipped(get: impl Fn(&str) -> Option<std::ffi::OsString>) -> bool {
         || get("COROQ_SKIP_PRELOAD").is_some_and(|v| v == "1")
 }
 
+/// The number of buildable jobs to show in the preparation window, or `None` when there is no
+/// work to show (cached/kept answer, a zero count, an unsupported/failed check, or needed-only
+/// scope without the needed marker). Such starts proceed straight to the launch.
+fn window_total(bytes: &[u8], success: bool, needed_only: bool) -> Option<u32> {
+    if needed_only && !says_needed(bytes) {
+        return None;
+    }
+    success.then(|| needed(bytes)).flatten().filter(|&v| v > 0)
+}
+
 pub(crate) fn before_play(configure: &impl Fn() -> Result<Command>, extra: &[&str]) -> Result<Checked> {
     if skipped(|key| std::env::var_os(key)) {
         return Ok(Checked::Skipped);
@@ -81,12 +96,7 @@ fn prepare(configure: &impl Fn() -> Result<Command>, extra: &[&str]) -> Result<C
     if needed_only() && !says_needed(&bytes) {
         return Ok(Checked::Skipped);
     }
-    let Some(total) = status
-        .success()
-        .then(|| needed(&bytes))
-        .flatten()
-        .filter(|&v| v > 0)
-    else {
+    let Some(total) = window_total(&bytes, status.success(), false) else {
         return Ok(Checked::Read);
     };
     let mut window = Window::open()?;
@@ -97,22 +107,24 @@ fn prepare(configure: &impl Fn() -> Result<Command>, extra: &[&str]) -> Result<C
     let mut shown = 0;
     let mut passed = false;
     let result = follow(child, total, |tick| {
-        window.run(|skip| {
-            passed |= skip;
-            let (progress, close) = tick(skip)?;
-            if progress.done != shown {
-                shown = progress.done;
+        window.run(|pressed| {
+            let frame = tick(pressed)?;
+            if frame.stage == Stage::Skipping {
+                passed = true;
+            }
+            if frame.progress.done != shown {
+                shown = frame.progress.done;
                 crate::native::journal_state(&format!(
                     "preparing {} {}",
-                    progress.done, progress.total
+                    frame.progress.done, frame.progress.total
                 ));
             }
-            Ok((progress, close))
+            Ok(frame)
         })
     });
     if std::env::var_os("COROQ_LAUNCHER_UI").is_some_and(|v| v == "1")
         && std::env::var_os("COROQ_LAUNCHER_DIAGNOSTICS").is_none_or(|v| v != "0")
-        && let Some(home) = std::env::var_os("APPDATA")
+        && let Some(home) = crate::preload::portable::appdata()
     {
         record_precompile(std::path::Path::new(&home), &result, total);
     }
@@ -169,7 +181,166 @@ fn worker(mut command: Command) -> std::io::Result<Worker> {
     })
 }
 
-type Tick<'a> = dyn FnMut(bool) -> Result<(Progress, bool)> + 'a;
+enum Said {
+    Count(Progress),
+    Held(bool),
+}
+
+impl Said {
+    fn parse(line: &str) -> Option<Self> {
+        match line.trim() {
+            "precompile-held 1" => Some(Said::Held(true)),
+            "precompile-held 0" => Some(Said::Held(false)),
+            line => Progress::parse(line).map(Said::Count),
+        }
+    }
+
+    #[allow(dead_code)]
+    fn apply(self, value: &mut Progress) {
+        *value = match self {
+            Said::Count(now) => Progress { held: value.held, ..now },
+            Said::Held(held) => Progress { held, ..*value },
+        };
+    }
+}
+
+enum Update {
+    Progress(Progress),
+    Held(bool),
+    Finalizing,
+}
+
+/// Pure state of the preparation window: Building -> (Skipping | Finalizing | Failed).
+/// Skip is accepted only while buildable jobs remain and the child is alive. Once every buildable
+/// job is made (or the engine says it is finalizing), the window shows Finalizing with no button
+/// and closes automatically after the child exits. A genuine failure requires an explicit
+/// Continue press; nothing else closes it.
+#[derive(Debug)]
+struct Handoff {
+    value: Progress,
+    finalizing_marked: bool,
+    skipped: bool,
+    skip_requested: bool,
+    exit: Option<(bool, Instant)>,
+    failed_shown: bool,
+    closed: bool,
+}
+
+impl Handoff {
+    fn new(total: u32) -> Self {
+        Self {
+            value: Progress { done: 0, total, failed: 0, held: false },
+            finalizing_marked: false,
+            skipped: false,
+            skip_requested: false,
+            exit: None,
+            failed_shown: false,
+            closed: false,
+        }
+    }
+
+    fn value(&self) -> Progress {
+        self.value
+    }
+
+    fn exit(&self) -> Option<(bool, Instant)> {
+        self.exit
+    }
+
+    fn progress(&mut self, mut value: Progress) {
+        if self.exit.is_none() {
+            value.held = self.value.held;
+            self.value = value;
+        }
+    }
+
+    fn held(&mut self, held: bool) {
+        if self.exit.is_none() {
+            self.value.held = held;
+        }
+    }
+
+    fn finalizing(&mut self) {
+        if self.exit.is_none() {
+            self.finalizing_marked = true;
+        }
+    }
+
+    fn exited(&mut self, success: bool, now: Instant) {
+        if self.exit.is_none() {
+            self.exit = Some((success, now));
+            self.value.held = false;
+        }
+    }
+
+    fn take_skip(&mut self) -> bool {
+        std::mem::take(&mut self.skip_requested)
+    }
+
+    fn building_done(&self) -> bool {
+        self.finalizing_marked
+            || (self.value.total > 0 && self.value.done >= self.value.total && self.value.failed == 0)
+    }
+
+    fn failed(&self) -> bool {
+        !self.skipped && self.exit.is_some_and(|(success, _)| !success || self.value.failed > 0)
+    }
+
+    fn step(&mut self, pressed: bool, now: Instant) -> Frame {
+        if self.closed {
+            let stage = if self.failed() {
+                Stage::Failed
+            } else if self.skipped {
+                Stage::Skipping
+            } else {
+                Stage::Finalizing
+            };
+            return Frame { progress: self.value, stage, close: true };
+        }
+        if pressed && self.exit.is_none() && !self.skipped && !self.building_done() {
+            self.skipped = true;
+            self.skip_requested = true;
+        }
+        let stage = if self.exit.is_some() && self.failed() {
+            Stage::Failed
+        } else if self.skipped {
+            Stage::Skipping
+        } else if self.exit.is_some() || self.building_done() {
+            Stage::Finalizing
+        } else {
+            Stage::Preparing
+        };
+        let close = match stage {
+            Stage::Failed => {
+                let go = pressed && self.failed_shown;
+                self.failed_shown = true;
+                go
+            }
+            Stage::Skipping => {
+                self.failed_shown = false;
+                self.exit.is_some_and(|(_, at)| {
+                    now.checked_duration_since(at).unwrap_or_default() >= CLOSE_HOLD
+                })
+            }
+            Stage::Finalizing => {
+                self.failed_shown = false;
+                self.exit.is_some_and(|(success, at)| {
+                    success && now.checked_duration_since(at).unwrap_or_default() >= CLOSE_HOLD
+                })
+            }
+            Stage::Preparing => {
+                self.failed_shown = false;
+                false
+            }
+        };
+        if close {
+            self.closed = true;
+        }
+        Frame { progress: self.value, stage, close }
+    }
+}
+
+type Tick<'a> = dyn FnMut(bool) -> Result<Frame> + 'a;
 
 fn follow(
     worker: Worker,
@@ -185,37 +356,43 @@ fn follow(
     let (tx, rx) = mpsc::channel();
     let reader = thread::spawn(move || {
         for line in BufReader::new(output).lines().map_while(Result::ok) {
-            if let Some(value) = Progress::parse(&line) {
-                let _ = tx.send(value);
+            if line.trim() == FINALIZING {
+                let _ = tx.send(Update::Finalizing);
+            } else if let Some(said) = Said::parse(&line) {
+                let _ = tx.send(match said {
+                    Said::Count(value) => Update::Progress(value),
+                    Said::Held(held) => Update::Held(held),
+                });
             }
         }
     });
-    let mut value = Progress {
-        done: 0,
-        total,
-        failed: 0,
-    };
-    let mut finished = None;
-    let shown = show(&mut |skip| {
-        if skip {
-            input.take();
-        }
+    let mut handoff = Handoff::new(total);
+    let shown = show(&mut |pressed| {
         let read_all = reader.is_finished();
         for update in rx.try_iter() {
-            value = update;
+            match update {
+                Update::Progress(value) => handoff.progress(value),
+                Update::Held(held) => handoff.held(held),
+                Update::Finalizing => handoff.finalizing(),
+            }
         }
-        if finished.is_none() && read_all && child.try_wait()?.is_some() {
-            finished = Some(Instant::now());
+        if read_all && handoff.exit().is_none() {
+            if let Some(status) = child.try_wait()? {
+                handoff.exited(status.success(), Instant::now());
+            }
         }
-        let close = finished.is_some_and(|t| skip || t.elapsed() > Duration::from_millis(380));
-        Ok((value, close))
+        let frame = handoff.step(pressed, Instant::now());
+        if handoff.take_skip() {
+            input.take();
+        }
+        Ok(frame)
     });
     drop(input);
     let status = child.wait()?;
     let _ = reader.join();
     shown?;
     anyhow::ensure!(status.success(), "{}", tf("cliPreloadExit", &[&status]));
-    Ok(rx.try_iter().last().unwrap_or(value))
+    Ok(handoff.value())
 }
 
 #[cfg(test)]
@@ -237,7 +414,7 @@ mod tests {
             std::fs::create_dir_all(&root.join(legacy)).unwrap();
             std::fs::write(root.join(legacy).join("precompile.log"), b"legacy").unwrap();
         }
-        let progress = Progress { done: 3, total: 5, failed: 1 };
+        let progress = Progress { done: 3, total: 5, failed: 1, held: false };
         record_precompile(&root, &Ok(progress), 5);
         let path = root.join("Indica").join("precompile.log");
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "precompile done=3 total=5 failed=1\n");

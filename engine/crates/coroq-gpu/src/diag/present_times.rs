@@ -12,7 +12,18 @@ use windows_sys::Win32::System::Performance::{QueryPerformanceCounter, QueryPerf
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Picture {
     Generated,
+    Middle,
     Title,
+}
+
+impl Picture {
+    fn letter(self) -> &'static str {
+        match self {
+            Picture::Generated => "G",
+            Picture::Middle => "M",
+            Picture::Title => "K",
+        }
+    }
 }
 
 const SAMPLE: Duration = Duration::from_micros(250);
@@ -23,8 +34,23 @@ const MOST: usize = 8192;
 pub(super) struct Chain(pub(super) IDXGISwapChain3);
 unsafe impl Send for Chain {}
 
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Times {
+    pub(crate) called: i64,
+    pub(crate) asked: i64,
+    pub(crate) way: u8,
+    pub(crate) began: i64,
+}
+
+#[derive(Clone, Copy)]
+struct Tagged {
+    count: u32,
+    picture: Picture,
+    times: Times,
+}
+
 struct State {
-    tagged: Mutex<VecDeque<(u32, Picture, i64)>>,
+    tagged: Mutex<VecDeque<Tagged>>,
     chain: Mutex<Option<Chain>>,
 }
 
@@ -32,6 +58,20 @@ fn counter() -> i64 {
     let mut ticks = 0i64;
     unsafe { QueryPerformanceCounter(&mut ticks) };
     ticks
+}
+
+fn ticks_per_second() -> i64 {
+    let mut hz = 0i64;
+    unsafe { QueryPerformanceFrequency(&mut hz) };
+    hz
+}
+
+fn in_ticks(time: Duration, hz: i64) -> i64 {
+    (time.as_secs_f64() * hz as f64).round() as i64
+}
+
+fn row(count: u32, picture: Option<Picture>, shown: i64, Times { called, asked, way, began }: Times) -> String {
+    format!("{count},{},{called},{shown},{asked},{way},{began}", picture.map_or("-", Picture::letter))
 }
 
 fn state() -> Option<&'static State> {
@@ -71,7 +111,15 @@ pub(crate) fn detach() {
     }
 }
 
+pub(crate) fn asked() -> bool {
+    state().is_some()
+}
+
 pub(crate) fn presented(swap_chain: &IDXGISwapChain3, picture: Picture, called: i64) {
+    presented_at(swap_chain, picture, Times { called, ..Times::default() });
+}
+
+pub(crate) fn presented_at(swap_chain: &IDXGISwapChain3, picture: Picture, times: Times) {
     let Some(state) = state() else { return };
     let Ok(count) = (unsafe { swap_chain.GetLastPresentCount() }) else { return };
     {
@@ -84,7 +132,20 @@ pub(crate) fn presented(swap_chain: &IDXGISwapChain3, picture: Picture, called: 
     if tagged.len() >= MOST {
         tagged.pop_front();
     }
-    tagged.push_back((count, picture, called));
+    tagged.push_back(Tagged { count, picture, times });
+}
+
+pub(crate) fn began_at(step: Option<Instant>) -> i64 {
+    let step = step.filter(|_| asked());
+    step.map_or(0, |step| counter() - in_ticks(step.elapsed(), ticks_per_second()))
+}
+
+pub(crate) fn began(step: Option<Instant>) {
+    let Some((state, step)) = state().zip(step) else { return };
+    let began = began_at(Some(step));
+    if let Some(last) = state.tagged.lock().unwrap_or_else(|e| e.into_inner()).back_mut() {
+        last.times.began = began;
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -141,8 +202,8 @@ fn summarise(shown: &[Shown], first: u32, last: u32, hz: i64) -> Summary {
             continue;
         }
         match (pair[0].picture, pair[1].picture) {
-            (Some(Picture::Generated), Some(Picture::Title)) => to_title.push(gap),
-            (Some(Picture::Title), Some(Picture::Generated)) => to_generated.push(gap),
+            (Some(Picture::Generated | Picture::Middle), Some(Picture::Title)) => to_title.push(gap),
+            (Some(Picture::Title), Some(Picture::Generated | Picture::Middle)) => to_generated.push(gap),
             _ => {}
         }
         if i % 2 == 0 { even.push(gap) } else { odd.push(gap) }
@@ -168,11 +229,10 @@ fn summarise(shown: &[Shown], first: u32, last: u32, hz: i64) -> Summary {
 
 fn sampler(state: &'static State, file: Option<std::fs::File>) {
     let mut out = file.map(|f| std::io::BufWriter::with_capacity(1 << 16, f));
-    let mut hz = 0i64;
-    unsafe { QueryPerformanceFrequency(&mut hz) };
+    let hz = ticks_per_second();
     if let Some(out) = out.as_mut() {
         let _ = writeln!(out, "qpc_hz,{hz}");
-        let _ = writeln!(out, "present_count,picture,called_qpc,shown_qpc");
+        let _ = writeln!(out, "present_count,picture,called_qpc,shown_qpc,asked_qpc,way,began_qpc");
     }
     let mut screen: BTreeMap<u32, i64> = BTreeMap::new();
     let mut seen_last = None::<u32>;
@@ -216,18 +276,18 @@ fn sampler(state: &'static State, file: Option<std::fs::File>) {
             continue;
         }
         line_at = Instant::now() + LINE;
-        let tagged: Vec<(u32, Picture, i64)> = state.tagged.lock().unwrap_or_else(|e| e.into_inner()).iter().copied().collect();
-        let first = next.or_else(|| tagged.first().map(|t| t.0)).or_else(|| screen.keys().next().copied());
+        let tagged: Vec<Tagged> = state.tagged.lock().unwrap_or_else(|e| e.into_inner()).iter().copied().collect();
+        let first = next.or_else(|| tagged.first().map(|t| t.count)).or_else(|| screen.keys().next().copied());
         let Some(first) = first else { continue };
-        let tag = |count: u32| tagged.iter().find(|t| t.0 == count).map(|t| (t.1, t.2));
+        let tag = |count: u32| tagged.iter().find(|t| t.count == count);
         let from_screen = screen.range(first..).next().is_some();
         let (shown, last): (Vec<Shown>, u32) = if from_screen {
             let last = *screen.keys().next_back().unwrap_or(&first);
-            let shown = screen.range(first..=last).map(|(&count, &at)| Shown { count, at, picture: tag(count).map(|t| t.0) }).collect();
+            let shown = screen.range(first..=last).map(|(&count, &at)| Shown { count, at, picture: tag(count).map(|t| t.picture) }).collect();
             (shown, last)
         } else {
             let shown: Vec<Shown> =
-                tagged.iter().filter(|t| t.0 >= first).map(|t| Shown { count: t.0, at: t.2, picture: Some(t.1) }).collect();
+                tagged.iter().filter(|t| t.count >= first).map(|t| Shown { count: t.count, at: t.times.called, picture: Some(t.picture) }).collect();
             let last = shown.last().map_or(first, |s| s.count);
             (shown, last)
         };
@@ -236,14 +296,9 @@ fn sampler(state: &'static State, file: Option<std::fs::File>) {
         }
         let s = summarise(&shown, first, last, hz);
         if let Some(out) = out.as_mut() {
-            for row in &shown {
-                let picture = match row.picture {
-                    Some(Picture::Generated) => "G",
-                    Some(Picture::Title) => "K",
-                    None => "-",
-                };
-                let called = tag(row.count).map_or(0, |t| t.1);
-                let _ = writeln!(out, "{},{picture},{called},{}", row.count, if from_screen { row.at } else { 0 });
+            for one in &shown {
+                let times = tag(one.count).map_or(Times::default(), |t| t.times);
+                let _ = writeln!(out, "{}", row(one.count, one.picture, if from_screen { one.at } else { 0 }, times));
             }
             let _ = out.flush();
         }
@@ -268,7 +323,21 @@ fn sampler(state: &'static State, file: Option<std::fs::File>) {
         );
         next = Some(last.wrapping_add(1));
         screen = screen.split_off(&next.unwrap_or(0));
-        state.tagged.lock().unwrap_or_else(|e| e.into_inner()).retain(|t| t.0 > last);
+        state.tagged.lock().unwrap_or_else(|e| e.into_inner()).retain(|t| t.count > last);
         disjoint = 0;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_picture_s_line_ends_with_the_start_of_its_step() {
+        let times = Times { called: 900, asked: 800, way: 1, began: 400 };
+        assert_eq!(row(7, Some(Picture::Title), 950, times), "7,K,900,950,800,1,400");
+        assert_eq!(row(8, Some(Picture::Generated), 0, Times { called: 910, ..Times::default() }), "8,G,910,0,0,0,0");
+        assert_eq!(row(9, None, 970, Times::default()), "9,-,0,970,0,0,0");
+        assert_eq!(in_ticks(Duration::from_micros(1_500), 10_000_000), 15_000);
     }
 }

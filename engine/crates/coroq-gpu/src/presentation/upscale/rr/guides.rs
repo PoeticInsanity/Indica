@@ -23,7 +23,6 @@ const GROUP: u32 = 8;
 
 const LAYOUT_SHADER_RESOURCE: u32 = 6;
 const SYNC_COMPUTE_SHADING: u32 = 0x80;
-const NON_PIXEL_SHADER_RESOURCE: D3D12_RESOURCE_STATES = D3D12_RESOURCE_STATES(0x40);
 pub(super) const GUIDE_FORMAT: DXGI_FORMAT = DXGI_FORMAT_R16G16B16A16_FLOAT;
 
 const SRGB_VIEW: u32 = 1;
@@ -294,26 +293,9 @@ fn textures_for(render: [u32; 2]) -> Result<[ID3D12Resource; 3], String> {
         return Ok(g.textures.clone());
     }
     let host = crate::host::host().ok_or("no host device")?;
-    let desc = D3D12_RESOURCE_DESC {
-        Dimension: D3D12_RESOURCE_DIMENSION_TEXTURE2D,
-        Alignment: 0,
-        Width: u64::from(render[0]),
-        Height: render[1],
-        DepthOrArraySize: 1,
-        MipLevels: 1,
-        Format: GUIDE_FORMAT,
-        SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
-        Layout: D3D12_TEXTURE_LAYOUT_UNKNOWN,
-        Flags: D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS,
-    };
-    let heap = D3D12_HEAP_PROPERTIES { Type: D3D12_HEAP_TYPE_DEFAULT, ..Default::default() };
-    let make = || -> Result<ID3D12Resource, String> {
-        let mut made: Option<ID3D12Resource> = None;
-        unsafe { host.device.CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &desc, NON_PIXEL_SHADER_RESOURCE, None, &mut made) }
-            .map_err(|e| format!("a guide of {}x{} ({e})", render[0], render[1]))?;
-        let made = made.ok_or("a guide (none made)")?;
-        crate::memory::host_pools::committed(crate::memory::host_pools::Pool::Sharpen, &heap, &made);
-        Ok(made)
+    let make = || {
+        crate::presentation::upscale::own_texture::laid_out_to_read(&host.device, render, GUIDE_FORMAT)
+            .map_err(|e| format!("a guide of {}x{} ({e})", render[0], render[1]))
     };
     let textures = [make()?, make()?, make()?];
     tracing::info!(
@@ -415,7 +397,7 @@ pub(super) fn depth_view_format(format: DXGI_FORMAT) -> Option<DXGI_FORMAT> {
     }
 }
 
-pub(super) fn depth_read(texture: &ID3D12Resource, render: [u32; 2]) -> Option<DXGI_FORMAT> {
+pub(in crate::presentation::upscale) fn depth_read(texture: &ID3D12Resource, render: [u32; 2]) -> Option<DXGI_FORMAT> {
     let d = unsafe { texture.GetDesc() };
     let fits = one_picture(&d) && d.Width >= u64::from(render[0]) && d.Height >= render[1];
     fits.then(|| depth_view_format(d.Format)).flatten()
@@ -555,7 +537,7 @@ pub(super) fn record_on(
     if regeneration {
         constants[2] |= REGENERATION;
     } else {
-        if unwritten_on() {
+        if unwritten_on() && !super::beer::on(super::beer::Part::Guides) {
             constants[2] |= UNWRITTEN_NEUTRAL;
         }
         depth_view = depth.and_then(|d| depth_read(&d.copy.texture, render).map(|format| (d, format)));

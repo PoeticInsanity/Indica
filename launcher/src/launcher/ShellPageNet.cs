@@ -10,7 +10,7 @@ using System.Windows.Threading;
 
 namespace Coroq {
 internal sealed partial class Shell {
-    internal static Func<string,bool> FailProbe;
+    internal static Action<string> FailProbe;
     internal Exception lastPageFailure;
 
     FrameworkElement PageFailed(string what,Exception ex) {
@@ -74,17 +74,38 @@ internal sealed partial class Shell {
         reopenTimer.Start();
     }
     void NetLog(string line) { if (!demo && Diagnostics.Enabled) try { Diagnostics.LauncherLog(home,line); } catch (Exception) {} }
-    internal static string ReopenTarget(string page,string section,string tab = null,int game = -1) {
+    internal static string ReopenTarget(string page,string section,string tab = null,int game = -1,bool? gate = null,bool? gameTab = null) {
         if (page == "settings") return "settings:" + (section ?? "general");
         if (page == "details" && tab == "mods" && game >= 0) return "mods:" + game.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        if (page == "details" && tab == "achievements" && game >= 0 && (gate ?? AchievementsUiHost.GateOn) && (gameTab ?? false))
+            return "achievements:" + game.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        // The standalone achievements page is gone; old routes are resolved to a
+        // supported game's details tab (or library) by ReopenOn.
+        if (page == "achievements") return "library";
         return page == "news" || page == "help" ? page : "library";
     }
-    string ReopenWhere() { return ReopenTarget(page,section,detailsTab,current == null ? -1 : prefs.library.IndexOf(current)); }
+    string ReopenWhere() {
+        int game = current == null ? -1 : prefs.library.IndexOf(current);
+        return ReopenTarget(page,section,detailsTab,game,AchievementsUiHost.Enabled(prefs),AchievementsUiHost.EnabledForGame(prefs,current));
+    }
     GameEntry ModsTarget(string[] parts) {
         int index;
         if (parts.Length > 1 && Int32.TryParse(parts[1],System.Globalization.NumberStyles.None,System.Globalization.CultureInfo.InvariantCulture,out index) && index < prefs.library.Count)
             return prefs.library[index];
         return Library.Recent(prefs.library) ?? prefs.library.FirstOrDefault();
+    }
+    GameEntry SupportedReopenGame(string[] parts) {
+        if (parts.Length > 1) {
+            int index;
+            if (!Int32.TryParse(parts[1],System.Globalization.NumberStyles.None,System.Globalization.CultureInfo.InvariantCulture,out index) || index < 0 || index >= prefs.library.Count) return null;
+            GameEntry indexed = prefs.library[index];
+            return AchievementsIntegration.SupportedGame(indexed) ? indexed : null;
+        }
+        // Legacy "achievements" route (no game): only the selected supported game,
+        // never another game's tab; with no selection, the most recent supported one.
+        if (current != null) return prefs.library.Contains(current) && AchievementsIntegration.SupportedGame(current) ? current : null;
+        return prefs.library.Where(AchievementsIntegration.SupportedGame)
+            .OrderByDescending(g => Math.Max(g.lastPlayed,g.added)).FirstOrDefault();
     }
     void Reopen() {
         string exe = null;
@@ -103,7 +124,11 @@ internal sealed partial class Shell {
         string[] parts = (where ?? "").Split(':');
         var modsOf = parts[0] == "mods" ? ModsTarget(parts) : null;
         if (modsOf != null) { detailsTab = "mods"; Go("details",modsOf); }
-        else {
+        else if (parts[0] == "achievements") {
+            GameEntry target = AchievementsUiHost.Enabled(prefs) ? SupportedReopenGame(parts) : null;
+            if (target != null && AchievementsUiHost.EnabledForGame(prefs,target)) { detailsTab = AchievementsTabKey; Go("details",target); }
+            else Go("library");
+        } else {
             string next = parts[0] == "settings" || parts[0] == "news" || parts[0] == "help" ? parts[0] : "library";
             if (next == "settings" && parts.Length > 1 && Sections().Contains(parts[1])) section = parts[1];
             if (next == page) RenderPage(false); else Go(next);

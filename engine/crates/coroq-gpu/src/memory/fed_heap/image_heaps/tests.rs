@@ -34,6 +34,24 @@ fn a_piece_knows_what_was_cut_before_it_was_taken() {
     assert_eq!(piece.cut_before(0, 64), None, "too far to be noted");
 }
 
+#[test]
+fn the_pieces_of_the_last_three_images_are_known() {
+    let around = Around::new();
+    let (whole, end) = (0x3000..0x9_0000, u64::from(u32::MAX));
+    assert!(around.in_turn(&whole).is_empty(), "none was taken yet");
+    let piece = |image: usize| 0x3000 + (image % 3) * 0x1000;
+    for image in 0..5 {
+        around.takes(&[(0x10_0000 + image, 16), (piece(image), 0x1000), (usize::MAX - 8, 16)]);
+        let known = around.in_turn(&whole);
+        assert_eq!(known.len(), (image + 1).min(3));
+        assert_eq!(known.last().map(|range| range.start), Some(piece(image) as u64), "the last one taken is told last");
+    }
+    assert_eq!(around.in_turn(&whole), [0x5000..0x6000, 0x3000..0x4000, 0x4000..0x5000]);
+    assert_eq!(around.in_turn(&(0x10_0000..end)), [0x10_0002..0x10_0012, 0x10_0003..0x10_0013, 0x10_0004..0x10_0014]);
+    around.takes(&[(0, 0), (0x4000, 0x1000), (0, 0)]);
+    assert_eq!(around.in_turn(&whole), [0x3000..0x4000, 0x4000..0x5000]);
+}
+
 const AT: usize = 0x3400_0000;
 const PIECE: usize = 0x5_0080;
 const PIECES: usize = 2;

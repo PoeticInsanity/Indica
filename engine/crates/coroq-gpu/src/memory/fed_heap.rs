@@ -19,10 +19,14 @@ pub mod image_heaps;
 mod kept;
 mod lanes;
 pub mod lasting;
+pub(crate) mod look_alikes;
 mod owed;
 pub(crate) mod recorded;
 mod room;
+pub(crate) mod shut;
+mod tally;
 pub mod title_memory;
+mod touched;
 use kept::Kept;
 pub(crate) use lanes::lane_counts;
 use lasting::Held;
@@ -703,6 +707,11 @@ pub(crate) fn holding(start: u64, len: u64) -> Option<Arc<Shadow>> {
     holds(start, len).then(|| feed().heap.as_ref().map(|h| h.shadow.clone())).flatten()
 }
 
+pub(crate) fn span() -> std::ops::Range<u64> {
+    let (from, to) = published();
+    from as u64..to as u64
+}
+
 pub(crate) fn holds(at: u64, len: u64) -> bool {
     let end = RANGE[1].load(Ordering::Acquire);
     end != 0 && at >= RANGE[0].load(Ordering::Acquire) && at.saturating_add(len) <= end
@@ -720,6 +729,18 @@ pub(crate) fn copy_holding(at: u64, len: u64) -> Option<&'static Arc<Shadow>> {
         return None;
     }
     FED.get()
+}
+
+pub(crate) fn read_from_the_card(at: u64, to: &mut [u8]) -> bool {
+    let Some(mapped) = copy_holding(at, to.len() as u64).and_then(|copy| copy.fed_mapping()) else { return false };
+    let from = mapped as usize + (at as usize - published().0);
+    unsafe { frame_pages::read_card(from, to.as_mut_ptr(), to.len()) };
+    true
+}
+
+pub(crate) fn is_at_rest(at: u64, len: usize) -> bool {
+    let from = (at as usize).wrapping_sub(published().0);
+    holds(at, len as u64) && direct::copies_landed(from, from + len)
 }
 
 pub(crate) fn copy_and_range() -> Option<(&'static Arc<Shadow>, (u64, u64))> {
@@ -777,6 +798,10 @@ pub fn written(address: usize, len: usize, event: Event) {
     if len == 0 || !on() {
         return;
     }
+    if frame_pages::on_the_cards_side(address) {
+        image_heaps::in_card::announced(address, len);
+        return;
+    }
     recorded::noted(address, len, event);
     let end = address.saturating_add(len);
     if published().1 != 0 && title_memory::stands() {
@@ -794,6 +819,9 @@ fn told_of(address: usize, end: usize, event: Event) {
             return;
         }
         if address >= stop || end <= start {
+            return;
+        }
+        if image_heaps::in_card::told((address, end), event, |from, to| told_of(from, to, event)) {
             return;
         }
         if lasting::sent((address, end - address), event, |from, to, held| announced((from, to), event, held)) {
@@ -1100,7 +1128,9 @@ pub(crate) fn line(frames: f64) {
     direct::line(frames, &placed);
     crate::host::gpu_upload::by_driver::line();
     frame_pages::line(frames);
+    image_heaps::in_card::line(frames);
     lasting::line(frames);
+    look_alikes::line();
     fetched::line(frames, &marked);
     lie_line(frames);
 }

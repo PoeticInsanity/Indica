@@ -32,13 +32,14 @@ internal sealed partial class Shell {
             case ShaderPhase.Paused: return At(s,plain,"shadersPausedAt");
             case ShaderPhase.Stalled: return T("warmIdle",Lasted(s.Still));
             case ShaderPhase.Stopped: return At(s,plain,"shadersStoppedAt");
+            case ShaderPhase.Renewed: return T("shadersRenewed",Grouped(s.Renewed));
             case ShaderPhase.World: return T("shadersMore",Grouped(s.World));
             default: return T(plain);
         }
     }
     internal string ShaderRow(ShaderState s) {
         string key = ShaderState.RowKey(s.Phase);
-        return s.Phase == ShaderPhase.World || key == ShaderState.WordKey(s.Phase) ? ShaderWord(s) : T(key);
+        return s.Phase == ShaderPhase.Renewed || s.Phase == ShaderPhase.World || key == ShaderState.WordKey(s.Phase) ? ShaderWord(s) : T(key);
     }
     internal string ShaderSub(ShaderState s) {
         if (s.EssentialReady) return "";
@@ -76,10 +77,10 @@ internal sealed partial class Shell {
         }
     }
     string NowNote { get { return T(Precompile.NeededFirst ? "playNowNeeded" : "playNowSub"); } }
-    internal string ShaderActNote(ShaderAct act) {
+    internal string ShaderActNote(ShaderAct act,GameEntry g) {
         switch (act) {
             case ShaderAct.PlayNow: return NowNote;
-            case ShaderAct.PrepareThenPlay: return T(CompleteChosen ? "prepareThenPlayComplete" : "prepareThenPlayEssential");
+            case ShaderAct.PrepareThenPlay: return T(RestWaited(g) ? "prepareThenPlayComplete" : "prepareThenPlayEssential");
             case ShaderAct.PrepareRest: return T("prepareCompleteHint");
             case ShaderAct.Pause: return T("pauseHint");
             case ShaderAct.Cancel: return T("cancelShadersNote");

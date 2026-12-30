@@ -6,6 +6,7 @@ use super::*;
 impl HostList {
     pub(crate) fn bump_indirect_epoch(&self) {
         self.indirect_epoch.fetch_add(1, Ordering::Relaxed);
+        self.list.notes().constants.a_launch_wrote();
     }
 
     pub(crate) fn indirect_epoch(&self) -> u64 {

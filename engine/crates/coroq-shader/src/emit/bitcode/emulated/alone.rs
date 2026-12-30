@@ -107,16 +107,6 @@ impl Module {
         }
     }
 
-    pub(crate) fn call_named(&self, wanted: i64) -> Vec<(u32, Vec<V>)> {
-        self.analyze()
-            .0
-            .into_iter()
-            .flat_map(|b| self.blocks[b].body.iter())
-            .filter(|&&i| self.op_code(i) == Some(wanted))
-            .map(|&i| (i, self.op_args(i)))
-            .collect()
-    }
-
     pub(crate) fn read_another_column(&mut self, read: u32) -> bool {
         let Some(col) = self.op_args(read).get(3).and_then(|&c| self.int_value(c)) else { return false };
         let other = self.i8((col ^ 1) as u8);

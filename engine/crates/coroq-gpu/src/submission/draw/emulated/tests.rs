@@ -6,19 +6,21 @@ use windows::Win32::Graphics::Direct3D12::*;
 use windows::Win32::Graphics::Dxgi::Common::*;
 
 use super::super::canvas_for_test::*;
-use super::super::title_for_test::is_the_child;
+use super::super::title_for_test::{is_the_child, view_heap};
 use super::*;
 use crate::device::object::This;
 use crate::memory::host_pools::Pool;
 use crate::pipeline::host::emulated::tests::{Programs, install_the_card, on_warp, this_cards_lines};
 use crate::submission::barriers::{
     ACCESS_COMMON, ACCESS_COPY_DEST, ACCESS_INDIRECT_ARGUMENT, ACCESS_SHADER_RESOURCE, ACCESS_UNORDERED_ACCESS, GlobalBarrier, SYNC_ALL,
-    SYNC_COMPUTE_SHADING, SYNC_COPY, SYNC_EXECUTE_INDIRECT, SYNC_VERTEX_SHADING,
+    SYNC_COMPUTE_SHADING, SYNC_COPY, SYNC_EXECUTE_INDIRECT, SYNC_VERTEX_SHADING, Wait, noted as waits,
 };
-use crate::submission::indirect::emulated::tests::{REFUSED, copied_by_a_dispatch, told, turned};
+use crate::submission::indirect::emulated::once::{ALONE, BUFFERS, COUNTS, JOINED};
+use crate::submission::indirect::emulated::tests::{REFUSED, behind, copied_by_a_dispatch, told, turned};
 use crate::submission::indirect::emulated::{AT_ONCE, MOST_GROUPS, MOST_IN_A_LIST, TRIED_AGAIN};
 use crate::submission::indirect::guard;
 use crate::submission::indirect::unwritten::Hold;
+use crate::submission::list::compute_tests::driver_calls::{note_the_calls_of_lists, noted, one_barrier_at_a_time};
 
 const FEW: Meshes = Meshes { threads: 4, vertices: 4, primitives: 2, ..PLAIN };
 
@@ -264,6 +266,148 @@ fn indirect_draws_share_the_passes_that_read_their_records() {
     in_passes(c, what, both, of_many, [many.into(), 3, 0]);
 }
 
+const COUNTS_WAIT: &str = "COROQ_EMULATED_COUNTS_WAIT";
+const CARD_AS: &str = "COROQ_VENDOR_AS";
+
+#[test]
+fn the_pass_that_reads_records_waits_for_the_draws_before_it_where_it_is_asked_to() {
+    if !is_the_child() {
+        let cards = [("0", ""), ("1", ""), ("all", ""), ("", ""), ("", "amd:731f"), ("0", "amd:731f"), ("", "nvidia:1b06")];
+        for (waits, card) in cards {
+            for joined in ["0", "1"] {
+                let name = "the_pass_that_reads_records_waits_for_the_draws_before_it_where_it_is_asked_to";
+                let switches = [(COUNTS_WAIT, waits), (CARD_AS, card), ("COROQ_QUEUE_LAYER_BARRIERS", joined)];
+                both_ways_in_a_process_with(module_path!(), name, &switches);
+            }
+        }
+        return;
+    }
+    install_the_card();
+    note_the_calls_of_lists(device());
+    let [asked, card] = [COUNTS_WAIT, CARD_AS].map(|switch| std::env::var(switch).expect("a value"));
+    let value = if asked.is_empty() && card == "amd:731f" { "1" } else { asked.as_str() };
+    let mut canvas = Canvas::of(Pixels::Bits);
+    let programs = programs(Meshes { counted: true, ..PLAIN }, Pixels::Bits);
+    let both = [programs.native(), programs.emulated()];
+    let [first, second] = [[7, 20], [30, 2]].map(|x| upload(&[x[0], 1, 1, 0, x[1], 1, 1, 0].repeat(8)));
+    let of_records = |list: &HostList| list.list7.global_barrier(OF_RECORDS);
+    let one = |pipeline, records, n: u32| {
+        let what = What::Records { records, at: u64::from(n % 16) * 16, stride: 16, most: 1, count: None };
+        Draw { pipeline, constants: constants(n + 1, 0, 8), what }
+    };
+    let ended = |pipeline| Draw { pipeline, constants: [0; 4], what: What::Other(&of_records) };
+    let of_one = |p| (0..4).map(|n| one(p, &first, n)).collect::<Vec<_>>();
+    let of_two = |p| (0..6).map(|n| one(p, if n % 2 == 0 { &first } else { &second }, n)).collect::<Vec<_>>();
+    let of_many = |p| (0..2 * AT_ONCE + 9).map(|n| one(p, &first, n)).collect::<Vec<_>>();
+    let of_two_runs = |p| [of_two(p), vec![ended(p)], of_two(p)].into_iter().flatten().collect::<Vec<_>>();
+    let mut played = |what: &str, [native, emulated]: [Vec<Draw>; 2], behind_draws: &[bool]| {
+        let native = canvas.drawn(&native);
+        drop((waits::taken(), behind(), noted()));
+        let emulated = canvas.drawn(&emulated);
+        let covered = native.covered();
+        assert!(covered > 1_000 && native.unlike(&emulated) == [0, 0], "{what}: {covered} covered");
+        let waited: Vec<bool> = behind_draws.iter().map(|&behind| value == "all" || value == "1" && behind).collect();
+        let of_a_pass = |&waits: &bool| waits.then_some(Wait::ClampBefore).into_iter().chain([Wait::ClampAfter]);
+        assert_eq!(waits::taken(), waited.iter().flat_map(of_a_pass).collect::<Vec<_>>(), "{what}");
+        assert_eq!(behind(), [behind_draws, &waited].map(|all| all.iter().filter(|&&one| one).count() as u64), "{what}");
+        let calls = one_barrier_at_a_time(&noted()).into_iter().flatten().collect::<Vec<_>>();
+        let GlobalBarrier { sync, access } = Wait::ClampBefore.as_barrier();
+        let the_wait = format!("all {:x?}", [sync[0], sync[1], access[0], access[1]]);
+        let mut before_each: Vec<_> = calls.split(|call| call.starts_with("dispatch")).collect();
+        before_each.pop();
+        let told: Vec<bool> = before_each.iter().map(|calls| calls.contains(&the_wait)).collect();
+        assert_eq!(told, waited, "{what}: what the driver is told");
+        println!("{what}, {COUNTS_WAIT}={asked} {card}: the same pixels, {covered} covered, passes that waited {waited:?}");
+    };
+    played("one after the other", both.map(of_one), &[false]);
+    played("from two buffers in turns", both.map(of_two), &[false, true]);
+    played("more than a pass reads", both.map(of_many), &[false, true, true]);
+    played("two runs", both.map(of_two_runs), &[false, true, false, true]);
+}
+
+const COUNTS_ONCE: &str = "COROQ_EMULATED_COUNTS_ONCE";
+
+#[test]
+fn one_pass_at_the_start_reads_the_records_of_a_whole_run() {
+    if !is_the_child() {
+        for (once, waits) in [("1", "1"), ("1", "0"), ("0", "1")] {
+            let name = "one_pass_at_the_start_reads_the_records_of_a_whole_run";
+            both_ways_in_a_process_with(module_path!(), name, &[(COUNTS_ONCE, once), (COUNTS_WAIT, waits)]);
+        }
+        return;
+    }
+    install_the_card();
+    note_the_calls_of_lists(device());
+    let [once, waits] = [COUNTS_ONCE, COUNTS_WAIT].map(|switch| std::env::var(switch).expect("a value") == "1");
+    let mut canvas = Canvas::of(Pixels::Bits);
+    let programs = programs(Meshes { counted: true, ..PLAIN }, Pixels::Bits);
+    let both = [programs.native(), programs.emulated()];
+    let heaps = [(); 2].map(|_| view_heap(64, true));
+    let read: Vec<ID3D12Resource> =
+        (0..=BUFFERS).map(|n| upload(&[n + 5, 1, 1, 0, 2 * n + 17, 1, 1, 0].repeat(8))).collect();
+    let third = upload(&[1, 1, 1, 0, 12, 1, 1, 0].repeat(8));
+    let [written, other] = &[(); 2].map(|_| crate::host::made().expect("a device").uav_buffer(Pool::Bind, 256).expect("a buffer"));
+    let begun = |list: &HostList| {
+        list.list.copy_buffer(written, 0, &read[1], 0, 256);
+        list.list.copy_buffer(other, 0, &read[2], 0, 256);
+        list.list7.global_barrier(OF_RECORDS);
+    };
+    let computed = |list: &HostList| {
+        list.list7.global_barrier(RECORDS_READ);
+        copied_by_a_dispatch(list, &third, other);
+        list.list7.global_barrier(OF_RECORDS);
+    };
+    let of_records = |list: &HostList| list.list7.global_barrier(OF_RECORDS);
+    let work = |what| Draw { pipeline: both[0], constants: [0; 4], what: What::Other(what) };
+    let under = |heap| Draw { pipeline: both[0], constants: [0; 4], what: What::Heap(heap) };
+    let one = |pipeline, records, n: u32| {
+        let what = What::Records { records, at: u64::from(n % 16) * 16, stride: 16, most: 1, count: None };
+        Draw { pipeline, constants: constants(n + 1, 0, 8), what }
+    };
+    let several = |p, buffers: u32, many: u32| (0..many).map(|n| one(p, &read[(n % buffers) as usize], n)).collect::<Vec<_>>();
+    let mut played = |what: &str, heaps: &[This], [native, emulated]: [Vec<Draw>; 2], asked: [[u64; 4]; 2]| {
+        let native = canvas.drawn_with(heaps, &native);
+        let told = || [&JOINED, &ALONE].map(|n| n.swap(0, std::sync::atomic::Ordering::Relaxed));
+        drop((turned(), behind(), noted(), told()));
+        let emulated = canvas.drawn_with(heaps, &emulated);
+        let covered = native.covered();
+        assert!(covered > 1_000 && native.unlike(&emulated) == [0, 0], "{what}: {covered} covered");
+        let ([draws, passes, of_another], [behind, waited]) = (turned(), behind());
+        let [joined, alone] = told();
+        println!(
+            "{what}, {COUNTS_ONCE} {once}: the same pixels, {covered} covered, {draws} draws, {passes} passes, {behind} of them behind \
+             draws, {joined} more buffers in a pass already begun, {alone} passes for one buffer alone"
+        );
+        assert_eq!([passes, of_another, behind, joined], asked[usize::from(once)], "{what}");
+        assert_eq!(waited, if waits { behind } else { 0 }, "{what}");
+        assert_eq!(alone, if once && heaps.is_empty() { passes } else { 0 }, "{what}");
+        let dispatches = noted().iter().flatten().filter(|call| call.starts_with("dispatch")).count() as u64;
+        assert_eq!(dispatches, passes + u64::from(what.ends_with("by a dispatch")), "{what}: what the driver is told");
+    };
+    let title = &heaps[..1];
+    let from = |buffers, many| both.map(|p| several(p, buffers, many));
+    played("one buffer", title, from(1, 5), [[1, 0, 0, 0], [1, 0, 0, 0]]);
+    played("two buffers in turns", title, from(2, 10), [[2, 1, 1, 0], [1, 0, 0, 1]]);
+    played("as many buffers as a pass reads", title, from(BUFFERS, 40), [[8, 7, 7, 0], [1, 0, 0, 7]]);
+    played("one more buffer", title, from(BUFFERS + 1, 40), [[9, 8, 8, 0], [2, 1, 1, 7]]);
+    played("the records of a street", title, from(2, 521), [[4, 1, 3, 0], [1, 0, 0, 1]]);
+    played("more records than a pass reads", title, from(1, COUNTS + 9), [[5, 0, 4, 0], [2, 0, 1, 0]]);
+    played("no view heap", &[], from(2, 10), [[2, 1, 1, 0], [2, 1, 1, 0]]);
+    let of_two_heaps = |p| {
+        let mut draws = several(p, 1, 2);
+        draws.extend([under(heaps[1]), one(p, &read[0], 2), one(p, &read[1], 3), under(heaps[0]), one(p, &read[2], 4)]);
+        draws
+    };
+    played("another view heap between", title, both.map(of_two_heaps), [[3, 2, 2, 0], [2, 1, 1, 1]]);
+    let of_a_dispatch = |p| {
+        let first = [work(&begun), one(p, written, 0), one(p, other, 1), work(&computed)];
+        [first, [one(p, other, 1), one(p, written, 2), one(p, other, 3), one(p, written, 4)]].concat()
+    };
+    played("written again by a dispatch", title, both.map(of_a_dispatch), [[4, 2, 2, 0], [2, 0, 0, 2]]);
+    let of_a_barrier = |p| vec![work(&begun), one(p, written, 0), work(&of_records), one(p, other, 1)];
+    played("a barrier for records between", title, both.map(of_a_barrier), [[2, 0, 0, 0], [2, 0, 0, 0]]);
+}
+
 const WRITTEN_BY_NOTHING: [u32; 4] = [70_000, u32::MAX, 0xffff_0ce7, 1 << 24];
 
 fn whatever_is_missing(mut of: impl FnMut(&str, bool)) {
@@ -316,7 +460,7 @@ fn a_series_stays_whole_and_bounded_while_a_compute_program_is_missing_or_under_
         let watched = if missing { list.watched_place("a program", "a phase").expect("a place") } else { 0 };
         let twice = guard::guard(&list, (10, 12, 20), (&full, 0), None, true, false, false, None);
         assert!(twice.is_none(), "{what}: the pass that turns the records into draws is the one that bounds them");
-        let (draws, at, _) = draws_of(&list, (6, watched), (10, 12, 20), (&full, 0)).expect("draws");
+        let (draws, at, _) = draws_of(&list, (6, watched), (10, 12, 20), (&full, 0), None).expect("draws");
         list.list7.global_barrier(GlobalBarrier { sync: [SYNC_ALL; 2], access: [ACCESS_COMMON; 2] });
         list.list.copy_buffer(&read, 0, &draws, at, 320);
         canvas.sent_and_done(&list);

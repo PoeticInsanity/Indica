@@ -46,7 +46,7 @@ internal sealed partial class Shell {
         host.Focusable = true; host.FocusVisualStyle = null; KeyboardNavigation.SetIsTabStop(host,false);
         return delegate {
             var now = FeedNow();
-            if (last != null && last.Phase == now.Phase && last.Version == now.Version && last.Page == now.Page && last.Ending == now.Ending) {
+            if (last != null && last.Phase == now.Phase && last.Version == now.Version && last.Page == now.Page && last.Link == now.Link && last.Ending == now.Ending) {
                 face.Say(now);
                 if (face.Fill != null && now.Phase == FeedPhase.Downloading) Motion.To(face.Fill,ScaleTransform.ScaleXProperty,now.Fraction,200);
                 last = now;
@@ -91,12 +91,13 @@ internal sealed partial class Shell {
         Func<Action,Action> settled = act => delegate { if (demo || Motion.Still || (DateTime.UtcNow - shown).TotalMilliseconds >= 400) act(); };
         var buttons = new List<Button>();
         if (now.Page) buttons.Add(Btn(T("updateOpenPage"),delegate { Open(IndicaUpdate.ReleasesUrl); },plain,Icons.Of("external-link")));
+        if (now.Link != null) buttons.Add(Btn(T("updateOpenDirect"),delegate { Open(now.Link); },"Primary",Icons.Of("external-link")));
         switch (now.Phase) {
             case FeedPhase.Off: case FeedPhase.Preparing: break;
             case FeedPhase.Ready: buttons.Add(Btn(T("updateRestart"),settled(delegate { FeedRestart(); }),"Primary",GlyphOf(0xE72C))); break;
             case FeedPhase.Downloading: buttons.Add(Btn(T("cancel"),settled(FeedHold),plain)); break;
             case FeedPhase.Available:
-                var get = Btn(T("updateDownload"),settled(delegate { FeedCheck(true,true); }),now.Page ? plain : "Primary",Icons.Of("download"));
+                var get = Btn(T("updateDownload"),settled(delegate { FeedCheck(true,true); }),now.Page || now.Link != null ? plain : "Primary",Icons.Of("download"));
                 get.IsEnabled = !now.Ending;
                 buttons.Add(get);
                 break;

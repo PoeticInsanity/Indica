@@ -51,7 +51,11 @@ pub(crate) fn owned_again(words: &[u64]) {
 pub(crate) fn sent_again(ranges: impl Iterator<Item = (usize, usize)>) {
     let own = feed().cards_own.clone();
     cards_own(&[]);
-    ranges.for_each(|(at, len)| written(at, len, Event::WriteBack));
+    ranges.for_each(|(at, len)| {
+        frame_pages::sent_again(at, len);
+        image_heaps::in_card::sent_again(at, len);
+        written(at, len, Event::WriteBack);
+    });
     cards_own(&own);
 }
 

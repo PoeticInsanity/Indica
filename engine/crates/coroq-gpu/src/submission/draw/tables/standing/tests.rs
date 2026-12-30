@@ -7,6 +7,7 @@ use std::time::Instant;
 
 use windows::Win32::Graphics::Direct3D12::D3D12_RESOURCE_DIMENSION_BUFFER;
 
+use super::super::super::entries::at_once::ONE_AFTER_THE_OTHER;
 use super::super::super::entries::staged_memo::StagedScope;
 use super::super::super::readable::STREAMED_ASKED_AGAIN;
 use super::super::super::title_for_test::*;
@@ -449,6 +450,38 @@ fn a_table_list_that_asks_for_a_streamed_texture_once_shows_it_as_it_is_now() {
     assert!(streamed > 0 && exchanged > 0 && ledger::ended() > 0);
     assert!(worked[1] < worked[0] && in_place[1] > in_place[0]);
     pairs.iter_mut().for_each(|pair| pair.sides.iter_mut().for_each(Side::end));
+}
+
+#[test]
+fn the_first_draw_of_a_texture_is_told_by_a_list_that_asks_for_it_once() {
+    const NAME: &str = "the_first_draw_of_a_texture_is_told_by_a_list_that_asks_for_it_once";
+    if !is_the_child() {
+        return in_a_process_with(module_path!(), NAME, true, &[("COROQ_MIP_TIMING", "1")]);
+    }
+    on_warp();
+    let (title, objects) = Title::new(0x5851_F42D_4C95_7F2D, 96, 24);
+    let layout = Layout::with(&title, 0, 60, 0..60);
+    let named = Named::every(&layout.entries);
+    for (way, one_after_the_other) in [("at once", false), ("one after the other", true)] {
+        ONE_AFTER_THE_OTHER.set(one_after_the_other);
+        let mut side = Side::new(&title, false);
+        let (at_once, mut told) = (counted_for_test(N::OnceFirst), 0);
+        for change in 1..=100 {
+            title.all_wait_for_a_draw(&objects, change + 100 * u64::from(one_after_the_other), change % 2 == 1);
+            side.opened_again(&title);
+            side.set_table(&title, 0, title.at(0), Some(layout.at));
+            let waiting = || layout.entries.iter().filter_map(|&(k, _)| title.waits_for_a_draw(k)).filter(|waits| *waits).count();
+            let before = waiting();
+            assert_ne!(before, 0, "{way}: no streamed texture in the table");
+            side.bind(&title, 0, named.reads());
+            assert_eq!(waiting(), 0, "{way}: of {before} textures drawn for the first time, some were not told");
+            told += before;
+        }
+        let at_once = counted_for_test(N::OnceFirst) - at_once;
+        println!("{way}: {told} first draws told, {at_once} views named at once for the first time by their list");
+        assert_eq!(at_once == 0, one_after_the_other);
+        side.end();
+    }
 }
 
 #[test]

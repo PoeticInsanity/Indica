@@ -13,6 +13,7 @@ use std::sync::{Mutex, MutexGuard};
 use windows_sys::Win32::Globalization::{CP_ACP, MultiByteToWideChar};
 use windows_sys::Win32::Storage::FileSystem::GetLogicalDrives;
 
+use super::waits;
 use crate::{HleExport, HleModule, hle_export};
 
 macro_rules! host {
@@ -143,7 +144,7 @@ fn mounted_path(prefix: &[u16], root: &[u16], tail: &[u16]) -> Vec<u16> {
     out
 }
 
-struct Wide(*const u16, Option<Vec<u16>>);
+struct Wide(*const u16, Option<Vec<u16>>, #[allow(dead_code)] waits::Asked);
 
 impl Wide {
     fn ptr(&self) -> *const u16 {
@@ -153,18 +154,18 @@ impl Wide {
 
 fn wide(path: *const u16) -> Wide {
     if path.is_null() {
-        return Wide(path, None);
+        return Wide(path, None, waits::Asked::nothing());
     }
     let path_slice = unsafe {
         let len = (0..PATH_CAP).take_while(|&i| *path.add(i) != 0).count();
         if len == PATH_CAP {
-            return Wide(path, None);
+            return Wide(path, None, waits::Asked::nothing());
         }
         std::slice::from_raw_parts(path, len)
     };
     let host = translate(path_slice);
     trace(path_slice, host.as_deref());
-    Wide(path, host)
+    Wide(path, host, waits::Asked::file(path_slice))
 }
 
 fn trace(path: &[u16], host: Option<&[u16]>) {
@@ -597,6 +598,7 @@ pub extern "system" fn ReadFile(
     }
     coroq_gpu::kernel_write_begins(buffer as usize, len as usize);
     let (done, error) = {
+        let _asked = waits::Asked::read(len);
         let _held = coroq_gpu::title_memory_reading(buffer as usize, len as usize);
         #[cfg(feature = "diagnostics")]
         let began = std::time::Instant::now();
@@ -849,29 +851,29 @@ mod tests {
     #[test]
     fn a_drive_root_gives_its_own_separator() {
         for tail in [r"\dir/name", "/dir/name", "dir/name"] {
-            check_path(r"D:\", &LONG_PREFIX, tail, r"\\?\D:\dir\name");
-            check_path(r"D:\", &[], tail, r"D:\dir\name");
+            check_path(r"C:\", &LONG_PREFIX, tail, r"\\?\C:\dir\name");
+            check_path(r"C:\", &[], tail, r"C:\dir\name");
         }
-        check_path(r"D:\", &LONG_PREFIX, "", r"\\?\D:\");
-        check_path(r"D:\", &[], "", r"D:\");
+        check_path(r"C:\", &LONG_PREFIX, "", r"\\?\C:\");
+        check_path(r"C:\", &[], "", r"C:\");
         for tail in [r"\name", "name"] {
-            check_path(r"D:\game", &LONG_PREFIX, tail, r"\\?\D:\game\name");
-            check_path(r"D:\game", &[], tail, r"D:\game\name");
+            check_path(r"C:\game", &LONG_PREFIX, tail, r"\\?\C:\game\name");
+            check_path(r"C:\game", &[], tail, r"C:\game\name");
         }
-        check_path(r"D:\game", &[], "", r"D:\game\");
+        check_path(r"C:\game", &[], "", r"C:\game\");
     }
 
     #[test]
     fn a_tail_never_climbs_above_the_mounted_root() {
         for tail in [r"\a\..\..\..\b", r"..\..\b", r"/a/./..//b"] {
-            check_path(r"D:\game", &[], tail, r"D:\game\b");
-            check_path(r"D:\game", &LONG_PREFIX, tail, r"\\?\D:\game\b");
-            check_path(r"D:\", &[], tail, r"D:\b");
+            check_path(r"C:\game", &[], tail, r"C:\game\b");
+            check_path(r"C:\game", &LONG_PREFIX, tail, r"\\?\C:\game\b");
+            check_path(r"C:\", &[], tail, r"C:\b");
         }
-        check_path(r"D:\game", &[], r"\..\..", r"D:\game");
-        check_path(r"D:\game", &[], r"\a\..\", r"D:\game\");
-        check_path(r"D:\game", &[], "/a/./b/", r"D:\game\a\b\");
-        check_path(r"\\?\D:\", &LONG_PREFIX, "/../", r"\\?\D:\");
+        check_path(r"C:\game", &[], r"\..\..", r"C:\game");
+        check_path(r"C:\game", &[], r"\a\..\", r"C:\game\");
+        check_path(r"C:\game", &[], "/a/./b/", r"C:\game\a\b\");
+        check_path(r"\\?\C:\", &LONG_PREFIX, "/../", r"\\?\C:\");
     }
 
     #[test]
@@ -882,7 +884,7 @@ mod tests {
         let long = format!("{}../../last/", "a/../".repeat(60));
         check_path(root, &[], &long, r"\\?\UNC\server\share\game\last\");
         check_path(r"\\?\UNC\server\share\game", &LONG_PREFIX, &long, r"\\?\UNC\server\share\game\last\");
-        check_path(r"D:\", &[], &long, r"\\?\D:\last\");
+        check_path(r"C:\", &[], &long, r"\\?\C:\last\");
     }
 
     #[test]
@@ -897,10 +899,10 @@ mod tests {
 
     #[test]
     fn a_drive_root_names_the_same_file_across_the_long_form_threshold() {
-        let relative = "a".repeat(LONG_FORM_AT - r"D:\game\".len());
-        check_path(r"D:\game", &[], &relative, &format!(r"\\?\D:\game\{relative}"));
-        let name = "a".repeat(LONG_FORM_AT - 1 - r"D:\dir/".len());
-        check_path(r"D:\", &[], &format!("dir/{name}"), &format!(r"D:\dir\{name}"));
-        check_path(r"D:\", &[], &format!(r"\dir/{name}"), &format!(r"\\?\D:\dir\{name}"));
+        let relative = "a".repeat(LONG_FORM_AT - r"C:\game\".len());
+        check_path(r"C:\game", &[], &relative, &format!(r"\\?\C:\game\{relative}"));
+        let name = "a".repeat(LONG_FORM_AT - 1 - r"C:\dir/".len());
+        check_path(r"C:\", &[], &format!("dir/{name}"), &format!(r"C:\dir\{name}"));
+        check_path(r"C:\", &[], &format!(r"\dir/{name}"), &format!(r"\\?\C:\dir\{name}"));
     }
 }

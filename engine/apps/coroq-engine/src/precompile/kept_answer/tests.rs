@@ -74,6 +74,7 @@ impl Tree {
                 game: self.0.join("game"),
                 variables: super::variables(set)?,
                 cards: || Some(vec!["10de-2c02-1-a1-20".to_owned()]),
+                pc: Some("64 8+16".to_owned()),
             },
         )
     }

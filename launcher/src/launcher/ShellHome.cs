@@ -158,8 +158,8 @@ internal sealed partial class Shell {
             list.Add(new Fact { Label = T("factSave"), Parts = facts.Progress.HasValue ? new[]{ (facts.Progress.Value * 100).ToString("0.0",locale.Culture), "%" } : new[]{ "", facts.Save },
                 Note = facts.Progress.HasValue || !facts.SaveAt.HasValue ? at : Cap(Moment(facts.SaveAt.Value)), Act = delegate { OpenTab(g,"saves"); } });
         }
-        if (facts.Bench != null) list.Add(new Fact { Label = T("factBench"), Parts = new[]{ facts.Bench.Fps.Value.ToString("0.0",locale.Culture), T("factFps") },
-            Note = facts.Bench.Low1.HasValue ? T("factLow",facts.Bench.Low1.Value.ToString("0.0",locale.Culture),Moment(facts.Bench.At)) : Cap(Moment(facts.Bench.At)), Act = delegate { OpenPerformance(g,"runs"); } });
+        if (facts.Bench != null) list.Add(new Fact { Label = T("factBench"), Parts = new[]{ facts.Bench.Rendered.Fps.Value.ToString("0.0",locale.Culture), T("factFps") }, More = FlowWords(facts.Bench.Flow),
+            Note = facts.Bench.Rendered.Low1.HasValue ? T("factLow",facts.Bench.Rendered.Low1.Value.ToString("0.0",locale.Culture),Moment(facts.Bench.At)) : Cap(Moment(facts.Bench.At)), Act = delegate { OpenPerformance(g,"runs"); } });
         return list;
     }
 

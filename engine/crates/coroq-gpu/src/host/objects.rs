@@ -18,6 +18,14 @@ impl DeferredDrop {
     fn new<T: 'static>(object: T) -> Self {
         Self(Box::new(object), now_ms(), std::any::type_name::<T>())
     }
+
+    fn objects(&self) -> usize {
+        self.0.downcast_ref::<Vec<ID3D12Resource>>().map_or(1, Vec::len)
+    }
+}
+
+fn objects_of(done: &[(u64, DeferredDrop)]) -> usize {
+    done.iter().map(|(_, one)| one.objects()).sum()
 }
 
 pub(crate) fn references(object: &impl Interface) -> u32 {
@@ -434,7 +442,7 @@ fn apart_from(now: u64, slow_until: u64) -> usize {
 }
 
 fn let_go(done: Vec<(u64, DeferredDrop)>, kind: crate::diag::hitch::Activity) {
-    let n = done.len() as u64;
+    let n = objects_of(&done) as u64;
     let started = std::time::Instant::now();
     let longest = one_by_one(done, started);
     let us = started.elapsed().as_micros() as u64;
@@ -453,20 +461,40 @@ struct Longest {
     bytes: u64,
 }
 
-fn one_by_one(done: Vec<(u64, DeferredDrop)>, started: std::time::Instant) -> Longest {
-    let mut longest = Longest::default();
-    let mut from = started;
-    for (_, DeferredDrop(object, _, named)) in done {
-        let bytes = bytes_let_go(&*object);
+struct Timed {
+    from: std::time::Instant,
+    longest: Longest,
+}
+
+impl Timed {
+    fn drop<T>(&mut self, object: T, named: &'static str, bytes: u64) {
         drop(object);
         let to = std::time::Instant::now();
-        let us = (to - from).as_micros() as u64;
-        if us > longest.us {
-            longest = Longest { us, named, bytes };
+        let us = (to - self.from).as_micros() as u64;
+        if us > self.longest.us {
+            self.longest = Longest { us, named, bytes };
         }
-        from = to;
+        self.from = to;
     }
-    longest
+}
+
+fn one_by_one(done: Vec<(u64, DeferredDrop)>, started: std::time::Instant) -> Longest {
+    let mut timed = Timed { from: started, longest: Longest::default() };
+    for (_, DeferredDrop(object, _, named)) in done {
+        match object.downcast::<Vec<ID3D12Resource>>() {
+            Ok(group) => {
+                for one in *group {
+                    let bytes = super::list_fence::held_bytes(&one);
+                    timed.drop(one, std::any::type_name::<ID3D12Resource>(), bytes);
+                }
+            }
+            Err(object) => {
+                let bytes = bytes_let_go(&*object);
+                timed.drop(object, named, bytes);
+            }
+        }
+    }
+    timed.longest
 }
 
 fn bytes_let_go(object: &dyn std::any::Any) -> u64 {
@@ -480,7 +508,7 @@ static APART: Mutex<Vec<(u64, Vec<(u64, DeferredDrop)>)>> = Mutex::new(Vec::new(
 static APART_READY: std::sync::Condvar = std::sync::Condvar::new();
 
 fn apart(done: Vec<(u64, DeferredDrop)>, may: bool) -> Result<(), Vec<(u64, DeferredDrop)>> {
-    if !may || done.len() < apart_from(now_ms(), SLOW_UNTIL.load(Ordering::Relaxed)) || !drops_apart() {
+    if !may || objects_of(&done) < apart_from(now_ms(), SLOW_UNTIL.load(Ordering::Relaxed)) || !drops_apart() {
         return Err(done);
     }
     handed_over(done)
@@ -513,7 +541,7 @@ fn drop_apart() {
             std::mem::take(&mut *waiting)
         };
         for (since, batch) in batches {
-            let objects = batch.len() as u64;
+            let objects = objects_of(&batch) as u64;
             let_go(batch, crate::diag::hitch::Activity::DropsApart);
             waits::note_batch(waits::At::OwnThread, now_ms(), since, objects);
         }
@@ -555,6 +583,28 @@ fn the_object_that_takes_the_longest_is_named() {
     });
     assert!(named, "{seen:?}");
     assert_eq!(one_by_one(Vec::new(), std::time::Instant::now()), Longest::default());
+}
+
+#[cfg(test)]
+#[test]
+fn a_group_of_textures_counts_for_as_many_objects() {
+    use crate::submission::draw::title_for_test::{in_a_process_with, is_the_child};
+    if !is_the_child() {
+        return in_a_process_with(module_path!(), "a_group_of_textures_counts_for_as_many_objects", true, &[]);
+    }
+    crate::host::install_warp();
+    let host = crate::host::host().expect("a device");
+    let one = |size: u64| host.uav_buffer(crate::memory::host_pools::Pool::Textures, size).expect("a buffer");
+    let (small, large) = (one(64 << 10), one(16 << 20));
+    let group = vec![small.clone(), large.clone(), large.clone()];
+    let done = vec![(3, DeferredDrop::new(group)), (4, DeferredDrop::new(one(64 << 10))), (5, DeferredDrop::new(7u64))];
+    assert_eq!(objects_of(&done), 5);
+    assert_eq!(objects_of(&[]), 0);
+    assert_eq!([references(&small), references(&large)], [2, 3]);
+    let long_ago = std::time::Instant::now() - std::time::Duration::from_secs(1);
+    let longest = one_by_one(done, long_ago);
+    assert!(longest.us >= 1_000_000 && longest.named.ends_with("::ID3D12Resource"), "{longest:?}");
+    assert_eq!([references(&small), references(&large)], [1, 1], "each of the group is let go once");
 }
 
 #[cfg(test)]

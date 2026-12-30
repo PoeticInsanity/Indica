@@ -50,7 +50,7 @@ internal sealed partial class Shell {
     }
     void SwitchTo(Kept kept) {
         if (demo) return;
-        if (UpdateWork.Busy || working) { Toast(T("rollbackLater"),T("rollbackBusy"),"info"); return; }
+        if (UpdateWork.Busy || working || EngineRuns()) { Toast(T("rollbackLater"),T("rollbackBusy"),"info"); return; }
         SwitchRecord plan = null;
         bool held = false;
         var store = UpdateStore.Current;

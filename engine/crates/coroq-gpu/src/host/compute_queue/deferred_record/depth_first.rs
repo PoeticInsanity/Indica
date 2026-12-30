@@ -104,7 +104,7 @@ fn passes_once(command: &Command) -> bool {
 }
 
 fn bind(pso: &ID3D12PipelineState, l: &ID3D12GraphicsCommandList7) {
-    first_bind::run(pso, || unsafe { l.SetPipelineState(pso) });
+    first_bind::set(l, pso);
 }
 
 #[derive(Default)]
@@ -136,7 +136,7 @@ impl Seen {
 
     fn goes_on(&mut self, command: &Command) -> bool {
         match command {
-            Command::Mark(_) => return false,
+            Command::Mark(_) | Command::LeftOut(_) | Command::Apart(_) => return false,
             Command::Twins(_) | Command::Pipeline(_) | Command::OwnPipeline(_) => self.follows(command),
             Command::Targets(set) if self.draws > 0 || !set.writes_depth() => return false,
             Command::Targets(_) => self.aimed = true,
@@ -314,6 +314,7 @@ impl Run {
                         });
                         drawn += 1;
                     }
+                    Command::Named(..) => {}
                     command if command.work() == 0 => chunk.issue_one(command, l),
                     _ => {}
                 }
@@ -330,6 +331,7 @@ impl Run {
         for (chunk, command) in self.commands(stop) {
             match command {
                 Command::Targets(set) => set.record(l),
+                Command::Named(..) => {}
                 _ if drawn == 0 => {}
                 Command::Twins(_) => seen.follows(command),
                 Command::Pipeline(_) | Command::OwnPipeline(_) => {

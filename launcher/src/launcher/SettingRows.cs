@@ -34,13 +34,17 @@ internal sealed partial class Shell {
         var all = new Dictionary<string,Func<RowsNow,SettingRow>>();
         PictureRows(all); GenerationRows(all); DetailRows(all); MemoryRows(all); ScreenRows(all);
         KeyRowMakers(all); PadRowMakers(all); PanelRows(all); SystemRows(all); QolRowMakers(all);
-        all[MenuMap.Preset] = PresetRow; all[AntiLagRow] = AntiLagLine;
+        all[MenuMap.Preset] = PresetRow; all[AntiLagRow] = AntiLagLine; all[PictureLook.Row] = LookLine;
         return rowMakers = all;
     }
 
     RowsNow RowsFor(GameEntry game) {
         qolSnapshot = null;
         var g = CurrentGraphics();
+        GameMenu.RightClickFree = (SwitchKeys.Forced(SwitchKeys.Find(GameMenu.RightClickKey)) ?? g.SwitchWord(GameMenu.RightClickKey)) != "off";
+        return RowsFor(game,g);
+    }
+    RowsNow RowsFor(GameEntry game,GraphicsSettings g) {
         string folder = Engine.Folder;
         var n = new RowsNow { Game = game, G = g, Edit = !g.ReadOnly, Caps = EngineCapabilities(), Nvidia = NvidiaCard(), Console = NextConsole(g), Text = OverlayText(),
             Screen = GameMonitor(g), Plan = OutputPlanNow(g), Context = KeyContextNow, Fit = FitOf(g), TrueKeys = TrueKeysOf(game) };
@@ -71,12 +75,37 @@ internal sealed partial class Shell {
     SettingRow MakeRow(string id,RowsNow n) {
         var row = RowOfId(id,n);
         if (row != null && n.KeysTaken) row.Lock = WithTrueKeys(id) ?? row.Lock;
+        var by = row == null || row.Lock != null ? null : HeldApart(id,n);
+        if (by != null) { row.Lock = M(by.Why); row.Apart = true; }
         return row == null || Array.IndexOf(row.Labels,M("off")) < 1 ? row : row.First(M("off"),M("on"));
+    }
+    object InForce(RowsNow n,string key) {
+        var s = SwitchKeys.Find(key);
+        if (s != null) return SwitchKeys.Forced(s) ?? n.G.SwitchWord(key);
+        if (key == MfgUnlocker.Field) return MfgUnlocker.Effective(n.G,Environment.GetEnvironmentVariable(MfgUnlocker.Env));
+        if (key == "upscaler") return GraphicsPresets.UpscalerOf(n.G,PcFor(n.G));
+        if (key == "dlss_rr") return n.Traced && (ForcedReconstruction(Environment.GetEnvironmentVariable(RrVariable)) ?? n.G.RayReconstruction);
+        if (key == "fsr_rr") return n.Traced && (ForcedRegeneration(Environment.GetEnvironmentVariable(RegenerationVariable)) ?? n.G.RayRegeneration);
+        if (key == "ray_tracing_mode") return Traces ? GraphicsSettings.RayTracingInEffect(n.G.RayTracingMode) : "off";
+        return key == "frame_generation" && !Generators(n) ? "off" : n.G.Held(key);
+    }
+    MenuApart HeldApart(string id,RowsNow n) {
+        List<MenuApart> rules;
+        if (!MenuMap.Apart.TryGetValue(id,out rules)) return null;
+        if (id == SwitchKeys.MiddleImage) n = AsGenerated(n);
+        return rules.FirstOrDefault(r => (r.While == null || GraphicsSettings.SameValue(InForce(n,id),r.While)) && !r.Free(InForce(n,r.With))
+            && !GoesWith(r.ButWith,n) && RowOfId(MenuMap.RowOf(r.With),n) != null && HeldApart(MenuMap.RowOf(r.With),n) == null);
     }
     SettingRow RowWith(string id,RowsNow n,IEnumerable<KeyValuePair<string,object>> settings) {
         var g = GraphicsSettings.Of(n.G.Written());
-        foreach (var one in settings) g.Put(one.Key,one.Value);
-        return MakeRow(id,Chosen(n.With(g)));
+        string text = n.Text;
+        foreach (var one in settings) {
+            if (!MenuMap.InPanel(one.Key)) { g.Put(one.Key,one.Value); continue; }
+            var at = one.Key.Split(new[]{'.'},2);
+            text = GameMenu.WithSectionField(text,at[0],at[1],one.Value is bool ? (bool)one.Value ? "true" : "false" : Quoted((string)one.Value));
+        }
+        var then = n.With(g); then.Text = text;
+        return MakeRow(id,Chosen(then));
     }
     SettingRow HiddenRow(string id,RowsNow n) {
         Dictionary<string,object> needs;
@@ -96,6 +125,7 @@ internal sealed partial class Shell {
     }
     SettingRow RowOfId(string id,RowsNow n) {
         Func<RowsNow,SettingRow> maker;
+        if (!MenuMap.Shown(id)) return null;
         if (RowMakers().TryGetValue(id,out maker)) return maker(n);
         if (SwitchKeys.Find(id) != null) return SwitchLine(n,SwitchKeys.Find(id));
         if (MenuMap.Together.ContainsKey(id)) return TogetherLine(n,id);
@@ -147,20 +177,30 @@ internal sealed partial class Shell {
         }
         return at;
     }
-    static readonly string[] SegmentKeys = {"taa","directional_screen_space_shadow_quality","world_height_shadow_quality","ssro_sample_count","decoration_resolution_shift",
-        "water_reflection_res_x","water_reflection_res_y","sync_interval"};
+    static readonly string[] SegmentKeys = {"taa","decoration_resolution_shift","sync_interval"};
     static readonly string[] SlideKeys = {"gamma","hdr_peak_brightness","hdr_black_level","hdr_brightness"};
     internal string ChoiceWords(string choice) {
         if (choice != null && choice.EndsWith("%",StringComparison.Ordinal) && Figure(choice) != null) return Percent(Figure(choice).Value);
         string said = GameMenu.Choice(choice,locale.Code);
         return Figure(said) != null && said.IndexOf('.') > 0 ? said.Replace(".",locale.Culture.NumberFormat.NumberDecimalSeparator) : said;
     }
-    string HeldWords(MenuSetting s,string chosen,string own) {
+    internal const string AsyncCompute = "async_compute_enabled";
+    static bool AsyncHeldOff(Dictionary<string,object> caps) {
+        var async = caps.Get("async_compute") as Dictionary<string,object>;
+        return Object.Equals(async.Get("held_off"),true);
+    }
+    string HeldWords(RowsNow n,MenuSetting s,string chosen,string own) {
         Dictionary<string,string> held;
+        if (s.Key == AsyncCompute && AsyncHeldOff(n.Caps) && (chosen ?? own) != null && (chosen ?? own) != "off") return GameMenu.Format(M("menu.held_at"),ChoiceWords("off"));
         if (!MenuMap.Held.TryGetValue(s.Key,out held) || (Environment.GetEnvironmentVariable(held["unless"]) ?? "").Trim() == "1") return null;
         string most = held["at"] == "own" ? own : held["at"];
         int at = Closest(s.Choices,most);
         return at >= 0 && Closest(s.Choices,chosen ?? own) > at ? GameMenu.Format(M("menu.held_at"),ChoiceWords(s.Choices[at])) : null;
+    }
+    string AbsentWhy(RowsNow n,string key) {
+        Dictionary<string,string> row; string feature;
+        if (!MenuMap.Absent.TryGetValue(key,out row)) return null;
+        return !row.TryGetValue("card",out feature) || AdapterSettings.Lacks(SettingsGpu,n.Caps,feature) ? M(row["why"]) : null;
     }
     SettingRow CatalogueLine(RowsNow n,MenuSetting s) {
         if (s.NoReader) return null;
@@ -173,7 +213,7 @@ internal sealed partial class Shell {
         string own = SliderDefault(s.Key) ?? OwnValue(n,s.Key), word = chosen ?? own;
         var choices = s.Choices;
         var row = Line(n,s.Key,GameMenu.Label(s,locale.Code,false),CatalogueHelp(s),CatalogueWhen(s)).Note(GameMenu.RtHeld(s.Key) ? T("rtHeldNote") : null)
-            .Note(HeldWords(s,chosen,own)).Locked(MenuLock(s)).Locked(held);
+            .Note(HeldWords(n,s,chosen,own)).Locked(AbsentWhy(n,s.Key)).Locked(MenuLock(s)).Locked(held);
         Action<int> pick = i => { GameMenu.Choose(g,s,choices[i]); SaveGraphics(g); };
         int rest = SliderDefault(s.Key) == null ? -1 : Array.IndexOf(choices,SliderDefault(s.Key));
         if (choices.Length == 2 && choices.Contains("on") && choices.Contains("off")) {
@@ -193,21 +233,32 @@ internal sealed partial class Shell {
         return row;
     }
 
+    string AutoHere(RowsNow n,SwitchKey s,string chosen) {
+        var told = chosen == "auto" ? n.Caps.Get("auto_in_use") as Dictionary<string,object> : null;
+        string word = told.Get(s.Key) as string;
+        return String.IsNullOrEmpty(word) || word == "auto" ? null : T("autoHere",SwitchChoice(s,word));
+    }
     SettingRow SwitchLine(RowsNow n,SwitchKey s) {
         if (!SwitchShown(s) && !Fsr4Elsewhere(n,s.Key) || !SwitchFits(n,s.Key)) return null;
         var g = n.G;
-        var row = KeyedLine(n,s.Key,s.Label).Locked(SwitchLock(s,M));
-        if (s.Card == SwitchKeys.CardRtx40And50 && NeuralWaits(n)) row.When = SettingRow.Next;
+        bool version = s.Key == Fsr4Fallback.Field, release = s.Key == MfgRelease.Field;
+        var row = (release ? MfgReleaseLine(n,s) : KeyedLine(n,s.Key,s.Label)).Locked(SwitchLock(s,M));
+        if (s.Live && s.Key != SwitchKeys.MiddleSteps && s.Key != RawRays.Grain && OpenedAtStart(n,s.Key == SwitchKeys.Lighter || s.Key == SwitchKeys.MiddleImage ? s.Key : NextLaunch.Neural)) row.When = SettingRow.Next;
         int at = Math.Max(0,Array.IndexOf(s.Words,SwitchKeys.Forced(s) ?? g.SwitchWord(s.Key)));
+        if (s.Key == SwitchKeys.Lighter && at > 0 && NothingToLighten(g,n.Traced)) row.Note(M("menu.sw.dlss_int8.unused"));
+        row.Note(AutoHere(n,s,s.Words[at]));
         if (s.Toggle) return row.Turn(M("off"),M("on"),s.Words[at] == "on",on => { g.SetSwitch(s.Key,on ? "on" : "off"); SaveGraphics(g); },s.Words[0] == "on");
-        var order = Rising(s);
+        var order = release ? MfgReleaseWords(n,Rising(s)) : Rising(s);
         var labels = order.Select(w => SwitchChoice(s,w)).ToArray();
-        bool version = s.Key == Fsr4Fallback.Field;
         if (version) { Fsr4Kept(row,g); Fsr4Models(n,row,s,order); }
-        Action<int> pick = i => { g.SetSwitch(s.Key,order[i]); if (version) Fsr4Chosen(); SaveGraphics(g); };
+        string gone = release ? MfgRelease.GivenUp(current,g) : null;
+        if (gone != null) row.Warns(MfgGivenUpText(gone));
+        if (release) MfgOwnSaid(n,row);
+        Action<int> pick = i => { g.SetSwitch(s.Key,order[i]); if (version) Fsr4Chosen(); if (release) MfgReleaseChosen(); SaveGraphics(g); };
         int now = Array.IndexOf(order,s.Words[at]), rest = Array.IndexOf(order,s.Words[0]);
+        if (release && now < 0) now = rest;
         if (s.Key == "tree_distance") return row.Steps(labels,now,pick,rest);
-        if (s.Key == TrueKeys.Key) return row.Named(labels,now,pick,rest);
+        if (s.Key == TrueKeys.Key || s.Key == SwitchKeys.MiddleSteps || release) return row.Named(labels,now,pick,rest);
         return labels.Length <= 3 ? row.Segments(labels,now,pick,rest) : version || order.All(w => Figure(w) == null) ? row.Named(labels,now,pick,rest) : row.Turns(labels,now,pick,rest);
     }
     static string[] Rising(SwitchKey s) {
@@ -222,9 +273,13 @@ internal sealed partial class Shell {
         switch (key) {
             case TrueKeys.Key: return n.TrueKeys != null;
             case "fsr_version": return n.FsrPicked;
-            case "rr_raw_shadows": case "rr_reflections": case "rr_model": return n.DlssPicked && n.Traced;
+            case SwitchKeys.Lighter: return n.DlssPicked;
+            case SwitchKeys.MiddleSteps: return (string)InForce(n,SwitchKeys.MiddleImage) == "auto";
+            case RawRays.Grain: return n.DlssPicked && (bool)InForce(n,"dlss_rr") && (string)InForce(n,RawRays.Key) == RawRays.Sharp;
+            case MfgRelease.Field: return MfgReleaseFits(n);
+            case "rr_raw_shadows": case "rr_model": return n.DlssPicked && n.Traced;
             case "dolby_vision": case "dolby_vision_hold": case "hdr_refresh": return n.Hdr;
-            case "rt_hold_frames": case "rt_tuning": case "gi_ultra": case "rt_compact_prebuilt": case "rt_experimental": case "rt_probes": case "hair_shadows": case "full_reflections": return n.Traced;
+            case "rt_hold_frames": case "rt_tuning": case "gi_ultra": case "gi_hold": case "rt_compact_prebuilt": case "rt_experimental": case "rt_probes": case "hair_shadows": case "full_reflections": return n.Traced;
             case "fg_motion_repair": return n.Made.RouteOn;
             case "menu_fg_pause": return n.Made.Dlss || n.Made.Fsr || n.Made.Available["xess"];
             default: return true;

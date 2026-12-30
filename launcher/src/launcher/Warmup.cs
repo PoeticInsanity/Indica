@@ -11,22 +11,24 @@ using System.Threading.Tasks;
 
 namespace Coroq {
 internal sealed class ManifestCount { internal int Total, Buildable, Waiting; }
-internal sealed class ScopeCount { internal int Left, Total; internal int? Waiting; }
+internal sealed class ScopeCount { internal int Left, Total; internal int? Waiting, Renewed; internal long RenewedWork; internal int RenewedLongest; }
 
 internal sealed class WarmupProgress {
     internal int Done, Total, Failed;
     internal int Listed;
     internal int? SummaryFailed, Counted;
     internal int? Missing;
-    internal bool Skipped, Finishing;
+    internal bool Skipped, Finishing, MemoryHeld;
     internal int Waiting;
     internal int? ThreadsBusyMost, ThreadsAllowed, ThreadsMemory, ThreadsCap, ThreadsStarted, ThreadsFloor;
     internal bool MemoryBound { get { return ThreadsAllowed.HasValue && ThreadsMemory.HasValue && ThreadsAllowed == ThreadsMemory
         && (ThreadsCap == null || ThreadsCap == 0 || ThreadsMemory < ThreadsCap) && (ThreadsFloor == null || ThreadsMemory > ThreadsFloor); } }
     internal long? FreeMbLeast;
-    internal string ThreadsBound, CardCapReason;
+    internal string ThreadsBound, CardCapReason, DriverFiles;
     internal int? ThreadsCardCap;
     internal long? EtaMs;
+    internal bool Heard;
+    internal string Cause;
     internal WarmupProgress Copy() { return (WarmupProgress)MemberwiseClone(); }
 }
 
@@ -102,14 +104,20 @@ internal sealed class PrecompileReport {
     static readonly Regex BoundTail = new Regex(@"free memory [0-9]{1,9} MB(?:, card cap ([0-9]{1,4}) \(([^)]*)\))?, bound ([a-z_]{1,16})",RegexOptions.Compiled);
     readonly object gate = new object();
     int? listed, failed, missing, noReceipt;
+    string stopCause;
+    bool spoke;
     int noBlobLines, otherLines;
     int? busyMost, allowed, memory, cap, started, floor, busyNow, cardCap;
     string bound, cardReason;
     long? freeLeast;
+    readonly DriverFiles files = new DriverFiles();
     internal void Add(string line) {
         if (String.IsNullOrEmpty(line)) return;
         string plain = Colors.Replace(line,"");
         lock (gate) {
+            stopCause = PrepRestarts.CauseOf(plain) ?? stopCause;
+            spoke |= plain.StartsWith("error[",StringComparison.Ordinal);
+            if (files.Add(plain)) return;
             var m = ListedLine.Match(plain);
             if (m.Success) { listed = Int32.Parse(m.Groups[1].Value,CultureInfo.InvariantCulture); return; }
             m = AtWork.Match(plain);
@@ -159,9 +167,9 @@ internal sealed class PrecompileReport {
     internal void Into(WarmupProgress p) {
         int? counted = Counted;
         lock (gate) {
-            p.Listed = listed ?? 0; p.SummaryFailed = failed; p.Counted = counted; p.Missing = missing;
+            p.Cause = stopCause; p.Heard |= spoke; p.Listed = listed ?? 0; p.SummaryFailed = failed; p.Counted = counted; p.Missing = missing;
             p.ThreadsBusyMost = busyMost; p.ThreadsAllowed = allowed; p.ThreadsMemory = memory; p.ThreadsCap = cap; p.ThreadsStarted = started; p.FreeMbLeast = freeLeast;
-            p.ThreadsFloor = floor; p.ThreadsBound = bound; p.ThreadsCardCap = cardCap; p.CardCapReason = cardReason;
+            p.ThreadsFloor = floor; p.ThreadsBound = bound; p.ThreadsCardCap = cardCap; p.CardCapReason = cardReason; p.DriverFiles = files.Said;
         }
     }
     internal void Threads(WarmupProgress p) {
@@ -302,6 +310,16 @@ internal static class Precompile {
         }
         return null;
     }
+    internal static void ParseRenewed(string output,ScopeCount into) {
+        foreach (string line in (output ?? "").Split((char)10)) {
+            var m = Regex.Match(line,@"\A\s*precompile-renewed ([0-9]{1,9}) ([0-9]{1,12}) ([0-9]{1,9})\s*\z");
+            if (!m.Success) continue;
+            into.Renewed = Int(m.Groups[1].Value);
+            into.RenewedWork = Int64.Parse(m.Groups[2].Value,CultureInfo.InvariantCulture);
+            into.RenewedLongest = Int(m.Groups[3].Value);
+            return;
+        }
+    }
     static int? Counted(string output,Action<ManifestCount> manifest,Action<ScopeCount> scoped) {
         var count = ParseCheck(output);
         if (!count.HasValue) return null;
@@ -310,6 +328,7 @@ internal static class Precompile {
         var level = ParseScope(output);
         if (level == null || scoped == null) return count;
         level.Waiting = ParseWaiting(output);
+        ParseRenewed(output,level);
         scoped(level);
         return count;
     }
@@ -324,17 +343,6 @@ internal static class Precompile {
     }
     internal static bool Ended(WarmupProgress p) { return p != null && !p.Skipped; }
     internal static bool Partial(WarmupProgress p) { return Ended(p) && p.Failed > 0 && p.Failed != p.Waiting; }
-    internal static WarmupProgress Twice(Func<WarmupProgress> run,Func<bool> paused,Action<int> failed,Action retry = null) {
-        for (int attempt = 1; ; attempt++) {
-            try { return run(); }
-            catch (Problem p) {
-                if (p.Message != "warmupFailed" || (paused != null && paused())) throw;
-                if (failed != null) failed(attempt);
-                if (attempt >= 2) return null;
-                if (retry != null) retry();
-            }
-        }
-    }
     internal static WarmupProgress Crashed(WarmupProgress last,int total) {
         var p = last != null ? last.Copy() : new WarmupProgress();
         p.Total = Math.Max(p.Total,total); p.Skipped = false;
@@ -352,13 +360,14 @@ internal static class Precompile {
     }
     internal static WarmupProgress Outcome(int exitCode,string refused,WarmupProgress last) {
         if (exitCode == 2 && !String.IsNullOrEmpty(refused)) throw new Problem("warmupUnsupported",refused);
-        if (WarmSnapshot.Enabled && !last.Skipped && last.Done < last.Total) throw new Problem("warmupFailed");
+        if (WarmSnapshot.Enabled && !last.Skipped && last.Done < last.Total) throw Failed(exitCode,last);
         if (exitCode == 1 && !last.Skipped && last.Waiting > 0) { last.Failed = last.Waiting; return last; }
         if (exitCode != 0 && last.Skipped) return last;
         if (exitCode == 1 && FewFailed(last)) return last;
-        if (exitCode != 0) throw new Problem("warmupFailed");
+        if (exitCode != 0) throw Failed(exitCode,last);
         return last;
     }
+    static Problem Failed(int exitCode,WarmupProgress last) { return new Problem("warmupFailed") { Seen = last, Code = exitCode }; }
     internal static string ProgressFooter(int exitCode,WarmupProgress last) {
         return "exit code " + exitCode + (BenchPrepDetail.Enabled ? ", processed " : ", prepared ")
             + last.Done + " of " + last.Total + ", failed " + last.Failed + (last.Skipped ? ", paused" : "");
@@ -398,7 +407,7 @@ internal static class Precompile {
     }
 
     internal const string WaitingApart = "COROQ_PRECOMPILE_WAITING_APART";
-    static int KeptFailing(GameEntry g) { return Product.Enabled(WaitingApart) ? Math.Max(0,g.waiting - g.prepMissing) : g.waiting; }
+    internal static int KeptFailing(GameEntry g) { return Product.Enabled(WaitingApart) ? Math.Max(0,g.waiting - g.prepMissing) : g.waiting; }
     internal static bool AlreadyPrepared(GameEntry g,int total) {
         return total == 0 || (g.shaders == "ready" && total <= KeptFailing(g)
             && (!WarmRetry.Enabled || !g.WorldSincePrep));
@@ -453,20 +462,25 @@ internal static class Precompile {
     internal static void Forget(int pid) { lock (own) { own.Remove(pid); roots.Remove(pid); } }
     static readonly Dictionary<int,Process> roots = new Dictionary<int,Process>();
     internal static bool ForeignNow(Func<IEnumerable<int>> pids) {
-        if (WarmRetry.Enabled) lock (own) return Foreign(pids());
-        return Foreign(pids());
+        if (WarmRetry.Enabled) lock (own) return StillForeign(pids);
+        return StillForeign(pids);
+    }
+    static bool StillForeign(Func<IEnumerable<int>> pids) {
+        var foreign = ForeignAmong(pids());
+        return foreign.Count > 0 && System.Linq.Enumerable.Any(pids(),foreign.Contains);
     }
 
-    internal static bool Foreign(IEnumerable<int> pids) {
+    internal static bool Foreign(IEnumerable<int> pids) { return ForeignAmong(pids).Count > 0; }
+    static List<int> ForeignAmong(IEnumerable<int> pids) {
         HashSet<int> mine; List<Process> started;
         lock (own) { mine = new HashSet<int>(own); started = System.Linq.Enumerable.ToList(roots.Values); }
         var asked = System.Linq.Enumerable.ToList(pids);
-        if (System.Linq.Enumerable.All(asked,mine.Contains)) return false;
+        if (System.Linq.Enumerable.All(asked,mine.Contains)) return new List<int>();
         foreach (var root in started) {
             try { foreach (int id in ProcessTree.Of(root)) mine.Add(id); }
             catch (Exception e) { if (!(e is InvalidOperationException || e is ObjectDisposedException || e is System.ComponentModel.Win32Exception)) throw; }
         }
-        return System.Linq.Enumerable.Any(asked,p => !mine.Contains(p));
+        return asked.FindAll(p => !mine.Contains(p));
     }
     internal static Action AbortProbe;
     internal static void Abort() {
@@ -536,7 +550,7 @@ internal static class Precompile {
         return ManifestIn(Engine.Folder,console) != null && !HasRecipes(cache,console);
     }
     internal static bool NeedsReading(bool full,bool demo,string cache,string console,GameEntry g) {
-        return !full && !demo && (FirstReading(cache,console) || NothingRead(g));
+        return !full && !demo && (FirstReading(cache,console) || NothingRead(g) || g.For(console).ReadCut);
     }
     internal static Func<string,IProgress<int>,int> ReadProbe;
     internal static Func<string,string,int?> CheckProbe;
@@ -688,6 +702,18 @@ internal static class Precompile {
         string text = (line ?? "").Trim();
         return text == "precompile-quiet 0" || text == "precompile-quiet 1";
     }
+    internal static bool? HeldSaid(string line) {
+        string text = (line ?? "").Trim();
+        return text == "precompile-held 1" ? true : text == "precompile-held 0" ? false : (bool?)null;
+    }
+    static void SayHeld(bool held,WarmupProgress last,int displayed,PrecompileReport tally,IProgress<WarmupProgress> report) {
+        if (last.MemoryHeld == held) return;
+        last.MemoryHeld = held;
+        var value = last.Copy();
+        value.Done = Math.Max(value.Done,displayed);
+        tally.Threads(value);
+        report.Report(value);
+    }
     static void Settle(EngineChild child) {
         bool quiet, fullClock, discreet;
         lock (inputLock) {
@@ -739,15 +765,17 @@ internal static class Precompile {
                 while ((line = child.StandardOutput.ReadLine()) != null) {
                     if (line.StartsWith("precompile-unsupported ",StringComparison.Ordinal)) { refused = line.Substring(23).Trim(); continue; }
                     if (QuietSaid(line)) { Settle(child); continue; }
+                    bool? held = HeldSaid(line);
+                    if (held.HasValue) { lock (last) SayHeld(held.Value,last,displayed,tally,report); continue; }
                     var value = Parse(line);
                     if (value == null) continue;
                     lock (last) {
                         if (last.Total != value.Total) displayed = 0;
-                        last.Done = value.Done; last.Total = value.Total; last.Failed = value.Failed;
+                        last.Done = value.Done; last.Total = value.Total; last.Failed = value.Failed; last.Heard = true;
                         if (live && value.Done < displayed) continue;
                         displayed = value.Done;
                         value.EtaMs = last.EtaMs;
-                        value.Finishing = last.Finishing;
+                        value.Finishing = last.Finishing; value.MemoryHeld = last.MemoryHeld;
                         tally.Threads(value);
                         report.Report(value);
                     }
@@ -786,7 +814,7 @@ internal static class Precompile {
             if (finish != null) finish.Sample(child.Worker,reader.IsCompleted,last);
             child.WaitForExit();
             lock (inputLock) { running = null; runningWorkers = 0; inputClosed = true; }
-            lock (last) log.Save(ProgressFooter(child.ExitCode,last));
+            lock (last) { SayHeld(false,last,displayed,tally,report); log.Save(ProgressFooter(child.ExitCode,last)); }
             WarmupProgress seen;
             lock (last) seen = last.Copy();
             tally.Into(seen);

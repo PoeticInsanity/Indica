@@ -9,6 +9,8 @@ use windows::Win32::Graphics::Direct3D12::*;
 
 use super::Small;
 use super::mip_plan::Step;
+#[cfg(test)]
+use super::order_for_test;
 use crate::diag::card_time;
 use crate::diag::turns::Turns;
 use crate::textures::detile_gpu;
@@ -132,6 +134,12 @@ pub(super) unsafe fn record_upload(list: &ID3D12GraphicsCommandList, op: &Op, in
         Op::GpuUpload { prepared, .. } => unsafe { detile_gpu::copy_targets(list, prepared, into) },
         Op::Upload { buffer, copies, .. } => {
             for &UploadCopy { subresource, z, footprint } in copies {
+                #[cfg(test)]
+                order_for_test::note(order_for_test::Sent::Upload {
+                    into: order_for_test::which(into),
+                    subresource,
+                    size: [footprint.Footprint.Width, footprint.Footprint.Height, footprint.Footprint.RowPitch],
+                });
                 unsafe {
                     let to = D3D12_TEXTURE_COPY_LOCATION {
                         pResource: std::mem::transmute_copy(into),
@@ -158,6 +166,12 @@ pub(super) unsafe fn record_copy(
     subresources: &[(u32, u32)],
 ) {
     for &(source, destination) in subresources {
+        #[cfg(test)]
+        order_for_test::note(order_for_test::Sent::Copy {
+            from: order_for_test::which(from),
+            into: order_for_test::which(into),
+            subresources: (source, destination),
+        });
         unsafe {
             let to = D3D12_TEXTURE_COPY_LOCATION {
                 pResource: std::mem::transmute_copy(into),

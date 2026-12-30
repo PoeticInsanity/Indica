@@ -4,6 +4,7 @@ use windows::Win32::Graphics::Direct3D12::*;
 use windows::core::{Result, s};
 
 use crate::host;
+use crate::host::compute_queue::first_bind;
 use crate::submission::barriers::{
     ACCESS_UNORDERED_ACCESS, GlobalBarrier, SYNC_COMPUTE_SHADING, record_global,
 };
@@ -75,6 +76,7 @@ impl Pass {
                     ..Default::default()
                 })
             }
+            .map(first_bind::born)
         };
         let measure = pipeline(s!("measure"))?;
         let limit = pipeline(s!("limit"))?;
@@ -113,10 +115,10 @@ impl Pass {
             list.SetComputeRootDescriptorTable(2, input.depth);
             list.SetComputeRootDescriptorTable(3, input.diffuse);
             list.SetComputeRootUnorderedAccessView(4, self.grid.GetGPUVirtualAddress());
-            list.SetPipelineState(&self.measure);
+            first_bind::set(list, &self.measure);
             list.Dispatch(w.div_ceil(CELL) + 1, h.div_ceil(CELL) + 1, 1);
             record_global(list, ORDER);
-            list.SetPipelineState(&self.limit);
+            first_bind::set(list, &self.limit);
             list.Dispatch(w.div_ceil(8), h.div_ceil(8), 1);
         }
         record_global(list, ORDER);

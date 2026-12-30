@@ -9,6 +9,10 @@ use super::super::shader::flags;
 use super::{Lower, Why};
 use crate::resource::{Site, Source};
 
+pub const OWN_SWITCHES: &[&str] = &[];
+
+const BEFORE: u8 = 0b1111;
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct IntelProfile(u8);
 
@@ -17,13 +21,17 @@ impl IntelProfile {
     pub const PERM_BYTES: Self = Self(2);
     pub const MEDIAN_BITS: Self = Self(4);
     pub const TEXEL_MAX: Self = Self(8);
+    pub const WIDE_FORMS: Self = Self(16);
+    pub const WIDE_LIGHT: Self = Self(32);
+    pub const LAST_WAITS: Self = Self(64);
+    pub const ANY_WIDTH: Self = Self(128);
 
     pub fn of(forms: &[(Self, bool)]) -> Self {
         Self(forms.iter().filter(|(_, on)| *on).fold(0, |bits, (form, _)| bits | form.0))
     }
 
     fn has(self, form: Self) -> bool {
-        self.0 & form.0 != 0
+        self.0 & form.0 != 0 && (form.0 & BEFORE != 0 || !super::super::was::held())
     }
 
     pub fn key(self) -> u8 {
@@ -44,6 +52,22 @@ impl IntelProfile {
 
     pub fn texel_max(self) -> bool {
         self.has(Self::TEXEL_MAX)
+    }
+
+    pub fn wide_forms(self) -> bool {
+        self.has(Self::WIDE_FORMS)
+    }
+
+    pub fn wide_light(self) -> bool {
+        self.has(Self::WIDE_LIGHT)
+    }
+
+    pub fn last_waits(self) -> bool {
+        self.has(Self::LAST_WAITS)
+    }
+
+    pub fn any_width(self) -> bool {
+        self.has(Self::ANY_WIDTH)
     }
 }
 
@@ -330,6 +354,10 @@ fn marks(l: &mut Lower, src: &Source) -> Result<Option<(V, V)>, Why> {
     Ok(Some((int, signed)))
 }
 
-#[cfg(test)]
-#[path = "intel_tests.rs"]
-mod tests;
+#[test]
+fn a_program_kept_sees_the_forms_the_version_before_knew_and_no_other() {
+    let all = IntelProfile(u8::MAX);
+    let seen = || (0..8).filter(|n| all.has(IntelProfile(1 << n))).collect::<Vec<_>>();
+    assert_eq!(seen(), (0..8).collect::<Vec<_>>());
+    super::super::was::before(|| assert_eq!((seen(), all.key()), (vec![0, 1, 2, 3], u8::MAX)));
+}

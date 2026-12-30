@@ -6,10 +6,13 @@ use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU8, AtomicU64, Ordering::Re
 use std::time::Duration;
 
 use windows::Win32::Graphics::Direct3D12::{
-    D3D12_BACKGROUND_PROCESSING_MODE_ALLOWED, D3D12_BACKGROUND_PROCESSING_MODE_DISABLE_BACKGROUND_WORK,
+    D3D12_BACKGROUND_PROCESSING_MODE, D3D12_BACKGROUND_PROCESSING_MODE_ALLOWED,
+    D3D12_BACKGROUND_PROCESSING_MODE_DISABLE_BACKGROUND_WORK, D3D12_MEASUREMENTS_ACTION,
     D3D12_MEASUREMENTS_ACTION_KEEP_ALL, ID3D12Device6,
 };
-use windows::core::Interface;
+use windows::core::{BOOL, Interface};
+
+use coroq_base::binds::telling_the_driver;
 
 use super::driver_training::{self, Training};
 use super::room::{self, Room};
@@ -17,7 +20,7 @@ use super::room::{self, Room};
 fn on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
-        super::margin_caps_on() && std::env::var("COROQ_DRIVER_BACKGROUND_HOLD").map_or(true, |v| v.trim() != "0")
+        super::margin_caps_on() && hold_asked(std::env::var("COROQ_DRIVER_BACKGROUND_HOLD").ok().as_deref())
     })
 }
 
@@ -25,12 +28,12 @@ fn in_world() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
         driver_training::training() != Training::Kept
-            && in_world_asked(std::env::var("COROQ_DRIVER_BACKGROUND_IN_WORLD").ok().as_deref())
+            && hold_asked(std::env::var("COROQ_DRIVER_BACKGROUND_IN_WORLD").ok().as_deref())
     })
 }
 
-fn in_world_asked(value: Option<&str>) -> bool {
-    value.is_none_or(|v| v.trim() != "0")
+fn hold_asked(value: Option<&str>) -> bool {
+    value.is_some_and(|v| !matches!(v.trim().to_ascii_lowercase().as_str(), "" | "0" | "off" | "false" | "no"))
 }
 
 fn always() -> bool {
@@ -65,7 +68,7 @@ pub(crate) fn state() -> (bool, u64) {
 
 pub(crate) fn availability() -> String {
     if !on() && !always() && !in_world() {
-        return "off (COROQ_DRIVER_BACKGROUND_HOLD=0, COROQ_DRIVER_BACKGROUND_IN_WORLD=0)".to_owned();
+        return "never asked for (COROQ_DRIVER_BACKGROUND_IN_WORLD, COROQ_DRIVER_BACKGROUND_HOLD: off unless 1)".to_owned();
     }
     match AVAILABLE.load(Relaxed) {
         TAKEN => "the device takes it".to_owned(),
@@ -111,6 +114,12 @@ pub(super) fn start() {
     STARTED.call_once(|| {
         let made = std::thread::Builder::new().name("coroq-commit-watch".to_owned()).spawn(|| {
             let mut probed = !on() && !always() && !in_world();
+            if probed {
+                tracing::info!(
+                    "driver background work: left to the driver (COROQ_DRIVER_BACKGROUND_IN_WORLD=1 holds it while the \
+                     world is drawn, COROQ_DRIVER_BACKGROUND_HOLD=1 under the commit margin's threshold)"
+                );
+            }
             let mut tuning = driver_training::Watch::default();
             loop {
                 if !probed {
@@ -144,6 +153,15 @@ pub(super) fn device6() -> Result<ID3D12Device6, bool> {
     host.device.cast::<ID3D12Device6>().map_err(|_| true)
 }
 
+pub(super) fn tell(
+    device: &ID3D12Device6,
+    mode: D3D12_BACKGROUND_PROCESSING_MODE,
+    action: D3D12_MEASUREMENTS_ACTION,
+    more: Option<*mut BOOL>,
+) -> windows::core::Result<()> {
+    telling_the_driver(|| unsafe { device.SetBackgroundProcessingMode(mode, action, None, more) })
+}
+
 fn probe() -> bool {
     let device = match device6() {
         Ok(d) => d,
@@ -158,7 +176,7 @@ fn probe() -> bool {
             return true;
         }
     };
-    let set = |mode| unsafe { device.SetBackgroundProcessingMode(mode, D3D12_MEASUREMENTS_ACTION_KEEP_ALL, None, None) };
+    let set = |mode| tell(&device, mode, D3D12_MEASUREMENTS_ACTION_KEEP_ALL, None);
     if always() {
         match set(D3D12_BACKGROUND_PROCESSING_MODE_DISABLE_BACKGROUND_WORK) {
             Ok(()) => {
@@ -255,7 +273,7 @@ fn evaluate(r: &Room) {
     } else {
         D3D12_BACKGROUND_PROCESSING_MODE_ALLOWED
     };
-    match unsafe { device.SetBackgroundProcessingMode(mode, D3D12_MEASUREMENTS_ACTION_KEEP_ALL, None, None) } {
+    match tell(&device, mode, D3D12_MEASUREMENTS_ACTION_KEEP_ALL, None) {
         Ok(()) => {
             HELD.store(now, Relaxed);
             CHANGES[usize::from(!now)].fetch_add(1, Relaxed);
@@ -287,7 +305,7 @@ fn evaluate(r: &Room) {
 
 #[cfg(test)]
 mod tests {
-    use super::{answer_name, in_world_asked, report_words, wanted, world_held};
+    use super::{answer_name, hold_asked, report_words, wanted, world_held};
     use std::time::Duration;
 
     #[test]
@@ -324,9 +342,12 @@ mod tests {
     }
 
     #[test]
-    fn the_world_hold_is_on_unless_zero() {
-        assert!(in_world_asked(None));
-        assert!(in_world_asked(Some("1")));
-        assert!(!in_world_asked(Some(" 0 ")));
+    fn the_driver_is_left_to_itself_unless_asked() {
+        for left in [None, Some(""), Some(" "), Some(" 0 "), Some("Off"), Some("false"), Some("no")] {
+            assert!(!hold_asked(left), "{left:?}");
+        }
+        for asked in ["1", " on ", "true"] {
+            assert!(hold_asked(Some(asked)), "{asked}");
+        }
     }
 }

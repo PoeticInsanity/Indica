@@ -53,7 +53,7 @@ internal sealed partial class Shell {
             NoWindowsNotice = true;
             var p = new Preferences { onboarded = true, console = "series-s", language = "en",
                 data = Path.Combine(root,"data"), cache = Path.Combine(root,"cache") };
-            p.prepRate = 30;
+            p.prepRate = 300;
             shell = new Shell(home,p,false);
             shell.commitAccepted = true;
             need(p.prepLevel == null && shell.CompleteChosen,"Complete by default");

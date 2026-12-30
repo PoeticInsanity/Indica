@@ -1,5 +1,9 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
+// IndicaFX and CandyBody integration adapted from Candy v1.5.1 source stand
+// be98f993ba31daf14b76654d35b8aee0ebde0852 (archive SHA-256
+// 82321c38155c4743efe7db6423adbe64db52c33305745cf5e59459c7e6652936). Candy credits its
+// Candy-LARP build, larp-more-better v0.8.1 and Beer by Foxhound via larp-more-better.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::LazyLock;
@@ -16,7 +20,7 @@ use super::model::{self, Item, input_rows::InputRow};
 static CONTRACT: LazyLock<Value> =
     LazyLock::new(|| serde_json::from_str(include_str!("../graphics_contract.json")).expect("the settings contract is JSON"));
 
-pub(super) fn contract() -> &'static Value {
+pub(in crate::settings) fn contract() -> &'static Value {
     &CONTRACT
 }
 
@@ -27,6 +31,41 @@ pub(super) fn words(value: &'static Value) -> impl Iterator<Item = &'static str>
 pub(super) const QUICK: usize = 0;
 pub(super) const GRAPHICS: usize = 1;
 pub(super) const DISPLAY: usize = 2;
+/// Displayed Achievements page index when the gate is on (inserted before System).
+pub(super) const ACHIEVEMENTS: usize = 8;
+
+pub(super) fn page_count(ach: bool) -> usize {
+    table().pages.len() + usize::from(ach)
+}
+
+/// Maps a displayed page index (with Achievements inserted before the last page
+/// when the gate is on) to one of the static table pages.
+fn table_page(ach: bool, page: usize) -> Option<usize> {
+    let pages = &table().pages;
+    if !ach {
+        return (page < pages.len()).then_some(page);
+    }
+    let split = pages.len().saturating_sub(1);
+    if page < split {
+        (page < pages.len()).then_some(page)
+    } else if page == split {
+        None
+    } else {
+        let at = page - 1;
+        (at < pages.len()).then_some(at)
+    }
+}
+
+pub(super) fn display_page(ach: bool, table_page: usize) -> usize {
+    if ach && table_page >= table().pages.len().saturating_sub(1) { table_page + 1 } else { table_page }
+}
+
+pub(super) fn page_label(ach: bool, page: usize) -> &'static str {
+    if ach && page == ACHIEVEMENTS {
+        return "menu.tab.achievements";
+    }
+    table_page(ach, page).and_then(|at| table().pages.get(at).copied()).unwrap_or("")
+}
 
 pub(super) struct Group {
     pub name: &'static str,
@@ -50,11 +89,27 @@ pub(super) struct Together {
     pub levels: Vec<Level>,
 }
 
+pub(super) struct Apart {
+    pub with: &'static str,
+    pub at: Vec<&'static Value>,
+    pub only: Option<&'static Value>,
+    pub but_with: Option<&'static str>,
+    pub why: &'static str,
+}
+
+pub(super) struct Absent {
+    pub card: Option<&'static str>,
+    pub why: &'static str,
+}
+
 pub(super) struct Table {
     pub pages: Vec<&'static str>,
     pub groups: Vec<Group>,
     pub together: Vec<Together>,
     pub needs: BTreeMap<&'static str, Vec<(&'static str, &'static Value)>>,
+    pub apart: BTreeMap<&'static str, Vec<Apart>>,
+    pub absent: BTreeMap<&'static str, Absent>,
+    pub kept_back: BTreeSet<&'static str>,
     others: Vec<usize>,
 }
 
@@ -89,12 +144,72 @@ fn read(contract: &'static Value) -> Table {
             });
         }
     }
+    let page = pages.len() - 1;
+    pages.splice(page..page, ["menu.tab.candyfx", "menu.tab.candybody"]);
+    groups.iter_mut().filter(|group| group.page == page).for_each(|group| group.page += 2);
+    groups.extend(candyfx(page));
+    groups.extend(candybody(page + 1));
     let together = menu["together"].as_object().into_iter().flatten().map(|(name, levels)| together(name, levels)).collect();
     let named: BTreeSet<&str> = groups.iter().flat_map(|g| g.rows.iter().copied()).chain(words(&menu["unread"])).collect();
     let others = (0..PLAYER_OPTIONS.len()).filter(|&i| !named.contains(PLAYER_OPTIONS[i].key)).collect();
     let needed = |needs: &'static Value| needs.as_object().into_iter().flatten().map(|(key, value)| (key.as_str(), value)).collect();
     let needs = menu["needs"].as_object().into_iter().flatten().map(|(row, needs)| (row.as_str(), needed(needs))).collect();
-    Table { pages, groups, together, needs, others }
+    let apart = menu["apart"].as_object().into_iter().flatten();
+    let apart = apart.map(|(row, rules)| (row.as_str(), rules.as_array().into_iter().flatten().map(rule).collect())).collect();
+    let absent = menu["absent"].as_object().into_iter().flatten();
+    let absent = absent.map(|(row, said)| (row.as_str(), Absent { card: said["card"].as_str(), why: said["why"].as_str().unwrap_or_default() })).collect();
+    let shown = |variable: &Value| variable.as_str().and_then(|name| std::env::var(name).ok()).is_some_and(|v| v.trim() == "1");
+    let kept_back = menu["kept_back"].as_object().into_iter().flatten();
+    let kept_back = kept_back.filter(|(_, variable)| !shown(variable)).map(|(row, _)| row.as_str()).collect();
+    Table { pages, groups, together, needs, apart, absent, kept_back, others }
+}
+
+fn rule(rule: &'static Value) -> Apart {
+    let word = |key: &str| rule[key].as_str().unwrap_or_default();
+    let at = rule["at"].as_array().map_or_else(|| vec![&rule["at"]], |values| values.iter().collect());
+    Apart { with: word("with"), at, only: rule.get("while"), but_with: rule["but_with"].as_str(), why: word("why") }
+}
+
+/// A group of the Candy pages. They are in code, not in the contract: that file is the launcher's too.
+fn own_group(page: usize, name: &'static str, label: Option<&'static str>, fold: bool, rows: Vec<&'static str>) -> Group {
+    Group { name, page, label, fold, within: None, support: false, rows, launcher: Vec::new(), shortcuts: Vec::new() }
+}
+
+/// IndicaFX's page. The details, which it is mostly for, stay open.
+fn candyfx(page: usize) -> impl Iterator<Item = Group> {
+    use crate::candyfx::{Part, ROWS};
+    [
+        ("fx", Some("candyfx.heading"), Part::Main),
+        ("fx_detail", Some("candyfx.part.detail"), Part::Detail),
+        ("fx_light", Some("candyfx.part.light"), Part::Light),
+        ("fx_colour", Some("candyfx.part.colour"), Part::Colour),
+        ("fx_calm", Some("candyfx.part.calm"), Part::Calm),
+        ("fx_glass", Some("candyfx.part.glass"), Part::Glass),
+        ("fx_road", Some("candyfx.part.road"), Part::Road),
+    ]
+    .into_iter()
+    .map(move |(name, label, part)| {
+        let rows = ROWS.iter().filter(|row| row.part == part).map(|row| row.id).collect();
+        own_group(page, name, label, !matches!(part, Part::Main | Part::Detail), rows)
+    })
+}
+
+/// CandyBody's page, before the last one.
+fn candybody(page: usize) -> impl Iterator<Item = Group> {
+    use crate::body_shape::{BODY, Region};
+    let group = move |name, label: Option<&'static str>, rows| own_group(page, name, label, label.is_some(), rows);
+    let regions = [
+        ("body_chest", "candybody.part.chest", Region::Chest),
+        ("body_hips", "candybody.part.hips", Region::Hips),
+        ("body_legs", "candybody.part.legs", Region::Legs),
+        ("body_waist", "candybody.part.waist", Region::Waist),
+        ("body_back", "candybody.part.back", Region::Back),
+        ("body_arms", "candybody.part.arms", Region::Arms),
+        ("body_neck", "candybody.part.neck", Region::Neck),
+    ];
+    let parts = move |region| BODY.iter().filter(|p| p.region == region).map(|p| p.key).collect();
+    std::iter::once(group("body", None, vec!["candybody.who", "candybody.reset"]))
+        .chain(regions.into_iter().map(move |(name, label, region)| group(name, Some(label), parts(region))))
 }
 
 fn together(name: &'static str, levels: &'static Value) -> Together {
@@ -128,6 +243,8 @@ pub(super) fn items_of(s: &State, id: &str, out: &mut Vec<Item>) {
         "display.aspect" => Item::Aspect,
         "display.tearing" => Item::Tearing,
         "display.hdr" => Item::Hdr,
+        "display.color_filter" => Item::ColorFilter,
+        "display.hdr_look" => Item::HdrLook,
         "display.hdr_peak" => Item::HdrPeak,
         "display.hdr_paper_white" => Item::HdrPaper,
         "display.hdr_black" => Item::HdrBlack,
@@ -204,8 +321,18 @@ pub(super) fn items_of(s: &State, id: &str, out: &mut Vec<Item>) {
         "sticks.right_sensitivity" => Item::Input(InputRow::RightStick),
         "sticks.right_curve" => Item::Input(InputRow::RightCurve),
         "dualsense.trigger_intensity" => Item::PadIntensity,
+        "dualsense.trigger_vibration" => Item::Input(InputRow::TriggerVibration),
         "dualsense.haptics" => Item::PadHaptics,
         "dualsense.touchpad" => Item::Input(InputRow::Touchpad),
+        "dualsense.speed_limiter" => Item::Input(InputRow::SpeedLimiter),
+        "dualsense.touch_map" => Item::Input(InputRow::TouchMap),
+        "dualsense.light_rest" => Item::Input(InputRow::LightRest),
+        "dualsense.light_brightness" => Item::Input(InputRow::LightBrightness),
+        "dualsense.wanted_stars" => Item::Input(InputRow::WantedStars),
+        "dualsense.speaker" => Item::Input(InputRow::Speaker),
+        "dualsense.speaker_volume" => Item::Input(InputRow::SpeakerVolume),
+        "dualsense.speaker_phone" => Item::Input(InputRow::SpeakerPhone),
+        "dualsense.speaker_radio" => Item::Input(InputRow::SpeakerRadio),
         "dualsense.vibration_intensity" => Item::PadVibration,
         "dualsense.adaptive_triggers" => Item::PadTriggers,
         "dualsense.light_bar" => Item::PadLight,
@@ -228,6 +355,7 @@ pub(super) fn items_of(s: &State, id: &str, out: &mut Vec<Item>) {
         "overlay.view" => Item::View,
         "overlay.corner" => Item::Corner,
         "overlay.large_figure" => Item::LargeFigure,
+        "overlay.flow_shown" => Item::FlowShown,
         "overlay.cycle_key" => Item::CycleKey,
         "overlay.key" => Item::Hotkey,
         "overlay.alerts" => Item::Alerts,
@@ -236,6 +364,7 @@ pub(super) fn items_of(s: &State, id: &str, out: &mut Vec<Item>) {
         "overlay.scale" => Item::PanelScale,
         "overlay.simple_background" => Item::SimpleBackground,
         "overlay.simple_top_center" => Item::SimpleTopCenter,
+        "overlay.simple_fps" => Item::SimpleFps,
         "overlay.simple_close" => Item::SimpleClose,
         "overlay.prep_overlay" => Item::PrepOverlay,
         "overlay.sections" => {
@@ -250,6 +379,8 @@ pub(super) fn items_of(s: &State, id: &str, out: &mut Vec<Item>) {
         "console_request" => Item::Console,
         "dlc.enabled" => Item::Dlc,
         "restart" => Item::Restart,
+        "candybody.who" => Item::BodyWho,
+        "candybody.reset" => Item::BodyReset,
         "process_priority" => Item::Priority,
         "cpu_placement" => Item::Cores,
         "efficient_cores" => Item::Ecores,
@@ -264,8 +395,10 @@ pub(super) fn items_of(s: &State, id: &str, out: &mut Vec<Item>) {
             let group = || table().together.iter().position(|t| t.name == id).map(|at| Item::Together(at as u8));
             let addon = || id.strip_prefix("dlc.").and_then(addons::by_name).map(|at| Item::DlcAddon(at as u8));
             let about = || id.strip_prefix("about.").and_then(|word| model::ABOUT.iter().position(|w| *w == word)).map(|at| Item::About(at as u8));
+            let body = || crate::body_shape::BODY.iter().position(|p| p.key == id).map(|at| Item::Body(at as u8));
+            let look = || crate::candyfx::ROWS.iter().position(|row| row.id == id).map(|at| Item::Fx(at as u8));
             let switch = || switches::of(id).map(|at| Item::Switch(at as u8));
-            out.extend(option(id).map(Item::Setting).or_else(switch).or_else(effect).or_else(group).or_else(addon).or_else(about));
+            out.extend(option(id).map(Item::Setting).or_else(switch).or_else(effect).or_else(group).or_else(addon).or_else(about).or_else(body).or_else(look));
             return;
         }
     };
@@ -283,7 +416,7 @@ pub(super) struct Slot {
 
 impl Slot {
     pub(super) fn takes_focus(&self) -> bool {
-        !matches!(self.kind, Kind::Heading { .. })
+        !matches!(self.kind, Kind::Heading { .. } | Kind::Banner)
     }
 
     pub(super) fn bottom(&self) -> f32 {
@@ -308,7 +441,7 @@ impl Laid {
         self.slots.iter().position(|slot| slot.item == item)
     }
 
-    fn push(&mut self, item: Item, kind: Kind, depth: u8, fold: Option<usize>) {
+    pub(super) fn push(&mut self, item: Item, kind: Kind, depth: u8, fold: Option<usize>) {
         let first = self.slots.is_empty();
         let kind = if let Kind::Heading { .. } = kind { Kind::Heading { first } } else { kind };
         let gap = match (self.slots.last().map(|slot| slot.kind), kind) {
@@ -346,7 +479,11 @@ pub(super) fn inside(s: &State, fold: usize) -> Vec<Item> {
 }
 
 pub(super) fn page(s: &State, page: usize) -> Laid {
+    if s.menu.ach_gate && page == ACHIEVEMENTS {
+        return super::achievements::laid(s);
+    }
     let mut laid = Laid::default();
+    let Some(page) = table_page(s.menu.ach_gate, page) else { return laid };
     for (at, group) in groups_of(page).filter(|(_, group)| group.within.is_none()) {
         place(s, &mut laid, at, group, 0);
     }
@@ -423,7 +560,7 @@ pub(super) fn home(s: &State, item: Item) -> Option<Home> {
         }
         next = groups[at].within;
     }
-    Some(Home { page: groups[at].page, folds })
+    Some(Home { page: display_page(s.menu.ach_gate, groups[at].page), folds })
 }
 
 pub(super) fn path(s: &State, item: Item) -> String {

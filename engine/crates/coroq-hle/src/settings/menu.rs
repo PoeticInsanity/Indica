@@ -1,6 +1,11 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
+// IndicaFX and CandyBody integration adapted from Candy v1.5.1 source stand
+// be98f993ba31daf14b76654d35b8aee0ebde0852 (archive SHA-256
+// 82321c38155c4743efe7db6423adbe64db52c33305745cf5e59459c7e6652936). Candy credits its
+// Candy-LARP build, larp-more-better v0.8.1 and Beer by Foxhound via larp-more-better.
 
+mod achievements;
 #[cfg(test)]
 mod cards;
 mod changes;
@@ -12,6 +17,8 @@ mod nav;
 mod pick;
 mod placement;
 mod presets;
+#[cfg(test)]
+mod restart_tests;
 mod search;
 mod second_press;
 mod since;
@@ -30,17 +37,20 @@ mod view;
 
 use super::{
     Pick, QUEUED, State,
+    achievements_view::{self, Handle as AchievementsHandle},
     bindings::{self, Capture, Outcome, Reserved},
-    editor, padmap, profile,
+    editor, lang, notice, padmap, profile,
     quality_change::{self, Stage},
-    state,
+    state, switches,
 };
 use coroq_game::settings::TakesEffect;
 use coroq_gpu::overlay::{
     self,
-    menu::{Hit, Sheet, Spot},
+    menu::{Hit, Sheet, Spot, Timing},
 };
+use coroq_gpu::presentation::upscale::nr;
 use model::{Item, tell, tr};
+pub(super) use placement::contract;
 use std::time::{Duration, Instant};
 
 pub const UP: u32 = 1;
@@ -110,6 +120,56 @@ fn panel_key(key: PanelKey) {
     }
 }
 
+pub(crate) fn dlss5_key() {
+    if overlay::bench_runs() {
+        return;
+    }
+    if let Some(said) = state().as_mut().and_then(|s| turn_dlss5(s, nr::standing)) {
+        tracing::info!("settings: the key of DLSS 5: {said}");
+        notice::answer("dlss5", &said);
+    }
+}
+
+fn turn_dlss5(s: &mut State, standing: fn() -> nr::Standing) -> Option<String> {
+    use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
+    static MODE: AtomicUsize = AtomicUsize::new(1);
+    let item = Item::Switch(switches::of("dlss_nr")? as u8);
+    let choices = model::choices(s, item)?;
+    let to = match choices.now {
+        Some(on) if on != 0 => {
+            MODE.store(on, Relaxed);
+            0
+        }
+        _ => MODE.load(Relaxed),
+    };
+    let locked = model::locks::dlss5_key().or_else(|| model::reason(s, item));
+    let locked = locked.or_else(|| model::choice_reason(s, item, to));
+    if locked.is_some() {
+        return locked;
+    }
+    let change = pick::of(s, item, model::choices::stored(item, to))?;
+    if !pick::give(s, change) {
+        return s.menu.note.take();
+    }
+    s.menu.undo = None;
+    let now = tell("fg.why.generator", &[&model::label(s, item), &choices.names[to]]);
+    let mut more = Vec::new();
+    if model::timing(s, item) == Timing::Launch {
+        more.push(tr("menu.when.launch"));
+    }
+    if to != 0 {
+        more.extend(model::neural_kept_off(standing()));
+    }
+    if more.is_empty() {
+        return Some(now);
+    }
+    let lang = lang::current();
+    let stop = lang.stop();
+    let said: Vec<String> =
+        std::iter::once(now).chain(more).map(|said| if said.ends_with(stop) { said } else { said + stop }).collect();
+    Some(lang.sentences(&said))
+}
+
 static TYPING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 pub(crate) fn search_typing() -> bool {
@@ -146,6 +206,8 @@ pub(super) struct Menu {
     at: usize,
     scroll: f32,
     folds: u64,
+    body_who: usize,
+    body_reset: Option<(usize, std::time::Instant)>,
     slot: usize,
     pub(super) launch: Option<editor::Launch>,
     held: u32,
@@ -178,6 +240,9 @@ pub(super) struct Menu {
     shelf: presets::Shelf,
     undo: Option<presets::Undo>,
     since: since::Watch,
+    ach_gate: bool,
+    ach_filter: u8,
+    ach: AchievementsHandle,
 }
 
 fn switched(name: &str) -> Option<bool> {
@@ -195,7 +260,12 @@ impl Menu {
         tracing::info!(explicit, "settings menu: changes that pause the picture {when}");
         let by_quit = switched("COROQ_RESTART_BY_QUIT") == Some(true);
         tracing::info!(by_quit, "settings menu: a restart button over the quit button");
-        Menu { explicit, by_quit, ..Menu::closed() }
+        let ach_gate = achievements_view::gate_on();
+        let ach = AchievementsHandle::production(ach_gate);
+        if ach_gate {
+            tracing::info!("settings menu: Achievements tab enabled by COROQ_ACHIEVEMENTS");
+        }
+        Menu { explicit, by_quit, ach_gate, ach, ..Menu::closed() }
     }
 
     fn closed() -> Menu {
@@ -213,6 +283,8 @@ impl Menu {
             at: 0,
             scroll: 0.,
             folds: 0,
+            body_who: 0,
+            body_reset: None,
             slot: 0,
             launch: None,
             held: 0,
@@ -245,8 +317,16 @@ impl Menu {
             shelf: presets::Shelf::default(),
             undo: None,
             since: since::Watch::default(),
+            ach_gate: false,
+            ach_filter: 0,
+            ach: AchievementsHandle::loading(),
         }
     }
+}
+
+fn sync_achievements(s: &State) {
+    let visible = s.menu.open && s.menu.ach_gate && s.menu.page == placement::ACHIEVEMENTS;
+    s.menu.ach.set_visible(visible);
 }
 
 fn open(s: &mut State, pointer: Option<(f32, f32)>) {
@@ -259,6 +339,7 @@ fn open(s: &mut State, pointer: Option<(f32, f32)>) {
     }
     nav::settle(s);
     pick::kept_apart(s, editor::refused_file().or_else(profile::refused_file));
+    sync_achievements(s);
     tracing::info!("settings menu: opened");
 }
 
@@ -286,11 +367,13 @@ fn close(s: &mut State) {
     m.since.forget();
     m.question = None;
     m.rail = Spot::Tab;
+    m.ach_filter = 0;
     if m.search.take().is_some() {
         m.focus = None;
         m.scroll = 0.;
     }
     TYPING.store(false, std::sync::atomic::Ordering::Relaxed);
+    sync_achievements(s);
     overlay::hide();
 }
 
@@ -375,6 +458,7 @@ fn show(s: &mut State) {
     }
     let typing = s.menu.search.as_ref().is_some_and(|search| !search.pad);
     TYPING.store(typing, std::sync::atomic::Ordering::Relaxed);
+    sync_achievements(s);
     let sheet = view::sheet(s);
     if s.menu.last.as_ref() != Some(&sheet) {
         s.menu.last = Some(sheet.clone());
@@ -405,6 +489,10 @@ pub(super) fn apply(s: &mut State, i: usize, to: Pick) {
             }
         }
     }
+}
+
+pub(super) fn extra_image() -> overlay::ExtraImage {
+    state().as_ref().map_or(overlay::ExtraImage::Off, model::extra_image)
 }
 
 pub(super) fn update_launch(s: &mut State, next: editor::Launch) {
@@ -539,6 +627,40 @@ fn pad_capture(s: &mut State, pressed: u32) {
 fn refused(file: &std::path::Path, e: &std::io::Error) -> String {
     tracing::warn!("settings: {} not written: {e}", file.display());
     tell("menu.file_refused", &[&file.display().to_string()])
+}
+
+/// F11: DLSS 5 off, or on with the look last chosen.
+pub(super) fn neural_switched(s: &mut State) {
+    let row = Item::Switch(switches::of("dlss_nr").expect("dlss_nr is a switch") as u8);
+    if let Some(why) = model::reason(s, row) {
+        tracing::warn!("DLSS 5: not switched by F11: {why}");
+        return;
+    }
+    s.menu.undo = None;
+    let mut on = false;
+    let done = pick::edit(s, |_, fields| {
+        on = switch_neural(fields);
+        Ok(())
+    });
+    if done {
+        tracing::info!(on, "DLSS 5: switched by F11");
+    } else {
+        tracing::warn!(on, "DLSS 5: not switched by F11, the settings were not written");
+    }
+    if s.menu.open {
+        show(s);
+    }
+}
+
+fn switch_neural(fields: &mut serde_json::Map<String, serde_json::Value>) -> bool {
+    let at = switches::of("dlss_nr").expect("dlss_nr is a switch");
+    let on = switches::picks_of(fields)[at] == 0;
+    if on {
+        fields.insert("dlss_nr".into(), "on".into());
+    } else {
+        fields.remove("dlss_nr");
+    }
+    on
 }
 
 pub(super) fn mode_not_kept(s: Option<&mut State>, e: &std::io::Error) {
@@ -788,6 +910,50 @@ pub fn show_truekeys(state: &str) -> bool {
 }
 
 #[cfg(feature = "overlay-shot")]
+pub fn show_extra_image(stopped: &str) -> bool {
+    use coroq_gpu::presentation::middle_image::{self, GivesWay, Stopped};
+    let by = match stopped {
+        "start" => {
+            model::card::EXTRA_IMAGE_WAITS.set(Some(true));
+            return true;
+        }
+        "next" => Stopped::NextStart,
+        "held_at_start" => Stopped::HeldAtStart(GivesWay::FrameWarp),
+        "lost" => Stopped::CardLost,
+        "screen" => Stopped::OtherCardsScreen,
+        "queue" => Stopped::QueueLimited,
+        "rays" => Stopped::RaysNotTried,
+        "rays_memory" => Stopped::RaysNeedMemory,
+        "shared" => Stopped::SurfacesShared,
+        "settings" => Stopped::SettingsFillTheCard,
+        "card" => Stopped::CardShort,
+        "steps" => Stopped::TooFewSteps,
+        "fed" => Stopped::ScreenFed,
+        "limit" => Stopped::LimitFed,
+        "limit_low" => Stopped::LimitTooLow,
+        "limit_low_alone" => Stopped::LimitTooLowAlone,
+        "none" => Stopped::NoneDrawn,
+        "windows" => Stopped::NotTakenByWindows,
+        "not_taken" => Stopped::NotTakenByTheCard,
+        "card_late" => Stopped::CardLate,
+        "room" => Stopped::NoRoom,
+        "generation_held" => Stopped::GenerationHeld,
+        "generation" => Stopped::BesideGeneration,
+        "settings_open" => Stopped::WhileInTheSettings,
+        "neural" => Stopped::BesideNeural,
+        "later" => Stopped::Later,
+        "vsync" => Stopped::ScreenTooSlow(58),
+        "unseen" => Stopped::Unseen,
+        "virtual_screen" => Stopped::VirtualScreen,
+        "menu" => Stopped::NoWorld,
+        "upscaler_once" => Stopped::UpscaledOnce,
+        _ => return false,
+    };
+    middle_image::stopped_by(Some(by));
+    true
+}
+
+#[cfg(feature = "overlay-shot")]
 pub fn type_text(text: &str) {
     for key in text.bytes().map(|letter| letter.to_ascii_uppercase()) {
         poll(0, true, &[key], None, 0, 0);
@@ -808,7 +974,7 @@ pub fn cut_texts(size: [u32; 2]) -> Vec<String> {
             }
         }
     };
-    for page in 0..placement::table().pages.len() {
+    for page in 0..placement::page_count(s.menu.ach_gate) {
         nav::turn_to(s, page);
         nav::expand_all(s);
         presets::look(s, Instant::now());

@@ -21,8 +21,9 @@ internal static partial class OutputShapes {
         return h >= 720 && h <= Lines && w >= 1280 && w <= WidthMost && w % 8 == 0 && w * 9 >= h * 16 && w * 9 <= h * 32;
     }
 
-    internal static bool Offered(int w,int h,int[] stage) {
-        return Supported(w,h) || Taller(stage) && h >= TallLinesLeast && h <= Lines && w >= 1280 && w % 8 == 0 && SameShape(w,h,16,10);
+    internal static bool Offered(int w,int h,int[] stage,string shape = null) {
+        if (Taller(stage) && h >= TallLinesLeast && h <= Lines && w >= 1280 && w % 8 == 0 && SameShape(w,h,16,10)) return true;
+        return Supported(w,h) && (shape != "16:10" || stage == null);
     }
 
     static int[] Inside(int[] full,int w,int h) {
@@ -43,13 +44,16 @@ internal static partial class OutputShapes {
     internal static OutputPlan Plan(GraphicsSettings g,string console,int mw,int mh,bool enabled) {
         string shape = ShapeOf(g);
         var full = ShapeOutput(shape,mw,mh);
-        int? lines = LinesOf(g), width = g.DisplayNumber("width"), height = g.DisplayNumber("height"), unchosen = UnchosenLines(full,mw,mh,g.Resolution);
-        bool pair = width.HasValue && height.HasValue;
+        int? lines = LinesOf(g), width = g.DisplayNumber("width"), height = g.DisplayNumber("height");
+        bool pair = width.HasValue && height.HasValue, window = GraphicsSettings.DisplayModeShown(g.DisplayValue("mode") as string) == "windowed";
+        var chosen = enabled && pair && shape == "16:10" && Supported(width.Value,height.Value) ? new[]{width.Value,height.Value} : null;
+        var room = chosen != null && window ? chosen : new[]{mw,mh};
+        int? unchosen = UnchosenLines(full,room[0],room[1],chosen ?? Parse(g.Resolution));
         bool native = !pair && !lines.HasValue && GraphicsSettings.Known(g.DisplayValue("shape"),Shapes) != null && full != null
             && mw > 0 && mh > 0 && SameShape(full[0],full[1],mw,mh) && !(unchosen.HasValue && mh > unchosen.Value);
         int w = pair ? width.Value : mw, h = pair ? height.Value : mh;
         var stage = ShapeOutput(shape,w,h);
-        if (enabled && (pair || native) && Offered(w,h,stage)) {
+        if (enabled && (pair || native) && Offered(w,h,stage,shape)) {
             if (stage == null || WideLinesWanted())
                 return new OutputPlan { Size = new[]{w,h}, Scene = Inside(stage,w,h), Stage = stage, Selected = true };
         }

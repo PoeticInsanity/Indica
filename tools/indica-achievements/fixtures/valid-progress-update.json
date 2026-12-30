@@ -1,0 +1,18 @@
+{
+  "action": "progressUpdate",
+  "titleId": 2035456122,
+  "serviceConfigId": "synthetic-scid",
+  "request_url": "https://synthetic.invalid/RAW_URL_SENTINEL",
+  "authorization": "SYNTHETIC_HEADER_SENTINEL",
+  "request_headers": ["SYNTHETIC_HEADER_LIST_SENTINEL"],
+  "raw_body_note": "SYNTHETIC_PAYLOAD_SENTINEL",
+  "reported_at_utc": "1999-01-01T00:00:00Z",
+  "sequence": 9999,
+  "achievements": [
+    { "id": "101", "percentComplete": 25, "note": "SYNTHETIC_ENTRY_SENTINEL" },
+    { "id": 202, "percentComplete": 42.9 },
+    { "id": "303", "percentComplete": 150 },
+    { "id": 404, "percentComplete": -4 },
+    { "id": "505", "percentComplete": 100 }
+  ]
+}

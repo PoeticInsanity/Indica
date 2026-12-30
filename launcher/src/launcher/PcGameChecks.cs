@@ -11,7 +11,7 @@ internal static class PcGameChecks {
     static void Need(bool ok,string what) { if (!ok) throw new InvalidOperationException("readyChecks: " + what); }
 
     static ReadyFacts Well(Locale l) {
-        var f = ReadyFacts.Sample(Hardware.Sample(),l,n => (n >> 30) + " GB",@"D:\cache",@"C:\Coroq\native\coroq-engine.exe");
+        var f = ReadyFacts.Sample(Hardware.Sample(),l,n => (n >> 30) + " GB",@"C:\cache",@"C:\Coroq\native\coroq-engine.exe");
         f.Today = new DateTime(2026,12,22);
         f.Commit = CommitAdvice.Check(64 * G,96 * G,80 * G,new[]{@"C:\pagefile.sys 32768 32768"},l);
         f.Antivirus = DefenderState.Active; f.Excluded = true;
@@ -44,8 +44,12 @@ internal static class PcGameChecks {
         row("little space for the cache","disk",CheckState.Warn,CheckFix.OpenCache,f => f.CacheFree = 5 * G);
         row("an old Windows","windows",CheckState.Fail,CheckFix.WindowsUpdate,f => f.Pc.Build = "19041");
         row("Windows saving power","power",CheckState.Warn,CheckFix.PowerSettings,f => f.Facts.PowerMode = PowerMode.BestEfficiency);
+        row("Game Mode off","gameMode",CheckState.Warn,CheckFix.GameMode,f => f.Facts.GameMode = false);
         row("on battery","power",CheckState.Warn,CheckFix.None,f => { f.Facts.PowerMode = PowerMode.EnergySaver; f.Facts.OnBattery = true; });
         row("game files missing","gameFiles",CheckState.Fail,CheckFix.OpenGame,f => f.Files.Missing.Add("MicrosoftGame.Config"));
+        row("the main data file missing","gameFiles",CheckState.Fail,CheckFix.OpenGame,f => f.Files.TtpfLength = null);
+        row("the main data file of another version","gameBuild",CheckState.Warn,CheckFix.None,f => f.Files.TtpfLength = G);
+        Need(One(With(l,f => f.Files.TtpfLength = G),"gameFiles").State == CheckState.Ok,"another version: its files are there");
         Action<ReadyFacts> small = f => f.Commit = CommitAdvice.Check(16 * G,20 * G,12 * G,new[]{@"C:\pagefile.sys 4096 4096"},l);
         row("little memory, a fixed file","commit",CheckState.Warn,CheckFix.PageFile,f => { small(f); f.PageFileFixed = true; });
         row("little memory, nothing to give back","commit",CheckState.Warn,CheckFix.None,small);
@@ -81,6 +85,51 @@ internal static class PcGameChecks {
         }
         Console.WriteLine("readyChecks: one builder for this PC and the game, a fix only where one exists, the failing ones first, one figure for the memory");
     }
+
+    static EngineOs Told(int build,bool? inPlace) {
+        var checks = new Dictionary<string,object> { {"d3d12_device",true}, {"shader_model_6_6",true}, {"mesh_shaders",true}, {"resource_binding_tier_3",true},
+            {"enhanced_barriers",true}, {"gpu_upload_heap",build >= 26080} };
+        if (inPlace.HasValue) checks["graphics_heap_in_place"] = inPlace.Value;
+        var missing = new System.Collections.ArrayList();
+        if (build < 26080) missing.Add(new Dictionary<string,object> { {"id","gpu_upload_heap"}, {"since_build",26080} });
+        return EngineOs.From(new Dictionary<string,object> { {"os",new Dictionary<string,object> { {"build",build}, {"windows11",build >= 22000}, {"supported",true},
+            {"unsupported",false}, {"checks",checks}, {"missing",missing} }} });
+    }
+    internal static void Windows10() {
+        foreach (string code in Locale.Codes) {
+            var l = new Locale(code,code);
+            Func<int,Action<ReadyFacts>,List<HardwareCheck>> on = (build,change) => With(l,f => {
+                f.Pc.Build = build.ToString(); f.Pc.Release = "22H2"; f.Os = Told(build,null);
+                if (change != null) change(f);
+            });
+            Func<List<HardwareCheck>,HardwareCheck> later = rows => rows.SingleOrDefault(c => c.Key == "windows11");
+            foreach (int build in new[]{ 19044,19045,22000,22620,22621,26079,26080,26100 }) {
+                string at = code + ", build " + build + ": ";
+                var rows = on(build,null);
+                var windows = One(rows,"windows");
+                Need(windows.State == CheckState.Ok && windows.Advice == null && windows.Fix == CheckFix.None,at + "Windows, " + windows.State + ", " + windows.Fix + ", " + windows.Advice);
+                Need(Requirements.Verdict(rows) == CheckState.Ok && Shell.Asking(rows).Count == 0,at + "nothing to look at: " + String.Join(", ",Shell.Asking(rows).Select(c => c.Key)));
+                var said = later(rows);
+                Need((said != null) == (build < 22000),at + "the line of Windows 11");
+                if (said == null) continue;
+                Need(said.State == CheckState.Ok && said.Advice == null && said.Fix == CheckFix.None && said.Value == l.T("windows11Later"),at + "an information: " + said.State + ", " + said.Value);
+                Need(rows.IndexOf(said) == rows.IndexOf(windows) + 1,at + "under Windows");
+                Need(!ReadyChecks.Shortlist(rows).Contains(said),at + "not among the game's rows");
+            }
+            var old = One(on(19043,null),"windows");
+            Need(old.State == CheckState.Fail && old.Fix == CheckFix.WindowsUpdate && old.Advice == l.T("adviceWindowsOld"),code + ": below 19044");
+            Need(later(on(19045,f => f.Os = Told(19045,true))) == null,code + ": the driver's way serves");
+            Need(later(on(19045,f => f.Os = Told(19045,false))) != null,code + ": the driver's way does not serve");
+            Need(later(on(26100,f => f.Os = Told(19045,null))) == null,code + ": Windows 11 installed since the engine ran");
+            Need(later(on(19045,f => f.Pc.Build = null)) != null,code + ": the engine's word where Windows does not tell its build");
+            Need(later(on(19045,f => f.Pc.Preferred.cpu_visible = 256L << 20)) == null,code + ": without Resizable BAR");
+            Need(later(on(19045,f => f.Pc.Preferred.uma = true)) == null,code + ": a chip that shares the PC's memory");
+            Func<int,string> rebar = build => One(on(build,f => { f.Pc.Preferred.cpu_visible = null; f.Pc.Preferred.upload_heap = null; f.Os = null; }),"rebar").Advice;
+            Need(rebar(26079) == l.T("adviceRebarWindows") && rebar(26080) == l.T("adviceRebarUnknown"),code + ": told from the build the engine asks for");
+            Need(!l.T("adviceRebarWindows").Contains("26100"),code + ": one name for that Windows");
+        }
+        Console.WriteLine("windows10: a green line from 19044 on, direct writes to the card's memory an information, gone where they are made");
+    }
 }
 
 internal sealed partial class Shell {
@@ -92,7 +141,7 @@ internal sealed partial class Shell {
         File.WriteAllText(Path.Combine(folder,"title.exe"),"stand-in");
         var hw = Hardware.Sample();
         var before = CliInfo.HardwareProbe;
-        var defender = DefenderStateProbe;
+        var defender = DefenderStateProbe; var powerBefore = PowerMode.Probe;
         CliInfo.HardwareProbe = () => hw;
         DefenderStateProbe = () => DefenderState.Unknown;
         try {
@@ -113,6 +162,24 @@ internal sealed partial class Shell {
             shell.ChecksChanged += () => said++;
             shell.SayChecks();
             need(said == 1,"the pages are told");
+            var back = new Shell(home,p,false) { hardware = hw };
+            back.defenderState = DefenderState.Unknown; back.defenderReadAt = DateTime.UtcNow;
+            bool? mode = false; int? power = PowerMode.BestEfficiency;
+            PcReadiness.GameModeProbe = () => mode; PowerMode.Probe = () => power;
+            back.pcFacts = PcReadiness.Read(hw,new[]{ g.path });
+            var disks = back.pcFacts.Seek;
+            int told = 0;
+            back.ChecksChanged += () => told++;
+            Func<string,CheckFix> offered = key => { var c = back.ChecksOf(g).FirstOrDefault(r => r.Key == key); return c == null ? CheckFix.None : c.Fix; };
+            Func<int,bool> returns = times => { back.OnActivated(EventArgs.Empty); Pump(() => told == times && !back.choicesReading,5000); Pump(() => false,100); return told == times; };
+            need(offered("gameMode") == CheckFix.GameMode,"Game Mode off: " + offered("gameMode"));
+            need(returns(0),"back to the window with nothing changed: the pages are left alone");
+            mode = true;
+            need(returns(1) && back.ChecksOf(g).All(c => c.Key != "gameMode"),"Game Mode turned on in Windows: the row leaves when the window comes back, " + told);
+            power = PowerMode.Balanced;
+            need(returns(2) && back.pcFacts.PowerMode == PowerMode.Balanced && back.pcFacts.Seek == disks,"another power mode: read again, the rest kept, " + told);
+            mode = false;
+            need(returns(3) && offered("gameMode") == CheckFix.GameMode,"Game Mode turned off again: the row is back, " + told);
             foreach (CheckFix fix in Enum.GetValues(typeof(CheckFix))) {
                 string word = shell.FixWord(new HardwareCheck { Fix = fix });
                 need((word == null) == (fix == CheckFix.None) && (word == null || word.Length > 0),"the word of " + fix);
@@ -120,14 +187,16 @@ internal sealed partial class Shell {
             Func<string,bool> answers = key => { shell.toastHost.Children.Clear(); shell.CheckGameFiles(g); return LogicalTexts(shell.toastHost).Contains(shell.T(key)); };
             need(answers("gameFilesWrong"),"files missing: " + String.Join(" | ",LogicalTexts(shell.toastHost)));
             foreach (string name in GameFolder.Needed) File.WriteAllText(Path.Combine(folder,name),"stand-in");
-            need(answers("checkGameBuild") && !LogicalTexts(shell.toastHost).Contains(shell.T("gameFilesSound")),"the main data file missing: " + String.Join(" | ",LogicalTexts(shell.toastHost)));
+            need(answers("gameFilesWrong") && LogicalTexts(shell.toastHost).Any(t => t != null && t.Contains(GameFolder.Ttpf)),"the main data file missing: " + String.Join(" | ",LogicalTexts(shell.toastHost)));
             string data = Path.Combine(folder,GameFolder.Ttpf);
             Directory.CreateDirectory(Path.GetDirectoryName(data));
+            using (var file = File.Create(data)) file.SetLength(GameFolder.TtpfBytes + 1);
+            need(answers("checkGameBuild") && !LogicalTexts(shell.toastHost).Contains(shell.T("gameFilesSound")),"another version: " + String.Join(" | ",LogicalTexts(shell.toastHost)));
             using (var file = File.Create(data)) file.SetLength(GameFolder.TtpfBytes);
             need(answers("gameFilesSound"),"all there: " + String.Join(" | ",LogicalTexts(shell.toastHost)));
             var room = shell.RoomForSession();
             need(room == null || (room.Need == CommitAdvice.SessionBytes && room.Free >= 0 && (!room.Short || room.PageFileFixed)),"the memory of a session");
-        } finally { CliInfo.HardwareProbe = before; DefenderStateProbe = defender; }
+        } finally { CliInfo.HardwareProbe = before; DefenderStateProbe = defender; PcReadiness.GameModeProbe = null; PowerMode.Probe = powerBefore; }
     }
     internal static void SummaryChecks(string root) {
         Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("supportSummary: " + what); };
@@ -150,7 +219,7 @@ internal sealed partial class Shell {
             string said = shell.SummaryText();
             var lines = said.Split(new[]{"\r\n"},StringSplitOptions.None);
             need(lines.Length == shell.ChecksOf(g).Count() + 2 && !said.Contains("{"),"a line for the version, each check and the last session: " + lines.Length);
-            need(lines.Last() == "Last session: 2026-12-20 21:05 UTC, 12 min, stopped with 0xC0000005, series-x, dlss, dlssg, Coroq 1.2.8","the last session: " + lines.Last());
+            need(lines.Last() == "Last session: 2026-12-20 21:05 UTC, 12 min, stopped with 0xC0000005, series-x, dlss, dlssg, " + ProductNames.Product + " 1.2.8","the last session: " + lines.Last());
             var english = new Locale("en"); var french = new Locale("fr");
             need(said.Contains(english.T("checkEngineFiles")) && !said.Contains(french.T("checkEngineFiles")) && shell.locale.Code == "fr","in English whatever the language of the window: " + said);
             string profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);

@@ -15,12 +15,12 @@ use crate::memory::fed_heap::title_memory::tests::{heap_of, read_back, shown_to_
 use crate::memory::fed_heap::{self, cards_own};
 use crate::memory::host_pools::Pool;
 use crate::memory::hybrid::direct_reads;
+use crate::memory::unified::tests::opened_late;
 use crate::submission::draw::title_for_test::{a_process_for, in_a_process_of_its_own, is_the_child};
 use crate::submission::list::compute_tests::{compute_list, host_that_says_what_is_wrong, landed, sent};
 use crate::submission::queue::host_queues::COMPUTE;
 use crate::textures::views::title_pages;
 
-pub(crate) const SWITCH: &str = "COROQ_HEAP_FETCHED";
 const START: usize = 0x32_0000_0000;
 const LEN: usize = 6 << 20;
 const BELOW: usize = 3 * GRAIN;
@@ -287,7 +287,7 @@ fn loses_no_write_while_it_opens_and_fetches(host: &Host, rounds: usize) {
         let lost = written_without_a_stop(START, true, |_| {
             for _ in 0..TIMES {
                 heap.get_or_insert_with(|| Heap::opened(host));
-                let again = title_memory::opened_for_the_card(START as u64, LEN as u64).expect("opened by its handle");
+                let again = title_memory::opened_for_the_card(START as u64, LEN as u64).expect("opened to the card");
                 landed(sent(compute_list(), COMPUTE, &what), &what);
                 assert!(source().is_some() && again.offset == BELOW as u64);
             }
@@ -301,17 +301,22 @@ fn loses_no_write_while_it_opens_and_fetches(host: &Host, rounds: usize) {
     }
     let other = unsafe { VirtualAlloc(std::ptr::null(), LEN, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE) } as usize;
     assert_ne!(other, 0);
-    let mut opened = 0;
-    let lost = written_without_a_stop(other, false, |lost| {
-        while opened < 400 && lost.load(Relaxed) == 0 && direct_reads::placed(other, LEN).is_ok() {
-            opened += 1;
-        }
-    });
-    println!(
-        "fetched: {} openings by the handle, no write lost; by its address, {lost} lost in {opened} openings",
-        1 + rounds * TIMES
-    );
-    assert!(opened == 0 || lost > 0, "the judge sees the writes that an opening by the address loses");
+    let section = source().expect("the title's memory opened to the card").from.section;
+    let ways: [(&str, usize, &dyn Fn() -> bool); 2] = [
+        ("by its address", other, &|| direct_reads::placed(other, LEN).is_ok()),
+        ("by the address of a second view", START, &|| opened_late(section, BELOW + LEN)),
+    ];
+    println!("fetched: {} openings of memory opened before the title had it, no write lost", 1 + rounds * TIMES);
+    for (way, base, opens) in ways {
+        let mut opened = 0;
+        let lost = written_without_a_stop(base, false, |lost| {
+            while opened < 400 && lost.load(Relaxed) == 0 && opens() {
+                opened += 1;
+            }
+        });
+        println!("fetched: {way}, while the title writes, {lost} writes lost in {opened} openings");
+        assert!(opened == 0 || lost > 0, "the judge sees the writes that an opening {way} loses");
+    }
 }
 
 fn asked_of(cards: &str) {
@@ -550,6 +555,31 @@ fn a_heap_the_title_maps_again_is_copied_by_the_processor() {
 }
 
 #[test]
+fn a_piece_that_takes_the_number_of_the_heaps_memory_is_not_the_heaps() {
+    const NAME: &str = "a_piece_that_takes_the_number_of_the_heaps_memory_is_not_the_heaps";
+    if !is_the_child() {
+        return in_a_process_of_its_own(module_path!(), NAME, true);
+    }
+    asked_of("all");
+    let mut heap = Heap::new(host_that_says_what_is_wrong(&["COROQ_D3D12_DEBUG", "COROQ_ASYNC_COMPUTE"]));
+    let opened = source().expect("the title's memory opened to the card");
+    let (section, offset) = (opened.from.section, opened.from.offset);
+    let mapped_again = || title_pages::title_memory_view(START + (1 << 20), GRAIN, section, offset + (1 << 20));
+    mapped_again();
+    assert!(!MOVED.load(SeqCst), "the same memory at the same place");
+    early::given_to_another_piece(section, LEN);
+    mapped_again();
+    assert!(MOVED.load(SeqCst), "another piece under the same number, at the same place");
+    title(700, 5_000).fill(2);
+    fed_heap::written(START + 700, 4_300, Event::WriteBack);
+    heap.expected[700..5_000].fill(2);
+    cards_own(&[]);
+    heap.send("after another piece took the number");
+    assert!(heap.on_the_card() == heap.expected);
+    assert_eq!(COUNTS[SENDS].load(Relaxed), 0, "none of it was copied from the memory opened before");
+}
+
+#[test]
 fn cards_the_processor_cannot_write_copy_the_heap_themselves() {
     use crate::host::card_as::{self, tests as cards};
     const NAME: &str = "cards_the_processor_cannot_write_copy_the_heap_themselves";
@@ -559,15 +589,17 @@ fn cards_the_processor_cannot_write_copy_the_heap_themselves() {
         assert_eq!(some.len(), 6);
         for some in some.chunks(3) {
             cards::of_cards(some, module_path!(), NAME, &[(SWITCH, "1")]);
-            cards::of_cards(some, module_path!(), NAME, &[(SWITCH, ""), ("COROQ_GPU_UPLOAD_HEAPS", "none")]);
+            for asked in ["", "1"] {
+                cards::of_cards(some, module_path!(), NAME, &[(SWITCH, asked), ("COROQ_GPU_UPLOAD_HEAPS", "none")]);
+            }
             cards::of_cards(some, module_path!(), NAME, &[(SWITCH, "all")]);
         }
         return;
     }
     let host = host_that_says_what_is_wrong(&["COROQ_ASYNC_COMPUTE"]);
     let word = card_as::sheet().expect("a card").word;
-    let (mapped, all) = (direct::wanted(), switch().as_deref() == Some("all"));
-    assert_eq!(wanted(), all || !mapped, "{word}");
+    let (mapped, asked) = (direct::wanted(), switch().unwrap_or_default());
+    assert_eq!(wanted(), asked == "all" || !mapped && (asked == "1" || WHERE_NOT_MAPPED), "{word}, {asked:?}");
     if wanted() {
         holds_what_was_announced(host, 6);
         assert_eq!(direct::in_use(), mapped, "{word}");

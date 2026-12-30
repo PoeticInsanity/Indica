@@ -33,11 +33,6 @@ thread_local! {
     static TALLY: Cell<Option<[u32; 2]>> = const { Cell::new(None) };
 }
 
-#[cfg(test)]
-thread_local! {
-    pub(crate) static TEST_EARLY_FIRST: Cell<bool> = const { Cell::new(false) };
-}
-
 pub(crate) fn take_tally() -> Option<[u32; 2]> {
     TALLY.take()
 }
@@ -112,8 +107,6 @@ impl Lower<'_> {
                 let Some(makings) = self.makings(v, &made, &entry) else {
                     continue;
                 };
-                #[cfg(test)]
-                let makings = self.first_making_only(makings);
                 if makings.is_empty()
                     || makings.iter().any(|(at, _)| after(at) || self.in_section(*at) || !self.counts.store_at(*at))
                 {
@@ -157,15 +150,6 @@ impl Lower<'_> {
             }
         }
         Some(out)
-    }
-
-    #[cfg(test)]
-    fn first_making_only(&self, makings: Vec<((usize, usize), Value)>) -> Vec<((usize, usize), Value)> {
-        if !TEST_EARLY_FIRST.get() {
-            return makings;
-        }
-        let first = makings.iter().min_by_key(|((b, i), _)| (self.rpo[*b], i.wrapping_add(1)));
-        first.into_iter().copied().collect()
     }
 
     fn in_section(&self, (b, i): (usize, usize)) -> bool {

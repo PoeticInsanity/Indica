@@ -132,7 +132,7 @@ fn progress(pen: &mut Pen, look: Option<&Look>, left: f32, right: f32, top: f32)
     figures::bar(pen.out, r, look.map_or(0.0, |look| look.progress), ink(pen.inks.copper, 1.0), pen.bare);
 }
 
-pub(in crate::overlay) fn card(out: &mut DrawList, font: &Font, look: &Look, size: [u32; 2], place: Place) -> Rect {
+pub(in crate::overlay) fn card(out: &mut DrawList, font: &Font, look: &Look, size: [u32; 2], place: Place, flow_shown: bool) -> Rect {
     let s = font.scale;
     let start = out.verts.len();
     let bare = look.results.is_none() && look.measures();
@@ -140,7 +140,7 @@ pub(in crate::overlay) fn card(out: &mut DrawList, font: &Font, look: &Look, siz
     let height = design::night(bare, || {
         let mut pen = Pen { out, font, inks: figures::inks_on(bare), s, bare };
         match &look.results {
-            Some(results) => ended(&mut pen, look, results),
+            Some(results) => ended(&mut pen, look, results, flow_shown),
             None if bare => measuring(&mut pen, look),
             None => running(&mut pen, look),
         }
@@ -202,16 +202,22 @@ fn running(pen: &mut Pen, look: &Look) -> f32 {
     y + SIDE * s
 }
 
-fn ended(pen: &mut Pen, look: &Look, results: &Results) -> f32 {
+fn ended(pen: &mut Pen, look: &Look, results: &Results, flow_shown: bool) -> f32 {
     let s = pen.s;
     let (left, right, mut y) = (SIDE * s, (simple::WIDTH - SIDE) * s, SIDE * s);
     let said = &look.said;
-    if let Some(mean) = results.mean() {
-        let low = results.overall.and_then(|all| all.low1).map(|low| whole(low as f32));
-        let generated = results.overall.is_some_and(|all| all.generated);
-        let rendered = if generated { said.rendered.as_str() } else { "" };
+    if let Some(all) = results.overall {
+        let low = all.low1.map(|low| whole(low as f32));
+        let number = whole(all.fps as f32);
+        let rendered = if all.generated { said.rendered.as_str() } else { "" };
+        let flow = all.flow.filter(|_| flow_shown).map(|flow| flow.round() as u32).filter(|&flow| flow > 0);
+        let kind = flow.map_or(rendered.to_owned(), |flow| {
+            let [open, close] = if rendered.is_empty() { [String::new(), String::new()] } else { [format!("{rendered} ("), ")".to_owned()] };
+            let room = right - simple::unit_end(pen, &number, &said.fps, left) - pen.width(Style::Label, &format!("{open}{close}"));
+            format!("{open}{}{close}", pen.flow_said([&said.flow[0], &said.flow[1]], flow, room))
+        });
         let low = low.as_deref().map(|low| [said.low.as_str(), low, ""]);
-        y = simple::large(pen, &whole(mean as f32), [&said.fps, rendered], low, [left, right], y) + UNDER * s;
+        y = simple::large(pen, &number, [&said.fps, &kind], low, [left, right], y) + UNDER * s;
     }
     let (text, dot) = if results.complete { (&said.saved, design::pal().ok) } else { (&said.incomplete, pen.inks.amber) };
     let lines = figures::note_lines(pen.font, text, right - left, NOTE_LINES);
@@ -239,7 +245,7 @@ mod tests {
                 for code in codes {
                     for stage in Stage::ALL {
                         let mut out = DrawList::new();
-                        let r = card(&mut out, &font, &given(stage, code), [1920, 1080], Place::Corner(0));
+                        let r = card(&mut out, &font, &given(stage, code), [1920, 1080], Place::Corner(0), true);
                         let side = (SIDE - 2.0) * scale;
                         for g in glyphs(&out) {
                             let inside = g.x >= r.x + side && g.right() <= r.right() - side && g.y > r.y && g.bottom() < r.bottom();
@@ -257,12 +263,50 @@ mod tests {
             for code in codes {
                 let look = given(Stage::Measure, code);
                 let mut out = DrawList::new();
-                card(&mut out, &font, &look, [1920, 1080], Place::Corner(0));
+                card(&mut out, &font, &look, [1920, 1080], Place::Corner(0), true);
                 let written = look.said.left.replace("{0}", "9:43");
                 assert!(out.panes.is_empty(), "{code}");
                 let letters = written.chars().filter(|c| !c.is_whitespace()).count();
                 assert_eq!(glyphs(&out).len(), letters, "{code}: {written}");
                 assert_eq!(out.verts.iter().filter(|v| v.mode & 255 == HALO).count(), 4 * letters, "{code}: {written}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_end_of_a_run_names_the_extra_frames_only_where_they_are_wanted() {
+        for (font, codes) in languages(1.0) {
+            for code in codes {
+                let letters = |stage: Stage, flow_shown: bool, named: bool| {
+                    let mut look = given(stage, code);
+                    if !named {
+                        look.said.flow = Default::default();
+                    }
+                    let mut out = DrawList::new();
+                    card(&mut out, &font, &look, [1920, 1080], Place::Corner(0), flow_shown);
+                    glyphs(&out).len()
+                };
+                for stage in [Stage::Flow, Stage::Generated] {
+                    assert_eq!(letters(stage, false, true), letters(stage, false, false), "{code} {stage:?}");
+                }
+                assert!(letters(Stage::Flow, true, true) >= letters(Stage::Flow, false, true) + 4, "{code}");
+                assert_eq!(letters(Stage::Flow, false, true), letters(Stage::Ended, true, true), "{code}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_end_of_a_run_gives_the_rate_over_all_its_frames() {
+        for (font, codes) in languages(1.0) {
+            for code in codes {
+                let letters = |mean: Option<f64>| {
+                    let mut look = given(Stage::Ended, code);
+                    look.results.as_mut().unwrap().fps_of_zones = mean;
+                    let mut out = DrawList::new();
+                    card(&mut out, &font, &look, [1920, 1080], Place::Corner(0), true);
+                    glyphs(&out).len()
+                };
+                assert_eq!(letters(Some(101.4)), letters(None), "{code}");
             }
         }
     }

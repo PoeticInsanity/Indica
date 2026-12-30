@@ -20,6 +20,16 @@ internal sealed partial class Shell {
                 Func<int> said = () => LogicalTexts(shell.toastHost).Count(t => t == shell.T("settingsNotSaved"));
                 Func<int> days = () => Preferences.Load(home).days;
                 Action settle = delegate { try { shell.SettingsSaved.Wait(); } catch (AggregateException) {} System.Threading.Thread.Sleep(50); Pump(TimeSpan.FromMilliseconds(30)); };
+                string game = GraphicsSettings.PathIn(shell.SettingsHome);
+                Directory.CreateDirectory(Path.GetDirectoryName(game));
+                File.WriteAllText(game,"{\"format\":\"" + GraphicsSettings.Format + "\",\"version\":1,\"upscaler\":\"dlss\",\"texture_detail\":\"huge\"}");
+                shell.CurrentGraphics(); shell.CurrentGraphics(); Pump(TimeSpan.FromMilliseconds(30));
+                var unknown = LogicalTexts(shell.toastHost).ToList();
+                need(unknown.Count(t => t == shell.T("valuesUnknown")) == 1 && unknown.Any(t => t.Contains("texture_detail") && !t.Contains("{") && !t.Contains("huge")),at + ": a value not understood, said once: " + String.Join("|",unknown));
+                File.WriteAllText(game,File.ReadAllText(game).Replace("\"dlss\"","\"fsr\""));
+                shell.CurrentGraphics(); Pump(TimeSpan.FromMilliseconds(30));
+                need(LogicalTexts(shell.toastHost).Count(t => t == shell.T("valuesUnknown")) == 1,at + ": another setting saved, the same value still not understood: not said again");
+
                 shell.prefs.days = 3; shell.Persist(); settle();
                 need(days() == 3 && said() == 0,at + ": a write that works");
 

@@ -22,6 +22,8 @@ static uint coroq_thread64;
 #else
 #define COROQ_GROUP32_SYNC()
 #endif
+#define COROQ_GROUP32_TURN()
+#define COROQ_GROUP32_ALL(c) (c)
 #define coroq_group32_min(v) WaveActiveMin(v)
 #define coroq_group32_min_u(v) WaveActiveMin(v)
 #define coroq_group32_sum(v) WaveActiveSum(v)
@@ -50,6 +52,8 @@ uint coroq_host_lane(uint console) { return (console - coroq_wave_start()) & (CO
 
 groupshared uint coroq_group32_slots[4];
 #define COROQ_GROUP32_SYNC() GroupMemoryBarrierWithGroupSync()
+#define COROQ_GROUP32_TURN() AllMemoryBarrierWithGroupSync()
+#define COROQ_GROUP32_ALL(c) (true)
 uint coroq_group32_half() { return (coroq_thread >> 4u) & 1u; }
 #define COROQ_HALF_REGION(n) (coroq_group32_half() * (n))
 uint2 coroq_group32_pair(uint v)
@@ -75,6 +79,15 @@ uint coroq_group32_first(uint v)
 bool coroq_group32_any(bool d) { uint2 p = coroq_group32_pair(WaveActiveAnyTrue(d) ? 1u : 0u); return (p.x | p.y) != 0u; }
 bool coroq_group32_differs(uint v) { return coroq_group32_any(coroq_group32_first(v) != v); }
 bool coroq_group32_differs_f(float v) { return coroq_group32_any(!(asfloat(coroq_group32_first(asuint(v))) == v)); }
+bool coroq_group32_differs_among(bool here, float v)
+{
+    uint held = 0u;
+    if (here) { held = WaveReadLaneFirst(asuint(v)); }
+    uint2 some = coroq_group32_pair(WaveActiveAnyTrue(here) ? 1u : 0u);
+    uint2 firsts = coroq_group32_pair(WaveActiveBitOr(held));
+    float first = asfloat((some.x != 0u) ? firsts.x : firsts.y);
+    return coroq_group32_any(here && !(first == v));
+}
 
 #define WaveGetLaneIndex() coroq_console_lane()
 #define WaveActiveBallot(c) coroq_console_ballot(WaveActiveBallot(c))

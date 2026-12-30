@@ -74,6 +74,12 @@ pub enum Pull {
     },
 }
 
+impl Pull {
+    fn vibrates(self) -> bool {
+        matches!(self, Pull::Buzz { .. } | Pull::BuzzZones { .. } | Pull::Rumble { .. })
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Side {
     Left,
@@ -197,13 +203,40 @@ impl Asked {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Choice {
     pub triggers: bool,
+    pub vibration: bool,
     pub percent: u8,
     pub light: bool,
+    pub rest: Option<[u8; 3]>,
+    pub brightness: u8,
 }
 
 impl Default for Choice {
     fn default() -> Self {
-        Choice { triggers: true, percent: 100, light: true }
+        Choice { triggers: true, vibration: true, percent: 100, light: true, rest: None, brightness: 100 }
+    }
+}
+
+impl Choice {
+    pub fn bytes(&self, pull: Pull) -> [u8; 11] {
+        if self.vibration || !pull.vibrates() { trigger_bytes(pull, self.percent) } else { FREE }
+    }
+
+    fn at_rest(&self) -> Option<[u8; 3]> {
+        self.rest.or((self.brightness < 100).then_some(PAD_BLUE))
+    }
+
+    pub fn lit(&self, colour: [u8; 3]) -> [u8; 3] {
+        let percent = u16::from(self.brightness.min(100));
+        colour.map(|side| ((u16::from(side) * percent + 50) / 100) as u8)
+    }
+
+    pub fn dim(&self) -> u8 {
+        match self.brightness {
+            _ if !self.light => 0,
+            0..=37 => 2,
+            38..=62 => 1,
+            _ => 0,
+        }
     }
 }
 
@@ -294,6 +327,15 @@ fn buzz(amplitudes: &[u8; ZONES], hz: u8) -> [u8; 11] {
     bytes
 }
 
+const SPEAKER_ONLY: u8 = 0x30;
+const SPEAKER_BOOST: u8 = 0x02;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Speaker {
+    Taken { volume: u8 },
+    GivenBack,
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Out {
     pub low: u8,
@@ -303,7 +345,9 @@ pub struct Out {
     pub light: Option<[u8; 3]>,
     pub light_setup: bool,
     pub player: Option<u8>,
+    pub dim: Option<u8>,
     pub haptics: Haptics,
+    pub speaker: Option<Speaker>,
 }
 
 const BLUETOOTH: usize = 78;
@@ -362,14 +406,29 @@ pub fn report(pad: Sony, bluetooth: bool, sequence: u8, length: usize, out: &Out
             if let Some(colour) = out.light {
                 r[at + 1] |= 0x04;
                 r[at + 44..at + 47].copy_from_slice(&colour);
-                if let Some(player) = out.player {
-                    r[at + 1] |= 0x10;
-                    r[at + 43] = player;
-                }
+            }
+            if let Some(player) = out.player {
+                r[at + 1] |= 0x10;
+                r[at + 43] = player;
             }
             if out.light_setup {
                 r[at + 38] |= 0x02;
                 r[at + 41] = 0x02;
+            }
+            if let Some(dim) = out.dim {
+                r[at + 38] |= 0x01;
+                r[at + 42] = dim;
+            }
+            match out.speaker {
+                Some(Speaker::Taken { volume }) => {
+                    r[at] |= 0xA0;
+                    r[at + 1] |= 0x80;
+                    r[at + 5] = volume;
+                    r[at + 7] = SPEAKER_ONLY;
+                    r[at + 37] = SPEAKER_BOOST;
+                }
+                Some(Speaker::GivenBack) => r[at] |= 0x80,
+                None => {}
             }
         }
         Sony::DualShock4 => {
@@ -383,8 +442,7 @@ pub fn report(pad: Sony, bluetooth: bool, sequence: u8, length: usize, out: &Out
         }
     }
     if bluetooth {
-        let crc = crc32(&[&[0xA2], &r[..CRC_AT]]);
-        r[CRC_AT..BLUETOOTH].copy_from_slice(&crc.to_le_bytes());
+        seal(&mut r, CRC_AT);
     }
     if length > r.len() {
         r.resize(length, 0);
@@ -402,16 +460,49 @@ const PAD_BUFFER: u8 = 48;
 
 const _: () = assert!(SAMPLES_AT + 2 * SAMPLE_FRAMES == SAMPLES_CRC_AT);
 
+pub const SOUND_PACKETS: usize = 2;
+pub const SOUND_BYTES: usize = 200;
+pub const SPEAKING_REPORT: usize = 547;
+const SOUND_AT: usize = 12;
+const SOUND_END: usize = SOUND_AT + SOUND_PACKETS * SOUND_BYTES;
+const SPEAKING_SAMPLES_AT: usize = SOUND_END + 2;
+const SPEAKING_CRC_AT: usize = SPEAKING_REPORT - 4;
+const SPEAKING_BUFFER: u8 = 60;
+
+const _: () = assert!(SPEAKING_SAMPLES_AT + 2 * SAMPLE_FRAMES < SPEAKING_CRC_AT);
+
+pub type SpeakerSound = [[u8; SOUND_BYTES]; SOUND_PACKETS];
+
+fn put_samples(r: &mut [u8], frames: &[[i8; 2]; SAMPLE_FRAMES]) {
+    for (at, frame) in r.chunks_exact_mut(2).zip(frames) {
+        at.copy_from_slice(&frame.map(i8::cast_unsigned));
+    }
+}
+
+fn seal(r: &mut [u8], at: usize) {
+    let crc = crc32(&[&[0xA2], &r[..at]]);
+    r[at..at + 4].copy_from_slice(&crc.to_le_bytes());
+}
+
 pub fn samples(sequence: u8, block: u8, length: usize, frames: &[[i8; 2]; SAMPLE_FRAMES]) -> Vec<u8> {
     let mut r = vec![0u8; length.max(SAMPLES_REPORT)];
     r[0] = 0x32;
     r[1] = (sequence & 0x0F) << 4;
     r[2..SAMPLES_AT].copy_from_slice(&[0x91, 4, 0x66, PAD_BUFFER, PAD_BUFFER, block, 0xD2, 2 * BLOCK_FRAMES as u8]);
-    for (at, frame) in r[SAMPLES_AT..SAMPLES_CRC_AT].chunks_exact_mut(2).zip(frames) {
-        at.copy_from_slice(&frame.map(i8::cast_unsigned));
-    }
-    let crc = crc32(&[&[0xA2], &r[..SAMPLES_CRC_AT]]);
-    r[SAMPLES_CRC_AT..SAMPLES_REPORT].copy_from_slice(&crc.to_le_bytes());
+    put_samples(&mut r[SAMPLES_AT..SAMPLES_CRC_AT], frames);
+    seal(&mut r, SAMPLES_CRC_AT);
+    r
+}
+
+pub fn speaking(sequence: u8, block: u8, length: usize, frames: &[[i8; 2]; SAMPLE_FRAMES], sound: &SpeakerSound) -> Vec<u8> {
+    let mut r = vec![0u8; length.max(SPEAKING_REPORT)];
+    r[0] = 0x39;
+    r[1] = (sequence & 0x0F) << 4;
+    r[2..SOUND_AT].copy_from_slice(&[0x91, 6, 0x7E, 0x51, 0x1F, 0x62, SPEAKING_BUFFER, block, 0xD5, SOUND_BYTES as u8]);
+    r[SOUND_AT..SOUND_END].copy_from_slice(sound.as_flattened());
+    r[SOUND_END..SPEAKING_SAMPLES_AT].copy_from_slice(&[0xD2, 2 * BLOCK_FRAMES as u8]);
+    put_samples(&mut r[SPEAKING_SAMPLES_AT..SPEAKING_CRC_AT], frames);
+    seal(&mut r, SPEAKING_CRC_AT);
     r
 }
 
@@ -438,7 +529,10 @@ pub struct Sent {
     pub right: Option<[u8; 11]>,
     pub light: Option<[u8; 3]>,
     pub light_set_up: bool,
+    pub stars: Option<u8>,
+    pub dim: u8,
     pub haptics: Option<Haptics>,
+    pub speaker: Option<u8>,
     pub sequence: u8,
 }
 
@@ -452,6 +546,10 @@ pub struct Hold {
     pub light_ready: bool,
     pub light_stale: bool,
     pub player: Option<u8>,
+    pub stars: Option<u8>,
+    pub dim: u8,
+    pub speaker: Option<u8>,
+    pub speaker_stale: bool,
 }
 
 impl Sent {
@@ -480,7 +578,7 @@ impl Sent {
             }
             (Some(colour), sent) if sent != Some(colour) || hold.light_stale => {
                 out.light = Some(colour);
-                out.player = hold.player.map(|lit| if colour == [0; 3] { 0 } else { lit });
+                out.player = hold.player;
                 after.light = Some(colour);
                 changed = true;
             }
@@ -491,6 +589,33 @@ impl Sent {
                 changed = true;
             }
             _ => {}
+        }
+        match hold.stars.filter(|_| hold.light_ready) {
+            Some(stars) if self.stars != Some(stars) || out.light.is_some() || hold.light_stale => {
+                out.player = Some(stars);
+                after.stars = Some(stars);
+                changed = true;
+            }
+            None if self.stars.is_some() => {
+                out.player = Some(hold.player.filter(|_| after.light.is_some()).unwrap_or(0));
+                after.stars = None;
+                changed = true;
+            }
+            _ => {}
+        }
+        if hold.light_ready && (hold.dim != self.dim || hold.dim != 0 && hold.light_stale) {
+            out.dim = Some(hold.dim);
+            after.dim = hold.dim;
+            changed = true;
+        }
+        out.speaker = match hold.speaker {
+            Some(volume) if self.speaker != Some(volume) || hold.speaker_stale => Some(Speaker::Taken { volume }),
+            None if self.speaker.is_some() => Some(Speaker::GivenBack),
+            _ => None,
+        };
+        if out.speaker.is_some() {
+            after.speaker = hold.speaker;
+            changed = true;
         }
         if !changed {
             return None;
@@ -506,9 +631,13 @@ pub fn wanted(asked: &Asked, title: bool, levels: (f32, f32), choice: Choice) ->
         (FREE, FREE)
     } else {
         let (left, right) = asked.played();
-        (trigger_bytes(left, choice.percent), trigger_bytes(right, choice.percent))
+        (choice.bytes(left), choice.bytes(right))
     };
-    let light = (choice.light && asked.light_driven).then(|| asked.light.unwrap_or(PAD_BLUE));
+    let light = match asked.light.filter(|_| asked.light_driven) {
+        _ if !choice.light => None,
+        None => choice.at_rest().or(asked.light_driven.then_some(PAD_BLUE)),
+        shown => shown,
+    };
     (left, right, light)
 }
 
@@ -544,6 +673,25 @@ mod tests {
     }
 
     #[test]
+    fn a_speaking_report_carries_the_sound_then_the_two_blocks() {
+        let frames: [[i8; 2]; SAMPLE_FRAMES] = std::array::from_fn(|i| [i as i8, -(i as i8) - 1]);
+        let sound = [[0x11; SOUND_BYTES], [0x22; SOUND_BYTES]];
+        let r = speaking(0x1F, 200, LONGEST, &frames, &sound);
+        let mut whole = vec![0x39, 0xF0, 0x91, 6, 0x7E, 0x51, 0x1F, 0x62, 60, 200, 0xD5, 200];
+        whole.extend([0x11; 200]);
+        whole.extend([0x22; 200]);
+        whole.extend([0xD2, 64]);
+        whole.extend((0..64u8).flat_map(|i| [i, !i]));
+        whole.push(0);
+        whole.extend(crc32(&[&[0xA2], &whole]).to_le_bytes());
+        assert_eq!((r.len(), &r), (547, &whole));
+        assert_eq!(speaking(0x1F, 200, 0, &frames, &sound), whole, "never shorter");
+        let longer = speaking(0x1F, 200, 600, &frames, &sound);
+        assert!(longer[..547] == whole && longer[547..].iter().all(|&byte| byte == 0));
+        assert!(sealed(&speaking(0, 0, 0, &frames, &sound), 543));
+    }
+
+    #[test]
     fn the_extremes_of_a_sample_keep_their_sign() {
         let r = samples(0, 0, 0, &[[i8::MIN, i8::MAX]; SAMPLE_FRAMES]);
         assert!(r[SAMPLES_AT..SAMPLES_CRC_AT].chunks_exact(2).all(|frame| frame == [0x80, 0x7F]));
@@ -561,7 +709,9 @@ mod tests {
             light: Some([1, 2, 3]),
             light_setup: false,
             player: Some(0x04),
+            dim: None,
             haptics: Haptics::Audio,
+            speaker: None,
         };
         for (bluetooth, at) in [(false, 1), (true, 3)] {
             let r = report(Sony::DualSense, bluetooth, 9, if bluetooth { LONGEST } else { 48 }, &out);
@@ -584,5 +734,216 @@ mod tests {
                 assert_eq!(r[at + 2..at + 4], [0x55, 0xAA], "the light motor, then the heavy one");
             }
         }
+    }
+
+    struct Pad {
+        bluetooth: bool,
+        sent: Sent,
+    }
+
+    impl Pad {
+        fn told(&mut self, hold: &Hold) -> Option<Vec<u8>> {
+            let (out, after) = self.sent.next(hold)?;
+            let report = report(Sony::DualSense, self.bluetooth, self.sent.sequence, 0, &out);
+            self.sent = after;
+            Some(report)
+        }
+
+        fn whole(&self, sequence: u8, common: &[(usize, u8)]) -> Option<Vec<u8>> {
+            let (length, at) = if self.bluetooth { (BLUETOOTH, 3) } else { (48, 1) };
+            let mut whole = vec![0u8; length];
+            whole[0] = if self.bluetooth { 0x31 } else { 0x02 };
+            for &(byte, value) in common {
+                whole[at + byte] = value;
+            }
+            if self.bluetooth {
+                whole[1] = sequence << 4;
+                whole[2] = 0x10;
+                let crc = crc32(&[&[0xA2], &whole[..CRC_AT]]);
+                whole[CRC_AT..].copy_from_slice(&crc.to_le_bytes());
+            }
+            Some(whole)
+        }
+    }
+
+    #[test]
+    fn the_stars_light_the_lamps_with_or_without_the_light_bar() {
+        const BLUE: [(usize, u8); 3] = [(44, 0x00), (45, 0x00), (46, 0x40)];
+        for bluetooth in [false, true] {
+            let mut pad = Pad { bluetooth, sent: Sent::default() };
+            let held = |stars, light, light_stale| Hold {
+                left: FREE,
+                right: FREE,
+                light,
+                light_ready: true,
+                light_stale,
+                player: Some(0x04),
+                stars,
+                ..Hold::default()
+            };
+            let settling = Hold { light_ready: false, ..held(Some(0x15), None, false) };
+            assert_eq!(pad.told(&settling), pad.whole(0, &[(0, 0x0F), (10, 0x05), (21, 0x05)]), "not while the pad's own lights start");
+            assert_eq!(pad.told(&settling), None);
+            assert_eq!(pad.told(&held(Some(0x15), None, false)), pad.whole(1, &[(0, 0x03), (1, 0x10), (43, 0x15)]));
+            assert_eq!(pad.told(&held(Some(0x15), None, false)), None, "nothing new");
+            assert_eq!(pad.told(&held(Some(0x15), None, true)), pad.whole(2, &[(0, 0x03), (1, 0x10), (43, 0x15)]), "said again");
+            assert_eq!(pad.told(&held(Some(0x00), None, false)), pad.whole(3, &[(0, 0x03), (1, 0x10), (43, 0x00)]));
+            assert_eq!(pad.told(&held(None, None, false)), pad.whole(4, &[(0, 0x03), (1, 0x10), (43, 0x00)]), "given back");
+            assert_eq!(pad.told(&held(None, None, true)), None, "left alone from then on");
+
+            let red = Some([0xFF, 0x00, 0x00]);
+            assert_eq!(pad.told(&held(Some(0x0A), red, false)), pad.whole(5, &[(0, 0x03), (1, 0x10), (38, 0x02), (41, 0x02), (43, 0x0A)]));
+            let lit = |lamps| [(0, 0x03), (1, 0x14), (43, lamps), (44, 0xFF)];
+            assert_eq!(pad.told(&held(Some(0x0A), red, false)), pad.whole(6, &lit(0x0A)), "the light bar's report keeps the stars");
+            assert_eq!(pad.told(&held(Some(0x1B), red, false)), pad.whole(7, &[(0, 0x03), (1, 0x10), (43, 0x1B)]));
+            assert_eq!(pad.told(&held(Some(0x1B), red, true)), pad.whole(8, &lit(0x1B)));
+            assert_eq!(pad.told(&held(None, red, false)), pad.whole(9, &[(0, 0x03), (1, 0x10), (43, 0x04)]), "the player's lamp is back");
+            assert_eq!(pad.told(&held(None, red, true)), pad.whole(10, &lit(0x04)));
+            assert_eq!(pad.told(&held(Some(0x1F), None, false)), pad.whole(11, &[&[(0, 0x03), (1, 0x14), (43, 0x1F)][..], &BLUE].concat()));
+            assert_eq!(pad.told(&held(None, None, false)), pad.whole(12, &[(0, 0x03), (1, 0x10), (43, 0x00)]));
+        }
+    }
+
+    #[test]
+    fn without_their_vibration_the_triggers_only_resist() {
+        let still = Choice { vibration: false, ..Choice::default() };
+        let resist = Pull::Resist { from: 3, force: 5 };
+        let catch = Pull::Catch { start: 3, end: 6, force: 4 };
+        let ramp = Pull::Ramp { start: 1, end: 8, start_force: 2, end_force: 7 };
+        for pull in [resist, catch, ramp, Pull::ResistZones([4; ZONES])] {
+            assert_ne!(trigger_bytes(pull, 100), FREE, "{pull:?}");
+            assert_eq!(still.bytes(pull), trigger_bytes(pull, 100), "{pull:?}");
+        }
+        let buzz = Pull::Buzz { from: 2, amplitude: 6, hz: 30 };
+        let rumble = Pull::Rumble { amplitude: 3, hz: 40 };
+        for pull in [buzz, rumble, Pull::BuzzZones { hz: 20, amplitudes: [5; ZONES] }] {
+            assert_eq!(Choice::default().bytes(pull), trigger_bytes(pull, 100), "{pull:?}");
+            assert_eq!((trigger_bytes(pull, 100)[0], still.bytes(pull)), (0x26, FREE), "{pull:?}");
+        }
+        let mut asked = Asked::NONE;
+        for (side, pull) in [(Side::Left, buzz), (Side::Right, resist), (Side::Right, rumble)] {
+            asked.take(Ask::Trigger(side, pull));
+        }
+        let sent = |choice| {
+            let (left, right, _) = wanted(&asked, true, (0.0, 0.0), choice);
+            (left, right)
+        };
+        assert_eq!(sent(still), (FREE, trigger_bytes(resist, 100)));
+        assert_eq!(sent(Choice { percent: 50, ..still }), (FREE, trigger_bytes(resist, 50)), "at the strength chosen");
+        assert_eq!(sent(Choice::default()), (trigger_bytes(buzz, 100), trigger_bytes(resist, 100)));
+    }
+
+    #[test]
+    fn the_light_bar_rests_in_the_colour_chosen_and_the_titles_own_come_first() {
+        let shown = |asks: &[Ask], choice: Choice| {
+            let mut asked = Asked::NONE;
+            for &ask in asks {
+                asked.take(ask);
+            }
+            wanted(&asked, true, (0.0, 0.0), choice).2
+        };
+        let own = Choice::default();
+        let green = Choice { rest: Some([0, 120, 0]), ..own };
+        let dark = Choice { rest: Some([0; 3]), ..own };
+        let red = Ask::Light(Some([255, 0, 0]));
+        assert_eq!([own, green, dark].map(|choice| shown(&[], choice)), [None, green.rest, dark.rest]);
+        assert_eq!([own, green, dark].map(|choice| shown(&[red], choice)), [Some([255, 0, 0]); 3]);
+        let given_back = [red, Ask::Light(None)];
+        assert_eq!([own, green, dark].map(|choice| shown(&given_back, choice)), [Some(PAD_BLUE), green.rest, dark.rest]);
+        let half = Choice { brightness: 50, ..own };
+        assert_eq!(shown(&[], half), Some(PAD_BLUE), "the pad's own blue has to be sent to be dimmed");
+        for choice in [own, green, half] {
+            assert_eq!(shown(&given_back, Choice { light: false, ..choice }), None, "left to the pad");
+            assert_eq!(shown(&[red], Choice { light: false, ..choice }), None);
+        }
+    }
+
+    #[test]
+    fn the_brightness_dims_every_colour_and_the_lamps() {
+        let at = |brightness| Choice { brightness, ..Choice::default() };
+        assert_eq!([25, 50, 75, 100].map(|percent| at(percent).lit([255, 0x40, 1])), [[64, 16, 0], [128, 32, 1], [191, 48, 1], [255, 64, 1]]);
+        assert_eq!([25, 50, 75, 100].map(|percent| at(percent).dim()), [2, 1, 0, 0]);
+        assert_eq!(Choice { light: false, ..at(25) }.dim(), 0, "left to the pad");
+    }
+
+    #[test]
+    fn a_dark_light_bar_leaves_the_players_lamp_lit_as_on_the_ps5() {
+        for bluetooth in [false, true] {
+            let mut pad = Pad { bluetooth, sent: Sent { light_set_up: true, left: Some(FREE), right: Some(FREE), haptics: Some(Haptics::Classic), ..Sent::default() } };
+            let held = |player| Hold { left: FREE, right: FREE, light: Some([0; 3]), light_ready: true, light_stale: true, player, ..Hold::default() };
+            assert_eq!(pad.told(&held(Some(0x04))), pad.whole(0, &[(0, 0x03), (1, 0x14), (43, 0x04)]));
+            assert_eq!(pad.told(&held(Some(0))), pad.whole(1, &[(0, 0x03), (1, 0x14), (43, 0)]), "unless every light is off");
+            assert_eq!(pad.told(&held(None)), pad.whole(2, &[(0, 0x03), (1, 0x04)]), "or the player leaves it to the pad");
+        }
+    }
+
+    #[test]
+    fn dimmed_lamps_are_told_once_ready_said_again_and_given_back() {
+        for bluetooth in [false, true] {
+            let mut pad = Pad { bluetooth, sent: Sent::default() };
+            let held = |dim, light_ready, light_stale| Hold { left: FREE, right: FREE, dim, light_ready, light_stale, ..Hold::default() };
+            assert_eq!(pad.told(&held(2, false, false)), pad.whole(0, &[(0, 0x0F), (10, 0x05), (21, 0x05)]));
+            assert_eq!(pad.told(&held(2, false, true)), None, "not while the pad's own lights start");
+            let dimmed = |level| [(0, 0x03), (38, 0x01), (42, level)];
+            assert_eq!(pad.told(&held(2, true, false)), pad.whole(1, &dimmed(2)));
+            assert_eq!(pad.told(&held(2, true, false)), None);
+            assert_eq!(pad.told(&held(2, true, true)), pad.whole(2, &dimmed(2)), "said again");
+            assert_eq!(pad.told(&held(1, true, false)), pad.whole(3, &dimmed(1)));
+            assert_eq!(pad.told(&held(0, true, false)), pad.whole(4, &dimmed(0)), "given back");
+            assert_eq!(pad.told(&held(0, true, true)), None, "left alone from then on");
+        }
+    }
+
+    #[test]
+    fn the_speaker_is_taken_said_again_and_given_back() {
+        const TAKEN: [(usize, u8); 3] = [(1, 0x80), (7, 0x30), (37, 0x02)];
+        for bluetooth in [false, true] {
+            let mut pad = Pad { bluetooth, sent: Sent::default() };
+            let held = |speaker, speaker_stale| Hold {
+                left: FREE,
+                right: FREE,
+                haptics: Haptics::Audio,
+                speaker,
+                speaker_stale,
+                ..Hold::default()
+            };
+            let told = |first, volume| [&[(0, first), (5, volume)][..], &TAKEN].concat();
+            assert_eq!(pad.told(&held(None, false)), pad.whole(0, &[(0, 0x0C), (10, 0x05), (21, 0x05)]));
+            assert_eq!(pad.told(&held(None, true)), None, "nothing to say again");
+            assert_eq!(pad.told(&held(Some(0x64), false)), pad.whole(1, &told(0xA0, 0x64)));
+            assert_eq!(pad.told(&held(Some(0x64), false)), None);
+            assert_eq!(pad.told(&held(Some(0x64), true)), pad.whole(2, &told(0xA0, 0x64)), "said again");
+            assert_eq!(pad.told(&held(Some(0x47), false)), pad.whole(3, &told(0xA0, 0x47)));
+            let shaking = Hold { motors: (0x11, 0x22), haptics: Haptics::Improved, ..held(Some(0x47), false) };
+            let shaken = [(0, 0x02), (2, 0x22), (3, 0x11), (38, 0x04)];
+            assert_eq!(pad.told(&shaking), pad.whole(4, &shaken), "the speaker is left as it is");
+            assert_eq!(pad.told(&held(None, false)), pad.whole(5, &[(0, 0x80)]), "the pad's own path is back");
+            assert_eq!(pad.told(&held(None, true)), None);
+            let first = Hold { motors: (0x11, 0x22), haptics: Haptics::Classic, ..held(Some(0x51), false) };
+            let both = [&[(2, 0x22), (3, 0x11)][..], &told(0xA3, 0x51)].concat();
+            assert_eq!(pad.told(&first), pad.whole(6, &both), "together with the emulated motors");
+        }
+    }
+
+    #[test]
+    fn a_dualshock_4_is_never_told_about_a_speaker() {
+        let out = |speaker| Out { low: 1, high: 2, speaker, ..Out::default() };
+        for bluetooth in [false, true] {
+            let silent = report(Sony::DualShock4, bluetooth, 0, 0, &out(None));
+            for speaker in [Speaker::Taken { volume: 0x64 }, Speaker::GivenBack] {
+                assert_eq!(report(Sony::DualShock4, bluetooth, 0, 0, &out(Some(speaker))), silent);
+            }
+        }
+    }
+
+    #[test]
+    fn without_the_players_lamp_the_stars_leave_all_five_dark() {
+        let mut pad = Pad { bluetooth: false, sent: Sent::default() };
+        let held = |stars| Hold { left: FREE, right: FREE, light: Some([9, 9, 9]), light_ready: true, stars, ..Hold::default() };
+        for _ in 0..2 {
+            pad.told(&held(Some(0x1F)));
+        }
+        assert_eq!(pad.told(&held(None)), pad.whole(0, &[(0, 0x03), (1, 0x10), (43, 0x00)]));
+        assert_eq!(pad.told(&held(None)), None);
     }
 }

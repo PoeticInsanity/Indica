@@ -127,7 +127,7 @@ internal sealed partial class Shell {
             double by = TextSize.In(TextSize.Of(name),area.Size);
             var import = new ImportWindow.View(words,true); import.Show(1830L << 20,4210L << 20);
             var refusal = FolderWindow(true);
-            refusal.Content = RefusalPanel(new FolderIssue("cache",@"D:\Coroq\cache","folderLink",@"%LOCALAPPDATA%\Coroq\cache"),words,true,delegate {});
+            refusal.Content = RefusalPanel(new FolderIssue("cache",@"C:\Coroq\cache","folderLink",@"%LOCALAPPDATA%\Coroq\cache"),words,true,delegate {});
             var asked = GlassDialog.Build(true,GlassDialog.Tone.Question,GlassDialog.Words.Of(words.T("launcherCrashed") + "\n\n" + words.T("launcherCrashReport",@"%APPDATA%\Coroq\crash-20261220-101500.txt"),words.T("featureYes"),words.T("featureNo")));
             GlassDialog.Fitted(asked,null);
             var consent = (GlassWindow)new AgentBanner.ConsentDialog(new AgentPolicy.Ask { Language = code, Game = "Neon Harbor", Games = 3, Allowed = 5, Minutes = 12, WindowCloses = true },AgentPolicy.ConsentSeconds).View;

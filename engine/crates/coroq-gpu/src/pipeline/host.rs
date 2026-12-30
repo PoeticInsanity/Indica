@@ -24,7 +24,9 @@ mod lean;
 pub(super) mod mesh_fold;
 mod mesh_prune;
 mod mesh_raster;
+pub(super) mod other_form;
 mod promoted;
+mod record_ends;
 mod rr_sibling;
 mod wave_pin;
 pub(crate) mod zero_word;
@@ -445,6 +447,7 @@ impl Plan {
                 .map(|u| (u.slot, u.dword));
         }
         let table_used: Vec<_> = t.used.iter().filter(|u| u.root == RootType::Table).copied().collect();
+        let ended = record_ends::ended(&table_used);
         let mut slots: Vec<u8> = host
             .user_data
             .iter()
@@ -485,7 +488,8 @@ impl Plan {
                     half_dwords,
                     slot_bits: {
                         let mut bits = Vec::new();
-                        for v in host.slot_views.iter().filter(|v| v.0 == slot && v.1 != coroq_shader::emit::EVERY_ENTRY) {
+                        let alone = host.slot_views.iter().chain(&ended);
+                        for v in alone.filter(|v| v.0 == slot && v.1 != coroq_shader::emit::EVERY_ENTRY) {
                             let at = v.1 as usize / 64;
                             if bits.len() <= at {
                                 bits.resize(at + 1, 0u64);
@@ -577,6 +581,7 @@ pub(crate) struct HostPipeline {
     pub(crate) card_name: std::sync::OnceLock<&'static str>,
     pub(crate) zero_word: Option<u32>,
     pub(crate) rr_strip: Option<rr_sibling::Sibling>,
+    pub(crate) other_form: Option<Box<HostPipeline>>,
     pub(crate) hair_resolve: bool,
     pub(crate) emulated: Option<u32>,
 }
@@ -591,6 +596,7 @@ fn refuse(reason: &'static str, shaders: &[Arc<Shader>]) -> Option<HostPipeline>
     refused(Refusal::Unsupported(reason))
 }
 
+#[derive(Debug)]
 pub(crate) enum Refusal {
     NoDevice,
     Translation { stage: &'static str, hash: String, form: &'static str, error: Option<String> },
@@ -623,7 +629,11 @@ fn untranslated(s: &Shader, form: &'static str) -> Option<HostPipeline> {
 impl HostPipeline {
     pub(crate) fn new(shaders: &[Arc<Shader>], g: Option<&GraphicsState>, quad: bool) -> Option<HostPipeline> {
         let lean = if super::direct_guard::lean_guard(shaders) { LeanStages::All } else { LeanStages::None };
-        Self::build(shaders, g, quad, lean)
+        let mut made = Self::build(shaders, g, quad, lean)?;
+        if !quad {
+            made.other_form = other_form::of(&made, |shaders| Self::build(shaders, g, quad, lean));
+        }
+        Some(made)
     }
 
     fn build(shaders: &[Arc<Shader>], g: Option<&GraphicsState>, quad: bool, lean: LeanStages) -> Option<HostPipeline> {
@@ -1038,6 +1048,7 @@ impl HostPipeline {
                 card_name: std::sync::OnceLock::new(),
                 zero_word: None,
                 rr_strip,
+                other_form: None,
                 hair_resolve,
                 emulated: None,
             });
@@ -1106,6 +1117,7 @@ impl HostPipeline {
                 card_name: std::sync::OnceLock::new(),
                 zero_word: zero.then_some(0),
                 rr_strip: None,
+                other_form: None,
                 hair_resolve: false,
                 emulated: None,
             });
@@ -1213,7 +1225,7 @@ impl HostPipeline {
             mesh: false,
             pso,
             root,
-            dispatch: DispatchPlan::default(),
+            dispatch: DispatchPlan::of_drawn(&bound),
             stages: bound,
             name: format!("{shaders:?}"),
             slots: g.slots(),
@@ -1225,6 +1237,7 @@ impl HostPipeline {
             card_name: std::sync::OnceLock::new(),
             zero_word: zero.then_some(0),
             rr_strip: None,
+            other_form: None,
             hair_resolve: false,
             emulated: None,
             state: {

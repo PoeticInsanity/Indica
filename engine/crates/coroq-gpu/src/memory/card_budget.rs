@@ -23,6 +23,7 @@ pub(crate) mod hysteresis;
 pub(crate) mod idle_rollback;
 mod levels;
 pub mod limits;
+pub(crate) mod middle_room;
 pub mod observed;
 pub(crate) mod physical;
 pub(crate) mod pool_sharing;
@@ -41,17 +42,17 @@ pub(crate) use drain::{drain, draining};
 use gate::cap_rule;
 pub(crate) use gate::{
     Hold, cap_may_hold, ceiling_hold, ceiling_room, gate_hold, gate_on, gate_route, gate_take, held_at_gate, holds_at_gate, past_cap,
-    past_cap_bytes, past_target, real_size_on, required_heap, say_report, ungrow, whole_heaps,
+    past_cap_bytes, past_target, real_size_on, required_heap, say_report, ungrow,
 };
 use grain::GRAIN_ON;
 pub(crate) use grain::{GRAIN_BLOCKS, small_grain, waste_bound};
 use levels::{LEVELS_ON, TIERS_ON};
-pub(crate) use levels::{Kind, Level, level_of, levels_on, rays_after_buffers, tiers_on};
+pub(crate) use levels::{Kind, Level, by_class, level_of, levels_on, rays_after_buffers, tiers_on};
 #[cfg(test)]
 pub(crate) use rules::copy_placement_cap;
 pub(crate) use rules::{
-    CAP_UNDER, EVACUATE_BYTES, GATE_SMALL_HEAP, Grow, SPARSE_PCT, cold_heap, evacuate_first, evacuate_fits,
-    heap_room, sparse,
+    CAP_UNDER, EVACUATE_BYTES, GATE_SMALL_HEAP, Grow, SPARSE_PCT, WholeHeap, cold_heap, evacuate_first, evacuate_fits,
+    heap_room, sparse, whole_heaps,
 };
 
 pub(crate) fn up_to_ten_gb() -> bool {
@@ -364,6 +365,10 @@ pub fn ask_texture_detail(levels: Option<u32>) {
     ask_texture_drop(levels.unwrap_or(0));
 }
 
+pub fn full_textures_only_advised(large_too: bool) {
+    small_profile::only_advised(large_too);
+}
+
 pub fn ask_texture_drop(levels: u32) {
     let levels = levels.min(MOST_TEXTURE_DROP);
     if TEXTURE_DROP.swap(u64::from(levels), Relaxed) != u64::from(levels) {
@@ -403,6 +408,10 @@ pub(crate) fn may_grow_optional(bytes: u64) -> bool {
 
 pub(crate) fn may_map(bytes: u64) -> bool {
     may_grow_to(bytes, Figures::mapped_target)
+}
+
+pub(crate) fn may_bring_back(bytes: u64) -> bool {
+    may_grow_to(bytes, again::may_fill_to)
 }
 
 fn may_grow_to(bytes: u64, target: fn(&Figures) -> u64) -> bool {
@@ -500,7 +509,7 @@ pub(crate) fn log_sizing() {
     let budget = f.map_or(0, |f| f.budget);
     tracing::info!(
         "pool sizing: budget {} MB ({} 12288 MB); alias pool {}; kept mip textures {} MB, the cache {}; drops held back for \
-         a texture let go less than 10 s ago {}",
+         a texture let go less than {} s ago {}",
         budget >> 20,
         if budget < SIZED_SHARE_UNDER { "sized: under" } else { "not sized: at or over" },
         match pool_shared() {
@@ -510,14 +519,16 @@ pub(crate) fn log_sizing() {
         },
         crate::textures::mips::kept_bytes() >> 20,
         if crate::textures::mips::SIZING_PRESSED.load(R) { "giving way to pressure (the use past the target)" } else { "kept" },
+        crate::textures::mips::kept_recent_s(),
         crate::textures::mips::SIZING_HELD_BACK.load(R),
     );
     static SAID: AtomicU64 = AtomicU64::new(0);
     let recent = crate::textures::mips::SIZING_RECENT_DROPPED.load(R);
     if SAID.swap(recent, R) != recent {
         tracing::info!(
-            "pool sizing: kept mip textures let go less than 10 s ago dropped all the same, the card's use past its budget \
+            "pool sizing: kept mip textures let go less than {} s ago dropped all the same, the card's use past its budget \
              less {} MB (now {} MB): {} since the start",
+            crate::textures::mips::kept_recent_s(),
             pressure::margin(budget) >> 20,
             budget >> 20,
             recent

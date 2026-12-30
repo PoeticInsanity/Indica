@@ -39,13 +39,13 @@ pub(crate) fn spill_on() -> bool {
         tracing::info!(
             on,
             least_mb = steps::spill::LEAST >> 20,
-            "card memory: {} (COROQ_VRAM_SPILL)",
+            "card memory: {} (COROQ_VRAM_SPILL: on when 1)",
             if on {
                 "the PC's memory for the card the layer did not place there, grown since the card \
                  last had room, counts in the card's use: the rule over the budget sees a card the \
                  system already spills"
             } else {
-                "the card's own use alone, as before"
+                "the card's own use alone"
             }
         );
         on
@@ -222,11 +222,32 @@ static SHARED_LOW: AtomicU64 = AtomicU64::new(u64::MAX);
 
 const SHARED_LEAST: u64 = 128 << 20;
 
+pub(crate) fn by_count() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = std::env::var("COROQ_MOVED_COUNTED").as_deref().map(str::trim) != Ok("0");
+        tracing::info!(
+            on,
+            "card memory: what the system moved out of the card is {} (COROQ_MOVED_COUNTED: on unless 0)",
+            if on {
+                "what its own counters say, on every card of its own memory; the PC's memory for the card, which the \
+                 title, the driver and the layer fill themselves, says nothing of it"
+            } else {
+                "what those counters say or, if more, what the PC's memory for the card grew by, as before"
+            }
+        );
+        on
+    })
+}
+
+fn grown_in_pc(shared: u64, low: u64, by_count: bool) -> u64 {
+    let grown = shared.saturating_sub(low);
+    if by_count || grown < SHARED_LEAST { 0 } else { grown }
+}
+
 fn moved_lately(f: &super::Figures) -> u64 {
-    let now = crate::memory::resident::moved_out();
-    let nvml = now.saturating_sub(MOVED_LOW.load(Relaxed).min(now));
-    let shared = f.shared.saturating_sub(SHARED_LOW.load(Relaxed).min(f.shared));
-    nvml.max(if shared >= SHARED_LEAST { shared } else { 0 })
+    let left = crate::memory::resident::moved_out().saturating_sub(MOVED_LOW.load(Relaxed));
+    left.max(grown_in_pc(f.shared, SHARED_LOW.load(Relaxed), by_count()))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -420,7 +441,7 @@ pub(crate) fn second() {
     let observed = if w.card.over { super::observed::OVER_BUDGET_LEVEL } else { u32::from(level) };
     drop(w);
     super::observed::second(&f, observed);
-    super::small_profile::second(&super::small_profile::Sample {
+    let sample = super::small_profile::Sample {
         used: u.used,
         target: f.target(),
         over: steps::over(&u),
@@ -428,7 +449,28 @@ pub(crate) fn second() {
         giving: on && level >= GIVE,
         commit: on && commit_on,
         busy_ms: crate::overlay::perf::card_time()[0],
-    });
+    };
+    let held = hold_apart() && held_only_for_windows(&f, u.used, super::held_for_windows());
+    super::small_profile::second(&sample.unless_held(held));
+}
+
+fn hold_apart() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = super::small_profile::asked_by_hand(std::env::var("COROQ_TEXTURES_HOLD_APART").ok().as_deref());
+        tracing::info!(
+            on,
+            "small configuration profile: a budget held for the PC's sake {} (COROQ_TEXTURES_HOLD_APART: 1 it does not \
+             while the card uses less than {} % of its own, off otherwise)",
+            if on { "takes no texture step while the card has room" } else { "counts as the card's own" },
+            pct()
+        );
+        on
+    })
+}
+
+pub(super) fn held_only_for_windows(f: &super::Figures, used: u64, held: bool) -> bool {
+    held && used < f.system / 100 * pct()
 }
 
 fn recovery(f: &super::Figures) {
@@ -443,8 +485,8 @@ fn recovery(f: &super::Figures) {
         CALM_MOVED.store(moved, Relaxed);
         CALM_SHARED.store(f.shared, Relaxed);
     }
-    let shared = f.shared.saturating_sub(CALM_SHARED.load(Relaxed));
-    let out = moved.saturating_sub(CALM_MOVED.load(Relaxed)).max(if shared >= SHARED_LEAST { shared } else { 0 }) + over;
+    let grown = grown_in_pc(f.shared, CALM_SHARED.load(Relaxed), by_count());
+    let out = moved.saturating_sub(CALM_MOVED.load(Relaxed)).max(grown) + over;
     RECOVER.store(if out >= RECOVER_LEAST { out } else { 0 }, Relaxed);
 }
 
@@ -605,4 +647,46 @@ fn line(w: &Watch, u: &steps::Use, f: &super::Figures, memory: Option<steps::Mem
             None => "nothing",
         },
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const MB: u64 = 1 << 20;
+
+    fn use_at(used: u64, kept: u64, budget: u64, moved: u64) -> steps::Use {
+        steps::Use { used: used * MB, kept: kept * MB, budget: budget * MB, moved: moved * MB }
+    }
+
+    fn after(seconds: u32, u: &steps::Use) -> (u8, bool) {
+        let mut card = steps::Card::new();
+        for _ in 0..seconds {
+            card.second(u, 92, super::super::rules::margin(u.budget));
+        }
+        (card.level, card.warn())
+    }
+
+    #[test]
+    fn what_fills_the_pc_s_memory_is_not_taken_for_memory_moved_out() {
+        let [before, now] = [476 * MB, 1_320 * MB];
+        assert_eq!(grown_in_pc(now, before, false), 844 * MB);
+        assert_eq!(grown_in_pc(now, before, true), 0);
+        assert_eq!(grown_in_pc(now, now - SHARED_LEAST + 1, false), 0, "too little to count");
+        assert_eq!(grown_in_pc(now, u64::MAX, false), 0, "no figure yet");
+    }
+
+    #[test]
+    fn a_loading_on_a_card_of_8_gb_is_not_a_full_card() {
+        let loaded = |moved| use_at(6_674, 279, 7_209, moved);
+        assert_eq!(after(10, &loaded(844)), (GIVE, true), "the PC's memory counted: the kept textures go, the panel warns");
+        assert_eq!(after(60, &loaded(0)), (CALM, false));
+        assert_eq!(after(10, &loaded(200)), (GIVE, true), "memory the system did move out");
+    }
+
+    #[test]
+    fn a_card_too_small_is_seen_all_the_same() {
+        assert_eq!(after(1, &use_at(10_923, 1, 9_283, 0)), (GIVE, true), "over the budget");
+        assert_eq!(after(10, &use_at(6_900, 200, 7_209, 0)), (GIVE, true), "the demand at the threshold");
+    }
 }

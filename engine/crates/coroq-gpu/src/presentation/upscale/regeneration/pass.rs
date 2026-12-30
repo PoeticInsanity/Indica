@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use super::super::dlss::lighting::pass::{compute, texture, views};
+use super::super::dlss::lighting::{pass::{compute, texture, views}, to_the_last_image};
 use super::{Frame, ffx, sdk};
 use windows::Win32::Graphics::Direct3D12::*;
 use windows::Win32::Graphics::Dxgi::Common::*;
@@ -16,7 +16,7 @@ pub(super) struct Pass {
     split: Kernel,
     compose: Kernel,
     depth: [ID3D12Resource; 2],
-    motion: ID3D12Resource,
+    pub(super) motion: ID3D12Resource,
     noisy: [ID3D12Resource; 2],
     pub(super) clean: [ID3D12Resource; 2],
     pub output: ID3D12Resource,
@@ -26,6 +26,7 @@ pub(super) struct Inputs<'a> {
     pub textures: [&'a ID3D12Resource; 3],
     pub formats: [DXGI_FORMAT; 3],
     pub guides: &'a [ID3D12Resource; 3],
+    pub share: f32,
 }
 
 impl Pass {
@@ -109,15 +110,16 @@ impl Pass {
         let projection = now.matrices.view_to_clip;
         let old = previous.unwrap_or(now);
         let f = f32::to_bits;
+        let [across, down] = to_the_last_image(now.jitter, old.jitter);
         let words = [
             w,
             h,
             f(projection[2][2]),
             f(projection[3][2]),
-            f(1.0 / w as f32),
-            f(1.0 / h as f32),
-            f(now.jitter[0] - old.jitter[0]),
-            f(now.jitter[1] - old.jitter[1]),
+            f(input.share / w as f32),
+            f(input.share / h as f32),
+            f(across),
+            f(down),
             u32::from(previous.is_some()),
         ];
         unsafe {

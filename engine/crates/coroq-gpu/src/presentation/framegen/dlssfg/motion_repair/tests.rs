@@ -8,16 +8,16 @@ use super::super::{Camera, copies_for_test, inputs_for_test, texture};
 use super::*;
 use crate::submission::draw::title_for_test::{in_a_process_of_its_own, is_the_child};
 
-const WIDE: usize = 256;
-const HIGH: usize = 144;
-const SIZE: [u32; 2] = [WIDE as u32, HIGH as u32];
+pub(in crate::presentation::framegen::dlssfg) const WIDE: usize = 256;
+pub(in crate::presentation::framegen::dlssfg) const HIGH: usize = 144;
+pub(in crate::presentation::framegen::dlssfg) const SIZE: [u32; 2] = [WIDE as u32, HIGH as u32];
 const PITCH: usize = 4 * WIDE;
 const BLOCK: usize = 16;
 const OF_AN_OBJECT: [f64; 2] = [7.0, -3.0];
 
-type Vectors = Vec<[f64; 2]>;
+pub(in crate::presentation::framegen::dlssfg) type Vectors = Vec<[f64; 2]>;
 
-fn half(v: f64) -> u16 {
+pub(in crate::presentation::framegen::dlssfg) fn half(v: f64) -> u16 {
     let bits = (v as f32).to_bits();
     let sign = (bits >> 16) as u16 & 0x8000;
     let power = (bits >> 23 & 0xff) as i32 - 112;
@@ -39,7 +39,7 @@ fn whole(h: u16) -> f64 {
     if h & 0x8000 == 0 { size } else { -size }
 }
 
-fn camera(yaw: f64, x: f64) -> Camera {
+pub(in crate::presentation::framegen::dlssfg) fn camera(yaw: f64, x: f64) -> Camera {
     let (sin, cos) = (yaw.to_radians().sin() as f32, yaw.to_radians().cos() as f32);
     Camera {
         matrix: [[cos, 0.0, -sin, 0.0], [0.0, 1.0, 0.0, 0.0], [sin, 0.0, cos, 0.0], [x as f32, 0.0, 0.0, 1.0]],
@@ -50,11 +50,11 @@ fn camera(yaw: f64, x: f64) -> Camera {
     }
 }
 
-fn depth_at(n: usize) -> f64 {
+pub(in crate::presentation::framegen::dlssfg) fn depth_at(n: usize) -> f64 {
     5.0 + (n % WIDE) as f64 * 0.1 + (n / WIDE) as f64 * 0.05
 }
 
-struct Bench {
+pub(in crate::presentation::framegen::dlssfg) struct Bench {
     host: &'static Host,
     queue: ID3D12CommandQueue,
     fence: ID3D12Fence,
@@ -62,7 +62,7 @@ struct Bench {
 }
 
 impl Bench {
-    fn run(&mut self, record: impl FnOnce(&ID3D12GraphicsCommandList)) {
+    pub(in crate::presentation::framegen::dlssfg) fn run(&mut self, record: impl FnOnce(&ID3D12GraphicsCommandList)) {
         let kind = D3D12_COMMAND_LIST_TYPE_DIRECT;
         unsafe {
             let allocator: ID3D12CommandAllocator = self.host.device.CreateCommandAllocator(kind).expect("an allocator");
@@ -115,7 +115,7 @@ impl Bench {
         });
     }
 
-    fn written(&mut self, texture: &ID3D12Resource, format: DXGI_FORMAT, words: &[u32]) {
+    pub(in crate::presentation::framegen::dlssfg) fn written(&mut self, texture: &ID3D12Resource, format: DXGI_FORMAT, words: &[u32]) {
         let rows = self.rows(D3D12_HEAP_TYPE_UPLOAD, D3D12_RESOURCE_STATE_GENERIC_READ);
         unsafe {
             let mut data = std::ptr::null_mut();
@@ -126,7 +126,7 @@ impl Bench {
         self.copy((texture, false), (&rows, true), format);
     }
 
-    fn read(&mut self, texture: &ID3D12Resource, format: DXGI_FORMAT) -> Vec<u32> {
+    pub(in crate::presentation::framegen::dlssfg) fn read(&mut self, texture: &ID3D12Resource, format: DXGI_FORMAT) -> Vec<u32> {
         let rows = self.rows(D3D12_HEAP_TYPE_READBACK, D3D12_RESOURCE_STATE_COPY_DEST);
         self.copy((&rows, true), (texture, false), format);
         unsafe {
@@ -139,13 +139,17 @@ impl Bench {
     }
 }
 
-fn still_world(now: &View, before: &View) -> Vectors {
+pub(in crate::presentation::framegen::dlssfg) fn still_world(now: &View, before: &View) -> Vectors {
+    still_at(now, before, depth_at)
+}
+
+pub(in crate::presentation::framegen::dlssfg) fn still_at(now: &View, before: &View, far: impl Fn(usize) -> f64) -> Vectors {
     let m = now.clip_to_clip_of(before);
     (0..WIDE * HIGH)
         .map(|n| {
             let p = [(n % WIDE) as f64 + 0.5, (n / WIDE) as f64 + 0.5];
             let [w, h] = [WIDE as f64, HIGH as f64];
-            let deep = now.to_clip[3][2] / depth_at(n) - now.to_clip[2][2];
+            let deep = now.to_clip[3][2] / far(n) - now.to_clip[2][2];
             let clip = [2.0 * p[0] / w - 1.0, 1.0 - 2.0 * p[1] / h, deep, 1.0];
             let [x, y, _, over] = std::array::from_fn(|j| (0..4).map(|i| clip[i] * m[i][j]).sum::<f64>());
             [(x / over * 0.5 + 0.5) * w - p[0], (0.5 - y / over * 0.5) * h - p[1]]
@@ -153,7 +157,7 @@ fn still_world(now: &View, before: &View) -> Vectors {
         .collect()
 }
 
-fn made(format: DXGI_FORMAT) -> ID3D12Resource {
+pub(in crate::presentation::framegen::dlssfg) fn made(format: DXGI_FORMAT) -> ID3D12Resource {
     let desc = D3D12_RESOURCE_DESC {
         Dimension: D3D12_RESOURCE_DIMENSION_TEXTURE2D,
         Width: WIDE as u64,
@@ -193,7 +197,7 @@ fn apart(word: u32, from: [f64; 2]) -> f64 {
     (x - from[0]).hypot(y - from[1])
 }
 
-fn bench() -> Bench {
+pub(in crate::presentation::framegen::dlssfg) fn bench() -> Bench {
     crate::host::install_warp();
     let host = crate::host::host().expect("the host");
     let desc = D3D12_COMMAND_QUEUE_DESC { Type: D3D12_COMMAND_LIST_TYPE_DIRECT, ..Default::default() };

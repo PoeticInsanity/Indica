@@ -19,7 +19,7 @@ The profile holds `coroq-engine.exe` and the executables of the games in your li
 | Resizable BAR | on, up to 1 GB, where the PC has it on and the setting **Resizable BAR** is not off | the engine writes straight into VRAM |
 
 > [!NOTE]
-> Changing driver settings needs administrator rights: Windows may ask once. NVIDIA's own profiles are never changed.
+> Changing driver settings needs administrator rights: Windows may ask once. NVIDIA's own profiles are never changed, and a setting you add yourself to the Indica profile stays when the launcher applies it again.
 
 | Control | What it does | Default |
 | --- | --- | --- |
@@ -42,7 +42,7 @@ The line under the switch gives the state:
 
 The driver can lose the profile without the launcher seeing it: a clean driver install, NVIDIA's settings reset or imported. So, while **Keep the NVIDIA profile up to date** is on, the launcher reads the driver before each game (read only) and checks three things: the profile is there, the engine is in it, each setting has its value.
 
-- Something missing or changed, or the library's games changed since the last time: the profile is applied again before the game.
+- Something missing or changed, or the library's games changed since the last time: the profile is applied again before the game. If it had been lost or changed, the launcher says so.
 - Administrator rights refused before: the launcher does not ask again, and says it in one line: **Indica's NVIDIA profile is missing or changed: Settings › This PC › Repair the NVIDIA settings**
 - No NVIDIA driver responds: nothing is checked.
 

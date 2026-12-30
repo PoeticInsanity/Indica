@@ -29,6 +29,12 @@ L'**Aperçu** prévient quand les paramètres sont trop lourds pour cette carte 
 
 **Paramètres du jeu**, à côté de l'avertissement, ouvre la page où les changer. La croix le ferme jusqu'au prochain démarrage du lanceur.
 
+L'**Aperçu** dit aussi quand le jeu **risque de dépasser la mémoire vidéo**, avec l'estimation et ce que la carte peut donner. **Réduire pour tenir** change alors le strict nécessaire, dans cet ordre, et s'arrête dès que l'estimation ne dépasse plus la carte : DLSS 5, Ray Reconstruction, Frame Warp et le modèle DLSS, la génération d'images, le mode de mise à l'échelle, et le ray tracing en dernier.
+
+- Le mode de mise à l'échelle descend au plus jusqu'à **Performance**, et jamais sous une hauteur de rendu de 720 lignes (540 sur une carte de 6 Go). Il ne bouge pas quand couper le ray tracing suffit à lui seul.
+- Quand le mode de mise à l'échelle ou le ray tracing doit changer, l'avertissement le nomme avant le clic. Rien ne change sans ce clic, et **Annuler** remet tout en place.
+- Couper le ray tracing libère 0,6 Go en Series S et 0,8 Go en Series X, mesuré sur une GeForce en 1080p avec DLSS Qualité. Le changement compte à partir du prochain lancement.
+
 ## Les six préréglages
 
 Les préréglages fournis, dans l'ordre de la liste. [Paramètres rapides](f10-quick.fr.md) a la même liste en jeu.

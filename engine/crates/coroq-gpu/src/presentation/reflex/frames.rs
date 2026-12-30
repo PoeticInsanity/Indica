@@ -83,12 +83,12 @@ impl Frames {
         let _ = self.finish_simulation(mark);
     }
 
-    pub(super) fn built(&mut self, mark: &mut impl FnMut(u64, Kind)) {
-        if let Some(frame) = self.finish_simulation(mark)
-            && std::mem::replace(&mut self.built, frame) != 0
-        {
+    pub(super) fn built(&mut self, mark: &mut impl FnMut(u64, Kind)) -> Option<u64> {
+        let frame = self.finish_simulation(mark)?;
+        if std::mem::replace(&mut self.built, frame) != 0 {
             SKIPPED_BY_RENDER.fetch_add(1, Relaxed);
         }
+        Some(frame)
     }
 
     pub(super) fn posted(&mut self, token: u64, measuring: bool, number: impl FnOnce() -> u64) {
@@ -234,7 +234,7 @@ mod tests {
                     self.f.tick_begun(at, frame, &mut mark);
                 }
                 "end" => self.f.tick_ended(&mut mark),
-                "flip" => self.f.built(&mut mark),
+                "flip" => _ = self.f.built(&mut mark),
                 "post" => self.f.posted(0, false, &mut number),
                 "submit" => self.f.submit_begun(false, &mut number, &mut mark),
                 "pace" => self.f.submit_end_before_pace(&mut mark),

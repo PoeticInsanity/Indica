@@ -18,17 +18,20 @@ the adapter into separate folders. License and notice texts are in
 
 ## Pinned cache (outside the git repository)
 
-Payload binaries are not committed. The external cache lives at:
+Payload binaries are not committed. The external cache is resolved from
+`--cache <dir>`, `INDICA_QOL_CACHE=<dir>`, or by default a sibling
+`payload-cache\indica-0.3.1-qol` folder under the repository's parent or
+grandparent directory:
 
 ```text
-D:\VodkaMod\payload-cache\indica-0.3.1-qol\
+<qol-cache-dir>\
   raw\                           official archives + vendor checksum/license/readme files
   qol\                           verified extracted release-tree qol/ folder
   manifest.json                  copy of tools/indica-qol/qol-manifest.json
   retrieval.json                 fetch URLs, sizes, SHA-256 values and UTC timestamps
 ```
 
-Override the cache location with `INDICA_QOL_CACHE=<dir>` or `--cache <dir>`.
+Use `INDICA_QOL_CACHE=<dir>` or `--cache <dir>` to override the cache location.
 Build scripts never download; they fail closed if any pinned file is missing
 or differs.
 
@@ -36,7 +39,7 @@ Initialize/refresh the cache (re-downloads pinned official URLs; never executes
 anything; FairRaces has no official URL so pass its local zip):
 
 ```powershell
-python tools/indica-qol/qol_payload.py fetch --fairraces-zip C:\Users\Rudy\Downloads\FairRaces-0-4-1.zip
+python tools/indica-qol/qol_payload.py fetch --fairraces-zip <path-to-FairRaces-0-4-1.zip>
 python tools/indica-qol/qol_payload.py verify-cache
 ```
 
@@ -57,8 +60,9 @@ python tools/indica-qol/qol_payload.py summary
    fails if the cache or pins are missing.
 2. Unpack it with `launcher/scripts/release_tree.py tree --package <zip> --out
    <tree>`. Both `tree` and `list` verify `qol/` against the manifest and write
-   `indica-files.json` including all `qol/` files (259 files: 258 + manifest).
-   A tree without `qol/` is refused.
+   `indica-files.json` including all `qol/` files (263 files: 262 + manifest in
+   the 0.4.0 source manifest; the unchanged 0.3.3 release tree remains 259
+   files: 258 + manifest). A tree without `qol/` is refused.
 3. If a staging tree was assembled another way, stage the verified folder
    before generating the manifest:
 
@@ -75,7 +79,7 @@ python tools/indica-qol/qol_payload.py summary
 5. Build the update payload with `tools/indica-update/build-payload.py
    --parity-out <parity.json>`; it now requires and verifies `qol/`, includes
    every qol file in the zip, reports `groups.qol` and `qol.manifest_sha256`
-   for A1's parity audit.
+   for the parity audit.
 
 `qol_payload.py` also offers `verify-archive --archive <portable-or-payload.zip>`
 for targeted checks.
@@ -100,10 +104,37 @@ enforces OFF = NOT LOADED:
 - The 0.3.2 QoL store migrates on the next normal launch or refresh; safe or no-mods launches leave the store untouched.
   Damaged or missing parked files fail closed, and backups and health state are preserved.
 
-## Manifest contract for the launcher / A2
+## Indica Purple Haze theme (0.4.0 source payload; not in 0.3.3)
+
+For Indica 0.4.0 the Indica Purple Haze Kerosene theme is pinned in the source
+payload manifest and emitted by `qol_payload.py` from the source files under
+[`indica-purple-haze/`](indica-purple-haze/). The contract is
+[`INDICA_PURPLE_HAZE_CONTRACT.md`](INDICA_PURPLE_HAZE_CONTRACT.md) with
+[`indica-purple-haze.contract.json`](indica-purple-haze.contract.json). The
+source manifest now has 262 files / 27,759,037 bytes (249 live, 13 license;
+263 release-tree files with the manifest). The four new payload paths are
+`live/Kerosene/themes/indica-purple-haze.ini`,
+`live/Kerosene/themes/indica-logo.png`,
+`live/Kerosene/themes/indica-purple-haze-credits.txt` and
+`licenses/Indica-Purple-Haze/CREDITS.txt`.
+
+The theme reuses the prior Vodka Indica palette and leaf artwork as banner
+particles while keeping the stock KEROSENE logo, kerosene.gg site label,
+version, F4 settings seed and existing user themes intact. It is never selected
+automatically: choose it manually in Kerosene under Settings > Appearance >
+Theme > Indica Purple Haze. Files are delivered copy-if-absent only; existing
+user theme copies, `settings.ini`, Workshop themes and a legacy `indica.ini`
+are left byte-identical, with no silent normalization. **Not in the 0.3.3
+payload, manifest or release tree; no live game/launcher validation is
+claimed.** Existing tests derive an isolated temporary cache from the read-only
+pinned raw archives; the shared 0.3.3 payload cache and release artifacts remain
+untouched. Static/contract checks:
+`python -m unittest discover -s tools/indica-qol -p "test_indica_purple_haze_contract.py" -v`.
+
+## Manifest contract for the launcher
 
 `qol/manifest.json` is byte-identical to `tools/indica-qol/qol-manifest.json`.
-Fields A2 should read:
+Fields the launcher should read:
 
 - `tree_root` / `install_root`: `"qol"` (app-relative root; installed to
   `{app}\qol`, i.e. `install_path` `"{app}\qol"`).
@@ -129,9 +160,17 @@ Fields A2 should read:
   file is needed).
 - `components`: ids `vicehook`, `vicehook_loader`, `fairraces`, `kerosene`,
   `spotify_radio`, with version/license/notice metadata and license file paths.
-- `files`: every runtime/license file under `qol/` except `manifest.json`, each
-  with size and SHA-256; the release manifest `indica-files.json` additionally
-  hashes `qol/manifest.json` itself.
+- `files`: every runtime/license file under `qol/` except `manifest.json` (262
+  in the 0.4.0 source manifest), each with size and SHA-256; the release
+  manifest `indica-files.json` additionally hashes `qol/manifest.json` itself.
+  Bundled `Kerosene/` files, including the three Indica Purple Haze theme files,
+  are copied copy-if-absent from `qol/live/Kerosene/`; existing user copies win.
+- `indica_theme`: metadata for the Indica Purple Haze theme (GPL-3.0-or-later,
+  author `Indica contributors`, `Vice Violet` base, `kerosene_compatibility`
+  `0.14.1-alpha`, manual selection path, `auto_selected: false`,
+  `overwrites_user_files: false`, `seed_policy: copy_if_absent`, four pinned
+  files, and a notice crediting Kerosene without claiming affiliation).
+  `qol_payload.py` hard-pins the four payload paths and source file hashes.
 - `excluded`: explicit list of old ViceHook 0.27.0 files, SDL3, updater/install
   scripts and other vendor material that must never be bundled. `qol_payload.py`
   also hard-codes those hashes and refuses them anywhere in `qol/`.
@@ -158,7 +197,12 @@ Fields A2 should read:
 - No `.bat/.cmd/.ps1/.sh/.exe/.lnk` or unusual DLL/ASI may appear under
   `qol/live/`; only the five known live binaries are allowed.
 - Any path traversal, case-duplicate, symlink, extra/missing file, hash/size
-  mismatch or tampered manifest fails closed.
+  mismatch, tampered source theme file or tampered manifest fails closed.
+- The Indica Purple Haze source files are pinned by size and SHA-256 in
+  `qol_payload.py` and the manifest; no theme adds a script, executable, sound,
+  font or changed upstream Kerosene file.
 - Tests: `python -m unittest discover -s tools/indica-qol -p "test_*.py" -v`.
-  The real-cache tests run when the pinned cache exists; synthetic tests always
-  run and cover refusal paths without network or payload execution.
+  The real-cache and packaging tests build an isolated temporary cache from the
+  read-only pinned `raw/` archives and never write the stable 0.3.3 cache;
+  synthetic tests always run and cover refusal paths without network or payload
+  execution.

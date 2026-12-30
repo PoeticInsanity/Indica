@@ -1,6 +1,10 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+mod one;
+
+pub use one::{stack_of, stacks_of};
+
 use std::ffi::c_void;
 use std::fmt::Write as _;
 

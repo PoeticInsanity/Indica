@@ -1,15 +1,22 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+mod failure;
+pub(crate) mod lamps;
 pub(crate) mod light;
+mod night;
 pub(crate) mod records;
+pub(crate) mod scene;
 mod shading;
 pub(crate) mod sky;
+pub(crate) mod told;
 
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::Instant;
 
+pub(crate) use failure::failed;
+pub use told::{Room, set_room_source, set_sun_source};
 use windows::Win32::Graphics::Direct3D12::*;
 
 fn tier_cap() -> Option<i32> {
@@ -170,6 +177,10 @@ pub(crate) fn shades_a_hit(hash: &str) -> bool {
     shading::listed(hash)
 }
 
+pub(crate) fn shades_what_is_hit() -> &'static [u64] {
+    &shading::PROGRAMS
+}
+
 pub(crate) fn walk_skipped(hash: &str) -> bool {
     walks_left_out() && unused(hash, keeps_own_light())
 }
@@ -220,17 +231,22 @@ pub(crate) fn walks_left_out() -> bool {
     may_skip_walks() && walks_out() == Some(true)
 }
 
+static WALKS_OUT: OnceLock<bool> = OnceLock::new();
+
+pub(crate) fn walks_answered() -> bool {
+    WALKS_OUT.get().is_some()
+}
+
 fn walks_out() -> Option<bool> {
-    static ABSENT: OnceLock<bool> = OnceLock::new();
-    if let Some(&absent) = ABSENT.get() {
+    if let Some(&absent) = WALKS_OUT.get() {
         return Some(absent);
     }
-    let absent = if !crate::raytracing::structures::requested() {
+    let absent = if !crate::raytracing::structures::traces_for_the_title() {
         true
     } else {
         crate::raytracing::structures::device_tier()? < D3D12_RAYTRACING_TIER_1_1.0
     };
-    Some(*ABSENT.get_or_init(|| {
+    Some(*WALKS_OUT.get_or_init(|| {
         if absent && may_skip_walks() {
             tracing::info!(
                 programs = ?walks_unused(keeps_own_light()),
@@ -299,24 +315,84 @@ fn parse_level(value: Option<&str>) -> Option<f32> {
     }
 }
 
-pub(crate) fn uniform_light() -> Option<u32> {
-    uniform_colour().map(rgb9e5)
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct InPlace {
+    pub(crate) word: u32,
+    pub(crate) part: f32,
+    pub(crate) reflected_too: bool,
 }
 
-fn uniform_colour() -> Option<[f32; 3]> {
-    if !walks_left_out() {
-        return None;
+pub(crate) fn light_in_place() -> Option<InPlace> {
+    if let Some(level) = level_alone() {
+        let (sky, part) = (sky_share(Sky::Slowly), uniform_part());
+        if scene::stands() {
+            told::at_level(scene::share_of_the_room(sky, part));
+            let share = scene::share_of_the_floor(sky, part);
+            return (share > 0.0).then(|| InPlace { word: rgb9e5(tinted(level * share)), part: 0.0, reflected_too: false });
+        }
+        let room = (INDOORS.get().is_some() && keeps_own_light()).then_some(part);
+        let share = night::share(sky, room);
+        told::at_level(share);
+        return Some(if failed() {
+            InPlace { word: rgb9e5(colour_of_the_hold(level, share, part)), part: 1.0, reflected_too: true }
+        } else {
+            InPlace { word: rgb9e5(tinted(level * share)), part, reflected_too: false }
+        });
     }
-    light_level().map(|level| {
-        let lit = level * sky_share();
-        LIGHT_TINT.map(|c| c * lit)
+    (crate::raytracing::structures::holding() && lights_the_hold()).then(|| {
+        let room = INDOORS.get().map_or(1.0, |read| part_of(read()));
+        let colour = colour_of_the_hold(light_level().unwrap_or(LIGHT_LEVEL), sky_share(Sky::AtOnce), room);
+        InPlace { word: rgb9e5(colour), part: 1.0, reflected_too: true }
     })
+}
+
+const OPEN_AIR: [f32; 3] = [9.0, 10.5, 13.0];
+
+fn colour_of_the_hold(level: f32, sky: f32, room: f32) -> [f32; 3] {
+    std::array::from_fn(|c| sky * (OPEN_AIR[c] + (level * LIGHT_TINT[c] - OPEN_AIR[c]) * room))
+}
+
+fn lights_the_hold() -> bool {
+    static LIT: OnceLock<bool> = OnceLock::new();
+    *LIT.get_or_init(|| {
+        let lit = hold_lit_from(std::env::var("COROQ_RT_HOLD_LIGHT").ok().as_deref());
+        tracing::info!(
+            on = lit,
+            "host ray tracing: while it is held back, {} (COROQ_RT_HOLD_LIGHT)",
+            if lit {
+                "a light of our own stands where its rays would have brought theirs"
+            } else {
+                "what the memory held stays where its rays would have brought their light"
+            }
+        );
+        lit
+    })
+}
+
+fn hold_lit_from(value: Option<&str>) -> bool {
+    value.map(str::trim) != Some("0")
+}
+
+fn level_alone() -> Option<f32> {
+    rays_never_come().then(light_level).flatten()
+}
+
+pub(crate) fn rays_never_come() -> bool {
+    walks_left_out() || failed()
+}
+
+fn tinted(lit: f32) -> [f32; 3] {
+    LIGHT_TINT.map(|c| c * lit)
 }
 
 static INDOORS: OnceLock<fn() -> f32> = OnceLock::new();
 
 pub fn set_indoors_source(read: fn() -> f32) {
     let _ = INDOORS.set(read);
+}
+
+pub(crate) fn in_a_room() -> bool {
+    INDOORS.get().is_some_and(|read| part_of(read()) == 1.0)
 }
 
 pub(crate) fn uniform_part() -> f32 {
@@ -395,17 +471,23 @@ pub(crate) fn share_again(share: f32) {
     PLAYED.store(u64::from(share.to_bits()), Ordering::Relaxed);
 }
 
-pub(crate) fn sky_share() -> f32 {
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum Sky {
+    Slowly,
+    AtOnce,
+}
+
+pub(crate) fn sky_share(follows: Sky) -> f32 {
     let played = PLAYED.load(Ordering::Relaxed);
     if played != NOT_PLAYED {
         return f32::from_bits(played as u32);
     }
-    let share = share_now();
+    let share = share_now(follows);
     crate::tape::note(crate::tape::Hook::SkyShare, &[u64::from(share.to_bits())], &[]);
     share
 }
 
-fn share_now() -> f32 {
+fn share_now(follows: Sky) -> f32 {
     if !sky_on() {
         return 1.0;
     }
@@ -430,7 +512,7 @@ fn share_now() -> f32 {
     };
     let now = STARTED.get_or_init(Instant::now).elapsed().as_secs_f64();
     let height = sky::sun_height(time);
-    let share = sky::smoothed(*held, sky::daylight(height), now);
+    let share = sky::smoothed(held.filter(|_| follows == Sky::Slowly), sky::daylight(height), now);
     *held = Some((share, now));
     drop(held);
     say_share(share, time, height);
@@ -505,6 +587,21 @@ mod tests {
         assert_eq!(faded(Some((0.9, 5.0)), 1.0, 9.0), 1.0);
         assert_eq!(faded(Some((0.5, 5.0)), 0.5, 4.0), 0.5, "a clock that goes back changes nothing");
         assert_eq!(uniform_part(), 1.0, "a build whose rooms are not known keeps the uniform light alone");
+    }
+
+    #[test]
+    fn the_light_of_the_hold_is_the_skys_outdoors_and_the_uniform_one_in_a_room() {
+        let near = |is: [f32; 3], wanted: [f32; 3]| is.iter().zip(wanted).all(|(is, wanted)| (is - wanted).abs() < 1e-4);
+        let uniform = LIGHT_TINT.map(|c| c * LIGHT_LEVEL);
+        assert!(near(colour_of_the_hold(LIGHT_LEVEL, 1.0, 0.0), OPEN_AIR));
+        assert!(near(colour_of_the_hold(LIGHT_LEVEL, 1.0, 1.0), uniform));
+        assert!(near(colour_of_the_hold(LIGHT_LEVEL, 0.5, 0.5), [0, 1, 2].map(|c| (OPEN_AIR[c] + uniform[c]) / 4.0)));
+        assert_eq!(colour_of_the_hold(LIGHT_LEVEL, 0.0, 0.0), [0.0; 3], "at night");
+        for on in [None, Some("1"), Some("")] {
+            assert!(hold_lit_from(on), "{on:?}");
+        }
+        assert!(!hold_lit_from(Some(" 0 ")));
+        assert_eq!(light_in_place(), None, "no ray is held back here");
     }
 
     #[test]

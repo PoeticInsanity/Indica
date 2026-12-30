@@ -1,3 +1,10 @@
+// Copyright (C) 2026 the Coroq contributors.
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// Indica integration: selective Candy v1.5.1 port for frame-generation detail views (source
+// stand be98f993ba31daf14b76654d35b8aee0ebde0852; archive SHA-256
+// 82321c38155c4743efe7db6423adbe64db52c33305745cf5e59459c7e6652936).
+
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 use std::sync::{Mutex, Once, OnceLock};
 
@@ -13,7 +20,7 @@ use crate::host::{Host, HostList, compile, root_param_constants, root_signature_
 const SOURCE: &str = include_str!("motion_repair.hlsl");
 const GRID: [u32; 2] = [32, 18];
 const CANDIDATES: u32 = 512;
-const CONSTANTS: u32 = 48;
+pub(super) const CONSTANTS: u32 = 48;
 const SLOTS: u32 = 6;
 const COUNTED: usize = 4;
 const COUNTS_BYTES: u64 = 4 * COUNTED as u64;
@@ -71,10 +78,10 @@ pub(super) fn wanted() -> bool {
     super::generated_each() != 0 && super::chosen() == Generator::Dlss && direct_on()
 }
 
-struct Constants([u32; CONSTANTS as usize]);
+pub(super) struct Constants(pub(super) [u32; CONSTANTS as usize]);
 
 impl Constants {
-    fn new(now: View, before: View, size: [u32; 2], scale: [f32; 2]) -> Self {
+    pub(super) fn new(now: View, before: View, size: [u32; 2], scale: [f32; 2]) -> Self {
         let turn: [[f64; 3]; 3] = std::array::from_fn(|i| {
             std::array::from_fn(|j| (0..3).map(|k| before.to_world[k][i] * now.to_world[k][j]).sum())
         });
@@ -286,7 +293,7 @@ pub(super) struct Scratch {
     step: u32,
 }
 
-fn can_view(device: &ID3D12Device, format: DXGI_FORMAT, write: bool) -> bool {
+pub(super) fn can_view(device: &ID3D12Device, format: DXGI_FORMAT, write: bool) -> bool {
     let mut support = D3D12_FEATURE_DATA_FORMAT_SUPPORT { Format: format, ..Default::default() };
     unsafe {
         device.CheckFeatureSupport(
@@ -300,12 +307,21 @@ fn can_view(device: &ID3D12Device, format: DXGI_FORMAT, write: bool) -> bool {
         && (!write || support.Support2.contains(D3D12_FORMAT_SUPPORT2_UAV_TYPED_STORE))
 }
 
-fn depth_view(format: DXGI_FORMAT) -> Option<DXGI_FORMAT> {
+pub(super) fn depth_view(format: DXGI_FORMAT) -> Option<DXGI_FORMAT> {
     Some(match format {
         DXGI_FORMAT_R16_TYPELESS | DXGI_FORMAT_R16_UNORM => DXGI_FORMAT_R16_UNORM,
         DXGI_FORMAT_R24G8_TYPELESS | DXGI_FORMAT_R24_UNORM_X8_TYPELESS => DXGI_FORMAT_R24_UNORM_X8_TYPELESS,
         DXGI_FORMAT_R32_TYPELESS | DXGI_FORMAT_R32_FLOAT => DXGI_FORMAT_R32_FLOAT,
         DXGI_FORMAT_R32G8X24_TYPELESS | DXGI_FORMAT_R32_FLOAT_X8X24_TYPELESS => DXGI_FORMAT_R32_FLOAT_X8X24_TYPELESS,
+        _ => return None,
+    })
+}
+
+pub(super) fn vectors_view(format: DXGI_FORMAT) -> Option<DXGI_FORMAT> {
+    Some(match format {
+        DXGI_FORMAT_R16G16_FLOAT | DXGI_FORMAT_R32G32_FLOAT => format,
+        DXGI_FORMAT_R16G16_TYPELESS => DXGI_FORMAT_R16G16_FLOAT,
+        DXGI_FORMAT_R32G32_TYPELESS => DXGI_FORMAT_R32G32_FLOAT,
         _ => return None,
     })
 }
@@ -323,12 +339,7 @@ impl Scratch {
             return None;
         }
         let depth_format = depth_view(depth_desc.Format)?;
-        let vector_format = match vector_desc.Format {
-            DXGI_FORMAT_R16G16_FLOAT | DXGI_FORMAT_R32G32_FLOAT => vector_desc.Format,
-            DXGI_FORMAT_R16G16_TYPELESS => DXGI_FORMAT_R16G16_FLOAT,
-            DXGI_FORMAT_R32G32_TYPELESS => DXGI_FORMAT_R32G32_FLOAT,
-            _ => return None,
-        };
+        let vector_format = vectors_view(vector_desc.Format)?;
         let device = &host.device;
         if !can_view(device, depth_format, false) || !can_view(device, vector_format, true) {
             return None;
@@ -531,4 +542,4 @@ pub(super) fn record_direct(
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

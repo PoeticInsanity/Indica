@@ -13,6 +13,7 @@ cbuffer Constants : register(b0)
 
 static const uint WATER_KEPT = 32u;
 static const uint WATER_HIT = 64u;
+static const uint FROM_THE_EYE = 1u;
 static const float ROUGH_DISTANCE = 64.0;
 static const float FARTHEST = 1000.0;
 static const float SKY_DISTANCE = 65504.0;
@@ -32,7 +33,8 @@ void main(uint3 id : SV_DispatchThreadID)
 {
     if (id.x >= size.x || id.y >= size.y)
         return;
-    hit_out[id.xy] = hit_source.Load(int3(id.xy, 0)).x;
+    float d = abs(hit_source.Load(int3(id.xy, 0)).x);
+    hit_out[id.xy] = (flags & FROM_THE_EYE) != 0u ? -d : d;
 }
 
 #elif defined(WATER_SNAPSHOT)
@@ -75,6 +77,16 @@ int2 depth_tap(int2 q, uint2 traced, int2 full_max)
     return clamp(int2(((2u * uint2(q) + 1u) * size - 1u) / (2u * traced)), int2(0, 0), full_max);
 }
 
+float ray_length(float kept, float depth)
+{
+    float d = abs(kept);
+    bool from_the_eye = kept < 0.0 && d < MISSED;
+    bool of_this_surface = depth > 0.0 && d - depth >= -max(depth * 0.04, 0.08);
+    bool told = isfinite(kept) && d > 0.001 && (!from_the_eye || of_this_surface);
+    float ray = from_the_eye ? max(d - depth, NEAREST) : d;
+    return told ? ray : 0.0;
+}
+
 float legacy(uint2 id, float4 g)
 {
     bool surface = any(g.xyz != 0.0) && all(isfinite(g));
@@ -96,17 +108,13 @@ float legacy(uint2 id, float4 g)
             [unroll] for (int dx = -2; dx <= 2; ++dx)
             {
                 int2 q = clamp(hc + int2(dx, dy), int2(0, 0), hit_max);
-                float raw = hit_in.Load(int3(q, 0));
-                float d = abs(raw);
-                if (!isfinite(raw) || d <= 0.001)
+                float zq = has_depth ? linear_depth(depth_in.Load(int3(depth_tap(q, hit_size, full_max), 0))) : 0.0;
+                float d = ray_length(hit_in.Load(int3(q, 0)), zq);
+                if (d <= 0.0)
                     continue;
                 float w = (dx == 0 && dy == 0) ? 3.0 : 1.0 / (1.0 + 0.5 * float(dx * dx + dy * dy));
-                if (has_depth && zc > 0.0 && (dx != 0 || dy != 0))
-                {
-                    float zq = linear_depth(depth_in.Load(int3(depth_tap(q, hit_size, full_max), 0)));
-                    if (zq <= 0.0 || abs(zq - zc) > eps)
-                        continue;
-                }
+                if (has_depth && zc > 0.0 && (dx != 0 || dy != 0) && (zq <= 0.0 || abs(zq - zc) > eps))
+                    continue;
                 inv_sum += w / clamp(d, 0.12, ROUGH_DISTANCE);
                 w_sum += w;
             }
@@ -129,16 +137,16 @@ float filtered(Texture2D<float> hits, uint2 traced, uint2 id, float4 g, uint mod
         int2 full_max = int2(int(size.x) - 1, int(size.y) - 1);
         float2 uv = (float2(id.xy) + 0.5) / float2(size);
         int2 hc = clamp(int2(floor(uv * float2(traced))), int2(0, 0), hit_max);
+        bool has_depth = (flags & 4u) != 0u;
         if (mode == FILTER_NEAREST)
         {
-            float raw = hits.Load(int3(hc, 0));
-            float d = abs(raw);
-            if (isfinite(raw) && d > 0.001)
+            float zq = has_depth ? linear_depth(depth_in.Load(int3(depth_tap(hc, traced, full_max), 0))) : 0.0;
+            float d = ray_length(hits.Load(int3(hc, 0)), zq);
+            if (d > 0.0)
                 hit = d >= MISSED ? max_hit : clamp(d, NEAREST, max_hit);
         }
         else
         {
-            bool has_depth = (flags & 4u) != 0u;
             float zc = has_depth ? linear_depth(depth_in.Load(int3(id.xy, 0))) : 0.0;
             float eps = zc > 0.0 ? max(zc * 0.04, 0.08) : 1e9;
             float d_sum = 0.0;
@@ -152,19 +160,15 @@ float filtered(Texture2D<float> hits, uint2 traced, uint2 id, float4 g, uint mod
                     int2 q = hc + int2(dx, dy);
                     if (q.x < 0 || q.y < 0 || q.x > hit_max.x || q.y > hit_max.y)
                         continue;
-                    float raw = hits.Load(int3(q, 0));
-                    float d = abs(raw);
-                    if (!isfinite(raw) || d <= 0.001)
+                    int2 dq = depth_tap(q, traced, full_max);
+                    float zq = has_depth ? linear_depth(depth_in.Load(int3(dq, 0))) : 0.0;
+                    float d = ray_length(hits.Load(int3(q, 0)), zq);
+                    if (d <= 0.0)
                         continue;
                     if (dx != 0 || dy != 0)
                     {
-                        int2 dq = depth_tap(q, traced, full_max);
-                        if (has_depth && zc > 0.0)
-                        {
-                            float zq = linear_depth(depth_in.Load(int3(dq, 0)));
-                            if (zq <= 0.0 || abs(zq - zc) > eps)
-                                continue;
-                        }
+                        if (has_depth && zc > 0.0 && (zq <= 0.0 || abs(zq - zc) > eps))
+                            continue;
                         float4 gq = normals_in.Load(int3(dq, 0));
                         if (!all(isfinite(gq)) || !any(gq.xyz != 0.0))
                             continue;

@@ -203,13 +203,13 @@ internal sealed class FrameGen {
         int most = Choices.Contains(XessOffer.Most) ? Math.Max(2,Multiplier(XessOffer.Most)) : Intel == true ? MostOnIntel : 2;
         foreach (var c in Choices) { int m = Multiplier(c); if (m >= 2 && m <= most) Accepts["xess"].Add(c); }
     }
-    internal void XefgNext(string variable) {
+    internal void XefgNext(bool on,string variable) {
         Xefg = null;
         if (Intel == true) return;
         var last = XefgReport;
         bool? forced = XefgMfg.ForcedOn(variable);
         bool family = last == null || last.State == "off" || last.State == "not_loaded" || last.ReasonId == "not_asked";
-        Xefg = forced == null ? "not_offered" : forced == false ? "off" : family || last.Unlocked ? "on" : "refused";
+        Xefg = forced == false ? "off" : !(forced ?? on) ? "not_chosen" : family || last.Unlocked ? "on" : "refused";
         if (Xefg != "on") { foreach (var c in XefgMfg.Multipliers) Accepts["xess"].Remove(c); return; }
         if (Available["xess"] && (family || !XessOffer.Known))
             foreach (var c in XefgMfg.Multipliers) Accepts["xess"].Add(c);
@@ -257,8 +257,9 @@ internal sealed class FrameGen {
     internal bool NoDlssOnRtx { get { return !Dlss && (RtxSeries == 20 || RtxSeries == 30); } }
     internal bool RunsFsr2(string choice,string asked) { return choice == "2x" && Usable("fsr") && Generator(choice,asked) == "fsr"; }
     internal const string AmdSwapChain = "COROQ_FSR_SWAPCHAIN";
+    internal static bool AmdAsked { get { var said = (Environment.GetEnvironmentVariable(AmdSwapChain) ?? "").Trim(); return said == "1" || said == "on"; } }
     internal bool AmdDriverCanPace(Gpu gpu,GraphicsSettings g) {
-        return gpu != null && gpu.RadeonSeries == 9000 && !g.FrameWarp && Product.Enabled(AmdSwapChain) && RunsFsr2(g.FrameGeneration,g.FrameGenerator);
+        return gpu != null && gpu.RadeonSeries == 9000 && !g.FrameWarp && AmdAsked && RunsFsr2(g.FrameGeneration,g.FrameGenerator);
     }
     string Reason(string generator,string choice) {
         if (!Available[generator]) return MissingKey(generator);
@@ -274,7 +275,7 @@ internal sealed class FrameGen {
                 return "fgNeedsRtx50";
             }
             if (generator == "xess" && XefgMfg.Multipliers.Contains(choice)) {
-                if (Xefg == "not_offered") return "xefgNoMfgModel";
+                if (Xefg == "not_chosen") return "fgXefgTurnOn";
                 if (Xefg == "off") return "fgXefgOff";
                 if (Xefg == "refused") return "fgXefgRefused";
             }

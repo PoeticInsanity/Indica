@@ -8,7 +8,7 @@ use windows::Win32::Graphics::Dxgi::Common::*;
 use super::*;
 use crate::device::object::{Object, This};
 use crate::pipeline::make::Pending;
-use crate::pipeline::{FUNCTIONS, Pipeline, Slot, Translated};
+use crate::pipeline::{FUNCTIONS, Pipeline, Slot, Translated, shader_gate};
 
 mod drawn;
 mod driver;
@@ -243,6 +243,33 @@ fn the_journal_says_the_card_and_what_stands_in_for_what_it_lacks() {
 }
 
 #[test]
+fn a_pipeline_made_from_lists_waits_at_the_driver_for_one_that_shares_a_program() {
+    use std::sync::mpsc::{RecvTimeoutError, channel};
+    use std::time::Duration;
+    let of = |stage, name: &str| shader(stage, name.to_owned(), samples::strip());
+    let titles = [of("mesh", "a mesh"), of("pixel", "a pixel")];
+    let twin_with = |pixel| [of("vertex", "a mesh.lists"), of("pixel", pixel)];
+    let _scope = shader_gate::scope(&titles);
+    let held = shader_gate::hold().expect("the title's own is at the driver");
+    let (told, at_the_driver) = channel();
+    std::thread::scope(|threads| {
+        let goes = |stages: [Arc<Shader>; 2]| {
+            let told = told.clone();
+            threads.spawn(move || {
+                let in_turn = lists::one_at_a_time(&stages, || shader_gate::hold().is_some());
+                told.send(in_turn).expect("the test listens");
+            });
+        };
+        goes(twin_with("another pixel"));
+        assert_eq!(at_the_driver.recv_timeout(Duration::from_secs(60)), Ok(true), "it shares nothing");
+        goes(twin_with("a pixel"));
+        assert_eq!(at_the_driver.recv_timeout(Duration::from_millis(200)), Err(RecvTimeoutError::Timeout));
+        drop(held);
+        assert_eq!(at_the_driver.recv_timeout(Duration::from_secs(60)), Ok(true));
+    });
+}
+
+#[test]
 fn a_mesh_program_named_is_drawn_as_vertices_on_any_card() {
     for (value, said) in [
         ("", &[][..]),
@@ -293,6 +320,25 @@ fn a_program_says_its_form_by_its_name() {
         ("corner", None),
     ] {
         assert_eq!(form_of(name), form, "{name}");
+    }
+}
+
+#[test]
+fn a_corner_writes_every_output_once_and_what_its_vertex_writes() {
+    use coroq_shader::emit::emulated::probe;
+    let few = Meshes { threads: 64, vertices: 24, primitives: 40, ..drawn::FULL };
+    let shapes = [
+        drawn::FULL,
+        few,
+        Meshes { counted: true, ..drawn::FULL },
+        Meshes { counted: true, of_primitives: true, ..drawn::FULL },
+        Meshes { clipped: true, of_primitives: true, ..few },
+        Meshes { in_parts: true, ..few },
+        Meshes { counted: true, in_parts: true, ..drawn::FULL },
+    ];
+    for shape in shapes {
+        let same = probe::same_mesh_sample(shape, 24, 16).expect("the same outputs");
+        assert!(same.corners > 60 && same.left_out > 60 && same.unfinished == 0, "{shape:?}: {same:?}");
     }
 }
 

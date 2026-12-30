@@ -173,10 +173,11 @@ internal sealed partial class Shell {
         internal FrameworkElement Figures;
         internal LiveGraph Graph;
         internal LiveDigits Hero;
-        internal TextBlock Beside, BesideWord;
+        internal TextBlock HeroWord, Beside, BesideWord;
         internal FrameworkElement BesideBox;
-        internal LiveWord Limit, Frame, Low1, Low01, Longest, Hitches;
+        internal LiveWord Limit, Frame, Latency, LatencyEstimated, Low1, Low01, Longest, Hitches;
         internal Decorator Note, Path, Waits;
+        internal TextBlock Extra;
         internal WrapPanel Foot;
         internal string Noted, Walked, Footed;
         internal LiveRow Cpu, Gpu, Vram, Ram;
@@ -197,6 +198,7 @@ internal sealed partial class Shell {
         page.Note = new Decorator(); body.Children.Add(page.Note);
         body.Children.Add(LiveParts(page));
         page.Path = new Decorator { Margin = new Thickness(0,20,0,0) }; body.Children.Add(page.Path);
+        page.Extra = Words("",13.5,20,P("Muted"),400,true); page.Extra.Margin = new Thickness(0,8,0,0); body.Children.Add(page.Extra);
         page.Foot = new WrapPanel { Margin = new Thickness(0,20,0,0) }; body.Children.Add(page.Foot);
         page.Figures = body;
         page.Waits = new Decorator(); body.Children.Add(page.Waits);
@@ -267,14 +269,17 @@ internal sealed partial class Shell {
         var hero = new StackPanel { Margin = new Thickness(0,0,28,0) };
         page.Hero = new LiveDigits(Display,perfWide ? 96 : 76,P("Ink"),locale.Culture);
         var unit = Words(FpsUnit,13,18,P("Muted")); unit.VerticalAlignment = VerticalAlignment.Bottom; unit.Margin = new Thickness(8,0,0,-3);
+        page.HeroWord = Words("",13,18,P("Muted")); page.HeroWord.VerticalAlignment = VerticalAlignment.Bottom; page.HeroWord.Margin = new Thickness(6,0,0,-3);
+        page.HeroWord.Visibility = Visibility.Collapsed;
         var figure = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0,2,0,14) };
-        figure.Children.Add(page.Hero); figure.Children.Add(unit); hero.Children.Add(figure);
+        figure.Children.Add(page.Hero); figure.Children.Add(unit); figure.Children.Add(page.HeroWord); hero.Children.Add(figure);
         page.Beside = Headline("",28,32,P("Ink")); page.BesideWord = Words("",14,20,P("Muted")); page.BesideWord.VerticalAlignment = VerticalAlignment.Bottom; page.BesideWord.Margin = new Thickness(8,0,0,3);
         var beside = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0,0,0,6) };
         beside.Children.Add(page.Beside); beside.Children.Add(page.BesideWord); hero.Children.Add(beside);
         page.BesideBox = beside;
         var more = new StackPanel(); hero.Children.Add(more);
         page.Limit = LiveSaid(more,M("panel.capped"),null); page.Frame = LiveSaid(more,M("panel.frame"),MsUnit);
+        page.Latency = LiveSaid(more,M("panel.latency"),MsUnit); page.LatencyEstimated = LiveSaid(more,M("panel.latency_estimated"),MsUnit);
         top.Children.Add(hero);
 
         var right = new StackPanel();
@@ -374,9 +379,16 @@ internal sealed partial class Shell {
         page.Hero.Show(Round(f.Hero));
         bool both = f.Generating;
         page.BesideBox.Visibility = both ? Visibility.Visible : Visibility.Collapsed;
-        if (both) { page.Beside.Text = Round(f.LargeRendered ? f.Displayed : f.Rendered); page.BesideWord.Text = M(f.LargeRendered ? "panel.displayed" : "panel.rendered"); }
-        AutomationProperties.SetName(page.Hero,T("perfFps",Round(f.Hero)));
+        page.HeroWord.Visibility = both ? Visibility.Visible : Visibility.Collapsed;
+        if (both) {
+            string hero = M(f.LargeRendered ? "panel.rendered" : "panel.displayed");
+            page.HeroWord.Text = hero;
+            page.Beside.Text = Round(f.LargeRendered ? f.Displayed : f.Rendered);
+            page.BesideWord.Text = M(f.LargeRendered ? "panel.displayed" : "panel.rendered");
+            AutomationProperties.SetName(page.Hero,T("perfFps",Round(f.Hero)) + " " + hero);
+        } else AutomationProperties.SetName(page.Hero,T("perfFps",Round(f.Hero)));
         page.Limit.Show(Round(f.Limit)); page.Frame.Show(Tenth(f.FrameMs));
+        string latency = Round(f.Latency); page.Latency.Show(f.LatencyEstimated ? null : latency); page.LatencyEstimated.Show(f.LatencyEstimated ? latency : null);
         page.Low1.Show(Round(f.Low(f.Low1))); page.Low01.Show(Round(f.Low(f.Low01))); page.Longest.Show(Tenth(f.Longest));
         page.Hitches.Show(f.Hitches.HasValue ? Whole(f.Hitches.Value) : null,P(f.Hitches > 0 ? "Amber" : "Ink"));
         LiveNote(page,f);
@@ -391,8 +403,9 @@ internal sealed partial class Shell {
         LivePartShow(page.Vram,f.VramUsed,f.VramTotal,f.VramUsed.HasValue ? Tenth(size(f.VramUsed)) : null,total(f.VramTotal),warm ?? ink,warm ?? copper,null,
             f.Uses.SelectMany(u => new[]{ u.Name, Tenth(size(u.Mb)) }).ToArray());
         LivePartShow(page.Ram,f.RamUsed,f.RamTotal,f.RamUsed.HasValue ? Tenth(size(f.RamUsed)) : null,total(f.RamTotal),ink,copper,null,
-            ProductNames.Product,f.RamOwn.HasValue ? Tenth(size(f.RamOwn)) : null);
+            ProductNames.Product,f.RamOwn.HasValue ? Tenth(size(f.RamOwn)) + " " + gb : null);
         LivePath(page,f);
+        LiveExtra(page,f);
         string foot = String.Join("\n",f.Foot);
         if (foot != page.Footed) {
             page.Footed = foot; page.Foot.Children.Clear();
@@ -406,30 +419,39 @@ internal sealed partial class Shell {
         livePage.Graph.Show(feed,demo ? feed.Now.At : LiveNow - LiveGraph.LagMs,slide && !demo && !Motion.Calm);
     }
     void LiveNote(LivePage page,LiveFigures f) {
-        string key = f.Note == null ? null : f.NoteWarns + f.Note;
+        string note = f.Note != null && f.ExtraName != null && f.Note.Contains(f.ExtraName) && !FlowShown ? null : f.Note, key = note == null ? null : f.NoteWarns + note;
         if (key == page.Noted) return;
         page.Noted = key;
-        if (f.Note == null) { page.Note.Child = null; return; }
+        if (note == null) { page.Note.Child = null; return; }
         var dot = Theme.Dot(P(f.NoteWarns ? "Amber" : "Copper"),8); dot.Margin = new Thickness(0,6,10,0); dot.VerticalAlignment = VerticalAlignment.Top;
-        var row = new DockPanel { Margin = new Thickness(0,18,0,0) }; row.Children.Add(dot); row.Children.Add(Words(f.Note,14,20,P("Ink"),500,true));
+        var row = new DockPanel { Margin = new Thickness(0,18,0,0) }; row.Children.Add(dot); row.Children.Add(Words(note,14,20,P("Ink"),500,true));
         AutomationProperties.SetLiveSetting(row,AutomationLiveSetting.Polite);
         page.Note.Child = row;
     }
     string InUnits(string said) { return said.Replace(" ms"," " + MsUnit).Replace(" Hz"," " + T("displayHz","").Trim()); }
     void LivePath(LivePage page,LiveFigures f) {
-        string key = String.Join("\n",f.Path.Select(s => s.Value + "\t" + s.Name + "\t" + s.Cost));
+        var steps = f.ExtraName == null || FlowShown ? f.Path : f.Path.Where(s => s.Name != f.ExtraName).ToList();
+        string key = String.Join("\n",steps.Select(s => s.Value + "\t" + s.Name + "\t" + s.Cost + "\t" + s.Paused));
         if (key == page.Walked) return;
         page.Walked = key;
         var path = new WrapPanel();
-        for (int i = 0; i < f.Path.Count; i++) {
-            var name = Words(f.Path[i].Name,12.5,17,P("Faint"));
-            if (f.Path[i].Cost != null) name.Inlines.Add(new Run("  " + InUnits(f.Path[i].Cost)) { Foreground = P("Muted") });
-            var step = new StackPanel(); step.Children.Add(Words(InUnits(f.Path[i].Value),14,20,P("Ink"),500)); step.Children.Add(name);
+        for (int i = 0; i < steps.Count; i++) {
+            var name = Words(steps[i].Name,12.5,17,P("Faint"));
+            if (steps[i].Cost != null) name.Inlines.Add(new Run("  " + InUnits(steps[i].Cost)) { Foreground = P("Muted") });
+            var step = new StackPanel(); step.Children.Add(Words(InUnits(steps[i].Value),14,20,P(steps[i].Paused ? "Faint" : "Ink"),500)); step.Children.Add(name);
             var part = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0,0,14,6) }; part.Children.Add(step);
-            if (i + 1 < f.Path.Count) { var arrow = Icons.Draw("arrow-right",16,P("Faint")); arrow.Margin = new Thickness(14,2,0,0); arrow.VerticalAlignment = VerticalAlignment.Top; part.Children.Add(arrow); }
+            if (i + 1 < steps.Count) { var arrow = Icons.Draw("arrow-right",16,P("Faint")); arrow.Margin = new Thickness(14,2,0,0); arrow.VerticalAlignment = VerticalAlignment.Top; part.Children.Add(arrow); }
             path.Children.Add(part);
         }
         page.Path.Child = path;
+    }
+    void LiveExtra(LivePage page,LiveFigures f) {
+        bool on = f.ExtraName != null && FlowShown;
+        page.Extra.Visibility = !on ? Visibility.Collapsed : f.ExtraSaid == null ? Visibility.Hidden : Visibility.Visible;
+        if (!on || page.Extra.Tag as string == f.ExtraName + "\t" + f.ExtraSaid) return;
+        page.Extra.Tag = f.ExtraName + "\t" + f.ExtraSaid;
+        page.Extra.Inlines.Clear();
+        page.Extra.Inlines.Add(new Run(f.ExtraName + "  ")); page.Extra.Inlines.Add(new Run(f.ExtraSaid ?? "") { Foreground = P("Ink") });
     }
     FrameworkElement LiveSpan() {
         var pick = (FrameworkElement)Segmented(T("perfSpan"),new[]{ T("perfMinutes",1), T("perfMinutes",10) },liveLong ? 1 : 0,i => { liveLong = i == 1; PerfDraw(); });

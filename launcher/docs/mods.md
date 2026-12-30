@@ -4,20 +4,107 @@
 
 Add mods and script hooks to a game, choose their order, and find out why one does not load.
 
-**On this page:** [In short](#in-short) · [1. Installing a mod](#1-installing-a-mod) · [2. The Mods tab](#2-the-mods-tab) · [3. Script hooks: `coroq_on_title_mapped`](#3-script-hooks-coroq_on_title_mapped) · [4. Logs, and a mod that crashes](#4-logs-and-a-mod-that-crashes) · [5. Mods known to cause problems](#5-mods-known-to-cause-problems) · [6. Quick reference for agents](#6-quick-reference-for-agents)
+**On this page:** [In short](#in-short) · [Step by step](#step-by-step) · [1. Installing a mod](#1-installing-a-mod) · [2. The Mods tab](#2-the-mods-tab) · [3. Script hooks: `coroq_on_title_mapped`](#3-script-hooks-coroq_on_title_mapped) · [4. Logs, and a mod that crashes](#4-logs-and-a-mod-that-crashes) · [5. Mods known to cause problems](#5-mods-known-to-cause-problems) · [6. QoL add-ons and Homestead](#6-qol-add-ons-and-homestead) · [7. Quick reference for agents](#7-quick-reference-for-agents)
 
 For players, mod authors and their agents. French version: `mods.fr.md`.
 
 ## In short
 
-- **Mod**: a DLL copied into the mods folder and loaded before the game.
+- **Your first mod?** Follow [Step by step](#step-by-step), from the download to the game.
+- **Mod**: a `.dll` or an `.asi` file copied into the mods folder and loaded before the game.
 - **Script hook**: a DLL kept in its own folder that receives the game before its first code, such as an `.asi` loader.
-- **`.asi` files** are scripts: Indica does not load them itself. Add their loader as a script hook and put the `.asi` files in that loader's folder.
+- **`.asi` files** are scripts. Add them like any mod; they load after the script hooks. Those made for ScriptHook or another loader go in that loader's `plugins` folder instead: the Mods tab says so.
 - Only the files you add load; each has its own switch.
 - Indica never changes the game's files. Do not put DLLs in the game's folder, except [TrueKeys](f10-controls.md#truekeys), which goes there.
 
 > [!WARNING]
 > Mods and script hooks run with full rights on your PC: only use those from authors you trust.
+
+## Step by step
+
+Your first mod, from the download to the game. Each step says what you should see. The numbered sections further down give the details.
+
+> [!NOTE]
+> ViceHook, ScriptHook and the mods made for them are other people's work, and we have not tried them. What this guide says about a loader comes from its author's page: if the two differ, follow the author's page.
+
+### Step 1: get the files
+
+1. Download the mod from its author's page, then extract the archive: right-click it, **Extract All…**. Do not take a file straight from the archive.
+2. Read on that page whether the mod needs a **loader**: a DLL that starts small mods, the `.asi` files. The usual ones are ViceHook and ScriptHook.
+3. Take **one loader only**: two of them in one game get in each other's way.
+
+### Step 2: open the mods folder
+
+Open the game's page, then its **Mods** tab, and click **Folder** (**Open mods folder** when there are no mods yet). Indica opens this folder, and creates it the first time:
+
+`%LOCALAPPDATA%\Indica\mods`
+
+Your mods go there, never beside the game: Indica loads no mod from the game's folder. Only TrueKeys goes in the game's folder.
+
+### Step 3: install the loader
+
+Your mod needs no loader? Go to step 5.
+
+1. In the mods folder, create a folder named after the loader, for example `ViceHook`, and put all of the loader's files in it.
+2. In the **Mods** tab, click **Add a mod…** and choose this file in that folder:
+
+| Loader | What to download | The file to choose |
+| --- | --- | --- |
+| ViceHook | version 0.33.2 or later | `ViceHook.dll` |
+| ScriptHook | its usual archive | `shvi_core.dll` |
+
+You should see **one line**, marked **Script hook**, with its switch on. The loader's other DLLs need no line: it opens them itself.
+
+### Step 4: put the loader's mods in place
+
+Mods made for a loader go beside it, not in the **Mods** tab:
+
+| Loader | Where its mods go |
+| --- | --- |
+| ViceHook | in the same folder as `ViceHook.dll` |
+| ScriptHook | in the `plugins` folder beside `shvi_core.dll` |
+
+When a mod comes with a folder or a settings file, its page says where they go, often beside its `.asi`. The **Mods** tab does not list these mods, because the loader starts them. To turn one off, move its `.asi` out of that folder.
+
+### Step 5: add a mod that needs no loader
+
+In the **Mods** tab, click **Add a mod…** and choose its `.dll` or `.asi`, or drop the file on the tab. Indica copies it into the mods folder and turns it on. If it came with other files, copy them into the mods folder yourself.
+
+### Step 6: check, then play
+
+1. Look at the switches: only what is on loads. A file you copied into the mods folder yourself stays off until you turn it on.
+2. Look under the **Play** button: it says how many mods are on. A loader counts as one, however many mods it starts.
+3. Play. If the game stops, close the message and start the game once more: some mods only create their files at the first start. According to its author, ViceHook then leaves out a mod that crashed the game. If the game stops again, go to step 7.
+
+### Step 7: if the game no longer starts
+
+1. Click **Play once without mods**, in the message shown when the game stops, or under the list of the **Mods** tab. Your mods stay on for the next start.
+2. The game still stops? The mods of this tab are not the cause: see [Troubleshooting](troubleshooting.md). If you installed [TrueKeys](f10-controls.md#truekeys), it still runs in that start: to rule it out, set **Keyboard and mouse handled by** to Indica.
+3. The game starts? One of your mods is the cause. Turn off the last one you added, then play. Still stuck? Turn off the one before it, and so on. For a loader's mod, move its `.asi` out of the folder instead.
+4. In the **Mods** tab, a line in red under a mod says why it could not load.
+5. For a loader or its mods, read the loader's own log, beside its DLL: `ViceHook.log`, `vise.log` or `shvi.log`.
+
+| What you see | What it means | What to do |
+| --- | --- | --- |
+| The loader's line does not say **Script hook** | this version was not made for Indica | remove it, then take the one of step 3 |
+| "ScriptHook has to start it" | this mod does nothing without that loader | put it in the loader's `plugins` folder (step 4) |
+| "it needs ViceHook.dll", or another file | its loader is not there, or one of its files is missing | install the loader (step 3), or put the file beside the mod |
+| "it refused to start; its own log says why" | often, it was made for another version of the game | read its log, then look for a newer version of the mod |
+| "Likely in conflict with another script hook" | two loaders are on | keep only one on |
+| An `.asi` runs although its switch is off | ViceHook starts every `.asi` beside it | move the `.asi` out of that folder |
+| No error, but nothing new in the game | the mod may be waiting for a key, or was not made for this version of the game | look on its page for the key that opens it, then read its log |
+
+### Step 8: take everything out
+
+1. In the **Mods** tab, open the **…** menu of each line, then **Remove…**. A mod goes to **Removed mods**, at the bottom of the tab, and **Put back** brings it back. A loader kept in its own folder only leaves the list.
+2. Click **Folder** and delete the loader's folder.
+
+Nothing to repair in the game: Indica never changes its files. Only TrueKeys replaces one, if you put it in the game's folder.
+
+### With an AI
+
+An AI client connected to Indica can check a mod you have downloaded, tell you what is missing, and install it once you
+accept. See [Mods with an AI](mcp.md#mods-with-an-ai).
 
 ## 1. Installing a mod
 
@@ -31,19 +118,23 @@ For players, mod authors and their agents. French version: `mods.fr.md`.
 | Lists and order | `%APPDATA%\Indica\settings` (`mods`, `scriptHooks`, `scriptHooksOff`; per game: `ownMods` and the same three) |
 | Logs and crash reports | `%APPDATA%\Indica` |
 
+In [portable mode](settings.md#portable-mode), these folders are in Indica's own, under `portable`.
+
 ### A mod
 
 1. Open the game's page (its tile in the library, or its name in the side bar), then its **Mods** tab.
-2. Click **Add a mod…**, or drop the `.dll` files on the tab. They are copied into the mods folder and turned on.
+2. Click **Add a mod…**, or drop the `.dll` and `.asi` files on the tab. They are copied into the mods folder and turned on.
 3. Mods that are on load in the order shown. To change it, drag a line, or use **Move up** and **Move down** in its menu (Alt+Up, Alt+Down on the keyboard).
 4. Start the game. When a mod did not load, its line says why after the game.
 
-You can also copy a `.dll` into the mods folder yourself (**Folder** opens it): the tab follows the folder on its own, and the new file stays off until you turn it on.
+You can also copy a `.dll` or an `.asi` into the mods folder yourself (**Folder** opens it): the tab follows the folder on its own, and the new file stays off until you turn it on.
+
+When a mod comes with other files (an `.ini`, for example), copy them into the mods folder too: Indica takes only the `.dll` or the `.asi`.
 
 ### A script hook
 
-1. Keep the hook with its own files in a folder of its own, for example `D:\Mods\my-hook\`. Leave it there: Indica uses it in place.
-2. Click **Add a mod…** and pick its `.dll`. Indica reads the file, sees `coroq_on_title_mapped`, and marks the line **Script hook**. Script hooks load after the mods, in the order shown.
+1. Keep the hook with its own files in a folder of its own, for example `C:\Mods\my-hook\`. Leave it there: Indica uses it in place.
+2. Click **Add a mod…** and pick its `.dll` (or `.asi`). Indica reads the file, sees `coroq_on_title_mapped`, and marks the line **Script hook**. Script hooks load after the `.dll` mods and before the `.asi` scripts, in the order shown.
 3. Removing a script hook only takes it off the list: its files stay where they are.
 
 > [!IMPORTANT]
@@ -51,22 +142,33 @@ You can also copy a `.dll` into the mods folder yourself (**Folder** opens it): 
 
 ### `.asi` scripts
 
-An `.asi` file is a DLL meant for an `.asi` loader. Indica has no `.asi` loader of its own:
+An `.asi` file is a DLL under another name. Add it like any mod: it is copied into the mods folder, with the same switch and the same menu. The `.asi` scripts load after the script hooks, so a script written for a loader finds that loader already there: add the loader as well.
 
-1. Add the loader (for example a ScriptHook core, `shvi_core.dll`): it is a script hook.
-2. Put the `.asi` files where that loader reads them (for ScriptHook: its `plugins\` folder, beside it).
-3. The loader writes its own log beside it (ScriptHook: `shvi.log`).
+Some scripts do nothing until their loader starts them. The tab does not add those, and names the loader:
 
-`.asi` files dropped on the Mods tab are not added; the tab says what loads them.
+| Made for | Where to put the script |
+| --- | --- |
+| ScriptHook | the `plugins\` folder beside its `shvi_core.dll` |
+
+Scripts made for ViceHook go beside `ViceHook.dll`: it starts every `.asi` of its own folder. Do not add them in the tab as well.
+
+To use one with ScriptHook:
+
+1. Add the loader (its core, `shvi_core.dll`): it is a script hook.
+2. Put the `.asi` files in its `plugins\` folder.
+3. The loader writes its own log beside it (`shvi.log`).
+
+A script never loads twice. When a file of the same name is already in the game, or in the `plugins\` folder of a script hook that loaded, the one in the mods folder is left out and the log says so.
 
 Loaders that pose as a Windows DLL in the game's folder (`dinput8.dll`, `version.dll`, `winmm.dll`…) are not used: Indica loads the game itself. Use a script hook.
 
 ### Load order
 
 1. Indica sets its own hooks on the game.
-2. Mods load, in the order of the list.
+2. The `.dll` mods load, in the order of the list.
 3. Script hooks load, in the order of the list; each one's `coroq_on_title_mapped` is called as soon as it is loaded.
-4. The game's DLLs start, then its first code runs.
+4. The `.asi` scripts load, in the order of the list.
+5. The game's DLLs start, then its first code runs.
 
 > [!NOTE]
 > A mod or script hook that fails is written in the log and left out; the game still starts.
@@ -85,11 +187,11 @@ The benchmark disables your mods and script hooks and loads only its own hook; y
 
 The **Mods** tab of a game's page is that game's:
 
-- **Add a mod…** and **Folder**, at the head of the list. `.dll` files can also be dropped on the tab.
+- **Add a mod…** and **Folder**, at the head of the list. `.dll` and `.asi` files can also be dropped on the tab.
 - **The list**: each line gives the name (the DLL's description, else its file name), the file, its version and size, the menu and the switch. **Script hook** marks the DLLs that receive the game. The mods that are on come first, in their load order. A mod that is on but no longer in the folder says so.
 - **A line's menu**: **Move up**, **Move down**, its folder, **Remove…**.
 - **Under a line**, after a game, when something went wrong, read in `session.log`:
-  - **Not loaded last time**, with the reason in plain words; the engine's own line shows when you point at it ([section 4](#4-logs-and-a-mod-that-crashes)).
+  - **Not loaded last time**, with the reason in plain words, and the name of the file it needs when one is missing; the engine's own line shows when you point at it ([section 4](#4-logs-and-a-mod-that-crashes)).
   - **Likely in conflict with another script hook**: two or more script hooks were loaded, and the `shvi.log` beside this one, written during that game, says it could not hook the game.
 - **This game's own list**: off, the tab shows and changes the common list; on, it changes this game's list alone.
 - **Play once without mods**: starts this game now without its mods and script hooks; they stay on for the next session.
@@ -116,7 +218,7 @@ typedef struct CoroqTitleInfo {
 __declspec(dllexport) int32_t coroq_on_title_mapped(const CoroqTitleInfo *info);
 ```
 
-- When: on the engine's start-up thread, after the game is mapped and its imports bound, after Indica's own hooks and the mods, before the game's DLLs start, its TLS callbacks and its entry point.
+- When: on the engine's start-up thread, after the game is mapped and its imports bound, after Indica's own hooks and the `.dll` mods, before the `.asi` scripts, the game's DLLs, its TLS callbacks and its entry point.
 - Return 0. Any other value is logged as `refused: mapped-title callback returned <n>`; the DLL stays loaded.
 - Without the export, the hook is logged as `refused: missing mapped-title callback`. Its `DllMain` has already run by then.
 - Check `version` (1) and `struct_size` (32 or more) before reading.
@@ -126,14 +228,16 @@ __declspec(dllexport) int32_t coroq_on_title_mapped(const CoroqTitleInfo *info);
 - The game is the console build. Addresses taken from another version do not apply: check the build you target (for example its executable's PE timestamp) and stay inert on any other.
 
 > [!NOTE]
-> A mod (a DLL of the mods folder) gets no call from Indica: only its `DllMain` runs, before the game's first code. To work on the game, write a script hook.
+> A mod (a file of the mods folder) gets no call from Indica: only its `DllMain` runs, before the game's first code. To work on the game, write a script hook.
 
 For scripts and agents that start `native\coroq-engine.exe` themselves, the launcher passes the lists in two variables (it sets or clears them at every launch, from its lists):
 
 | Variable | Value |
 | --- | --- |
-| `COROQ_MODS` | file names of the mods folder separated by `;`, in load order (`all`: every DLL there, by name) |
+| `COROQ_MODS` | file names of the mods folder separated by `;`, in load order (`all`: every `.dll` and `.asi` there, by name); the `.asi` load after the script hooks |
 | `COROQ_LOAD_DLLS` | absolute paths of the script hooks separated by `;`, in load order |
+
+In portable mode, it also gives the mods folder: `COROQ_MODS_DIR`, an absolute path. Without it, the engine reads `%LOCALAPPDATA%\Indica\mods`.
 
 `coroq-cli launch` uses the launcher's lists, like the Play button.
 
@@ -156,17 +260,22 @@ One line per mod and per script hook, loaded or refused (the engine writes paths
 ```
 mod            "C:\\…\\Indica\\mods\\free-camera.dll" loaded
 mod            "loose-files.dll" refused: file missing from mods folder
-host dll       "D:\\Mods\\my-hook\\shvi_core.dll" loaded
-host dll       "D:\\Tools\\trainer.dll" refused: missing mapped-title callback
+host dll       "C:\\Mods\\my-hook\\shvi_core.dll" loaded
+host dll       "C:\\Tools\\trainer.dll" refused: missing mapped-title callback
+mod            "C:\\…\\Indica\\mods\\aerial.asi" refused: The specified module could not be found. (os error 126); missing: Loader.dll
+mod            "C:\\…\\Indica\\mods\\walk.asi" left to its loader, which has "C:\\Mods\\my-hook\\plugins\\walk.asi"
 ```
 
 | Reason | Meaning | What to do |
 | --- | --- | --- |
 | `file missing from mods folder` | the mod is on, but its file left the folder | put it back, or turn it off |
-| `expected a .dll file name` | not a DLL name | only `.dll` files are mods |
-| `missing mapped-title callback` | a DLL without `coroq_on_title_mapped`, given as a script hook | add it as a mod, or ask its author for an Indica script hook |
+| `expected a .dll or .asi file name` | not the name of a mod | only `.dll` and `.asi` files are mods |
+| `missing mapped-title callback` | a DLL without `coroq_on_title_mapped`, given as a script hook | add it as a mod, or ask its author for a Indica script hook |
 | `mapped-title callback returned <n>` | the script hook refused the game (often: another build of the game) | read the hook's own log |
 | `… (os error 126)` | the DLL, or one it needs, was not found (a missing runtime, a file that should be beside it) | install what it needs; keep a hook's files beside it |
+| `… (os error 126); missing: <files>` | the files it needs that are not on this PC | for an `.asi`, add the loader it was made for; otherwise put them beside it, or install the program they come with |
+| `loaded already, from <path>` | a file of the same name was already in the game, often started by a loader | nothing, or keep only one of the two |
+| `left to its loader, which has <path>` | the `plugins\` folder of a script hook has a file of the same name | nothing, or keep only one of the two |
 | `… (os error 193)` | not an x64 DLL | use its 64-bit build |
 | `… (os error 1114)` | its `DllMain` failed | ask its author |
 
@@ -204,12 +313,30 @@ Engine exit codes: 0 normal, 1 start-up error, 2 this PC or Windows refused, 3 c
 - **DLLs in the game's folder**: proxy loaders (`dinput8.dll`, `version.dll`…) are not used, and a DLL added there or replacing one of the game's is named in crash reports. Keep the game's folder as installed. [TrueKeys](f10-controls.md#truekeys) is the exception: it replaces the game's FidelityFX loader and Indica knows it.
 - **32-bit DLLs**: refused (`os error 193`).
 
-## 6. Quick reference for agents
+## 6. QoL add-ons and Homestead
+
+QoL add-ons are managed by Indica separately from your mods. On a game's page open **Settings** › **System**: the **QoL Improvements** fold has one row per add-on. Their files never appear in the **Mods** tab.
+
+| Row | What it does |
+| --- | --- |
+| **Fair Races** | Caps AI racers at your top speed; **Scroll Lock** opens its panel. |
+| **Kerosene** | ViceHook plugin with menu, camera and visual tweaks; **F4** opens it. |
+| **Spotify Radio** | Optional in-game Spotify radio; needs your own Spotify setup. |
+| **Discord presence** | Shows **Playing Grand Theft Auto VI** in Discord while you play, with session time only, using the official game app. Off means no Discord connection. |
+| **Leonida Motels** | Rentable rooms at four motels with the game's sleep scene, wardrobe and map icons; download-on-toggle, off by default. |
+| **Homestead** | Buy, furnish and sell homes and garages in free roam; **H** opens it on foot; download-on-toggle, off by default. |
+
+Each row has its own switch. Turn a row off and that add-on is not loaded. Changes apply at the next launch. **Leonida Motels** and **Homestead** are not included with Indica: turning one on asks first, then downloads it from its official release. They are never enabled automatically.
+
+**Homestead settings are never seeded or edited by Indica.** Set **Settings › General › Controller shortcut › Off** yourself to avoid an L3 + R3 (LS + RS) conflict with Indica's Caps Lock LS + RS chord. Keep your own backup of Homestead saves; Indica never edits or deletes them. Large Homestead vehicle collections or selling down are user-data risks; Indica does not change them.
+
+## 7. Quick reference for agents
 
 - Mods folder: `%LOCALAPPDATA%\Indica\mods`; removed: `mods\removed`; settings: `%APPDATA%\Indica\settings` (JSON: `mods` = file names, `scriptHooks` = absolute paths, at most 16, `scriptHooksOff` = those kept but turned off; `library[].ownMods`, `library[].mods`, `library[].scriptHooks`, `library[].scriptHooksOff`).
-- Engine variables: `COROQ_MODS` (`;`-separated file names, or `all`), `COROQ_LOAD_DLLS` (`;`-separated absolute paths). The launcher sets or clears both at every launch, from the game's list or the common one; a benchmark run clears `COROQ_MODS` and sets `COROQ_LOAD_DLLS` to its own hook only.
+- Engine variables: `COROQ_MODS` (`;`-separated `.dll` and `.asi` file names, or `all`), `COROQ_LOAD_DLLS` (`;`-separated absolute paths). The launcher sets or clears both at every launch, from the game's list or the common one; a benchmark run clears `COROQ_MODS` and sets `COROQ_LOAD_DLLS` to its own hook only.
+
 - Script hook export: `int32_t coroq_on_title_mapped(const CoroqTitleInfo *)`, C ABI, x64, return 0; struct `{u32 struct_size = 32; u32 version = 1; void *image_base; u64 image_size; const wchar_t *exe_path}`.
-- Load order: Indica's hooks → `COROQ_MODS` in order → `COROQ_LOAD_DLLS` in order (load, then callback) → the game's DLLs, TLS callbacks, entry point.
-- Log lines (`%APPDATA%\Indica\session.log`): `^\s*(mod|host dll)\s+"(.+)"\s+(loaded|refused: <reason>)$`; also `mods           no DLLs found` (with `all`).
+- Load order: Indica's hooks → the `.dll` of `COROQ_MODS` in order → `COROQ_LOAD_DLLS` in order (load, then callback) → the `.asi` of `COROQ_MODS` in order → the game's DLLs, TLS callbacks, entry point.
+- Log lines (`%APPDATA%\Indica\session.log`): `^\s*(mod|host dll)\s+"(.+?)"\s+(loaded|loaded already, from "<path>"|left to its loader, which has "<path>"|refused: <reason>)$`; also `mods           no DLLs found` (with `all`).
 - Crash report: `%APPDATA%\Indica\crash-YYYYMMDD-HHMMSS.txt` (+ `.dmp`); header keys `cause`, `code`, `engine`, `console`, `time`, `summary`; detail line `third-party modules (<n>, a fault may be theirs): <names>` or `third-party modules: none`.
 - Exit codes: 0 normal, 1 start-up, 2 refused PC, 3 crash, 4 card lost, 5 hang, 6 out of memory.

@@ -478,6 +478,12 @@ impl Sent {
         &mut words[param as usize]
     }
 
+    pub(super) fn word_changed(&mut self, compute: bool, param: u32, at: u32, value: u32) {
+        if let Some(word) = self.words_at(compute, param).get_mut(at as usize) {
+            *word = value;
+        }
+    }
+
     pub(super) unsafe fn set(&mut self, list: &HostList, compute: bool, param: u32, kind: Arg, value: u64) {
         use crate::submission::tablefill::{N, add};
         let table = kind == Arg::Table;

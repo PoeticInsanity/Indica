@@ -124,7 +124,7 @@ internal static class CliMatrix {
             error = key + ": the engine's variables are not offered to a matrix"; reason = "forbidden_variable"; return false;
         }
         var s = Setting(key);
-        if (s == null && CliSettings.Find(key) != null) { error = key + ": not a setting a benchmark varies (change it with \"settings set\", then measure)"; return false; }
+        if (s == null && CliSettings.Find(key) != null) { error = key + ": not a setting a matrix varies (change it with \"settings set\", then measure)"; return false; }
         if (s == null) { error = (key ?? "?") + ": not a setting (see \"coroq-cli settings\")"; return false; }
         var wrong = values.FirstOrDefault(v => !s.Choices.Contains(v));
         if (wrong != null) { error = s.Key + ": " + wrong + " is not one of its values (" + String.Join(", ",s.Choices.Length > 12 ? s.Choices.Take(6).Concat(new[]{"…"}) : s.Choices) + ")"; return false; }
@@ -278,7 +278,7 @@ internal static class CliMatrix {
             {"monotonic",d.Monotonic}, {"beyond_noise",d.Beyond}, {"references",d.References} };
     }
     internal static readonly string[] ResultKeys = {"event","schema","command","mode","game","console","profile","origin","automated","job_id","id","folder","status","reason",
-        "games_played","reference","drift","comparable","values","possibly_placebo"};
+        "games_played","reference","drift","comparable","values","possibly_placebo","replaced"};
     internal static readonly string[] ValueKeys = {"changes","runs","status","fps","low1","over100","displayed","fps_pct","low1_pct","over100_delta","verdict","reason","ids"};
     internal static List<Dictionary<string,object>> Values(Plan p,IList<CliBench.Measure> measures,IList<string> keys,IList<string> ids,CliBench.Noise noise,Drift drift,string referenceKey) {
         var rows = new List<Dictionary<string,object>>();

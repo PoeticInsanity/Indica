@@ -13,7 +13,7 @@ internal sealed partial class Shell {
     readonly bool stillInGame = Environment.GetEnvironmentVariable(StillSwitch) != "0" && !EngineSwitches.OffForLauncher(StillSwitch,Engine.Folder);
     readonly bool leavesRam = Environment.GetEnvironmentVariable(LeavesRamSwitch) != "0" && !EngineSwitches.OffForLauncher(LeavesRamSwitch,Engine.Folder);
     DispatcherTimer leaving;
-    bool stilled;
+    bool stilled, eased;
     enum GameWindow { Idle, Waiting, Automatic, Manual }
     GameWindow gameWindow;
     bool manualRestart, deferShared, quietJournal;
@@ -55,8 +55,18 @@ internal sealed partial class Shell {
         if (WindowState == WindowState.Minimized) { quietJournal = true; Hush(); }
     }
     void StillTick(JournalSession journal) {
-        stilled = stillInGame && playing && StillFor(journal,bench == null ? 0 : bench.Events,IsActive);
+        bool drawn = playing && StillFor(journal,bench == null ? 0 : bench.Events,IsActive);
+        stilled = stillInGame && drawn;
         SettleMotion();
+        Ease(minimizeInGame && drawn && (bench != null || CliRun != null) && QuietFor(prefs));
+    }
+    void Ease(bool on) {
+        if (eased == on) return;
+        eased = on;
+        if (padTimer != null) { if (on) padTimer.Stop(); else padTimer.Start(); }
+        if (journalTimer != null) journalTimer.Interval = on ? JournalQuiet : JournalEvery;
+        if (on) LeaveRamSoon(); else if (leaving != null) leaving.Stop();
+        if (!demo && Diagnostics.Enabled) Diagnostics.LauncherLog(home,on ? "Launcher at rest during the run: its window stays, its timers are held" : "Launcher live again after the run");
     }
     void SettleMotion() { if (quiet || stilled) Motion.Hold(); else Motion.Release(); }
 
@@ -83,6 +93,7 @@ internal sealed partial class Shell {
     void QuietEnd(bool again) {
         stilled = false;
         SettleMotion();
+        Ease(false);
         if (minimizeInGame) {
             bool restore = gameWindow == GameWindow.Automatic;
             manualRestart = again && gameWindow == GameWindow.Manual;
@@ -121,7 +132,7 @@ internal sealed partial class Shell {
         if (!leavesRam || !playing) return;
         if (leaving == null) {
             leaving = new DispatcherTimer(DispatcherPriority.Background) { Interval = LeavesAfter };
-            leaving.Tick += delegate { leaving.Stop(); if (quiet && playing) LeaveRam(); };
+            leaving.Tick += delegate { leaving.Stop(); if ((quiet || eased) && playing) LeaveRam(); };
         }
         leaving.Stop(); leaving.Start();
     }

@@ -26,6 +26,35 @@ internal static class CliPromiseChecks {
             return route == CliGate.Route.Info ? CliInfo.Run(r,home) : CliInfo.Change(r,home);
         });
     }
+    static void AdviceKept(string home,string run,string title) {
+        string own = Path.Combine(title,Confined.Capabilities), ran = Path.Combine(run,Confined.Capabilities);
+        Func<int,int,string,string> caps = (engine,fps,more) => "{\"format\":\"coroq-capabilities\",\"engine\":" + engine + ",\"base_fps\":{\"judged\":" + fps
+            + "},\"measured_with\":{\"seconds\":300,\"base_fps\":{\"median\":" + fps + "}" + more
+            + "},\"frame_generation\":{\"generators\":{\"dlss\":{\"available\":true,\"multipliers\":{\"2x\":{\"accepted\":true,\"warning\":true,\"warnings\":[\"card_tier\",\"low_base_fps\"]}}}}}}";
+        Func<int,Dictionary<string,object>> after = played => {
+            if (played > 0) File.WriteAllText(own,caps(1,played,"")); else File.Delete(own);
+            File.WriteAllText(ran,caps(2,190,",\"ray_regeneration\":{\"available\":true}"));
+            File.SetLastWriteTimeUtc(ran,DateTime.UtcNow.AddMinutes(5));
+            Confined.KeepEngineFiles(home,run,title);
+            return FrameGen.Read(own);
+        };
+        Func<Dictionary<string,object>,object> judged = d => (d.Get("base_fps") as Dictionary<string,object>).Get("judged");
+        Func<Dictionary<string,object>,bool> regenerates = d => Object.Equals(((d.Get("measured_with") as Dictionary<string,object>).Get("ray_regeneration") as Dictionary<string,object>).Get("available"),true);
+        Func<Dictionary<string,object>,string> warned = d => Files.Json.Serialize(((((d.Get("frame_generation") as Dictionary<string,object>).Get("generators") as Dictionary<string,object>)
+            .Get("dlss") as Dictionary<string,object>).Get("multipliers") as Dictionary<string,object>).Get("2x"));
+        var kept = after(61);
+        Need(Object.Equals(kept.Get("engine"),2) && regenerates(kept),"what the engine says of the card comes back from a run on a copy of the settings");
+        Need(MeasuredBase.Of(kept) != null && MeasuredBase.Of(kept).Median == 61 && Object.Equals(judged(kept),61),"a run on a copy of the settings: the measure of the player's own game stays the one advised from");
+        Need(!warned(kept).Contains(Confined.LowBase) && warned(kept).Contains("card_tier") && warned(after(25)).Contains(Confined.LowBase),"a low speed is said of the player's own game, not of the run");
+        var first = after(0);
+        Need(Object.Equals(first.Get("engine"),2) && regenerates(first) && MeasuredBase.Of(first) == null && judged(first) == null && !warned(first).Contains(Confined.LowBase),"no game of the player's own yet: the run on a copy gives no measure");
+        foreach (string variable in Confined.CardStandIns) {
+            string was = Environment.GetEnvironmentVariable(variable);
+            Environment.SetEnvironmentVariable(variable,"8000");
+            try { Need(Object.Equals(after(61).Get("engine"),1) && after(0) == null,variable + ": nothing of a card that stands in for this one is kept"); }
+            finally { Environment.SetEnvironmentVariable(variable,was); }
+        }
+    }
     internal static void Run(string name,string root,string home) {
         suite = name;
         AgentPolicy.AvailableProbe = () => true;
@@ -269,6 +298,7 @@ internal static class CliPromiseChecks {
             Need(File.ReadAllText(outsideCaps).Contains(Token),"a symbolic link beside the game's settings: never written through");
             File.Delete(capabilities);
         }
+        AdviceKept(home,run,title);
         string tree = Path.Combine(home,Confined.Work,"tree-check"), inner = Path.Combine(tree,"inner");
         Directory.CreateDirectory(tree);
         Need(Junction(inner,far),"could not stage the inner junction");

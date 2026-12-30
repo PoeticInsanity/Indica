@@ -1,5 +1,8 @@
 use std::cell::Cell;
+use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 use std::sync::{LazyLock, Mutex, MutexGuard, TryLockError};
+
+use crate::diag::long_send;
 
 static ENABLED: LazyLock<bool> = LazyLock::new(|| {
     std::env::var("COROQ_FG_GRAPHICS_TURN")
@@ -23,6 +26,7 @@ fn apart_by(value: Option<&str>) -> bool {
 }
 
 static GRAPHICS: Mutex<()> = Mutex::new(());
+static HOLDER: AtomicU32 = AtomicU32::new(0);
 thread_local! {
     static INSIDE: Cell<bool> = const { Cell::new(false) };
 }
@@ -52,6 +56,7 @@ impl Turn {
     fn take(lock: &'static Mutex<()>, enabled: bool) -> Self {
         let guard = enabled.then(|| taken(lock));
         if guard.is_some() {
+            HOLDER.store(long_send::this_thread(), Relaxed);
             INSIDE.set(true);
         }
         Self { guard }
@@ -65,6 +70,7 @@ impl Turn {
 impl Drop for Turn {
     fn drop(&mut self) {
         if self.held() {
+            HOLDER.store(0, Relaxed);
             INSIDE.set(false);
         }
     }
@@ -76,6 +82,8 @@ fn taken(lock: &'static Mutex<()>) -> MutexGuard<'static, ()> {
         Err(TryLockError::Poisoned(e)) => e.into_inner(),
         Err(TryLockError::WouldBlock) => {
             let _waited = crate::diag::hitch::timed(crate::diag::hitch::Activity::GraphicsTurnWaits);
+            let _part = crate::diag::long_present::inside(crate::diag::long_present::Part::GraphicsTurn);
+            let _long = long_send::behind(long_send::Call::GraphicsTurn, HOLDER.load(Relaxed));
             lock.lock().unwrap_or_else(|e| e.into_inner())
         }
     }

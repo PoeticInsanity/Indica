@@ -3,10 +3,11 @@
 
 use std::cell::Cell;
 use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering, fence};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering, fence};
 use std::sync::{Condvar, Mutex, OnceLock, PoisonError};
 
 use coroq_game::hooks::{FrameHeapLayout, GuestFunction, HeapWriteEvents};
+use coroq_hle::memory::fed_heap::image_heaps::in_card;
 use coroq_hle::memory::fed_heap::{self, Event, JobStage, LateJob, frame_pages};
 use coroq_hle::textures::mips::by_use;
 
@@ -161,7 +162,7 @@ extern "system" fn seal_write_back(address: usize, len: usize) -> u64 {
     if of_job {
         JOB_HEAPS.done.fetch_add(1, Ordering::Relaxed);
     }
-    if fed_heap::on() && (skips_line_write_back() || fed_heap::lasting::in_card::holds(address)) {
+    if fed_heap::on() && (skips_line_write_back() || frame_pages::on_either_side(address)) {
         return write_back_answer(address, len);
     }
     original(address, len)
@@ -273,9 +274,52 @@ extern "system" fn seal_on_flip() -> u64 {
     }
     let flipped = original();
     if let Some((t, image)) = BUILD_TABLE.get() {
+        unsafe { pieces_given_next(&t.frame_heaps, *image) };
         fed_heap::image_heaps::taken(unsafe { pieces_filled_next(&t.frame_heaps, *image) });
     }
     flipped
+}
+
+static COUNTED_APART: AtomicBool = AtomicBool::new(false);
+
+unsafe fn pieces_given_next(f: &FrameHeapLayout, image: usize) {
+    if !COUNTED_APART.load(Ordering::Relaxed) {
+        return;
+    }
+    unsafe { moved_to(f, image, |all, taken| in_card::next(image, all, taken)) };
+}
+
+unsafe fn moved_to(
+    f: &FrameHeapLayout,
+    image: usize,
+    next: impl FnOnce((usize, usize), [(usize, usize); 2]) -> [usize; 2],
+) {
+    unsafe {
+        let taken_at = |heap: usize| image + f.base + size_of::<u64>() * heap;
+        let size = |heap: usize| read_guest_global::<u32>(image + f.sizes + size_of::<u32>() * heap) as usize;
+        let row = |heap: usize| {
+            let count = read_guest_global::<u32>(image + f.counts + size_of::<u32>() * heap) as usize;
+            let first = image + f.buffers + f.buffer_stride * heap;
+            (0..count.min(f.buffer_slots)).map(move |slot| first + size_of::<u64>() * slot)
+        };
+        let taken = f.in_card.map(|heap| (read_guest_global::<usize>(taken_at(heap)), size(heap)));
+        let pieces = f.in_card.iter().flat_map(|&heap| {
+            row(heap).map(move |at| (frame_pages::title_side(read_guest_global(at)), size(heap)))
+        });
+        let all = pieces.fold((usize::MAX, 0), |(from, to), (at, len)| (from.min(at), to.max(at + len)));
+        if all.0 == 0 || taken.iter().any(|&(at, len)| at == 0 || len == 0) {
+            return;
+        }
+        for ((heap, (was, _)), now) in f.in_card.into_iter().zip(taken).zip(next(all, taken)) {
+            let shift = now.wrapping_sub(was);
+            if shift != 0 {
+                row(heap).chain([taken_at(heap)]).for_each(|at| {
+                    let address: usize = read_guest_global(at);
+                    (at as *mut usize).write_volatile(address.wrapping_add(shift));
+                });
+            }
+        }
+    }
 }
 
 unsafe fn pieces_filled_next(f: &FrameHeapLayout, image: usize) -> [(usize, usize); fed_heap::image_heaps::HEAPS] {
@@ -1085,6 +1129,19 @@ extern "system" fn seal_instance_lists(vis: usize) -> u64 {
     result
 }
 
+fn image_heaps_in_card(e: &HeapWriteEvents, base: usize) {
+    if !in_card::wanted() {
+        return;
+    }
+    match unsafe { super::counted_draws::install(base + e.args_heap, base + e.frame_heaps.state) } {
+        Ok(()) => {
+            super::instance_masks::install(base);
+            COUNTED_APART.store(true, Ordering::Relaxed);
+        }
+        Err(e) => tracing::warn!("the heaps the title fills for each image stay in its own memory: {e}"),
+    }
+}
+
 pub fn heap_events(blake3_hex: &str, base: usize) {
     let Some(events) = coroq_game::hooks::find_build_hooks(blake3_hex).and_then(|h| h.heap_events) else {
         tracing::warn!("hook: none for this build (heap events); the graphics heap is not fed");
@@ -1169,6 +1226,12 @@ pub fn heap_events(blake3_hex: &str, base: usize) {
     });
     if super::frame_pages::install(&e.transient, base) {
         super::lasting_pools::install(&e.lasting, &e.frame_heaps, base);
+        image_heaps_in_card(e, base);
+    } else if in_card::wanted() {
+        tracing::warn!(
+            "the heaps the title fills for each image stay in its own memory: it would not know its places in them from their \
+             addresses in the card"
+        );
     }
     fed_heap::set_late_seal(seal_for_late_job);
     skips_line_write_back();
@@ -1190,6 +1253,7 @@ mod tests {
         sizes: 0,
         counts: 0,
         written_back: [1, 2, 3],
+        in_card: [1, 2],
         cards: [4],
         gpupool: 96,
         gpupool_size: 104,
@@ -1256,6 +1320,70 @@ mod tests {
         let layout = FrameHeapLayout { sizes: 120, ..LAYOUT };
         let pieces = unsafe { pieces_filled_next(&layout, image.as_ptr() as usize) };
         assert_eq!(pieces, [(0x20_0000, 0x200), (0x30_0000, 0x300), (0x40_0000, 0x400)]);
+    }
+
+    #[test]
+    fn the_pieces_of_two_heaps_move_together_and_nothing_else_does() {
+        const CARD: usize = 0x1F4_5678_0000;
+        const ROWS: usize = 8;
+        let layout = FrameHeapLayout { buffers: 64, buffer_stride: 24, buffer_slots: 3, sizes: 240, counts: 264, ..LAYOUT };
+        let mut image = [0u64; 40];
+        (image[0], image[1], image[2], image[3], image[4]) = (0x10_0000, 0x22_0000, 0x40_0000, 0x50_0000, 0x60_0000);
+        let rows = [[0; 3], [0x20_0000, 0x22_0000, 0], [0x40_0000, 0x41_0000, 0x42_0000], [0x50_0000, 0x51_0000, 0x52_0000]];
+        rows.as_flattened().iter().zip(&mut image[ROWS..]).for_each(|(&at, word)| *word = at);
+        (image[30], image[31]) = (0x2_0000 << 32, 0x1_0000 << 32 | 0x1_0000);
+        (image[33], image[34]) = (2 << 32, 3 << 32 | 3);
+        let before = image;
+        let at = |image: &mut [u64; 40]| image.as_mut_ptr() as usize;
+        let taken = [(0x22_0000, 0x2_0000), (0x40_0000, 0x1_0000)];
+        let seen = |all, taken_now, to: [usize; 2]| {
+            assert_eq!((all, taken_now), ((0x20_0000, 0x43_0000), taken));
+            to
+        };
+        unsafe { moved_to(&layout, at(&mut image), |all, now| seen(all, now, now.map(|(at, _)| at))) };
+        assert_eq!(image, before, "each stays where it is");
+        unsafe { moved_to(&layout, at(&mut image), |all, now| seen(all, now, [now[0].0 + CARD, now[1].0])) };
+        let mut expected = before;
+        for word in [1, ROWS + 3, ROWS + 4] {
+            expected[word] += CARD as u64;
+        }
+        assert_eq!(image, expected, "the first heap alone");
+        let back = |_: (usize, usize), now: [(usize, usize); 2]| [now[0].0 - CARD, now[1].0 + CARD];
+        unsafe { moved_to(&layout, at(&mut image), back) };
+        let mut expected = before;
+        for word in [2, ROWS + 6, ROWS + 7, ROWS + 8] {
+            expected[word] += CARD as u64;
+        }
+        assert_eq!(image, expected, "the first as it was, the second alone");
+        image[2] = 0;
+        unsafe { moved_to(&layout, at(&mut image), |_, _| panic!("a heap that is not made yet")) };
+    }
+
+    #[test]
+    fn the_title_gets_addresses_in_the_card_only_once_it_can_place_them() {
+        const CASE: &str = "COROQ_TEST_HEAPS_IN_CARD";
+        let way = events().transient.sites.block_views[1];
+        if let Ok(case) = std::env::var(CASE) {
+            let Some((base, _turn)) = title_image::mapped_without_running() else { return };
+            let placed = || unsafe { read_guest::<u8>(base + way.rva) } == 0xE9;
+            if case == "refused" {
+                let first = way.entry[0];
+                unsafe { coroq_loader::patch(base + way.rva, &[first], &[first ^ 1]) }.expect("memory of this process alone");
+            }
+            assert!(!placed() && !COUNTED_APART.load(Ordering::Relaxed));
+            heap_events(title_image::BUILD, base);
+            assert_eq!([placed(), COUNTED_APART.load(Ordering::Relaxed)], [case == "placed"; 2], "{case}");
+            return;
+        }
+        let name = "the_title_gets_addresses_in_the_card_only_once_it_can_place_them";
+        let name = format!("{}::{name}", module_path!().split_once("::").expect("a module").1);
+        for (case, pages) in [("placed", "0"), ("placed", "1"), ("refused", "0"), ("refused", "1")] {
+            let mut alone = std::process::Command::new(std::env::current_exe().expect("this program"));
+            alone.args(["--exact", &name]).env(CASE, case).env_remove("COROQ_LASTING_IN_CARD");
+            let out = alone.env("COROQ_IMAGE_HEAPS_IN_CARD", "1").env("COROQ_FRAME_PAGES_IN_CARD", pages).output().expect("a process");
+            let said = String::from_utf8_lossy(&out.stdout);
+            assert!(out.status.success() && said.contains("1 passed"), "{case}, the pages of constants {pages}: {out:?}");
+        }
     }
 
     #[test]

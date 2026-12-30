@@ -74,6 +74,58 @@ fn a_picture_is_shown_at_its_time() {
 }
 
 #[test]
+fn another_thread_that_keeps_the_gate_s_is_told_apart_from_a_call() {
+    if !is_the_child() {
+        return in_a_process_of_its_own(module_path!(), "another_thread_that_keeps_the_gate_s_is_told_apart_from_a_call", true);
+    }
+    let bench = Bench::new();
+    let gate = Gate::start(&bench.queue, AT_MOST).expect("a gate");
+    let until = |what: &str, seen: fn(&Told) -> bool| {
+        let started = Instant::now();
+        while !seen(&gate.line().told) {
+            assert!(started.elapsed() < Duration::from_secs(20), "{what}");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        gate.take_told()
+    };
+    let kept = Duration::from_millis(60);
+    let line = gate.line();
+    unsafe { SetEvent(gate.told) }.expect("the thread wakes");
+    std::thread::sleep(kept);
+    drop(line);
+    let told = until("the thread has the line", |told| told.kept >= Duration::from_millis(30));
+    assert_eq!(told.call, Duration::ZERO, "no call was made: {told:?}");
+    let drawn = bench.fence();
+    gate.hold(&bench.queue, (&drawn, 1), Some).expect("held");
+    unsafe { bench.graphics.Signal(&drawn, 1) }.expect("drawn");
+    until("a call is timed", |told| told.call > Duration::ZERO);
+}
+
+#[test]
+fn a_picture_drawn_while_another_is_held_is_told_when_it_was_drawn() {
+    if !is_the_child() {
+        return in_a_process_of_its_own(module_path!(), "a_picture_drawn_while_another_is_held_is_told_when_it_was_drawn", true);
+    }
+    let bench = Bench::new();
+    let starts: [fn(&PresentQueue, Duration) -> windows::core::Result<Arc<Gate>>; 2] = [Gate::that_sees_each, Gate::start];
+    let late = starts.map(|start| {
+        let gate = start(&bench.queue, Duration::from_millis(400)).expect("a gate");
+        let drawn = bench.fence();
+        let (tell, told) = channel();
+        let held = Duration::from_millis(200);
+        gate.hold(&bench.queue, (&drawn, 1), move |at| Some(at + held)).expect("held");
+        gate.watch((&drawn, 2), move |at| tell.send(at).expect("a listener")).expect("watched");
+        unsafe { bench.graphics.Signal(&drawn, 1) }.expect("drawn");
+        std::thread::sleep(Duration::from_millis(20));
+        unsafe { bench.graphics.Signal(&drawn, 2) }.expect("drawn while the first is held");
+        let seen = reaches(&drawn, 2).expect("drawn");
+        told.recv_timeout(Duration::from_secs(20)).expect("the time it was drawn").saturating_duration_since(seen)
+    });
+    assert!(late[0] < Duration::from_millis(60), "{late:?}");
+    assert!(late[1] > Duration::from_millis(100), "the thread saw it once the first had gone: {late:?}");
+}
+
+#[test]
 fn the_card_goes_on_while_a_picture_is_held() {
     if !is_the_child() {
         return in_a_process_of_its_own(module_path!(), "the_card_goes_on_while_a_picture_is_held", true);

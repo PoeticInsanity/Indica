@@ -146,7 +146,15 @@ internal static class Benchmark {
         return Routes().FirstOrDefault(r => r.Name == name);
     }
     internal static BenchRoute Current {
-        get { return RouteForTests ?? Route((Environment.GetEnvironmentVariable(RouteVariable) ?? "").Trim()) ?? Route(DefaultRoute) ?? Builtin; }
+        get { return RouteForTests ?? Route(Asked) ?? Route(DefaultRoute) ?? Builtin; }
+    }
+    static string Asked { get { return (Environment.GetEnvironmentVariable(RouteVariable) ?? "").Trim(); } }
+    internal static string UnknownRoute() {
+        string asked = Asked;
+        if (asked.Length == 0 || !Available && TracksForTests == null || Route(asked) != null) return null;
+        var known = Routes().Select(r => r.Name);
+        if (RoutePicker) known = known.Concat(new[] { WeatherRouteName });
+        return RouteVariable + "=" + asked + ": no such route in " + TracksFile + "; the routes here: " + String.Join(", ",known.Distinct());
     }
     internal static string Label(BenchRoute route,string scenario) {
         route = route ?? Builtin;
@@ -169,7 +177,9 @@ internal static class Benchmark {
     internal static string Folder { get { return Path.Combine(Product.Base,"native","benchmark","virage"); } }
     internal static bool Available { get { return File.Exists(Path.Combine(Folder,HookFile)); } }
     internal static string BundledSave { get { return Path.Combine(Folder,"save"); } }
+    internal static Func<GameEntry,bool> SupportsProbe;
     internal static bool Supports(GameEntry g) {
+        if (SupportsProbe != null) return SupportsProbe(g);
         if (g == null || g.path == null) return false;
         using (var sha = SHA256.Create())
             return BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(Path.GetFileName(g.path).ToLowerInvariant()))).Replace("-","").ToLowerInvariant() == TitleExe;
@@ -405,13 +415,15 @@ internal static class Benchmark {
         for (int i = 0; i < 3; i++) if (i >= parts.Length || !Double.TryParse(parts[i],NumberStyles.Float,CultureInfo.InvariantCulture,out p[i])) return null;
         return p;
     }
-    internal static int ZoneAt(double[] position,BenchRoute route = null) {
+    static bool StartsAt(BenchZone zone,double[] position) {
+        var s = Point(zone.Start);
+        return s != null && Math.Sqrt((s[0] - position[0]) * (s[0] - position[0]) + (s[1] - position[1]) * (s[1] - position[1])) <= 25;
+    }
+    internal static int ZoneAt(double[] position,BenchRoute route = null,int planned = 0) {
         if (position == null || position.Length < 2) return 0;
         var zones = (route ?? Current).Zones;
-        for (int i = 0; i < zones.Length; i++) {
-            var s = Point(zones[i].Start);
-            if (s != null && Math.Sqrt((s[0] - position[0]) * (s[0] - position[0]) + (s[1] - position[1]) * (s[1] - position[1])) <= 25) return i + 1;
-        }
+        if (planned >= 1 && planned <= zones.Length && StartsAt(zones[planned - 1],position)) return planned;
+        for (int i = 0; i < zones.Length; i++) if (StartsAt(zones[i],position)) return i + 1;
         return 0;
     }
 
@@ -576,13 +588,18 @@ internal static class Benchmark {
         }
         return list;
     }
+    internal const string GeneratedMark = "1", ExtraMark = "2";
+    internal static bool Inserted(string mark) { return mark == GeneratedMark || mark == ExtraMark; }
     internal sealed class Stats {
         internal int Samples, Over100;
         internal double Fps, P50, P95, P99, Worst, Low1;
-        internal double? Displayed, Generated, DriverCores, BackgroundCpu;
+        internal double? Displayed, Generated, Extra, DriverCores, BackgroundCpu;
         internal double? Low01, P999;
         internal bool HasLow1 { get { return !RunMetrics.Enabled || (Samples >= 100 && Low1 > 0); } }
         internal Busy GpuBusy, CpuBusy;
+        internal Stats Rendered;
+        internal Stats AllRendered { get { return Rendered ?? this; } }
+        internal Stats Seen { get { return Extra >= 1 ? AllRendered : this; } }
     }
     internal sealed class Busy {
         internal const string GpuColumn = "gpu_busy_ms", CpuColumn = "cpu_busy_ms";
@@ -680,7 +697,8 @@ internal static class Benchmark {
             if (e.Kind == "pass") {
                 int n; if (Int32.TryParse(e.Name,out n)) { pass = n; var begun = PassOf(plan,n); zone = begun != null ? begun.Zone : n; open = null; flightOf = -1; }
             } else if (e.Kind == "setup" && (e.Name == "teleport" || e.Name == "spawn")) {
-                int at = ZoneAt(e.Position,route); if (at > 0) zone = at;
+                var asked = PassOf(plan,pass);
+                int at = ZoneAt(e.Position,route,asked != null ? asked.Zone : 0); if (at > 0) zone = at;
             } else if (e.Kind == "phase" && e.Name == "flight") {
                 var flying = PassOf(plan,pass);
                 open = new Window { Pass = pass, Zone = zone, Start = e.Ns,
@@ -757,10 +775,12 @@ internal static class Benchmark {
         bool marked = false;
         var shown = new Dictionary<string,Dictionary<int,int>>();
         var made = new Dictionary<string,Dictionary<int,int>>();
+        var extra = new Dictionary<string,Dictionary<int,int>>();
         var byChain = new Dictionary<string,Dictionary<int,List<double>>>();
         var gpuByChain = new Dictionary<string,Dictionary<int,List<double>>>();
         var cpuByChain = new Dictionary<string,Dictionary<int,List<double>>>();
         int gpuColumn = -1, cpuColumn = -1;
+        var renderedAt = new Dictionary<string,Dictionary<int,List<double>>>();
         var quarters = new Dictionary<string,Dictionary<int,int[]>>();
         var last = new Dictionary<string,KeyValuePair<long,int>>();
         var stopped = new Dictionary<string,List<long>>();
@@ -784,7 +804,8 @@ internal static class Benchmark {
             if (parts.Length < 3 || !Int64.TryParse(parts[0],out ticks) || !Int64.TryParse(parts[1],out hz) || hz <= 0) continue;
             string chain = parts[2].Trim();
             if (chain.Length == 0) continue;
-            bool generated = parts.Length > 3 && parts[3].Trim() == "1";
+            string mark = parts.Length > 3 ? parts[3].Trim() : "";
+            bool generated = Inserted(mark);
             long ns = (long)((decimal)ticks * 1000000000m / hz);
             if (!generated && ns > lastFrame) lastFrame = ns;
             if (stopFrom >= 0 && !generated && ns >= stopFrom && ns <= stopTo) {
@@ -795,8 +816,9 @@ internal static class Benchmark {
             if (at < 0 || ns >= windows[at].End) { if (!generated) last.Remove(chain); continue; }
             var w = windows[at];
             Count(shown,chain,at);
+            if (!w.Warm && mark != GeneratedMark) Keep(renderedAt,chain,at,ticks * 1000.0 / hz);
             double? interval = null;
-            if (generated) Count(made,chain,at);
+            if (generated) Count(mark == ExtraMark ? extra : made,chain,at);
             else {
                 KeyValuePair<long,int> prev;
                 if (last.TryGetValue(chain,out prev) && prev.Value == at && ticks > prev.Key) {
@@ -816,7 +838,7 @@ internal static class Benchmark {
             if (round > 0 && w.Warm) continue;
             csv.Append(((ns - origin) / 1e9).ToString("0.000000",CultureInfo.InvariantCulture)).Append(',').Append(ticks).Append(',').Append(hz).Append(',').Append(chain).Append(',')
                .Append(interval.HasValue ? interval.Value.ToString("0.0000",CultureInfo.InvariantCulture) : "").Append(',').Append(w.Pass).Append(',').Append(w.Phase(ns)).Append(',')
-               .Append(generated ? "1" : "0").Append('\n');
+               .Append(generated ? mark : "0").Append('\n');
         }
         result.Frames = csv;
         result.Whole = allFlown && error == null && flown.Count > 0 && lastFrame >= flown.Max(w => w.End) - 1000000000L;
@@ -849,24 +871,33 @@ internal static class Benchmark {
             return seconds > 0 && (n > 0 || zero) ? (double?)(n / seconds) : null;
         };
         var measuredAt = Enumerable.Range(0,windows.Count).Where(i => !windows[i].Warm && windows[i].Zone >= 1 && windows[i].Zone <= zoneCount).ToList();
+        Func<string,IEnumerable<int>,List<double>> renderedMs = (chain,ws) => {
+            var ms = new List<double>();
+            foreach (int i in ws) {
+                var at = Kept(renderedAt,chain,new[]{ i }); at.Sort();
+                for (int k = 1; k < at.Count; k++) if (at[k] > at[k - 1]) ms.Add(at[k] - at[k - 1]);
+            }
+            return ms;
+        };
         result.Overall = Summarize(top.Value.Values.SelectMany(l => l).ToList());
-        if (result.Overall != null) { result.Overall.Displayed = rate(top.Key,measuredAt,shown,false); result.Overall.Generated = rate(top.Key,measuredAt,made,true); }
+        if (result.Overall != null) { result.Overall.Displayed = rate(top.Key,measuredAt,shown,false); result.Overall.Generated = rate(top.Key,measuredAt,made,true); result.Overall.Extra = rate(top.Key,measuredAt,extra,true); }
         var probe = Probe(run);
         result.Contaminated = probe.Any(p => p[2] > BackgroundLimit && measuredAt.Any(i => p[0] >= windows[i].Start && p[0] < windows[i].End));
         if (result.Overall != null) Sampled(result.Overall,probe,measuredAt.Select(i => windows[i]));
         if (result.Overall != null) {
             result.Overall.GpuBusy = Busy.Of(Kept(gpuByChain,top.Key,top.Value.Keys));
             result.Overall.CpuBusy = Busy.Of(Kept(cpuByChain,top.Key,top.Value.Keys));
+            if (result.Overall.Extra > 0) result.Overall.Rendered = Summarize(renderedMs(top.Key,top.Value.Keys));
         }
         for (int z = 1; z <= zoneCount; z++) {
             int which = z;
             var mine = measuredAt.Where(i => windows[i].Zone == which).ToList();
-            var ms = new List<double>(); string chainOf = null;
+            var ms = new List<double>(); var drawnMs = new List<double>(); string chainOf = null;
             var gpuMs = new List<double>(); var cpuMs = new List<double>();
             foreach (int i in mine) {
                 var best = byChain.Where(c => c.Value.ContainsKey(i)).OrderByDescending(c => c.Value[i].Count).ThenBy(c => chainId(c.Key)).FirstOrDefault();
                 if (best.Value == null) continue;
-                ms.AddRange(best.Value[i]); chainOf = best.Key;
+                ms.AddRange(best.Value[i]); chainOf = best.Key; drawnMs.AddRange(renderedMs(best.Key,new[]{ i }));
                 gpuMs.AddRange(Kept(gpuByChain,best.Key,new[]{ i })); cpuMs.AddRange(Kept(cpuByChain,best.Key,new[]{ i }));
                 int[] q; if (result.Status == "complete" && quarters[best.Key].TryGetValue(i,out q) && windows[i].Marks.Count == 4 && q.Any(c => c == 0)) {
                     result.Status = "failed"; result.Failure = "frames"; result.FailureCause = "quarter_without_frames"; result.FailureZone = which; result.FailurePass = windows[i].Pass;
@@ -883,10 +914,11 @@ internal static class Benchmark {
                 }
             }
             var s = Summarize(ms);
-            if (s != null && chainOf != null) { s.Displayed = rate(chainOf,mine,shown,false); s.Generated = rate(chainOf,mine,made,true); Sampled(s,probe,mine.Select(i => windows[i])); }
+            if (s != null && chainOf != null) { s.Displayed = rate(chainOf,mine,shown,false); s.Generated = rate(chainOf,mine,made,true); s.Extra = rate(chainOf,mine,extra,true); Sampled(s,probe,mine.Select(i => windows[i])); }
             if (s != null) { s.GpuBusy = Busy.Of(gpuMs); s.CpuBusy = Busy.Of(cpuMs); }
+            if (s != null && s.Extra > 0) s.Rendered = Summarize(drawnMs);
             result.Zones.Add(s);
-            result.Series.Add(s != null ? Curve(ms) : null);
+            result.Series.Add(s != null ? Curve(s.Seen == s ? ms : drawnMs) : null);
         }
         var planned = Enumerable.Range(1,zoneCount).Where(z => measuredZones.Contains(z)).ToList();
         var failed = PassOf(plan,result.FailurePass); result.FailureWarm = failed != null && failed.Warmup;
@@ -940,11 +972,16 @@ internal static class Benchmark {
         if (s == null || !s.DriverCores.HasValue) return null;
         return s.DriverCores.Value <= DriverWarmCores && (!s.BackgroundCpu.HasValue || s.BackgroundCpu.Value <= BackgroundLimit);
     }
+    static Dictionary<string,object> RenderedJson(Stats x) {
+        return new Dictionary<string,object> { {"samples",x.Samples}, {"fps_mean",x.Fps}, {"frametime_p50_ms",x.P50}, {"frametime_p95_ms",x.P95}, {"frametime_p99_ms",x.P99}, {"frametime_p99_9_ms",x.P999},
+            {"frames_over_100ms",x.Over100}, {"worst_frame_ms",x.Worst}, {"low_1pct_fps",x.HasLow1 ? (object)x.Low1 : null}, {"low_0_1pct_fps",x.Low01} };
+    }
     internal static void Save(string run,Result r,string launcher = null,string session = null,Dictionary<string,object> comparison = null) {
-        Func<Stats,object> s = x => {
+        Func<Stats,object> s = null;
+        s = x => {
             if (x == null) return null;
             var d = new Dictionary<string,object> { {"samples",x.Samples}, {"fps_mean",x.Fps}, {"frametime_p50_ms",x.P50},
-                {"frametime_p95_ms",x.P95}, {"frametime_p99_ms",x.P99}, {"displayed_fps",x.Displayed}, {"generated_fps",x.Generated}, {"frames_over_100ms",x.Over100},
+                {"frametime_p95_ms",x.P95}, {"frametime_p99_ms",x.P99}, {"displayed_fps",x.Displayed}, {"generated_fps",x.Generated}, {"extra_fps",x.Extra}, {"frames_over_100ms",x.Over100},
                 {"worst_frame_ms",x.Worst}, {"low_1pct_fps",x.Low1}, {"driver_background_cores",x.DriverCores}, {"background_cpu_percent",x.BackgroundCpu} };
             if (RunMetrics.Enabled) {
                 if (!x.HasLow1) d["low_1pct_fps"] = null;
@@ -953,6 +990,8 @@ internal static class Benchmark {
             }
             if (x.GpuBusy != null) x.GpuBusy.Into(d,"gpu_busy");
             if (x.CpuBusy != null) x.CpuBusy.Into(d,"cpu_busy");
+            d["rendered_fps"] = x.AllRendered.Fps; d["rendered_low_1pct_fps"] = x.AllRendered.HasLow1 ? (object)x.AllRendered.Low1 : null;
+            if (x.Rendered != null) d["rendered"] = RenderedJson(x.Rendered);
             return (object)d;
         };
         object failure = r.Failure == null ? null : (object)new Dictionary<string,object> { {"code",VirageCode(r)}, {"exit",VirageExit(r)}, {"kind",r.Failure}, {"cause",r.FailureCause}, {"detail",r.FailureDetail},
@@ -983,14 +1022,15 @@ internal static class Benchmark {
         doc["origin"] = CliResults.Origin(run);
         Files.WriteAtomic(Path.Combine(run,"results.json"),Files.Json.Serialize(doc));
         if (r.Frames != null) Files.WriteAtomic(Path.Combine(run,"frames.csv"),r.Frames.ToString());
-        var sheet = new StringBuilder("zone,samples,fps_mean,frametime_p50_ms,frametime_p95_ms,frametime_p99_ms,frames_over_100ms,worst_frame_ms,displayed_fps,generated_fps,driver_background_cores,background_cpu_percent\n");
+        var sheet = new StringBuilder("zone,samples,fps_mean,frametime_p50_ms,frametime_p95_ms,frametime_p99_ms,frames_over_100ms,worst_frame_ms,displayed_fps,generated_fps,driver_background_cores,background_cpu_percent,extra_fps,rendered_fps,rendered_low_1pct_fps\n");
         Action<string,Stats> row = (name,x) => {
             Func<double?,string> f = v => v.HasValue ? v.Value.ToString("0.###",CultureInfo.InvariantCulture) : "";
             sheet.Append(name).Append(',');
-            if (x == null) { sheet.Append(",,,,,,,,,,\n"); return; }
+            if (x == null) { sheet.Append(",,,,,,,,,,,,,\n"); return; }
             sheet.Append(x.Samples).Append(',').Append(f(x.Fps)).Append(',').Append(f(x.P50)).Append(',').Append(f(x.P95)).Append(',').Append(f(x.P99)).Append(',')
                  .Append(x.Over100).Append(',').Append(f(x.Worst)).Append(',').Append(f(x.Displayed)).Append(',').Append(f(x.Generated)).Append(',')
-                 .Append(f(x.DriverCores)).Append(',').Append(f(x.BackgroundCpu)).Append('\n');
+                 .Append(f(x.DriverCores)).Append(',').Append(f(x.BackgroundCpu)).Append(',').Append(f(x.Extra)).Append(',')
+                 .Append(f(x.AllRendered.Fps)).Append(',').Append(x.AllRendered.HasLow1 ? f(x.AllRendered.Low1) : "").Append('\n');
         };
         for (int i = 0; i < r.Zones.Count; i++) row((i + 1).ToString(CultureInfo.InvariantCulture),r.Zones[i]);
         row("all",r.Overall);
@@ -1071,22 +1111,25 @@ internal static class Benchmark {
             {"fps_mean",mean(x => x.Fps)}, {"fps_stdev",series.Spread(x => x.Fps)}, {"low_1pct_fps_mean",done.All(r => r.Overall.HasLow1) ? mean(x => x.Low1) : null},
             {"low_1pct_fps_stdev",done.All(r => r.Overall.HasLow1) ? series.Spread(x => x.Low1) : null},
             {"frametime_p95_ms_mean",mean(x => x.P95)}, {"frametime_p99_ms_mean",mean(x => x.P99)},
+            {"rendered_fps_mean",mean(x => x.AllRendered.Fps)}, {"rendered_low_1pct_fps_mean",done.All(r => r.Overall.AllRendered.HasLow1) ? mean(x => x.AllRendered.Low1) : null},
             {"runs",series.Runs.Select(r => (object)new Dictionary<string,object> { {"round",r.Round}, {"folder",Path.GetFileName(RoundFolder(session,r.Round))},
-                {"status",r.Status}, {"failure",r.Failure}, {"cause",r.FailureCause}, {"fps_mean",r.Overall != null ? (object)r.Overall.Fps : null} }).ToList()} };
+                {"status",r.Status}, {"failure",r.Failure}, {"cause",r.FailureCause}, {"fps_mean",r.Overall != null ? (object)r.Overall.Fps : null},
+                {"rendered_fps",r.Overall != null ? (object)r.Overall.AllRendered.Fps : null} }).ToList()} };
         Files.WriteAtomic(Path.Combine(session,"results.json"),Files.Json.Serialize(doc));
         return series;
     }
     internal static Result ResultOf(Dictionary<string,object> doc,int round,int rounds) {
         Func<object,double?> real = v => v == null || v is bool || v is string ? null : (double?)Convert.ToDouble(v,CultureInfo.InvariantCulture);
-        Func<object,Stats> stats = o => {
+        Func<object,Stats> stats = null;
+        stats = o => {
             var d = o as Dictionary<string,object>;
             if (d == null || !real(d.Get("fps_mean")).HasValue) return null;
             Func<string,double> f = k => real(d.Get(k)) ?? 0;
             return new Stats { Samples = (int)f("samples"), Fps = f("fps_mean"), P50 = f("frametime_p50_ms"), P95 = f("frametime_p95_ms"), P99 = f("frametime_p99_ms"),
-                Over100 = (int)f("frames_over_100ms"), Worst = f("worst_frame_ms"), Low1 = f("low_1pct_fps"), Displayed = real(d.Get("displayed_fps")), Generated = real(d.Get("generated_fps")),
+                Over100 = (int)f("frames_over_100ms"), Worst = f("worst_frame_ms"), Low1 = f("low_1pct_fps"), Displayed = real(d.Get("displayed_fps")), Generated = real(d.Get("generated_fps")), Extra = real(d.Get("extra_fps")),
                 Low01 = real(d.Get("low_0_1pct_fps")), P999 = real(d.Get("frametime_p99_9_ms")),
                 DriverCores = real(d.Get("driver_background_cores")), BackgroundCpu = real(d.Get("background_cpu_percent")),
-                GpuBusy = Busy.Read(d,"gpu_busy"), CpuBusy = Busy.Read(d,"cpu_busy") };
+                GpuBusy = Busy.Read(d,"gpu_busy"), CpuBusy = Busy.Read(d,"cpu_busy"), Rendered = stats(d.Get("rendered")) };
         };
         var r = new Result { Status = doc.Get("status") as string, Round = round, Rounds = rounds, Overall = stats(doc.Get("summary")),
             Warm = doc.Get("warmup_pass") is bool && (bool)doc["warmup_pass"], FpsOfZones = real(doc.Get("fps_mean_of_zones")), Anchored = true };

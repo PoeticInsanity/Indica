@@ -244,6 +244,19 @@ pub(crate) fn in_committed_heap(at: usize, len: usize) -> bool {
     COMMITTED.any_where(|base, n| base <= at && end <= base + n)
 }
 
+pub(crate) fn committed_heap_holding(at: usize, len: usize) -> Option<(usize, usize)> {
+    let end = at.saturating_add(len.max(1));
+    let held = std::cell::Cell::new(None);
+    COMMITTED.any_where(|base, n| {
+        let holds = base <= at && end <= base + n;
+        if holds {
+            held.set(Some((base, base + n)));
+        }
+        holds
+    });
+    held.get()
+}
+
 fn committed_heap(base: usize, len: usize, kind: u32, flags: u64, protect: u32) {
     const MEM_COMMIT: u32 = 0x1000;
     const PAGE_READWRITE: u32 = 4;

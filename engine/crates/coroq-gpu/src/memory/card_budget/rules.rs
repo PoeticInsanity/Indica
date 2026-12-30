@@ -308,16 +308,24 @@ pub(crate) enum Level {
     Middle,
     Normal,
     Low,
+    Lower,
     Minimum,
 }
 
 impl Level {
     pub(crate) fn priority(self) -> u32 {
+        self.among(super::levels::by_class())
+    }
+
+    pub(crate) fn among(self, by_class: bool) -> u32 {
         match self {
+            Level::Top if by_class => 0xa002_0000,
             Level::Top => 0xa001_0000,
+            Level::Middle if by_class => 0xa001_0000,
             Level::Middle => 0x8c00_0000,
             Level::Normal => 0x7800_0000,
             Level::Low => 0x5000_0000,
+            Level::Lower => 0x3c00_0000,
             Level::Minimum => 0x2800_0000,
         }
     }
@@ -392,16 +400,38 @@ pub(crate) fn draining<T>(mut heaps: Vec<(u64, T)>, k: usize) -> Vec<T> {
     heaps.into_iter().take(k).map(|h| h.1).collect()
 }
 
-pub(crate) fn whole_heaps<T>(mut whole: Vec<(u64, T)>, asked: u64, block: u64) -> Vec<T> {
-    whole.sort_by_key(|w| w.0);
+pub(crate) struct WholeHeap<T> {
+    pub(crate) kept: u64,
+    pub(crate) size: u64,
+    pub(crate) name: T,
+}
+
+pub(crate) fn whole_heaps<T>(mut whole: Vec<WholeHeap<T>>, asked: u64) -> Vec<T> {
+    whole.sort_by_key(|w| w.kept);
     let mut freed = 0u64;
     let mut out = Vec::new();
-    for (_, name) in whole {
+    for heap in whole {
         if freed >= asked {
             break;
         }
-        freed = freed.saturating_add(block);
-        out.push(name);
+        freed = freed.saturating_add(heap.size);
+        out.push(heap.name);
     }
     out
+}
+
+#[cfg(test)]
+mod whole_heaps_tests {
+    use super::*;
+
+    const MB: u64 = 1 << 20;
+
+    #[test]
+    fn heaps_go_until_what_was_asked_is_back_the_emptiest_first() {
+        let heaps = || [(7, 8), (3, 16), (8, 8), (1, 32), (6, 8)].map(|(kept, size)| WholeHeap { kept: kept * MB, size: size * MB, name: kept });
+        let gone = |asked: u64| whole_heaps(heaps().into(), asked * MB);
+        assert_eq!((gone(0), gone(1), gone(32)), (vec![], vec![1], vec![1]));
+        assert_eq!((gone(33), gone(48), gone(49)), (vec![1, 3], vec![1, 3], vec![1, 3, 6]));
+        assert_eq!(gone(1_000), [1, 3, 6, 7, 8]);
+    }
 }

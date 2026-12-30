@@ -238,6 +238,17 @@ internal static class ConfigReasons {
         var block = caps.Get("frame_warp") as Dictionary<string,object>;
         return Equals(block.Get("next_start"),true);
     }
+    internal static string ColorFilterHeld(Dictionary<string,object> caps) {
+        var block = caps.Get("color_filter") as Dictionary<string,object>;
+        string word = block == null ? null : block.Get("held") as string;
+        return word == "refused" || word == "interface" ? word : null;
+    }
+    internal static string FlowHeld(Dictionary<string,object> caps) {
+        string word = (caps.Get("middle_image") as Dictionary<string,object>).Get("held") as string;
+        return word == "screen" || word == "virtual_screen" ? word : null;
+    }
+    internal static bool ScreenElsewhere(Dictionary<string,object> caps) { return Equals((caps.Get("card") as Dictionary<string,object>).Get("screen_elsewhere"),true); }
+    internal static bool? FlowReady(Dictionary<string,object> caps) { return (caps.Get("middle_image") as Dictionary<string,object>).Get("ready") as bool?; }
     internal static Said FrameWarp(Dictionary<string,object> caps,out bool repair) {
         repair = false;
         var block = caps.Get("frame_warp") as Dictionary<string,object>;

@@ -69,7 +69,7 @@ internal sealed partial class Shell {
     volatile NvRead nvRead;
     volatile string nvAction;
     volatile bool nvTake;
-    bool nvTakeAsked, nvWarned;
+    bool nvTakeAsked, nvWarned, nvPutBack;
     string NvBeforeLaunch() {
         NvRebarSettle();
         string fingerprint = NvFingerprint(prefs.library);
@@ -102,6 +102,7 @@ internal sealed partial class Shell {
         Dispatcher.BeginInvoke(new Action(delegate { Guard(delegate { if (NvGlobalNoted(answered)) Persist(); }); }));
         var after = NvRead.Parse(run.Output);
         if (after != null && (run.Code == 0 || run.Code == NvProfile.ElsewhereCode)) { after.At = DateTime.UtcNow; nvRead = after; }
+        if (run.Code == 0 && plan == "apply" && NvLost(verdict) && prefs.nvProfileApplied == fingerprint && !nvPutBack) { nvPutBack = true; NvSay(T("repairApplied").TrimEnd('.','\u3002'),T("nvMissing")); }
         if (run.Code == 0) { nvAction = plan == "take" ? "taken" : "applied"; nvTake = false; return fingerprint; }
         if (run.Code == 3) {
             nvAction = "declined";
@@ -134,10 +135,14 @@ internal sealed partial class Shell {
     }
     static string NvTrouble(Exception e) { return e == null ? null : e.GetType().Name + ": " + e.Message; }
     void NvLog(string line) { if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,line); }
+    static bool NvLost(string verdict) { return verdict == "missing" || verdict == "stale" || verdict == "engine"; }
     void NvWarn(string line) {
         if (nvWarned) return;
         nvWarned = true;
-        Dispatcher.BeginInvoke(new Action(delegate { Guard(delegate { Toast(line,null,"info"); }); }));
+        NvSay(line,null);
+    }
+    void NvSay(string line,string why) {
+        Dispatcher.BeginInvoke(new Action(delegate { Guard(delegate { Toast(line,why,"info"); }); }));
     }
     static string NvExitWords(int code) {
         return code == 0 ? "" : code == 2 ? " (no NVIDIA driver)" : code == 3 ? " (administrator rights refused)"

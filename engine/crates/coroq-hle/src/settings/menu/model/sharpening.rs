@@ -21,7 +21,7 @@ impl Filter {
             Filter::Only => "",
             Filter::Dlss(Sharpener::Nis) | Filter::Fsr(1) => "NIS ",
             Filter::Dlss(Sharpener::Cas) => "CAS ",
-            Filter::Fsr(_) => "RCAS ",
+            Filter::Dlss(Sharpener::Rcas) | Filter::Fsr(_) => "RCAS ",
         }
     }
 }

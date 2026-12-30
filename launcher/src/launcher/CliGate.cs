@@ -19,7 +19,7 @@ internal static class CliGate {
             case "live": case "vram": case "doctor": case "crash": case "logs": case "open": return Access.Read;
             case "recommend": return r.Apply ? Access.Change : Access.Read;
             case "saves": return r.Sub == "list" ? Access.Read : Access.Change;
-            case "mods": return r.Sub == "list" ? Access.Read : Access.Change;
+            case "mods": return CliMods.Reading(r) ? Access.Read : Access.Change;
             case "shaders": return r.Sub == "status" ? Access.Read : Access.Change;
             case "controls": return r.Sub == "export" ? Access.Read : Access.Change;
             case "stop-game": return Access.Change;

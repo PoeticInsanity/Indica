@@ -56,3 +56,9 @@ launcher/docs/** linguist-documentation
 # Approved lockup SVG bytes carry trailing spaces pinned by hash/size tests
 engine/assets/brand/indica-lockup-*.svg -whitespace
 launcher/assets/brand/indica-lockup-*.svg -whitespace
+
+# Verbatim third-party license texts keep upstream bytes; no whitespace surgery.
+**/licenses/** -whitespace
+
+# Vendored upstream MFG Unlocker UI INI keeps its exact CRLF/trailing-space bytes.
+bin/native/mfg-unlocker/RTX40MFG-UI.ini -whitespace

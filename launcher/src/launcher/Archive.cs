@@ -228,6 +228,9 @@ internal static class Archives {
         string Beside(string kind) { return Path.Combine(Path.GetDirectoryName(destination),".indica-" + token + kind); }
     }
     internal const string MarkerFile = "replacement.json", LeftFiles = "replacement-*.json";
+    // Test seam for simulated failures at transactional restore boundaries.
+    internal static Action<string> RestoreStep;
+    static void Step(string name) { var action = RestoreStep; if (action != null) action(name); }
     static string LeftFile(string history,Replacement r) { return Path.Combine(history,LeftFiles.Replace("*",r.token)); }
     static Replacement Noted(string file) {
         if (FolderPath.Enabled) Files.NoLinks(file);
@@ -254,18 +257,65 @@ internal static class Archives {
             var pending = Noted(marker);
             if (!Files.Names.Equals(Files.Full(dest),pending.destination)) throw new Problem("badSettings");
             Files.NoLinks(dest); Files.NoLinks(pending.Previous); Files.NoLinks(pending.Incoming);
-            if (!Directory.Exists(dest) && Directory.Exists(pending.Previous)) Updater.Retry(dest,() => Directory.Move(pending.Previous,dest));
+            if (!Directory.Exists(dest) && Directory.Exists(pending.Previous)) Files.MoveFolder(pending.Previous,dest);
             Spare(() => File.Move(marker,LeftFile(history,pending)));
         }
         if (Directory.Exists(history)) Spare(delegate { foreach (string left in Directory.GetFiles(history,LeftFiles)) Spare(() => Clear(left)); });
     }
-    internal static void Restore(string file,Preferences prefs,string history,string build) {
-        Replace(prefs,history,build,stage => { Inspect(file,stage); SaveFiles.KeepDates(stage); });
+    internal sealed class RestoreTransaction : IRecoveryTransaction {
+        readonly Preferences prefs;
+        readonly string destination, history, build;
+        readonly Replacement pending;
+        bool applied, finished, incomingMoved, hadDestination;
+
+        internal RestoreTransaction(Preferences prefs,string destination,string history,string build,Replacement pending) {
+            this.prefs = prefs; this.destination = destination; this.history = history; this.build = build; this.pending = pending;
+        }
+        public bool Applied { get { return applied; } }
+        public void Apply() {
+            if (finished) throw new InvalidOperationException("save restore is finished");
+            if (applied) throw new InvalidOperationException("save restore is already applied");
+            applied = true;
+            hadDestination = Directory.Exists(destination);
+            Step("beforeSnapshot");
+            Write(destination,history,build,"beforeRestore",null);
+            Step("afterSnapshot");
+            File.Move(LeftFile(history,pending),Path.Combine(history,MarkerFile));
+            Step("beforeLiveMove");
+            if (Directory.Exists(destination)) Files.MoveFolder(destination,pending.Previous,Updater.JournalTries);
+            Step("afterLiveAside");
+            Files.MoveFolder(pending.Incoming,destination,Updater.JournalTries);
+            incomingMoved = true;
+            Step("afterLiveIn");
+        }
+        public void Commit() {
+            if (finished) throw new InvalidOperationException("save restore is finished");
+            if (!applied) throw new InvalidOperationException("save restore was not applied");
+            Recover(destination,history);
+            Prune(history,prefs);
+            applied = false; finished = true;
+        }
+        public void Rollback() {
+            if (finished) throw new InvalidOperationException("save restore is finished");
+            if (!applied) { Recover(destination,history); finished = true; return; }
+            if (Directory.Exists(pending.Previous)) {
+                if (Directory.Exists(destination)) Files.RemoveTree(destination);
+                Updater.Retry(pending.destination,() => Directory.Move(pending.Previous,destination));
+            } else if (incomingMoved && !hadDestination && Directory.Exists(destination)) {
+                Files.RemoveTree(destination);
+            }
+            Recover(destination,history);
+            applied = false; finished = true;
+        }
     }
-    internal static void ClearData(Preferences prefs,string history,string build) {
-        Replace(prefs,history,build,stage => {});
+    internal static IRecoveryTransaction PrepareRestore(string file,Preferences prefs,string history,string build) {
+        if (file == null) throw new ArgumentNullException("file");
+        return PrepareReplace(prefs,history,build,stage => { Inspect(file,stage); SaveFiles.KeepDates(stage); });
     }
-    static void Replace(Preferences prefs,string history,string build,Action<string> prepare) {
+    internal static IRecoveryTransaction PrepareClear(Preferences prefs,string history,string build) {
+        return PrepareReplace(prefs,history,build,stage => {});
+    }
+    static IRecoveryTransaction PrepareReplace(Preferences prefs,string history,string build,Action<string> prepare) {
         string dest = prefs.ActiveData;
         Files.SafeRoot(dest); Files.Separate(dest,history);
         Recover(dest,history);
@@ -276,12 +326,21 @@ internal static class Archives {
         try {
             Directory.CreateDirectory(pending.Incoming);
             prepare(pending.Incoming);
-            Write(dest,history,build,"beforeRestore",null);
-            File.Move(LeftFile(history,pending),Path.Combine(history,MarkerFile));
-            if (Directory.Exists(dest)) Directory.Move(dest,pending.Previous);
-            Directory.Move(pending.Incoming,dest);
-        } finally { Recover(dest,history); }
-        Prune(history,prefs);
+        } catch {
+            Recover(dest,history);
+            throw;
+        }
+        return new RestoreTransaction(prefs,pending.destination,history,build,pending);
+    }
+    static void RunRestore(IRecoveryTransaction transaction) {
+        try { transaction.Apply(); transaction.Commit(); }
+        catch { if (transaction.Applied) transaction.Rollback(); throw; }
+    }
+    internal static void Restore(string file,Preferences prefs,string history,string build) {
+        RunRestore(PrepareRestore(file,prefs,history,build));
+    }
+    internal static void ClearData(Preferences prefs,string history,string build) {
+        RunRestore(PrepareClear(prefs,history,build));
     }
     internal static void Relabel(string file,string label) {
         string temp = Files.Unique(Path.GetDirectoryName(file));

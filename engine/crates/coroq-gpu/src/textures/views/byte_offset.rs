@@ -39,14 +39,24 @@ struct ByteOffsetViews {
 unsafe impl Send for ByteOffsetViews {}
 unsafe impl Sync for ByteOffsetViews {}
 
+pub(crate) struct Options22 {
+    views: bool,
+    pub(crate) most_groups: u32,
+}
+
+pub(crate) fn options22(device: &ID3D12Device) -> windows::core::Result<Options22> {
+    let mut options = [0u32; 4];
+    unsafe { device.CheckFeatureSupport(FEATURE_OPTIONS22, options.as_mut_ptr().cast(), size_of_val(&options) as u32) }?;
+    let [_, views, most_groups, _] = options;
+    Ok(Options22 { views: views != 0, most_groups })
+}
+
 fn query_byte_offset_views(device: &ID3D12Device) -> Option<&'static ByteOffsetViews> {
     static BYTE_OFFSET_SUPPORT: OnceLock<Option<ByteOffsetViews>> = OnceLock::new();
     BYTE_OFFSET_SUPPORT
         .get_or_init(|| {
-            let mut options = [0i32; 4];
-            let asked =
-                unsafe { device.CheckFeatureSupport(FEATURE_OPTIONS22, options.as_mut_ptr().cast(), size_of_val(&options) as u32) };
-            let supported = asked.is_ok() && options[1] != 0;
+            let asked = options22(device);
+            let supported = asked.as_ref().is_ok_and(|options| options.views);
             let mut raw: *mut c_void = std::ptr::null_mut();
             let device15 = unsafe { device.query(&IID_DEVICE15, &mut raw) }
                 .ok()

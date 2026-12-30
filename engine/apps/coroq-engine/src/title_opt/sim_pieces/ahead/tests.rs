@@ -144,3 +144,14 @@ fn the_last_objects_are_shared() {
     assert!((0..5000).all(|left| (1..=MOST).contains(&share(left)) && share(left) * SHARES <= left.max(SHARES)));
     assert_eq!(share(MOST * SHARES), MOST);
 }
+
+#[test]
+fn it_works_by_itself_on_few_processors_and_a_switch_decides_on_any() {
+    for processors in 1..=64 {
+        assert_eq!(wanted(None, false, processors), processors < 24, "{processors} processors");
+        assert!(!wanted(None, true, processors), "the pieces asked for on {processors} processors are what is tried");
+        for asked in [false, true] {
+            assert!([false, true].iter().all(|pieces| wanted(Some(asked), *pieces, processors) == asked));
+        }
+    }
+}

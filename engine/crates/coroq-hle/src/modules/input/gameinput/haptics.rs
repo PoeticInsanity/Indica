@@ -4,7 +4,9 @@
 #![cfg_attr(not(windows), allow(dead_code))]
 
 pub mod in_use;
+mod loud;
 mod low_pass;
+mod opus;
 pub mod radio;
 pub mod ring;
 mod voice;
@@ -192,6 +194,12 @@ pub struct Plan {
     pub audio: Option<Levels>,
 }
 
+impl Plan {
+    pub fn plays_title(self) -> bool {
+        self.haptics == Haptics::Audio && self.audio.is_some_and(|levels| levels.title > 0)
+    }
+}
+
 pub fn plan(asked: Asked, switch: Switch, choice: Choice, audio: Audio) -> Plan {
     let bytes = |(low, high): (u16, u16)| ((low >> 8) as u8, (high >> 8) as u8);
     if asked.kind != Sony::DualSense || switch == Switch::Off {
@@ -259,7 +267,7 @@ impl Carrier<'_> {
                 playing: audio_for(pad),
             },
             Carrier::Radio { radio, seated } => {
-                let open = seated && radio.open();
+                let open = seated && radio.carries_motors();
                 Audio {
                     aimed: open,
                     playing: open,
@@ -279,10 +287,8 @@ impl Carrier<'_> {
 pub fn plan_for(carrier: Carrier, asked: Asked, choice: Choice) -> Plan {
     let audio = carrier.audio();
     let plan = plan(asked, switch(), choice, audio);
-    if let Some(levels) = plan.audio
-        && audio.aimed
-    {
-        carrier.play(levels);
+    if audio.aimed {
+        carrier.play(plan.audio.unwrap_or_default());
     }
     plan
 }
@@ -308,15 +314,22 @@ impl Why {
     }
 }
 
-pub fn audio_pad(switch: Switch, choice: Choice, usb: &[(u64, bool)]) -> Result<u64, Why> {
+pub fn motors_by_audio(switch: Switch, choice: Choice) -> Result<(), Why> {
+    if switch != Switch::Audio {
+        Err(Why::Switch)
+    } else if !choice.on {
+        Err(Why::Player)
+    } else {
+        Ok(())
+    }
+}
+
+pub fn audio_pad(motors: Result<(), Why>, speaker: bool, usb: &[(u64, bool)]) -> Result<u64, Why> {
     if usb.is_empty() {
         return Err(Why::NoPad);
     }
-    if switch != Switch::Audio {
-        return Err(Why::Switch);
-    }
-    if !choice.on {
-        return Err(Why::Player);
+    if !speaker {
+        motors?;
     }
     match usb {
         [(id, true)] => Ok(*id),
@@ -444,6 +457,9 @@ mod tests {
         );
         radio.close();
         assert_eq!(by_radio(&radio, true, pad, Switch::Audio, ON), emulated);
+        let radio = Radio::for_speaker_only();
+        radio.ready();
+        assert_eq!(by_radio(&radio, true, pad, Switch::Audio, ON), emulated, "the link is open for the speaker alone");
     }
 
     #[test]
@@ -496,10 +512,31 @@ mod tests {
                 title,
                 ..asked(Sony::DualSense, Haptics::Improved)
             };
-            let audio = plan(pad, Switch::Audio, ON, playing).audio;
+            let plan = plan(pad, Switch::Audio, ON, playing);
+            assert_eq!(plan.plays_title(), title);
             let title = if title { 50 } else { 0 };
-            assert_eq!(audio, Some(Levels { title, ..HALF }));
+            assert_eq!(plan.audio, Some(Levels { title, ..HALF }));
         }
+    }
+
+    #[test]
+    fn the_titles_mix_plays_only_by_samples_and_at_a_strength_above_zero() {
+        let pad = asked(Sony::DualSense, Haptics::Improved);
+        let audio = |aimed, playing| Audio { aimed, playing };
+        let (none, off) = (Choice { percent: 0, ..ON }, Choice { on: false, ..ON });
+        for (switch, choice, audio, plays) in [
+            (Switch::Audio, ON, audio(true, true), true),
+            (Switch::Audio, ON, audio(true, false), false),
+            (Switch::Audio, ON, audio(false, false), false),
+            (Switch::Audio, none, audio(true, true), false),
+            (Switch::Audio, off, audio(true, true), false),
+            (Switch::Emulation, ON, audio(true, true), false),
+            (Switch::Off, ON, audio(true, true), false),
+        ] {
+            assert_eq!(plan(pad, switch, choice, audio).plays_title(), plays, "{switch:?} {choice:?} {audio:?}");
+        }
+        let leaving = Asked { releasing: true, ..pad };
+        assert!(!plan(leaving, Switch::Audio, ON, audio(true, true)).plays_title());
     }
 
     #[test]
@@ -516,6 +553,44 @@ mod tests {
             assert_eq!(Levels::of(levels.packed()), levels);
         }
         assert_eq!(HALF.motors(), [32767.0 / 65535.0, 16384.0 / 65535.0]);
+    }
+
+    #[test]
+    fn the_pads_audio_opens_for_its_motors_or_for_its_speaker() {
+        let one = [(4, true)];
+        for switch in [Switch::Off, Switch::Emulation, Switch::Audio] {
+            for on in [false, true] {
+                let motors = motors_by_audio(switch, Choice { on, ..ON });
+                let refused = match (switch, on) {
+                    (Switch::Audio, true) => Ok(()),
+                    (Switch::Audio, false) => Err(Why::Player),
+                    _ => Err(Why::Switch),
+                };
+                assert_eq!(motors, refused);
+                assert_eq!(audio_pad(motors, false, &one), refused.map(|()| 4));
+                assert_eq!(audio_pad(motors, true, &one), Ok(4));
+                for speaker in [false, true] {
+                    assert_eq!(audio_pad(motors, speaker, &[]), Err(Why::NoPad));
+                }
+                assert_eq!(audio_pad(motors, true, &[(4, false)]), Err(Why::NotSeated));
+                assert_eq!(audio_pad(motors, true, &[(4, true), (5, true)]), Err(Why::Pads));
+            }
+        }
+    }
+
+    #[test]
+    fn motors_the_plan_leaves_to_the_emulation_stop_on_the_actuators() {
+        let radio = Radio::default();
+        radio.ready();
+        let carrier = Carrier::Radio {
+            radio: &radio,
+            seated: true,
+        };
+        let pad = asked(Sony::DualSense, Haptics::Improved);
+        carrier.play(HALF);
+        let plan = plan_for(carrier, pad, Choice { on: false, ..ON });
+        assert_eq!((plan.haptics, plan.audio), (Haptics::Classic, None));
+        assert_eq!(radio.levels(), Levels::default());
     }
 
     #[test]

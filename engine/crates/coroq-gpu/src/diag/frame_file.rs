@@ -5,8 +5,9 @@ mod busy;
 
 use std::cell::Cell;
 use std::sync::{LazyLock, Mutex};
+use std::time::Instant;
 
-use coroq_telemetry::frame_file;
+use coroq_telemetry::frame_file::{self, Picture, Row};
 
 pub use coroq_telemetry::frame_file::crash_report;
 
@@ -18,6 +19,7 @@ pub fn start() -> bool {
 
 pub fn flush() {
     super::load_stall::report(true);
+    crate::host::middle::hands_are_written();
     frame_file::flush();
 }
 
@@ -29,19 +31,51 @@ thread_local! {
 pub(crate) fn presenting(swap_chain: usize, generated: bool) {
     #[cfg(test)]
     tests::LINES.with_borrow_mut(|lines| lines.push((swap_chain, generated)));
-    if !generated {
+    let row = row(swap_chain, if generated { Picture::Generated } else { Picture::Title });
+    if let Some(row) = row
+        && row.now()
+    {
+        paired(row);
+    }
+}
+
+pub(crate) fn presenting_the_middle(swap_chain: usize) {
+    if let Some(row) = row(swap_chain, Picture::Middle) {
+        row.now();
+    }
+}
+
+fn row(swap_chain: usize, picture: Picture) -> Option<Row> {
+    if picture == Picture::Title {
         TITLE_CHAIN.set(swap_chain);
     }
-    if !super::session::recording() {
-        return;
-    }
-    let line = frame_file::presenting(swap_chain, generated, crate::overlay::bench::presented, super::session::frame_path);
-    if let Some(line) = line
+    let recording = super::session::recording();
+    recording.then(|| Row::of(swap_chain, picture, crate::overlay::bench::presented, super::session::frame_path)).flatten()
+}
+
+fn paired(row: Row) {
+    if let Some(line) = row.line()
         && *BUSY_ON
     {
         let mut held = lock_busy();
         held.pairing.line(line);
         give_out(&mut held.pairing);
+    }
+}
+
+pub(crate) struct ShownLater(Option<Row>);
+
+pub(crate) fn shown_later(swap_chain: usize, middle: bool) -> ShownLater {
+    let row = row(swap_chain, if middle { Picture::Middle } else { Picture::Title });
+    row.into_iter().for_each(paired);
+    ShownLater(row)
+}
+
+impl ShownLater {
+    pub(crate) fn at(self, at: Instant) {
+        if let Some(row) = self.0 {
+            row.at(at);
+        }
     }
 }
 

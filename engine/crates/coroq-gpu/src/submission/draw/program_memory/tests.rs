@@ -115,7 +115,7 @@ fn a_recipe_holds_what_a_bind_reads_of_the_program() {
     let p: &HostPipeline = &lease;
     set(this as usize);
     assert_eq!(find(this as u64), None);
-    bound(this as usize, p);
+    bound(this as usize, p, None);
     let known = find(this as u64).expect("its place");
     assert_eq!(ORDER.get().now, known);
     assert_eq!(known.recipe().host.load(Relaxed), std::ptr::from_ref(p) as u64);
@@ -135,4 +135,13 @@ fn a_recipe_holds_what_a_bind_reads_of_the_program() {
     ];
     assert!(entries.len() == 5 && read.into_iter().all(holds), "{read:x?} in {runs:x?}");
     assert!(runs.len() < RUNS, "{} runs", runs.len());
+    let sheet = lease.sheet().expect("its sheet");
+    let (at, len) = sheet.bytes();
+    bound(this as usize, p, Some(sheet));
+    let of_the_sheet = runs_kept(ORDER.get().now);
+    let holds = |at: u64| {
+        of_the_sheet.iter().any(|run| (run & !(LINE - 1)..(run & !(LINE - 1)) + run % LINE * LINE).contains(&at))
+    };
+    assert!((at..at + len as u64).step_by(LINE as usize).all(holds), "{of_the_sheet:x?}");
+    assert!(holds(std::ptr::from_ref(p) as u64) && !holds(entries.as_ptr() as u64), "{of_the_sheet:x?}");
 }

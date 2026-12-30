@@ -380,14 +380,46 @@ internal static class Confined {
             var m = new MemoryStream(); stream.CopyTo(m); return m.ToArray();
         }
     }
-    internal static readonly string[] EngineFiles = {"capabilities.json","notices-shown.json"};
+    internal const string Capabilities = "capabilities.json", LowBase = "low_base_fps";
+    internal static readonly string[] EngineFiles = {Capabilities,"notices-shown.json"}, CardStandIns = {"COROQ_CARD_AS","COROQ_CARD_EMULATE_MB"};
+    internal static bool CardStandsIn() { return CardStandIns.Any(n => !String.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(n))); }
+    static Dictionary<string,object> Fields(byte[] json) {
+        if (json == null) return null;
+        try { return Files.Json.Deserialize<Dictionary<string,object>>(new UTF8Encoding(false).GetString(json).TrimStart('\uFEFF')); }
+        catch (Exception e) { if (e is ArgumentException || e is InvalidOperationException) return null; throw; }
+    }
+    static byte[] WithPlayersMeasure(byte[] ran,byte[] own) {
+        var next = Fields(ran);
+        if (next == null || !next.ContainsKey("measured_with") && !next.ContainsKey("base_fps")) return ran;
+        var player = Fields(own);
+        var kept = player.Get("measured_with") as Dictionary<string,object>;
+        var measure = kept != null ? new Dictionary<string,object>(kept) : new Dictionary<string,object>();
+        object regeneration = (next.Get("measured_with") as Dictionary<string,object>).Get("ray_regeneration");
+        if (regeneration != null) measure["ray_regeneration"] = regeneration;
+        next["measured_with"] = measure.Count > 0 ? measure : null;
+        next["base_fps"] = player.Get("base_fps");
+        var before = FrameGen.From(player);
+        bool low = before != null && before.BaseFps.HasValue && before.BaseFps.Value < 40;
+        var generators = (next.Get("frame_generation") as Dictionary<string,object>).Get("generators") as Dictionary<string,object> ?? new Dictionary<string,object>();
+        foreach (var one in generators.Values.OfType<Dictionary<string,object>>().Select(g => g.Get("multipliers")).OfType<Dictionary<string,object>>()
+            .SelectMany(m => m.Values).OfType<Dictionary<string,object>>()) {
+            var warnings = one.Get("warnings") as System.Collections.ArrayList;
+            if (warnings == null) continue;
+            warnings.Remove(LowBase);
+            if (low) warnings.Add(LowBase);
+            one["warning"] = warnings.Count > 0;
+        }
+        return new UTF8Encoding(false).GetBytes(Files.Json.Serialize(next));
+    }
     internal static void KeepEngineFiles(string home,string folder,string titleFolder) {
         foreach (string name in EngineFiles) {
+            if (name == Capabilities && CardStandsIn()) continue;
             var from = Stat(home,Path.Combine(folder,name));
             if (from == null) continue;
             var to = Stat(home,Path.Combine(titleFolder,name));
             if (to != null && from.Item2 <= to.Item2) continue;
             var bytes = ReadBytes(home,Path.Combine(folder,name),MostSettings);
+            if (bytes != null && name == Capabilities) bytes = WithPlayersMeasure(bytes,to == null ? null : ReadBytes(home,Path.Combine(titleFolder,name),MostSettings));
             if (bytes != null) WriteBytes(home,Path.Combine(titleFolder,name),bytes);
         }
     }

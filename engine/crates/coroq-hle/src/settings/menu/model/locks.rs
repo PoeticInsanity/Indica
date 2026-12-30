@@ -1,15 +1,21 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
+// IndicaFX and CandyBody integration adapted from Candy v1.5.1 source stand
+// be98f993ba31daf14b76654d35b8aee0ebde0852 (archive SHA-256
+// 82321c38155c4743efe7db6423adbe64db52c33305745cf5e59459c7e6652936). Candy credits its
+// Candy-LARP build, larp-more-better v0.8.1 and Beer by Foxhound via larp-more-better.
 
 use super::choices::{self, Entry};
 use super::sizes::{self, Size, Way};
 use super::{Item, card, facts, fg_reason, input_rows, launch, option, placement, size_words, tell, tr, visible};
-use crate::modules::input::gameinput::{haptics_switched_off, kbm_ignore, mouse, pad_effects, truekeys};
+use crate::modules::input::gameinput::{haptics_switched_off, kbm_ignore, mouse, pad_effects, speaker, touch_map_hooked, truekeys};
 use crate::modules::media::{audio, audio_endpoint};
 use crate::modules::online::xstore;
 use crate::modules::system::{lifecycle::awake, placement as cores, priority};
 use crate::population;
-use crate::settings::switches::SWITCHES;
+use crate::settings::bindings::Action;
+use crate::settings::switches::{self, FOR_RECONSTRUCTION, SWITCHES};
+use crate::settings::levels;
 use crate::settings::{
     Opt, State, draw_distance_live, editor, output_starts, pool_can_be_sized, profile, quality_held,
 };
@@ -19,6 +25,7 @@ use coroq_gpu::memory::{card_budget, pager::texture_budget};
 use coroq_gpu::overlay::{self, adapter};
 use coroq_gpu::presentation::{
     antilag,
+    color_filter::{self, Held},
     display::{self, Shape, WideUi, tearing},
     framegen::{automatic, dlssfg, xefg},
     hdr, reflex,
@@ -26,7 +33,7 @@ use coroq_gpu::presentation::{
         dlss,
         ffx::{FSR4_REFUSED, Fsr4},
         fsr, refusal, regeneration,
-        rr::{self, Reason as RrReason},
+        rr::{self, Reason as RrReason, beer},
     },
 };
 use coroq_gpu::raytracing::structures::{self, Standing};
@@ -55,9 +62,13 @@ pub(super) fn unread(o: &Opt) -> bool {
 }
 
 fn with_truekeys(item: Item) -> Option<&'static str> {
-    use input_rows::InputRow::{BumperYaw, LeftCurve, LeftStick, RightCurve, RightStick, Touchpad};
+    use input_rows::InputRow::{
+        BumperYaw, LeftCurve, LeftStick, LightBrightness, LightRest, RightCurve, RightStick, Speaker, SpeakerPhone, SpeakerRadio,
+        SpeakerVolume, SpeedLimiter, TouchMap, Touchpad, TriggerVibration, WantedStars,
+    };
     match item {
-        Item::Input(LeftStick | LeftCurve | RightStick | RightCurve | Touchpad) => None,
+        Item::Input(LeftStick | LeftCurve | RightStick | RightCurve | Touchpad | TouchMap | WantedStars | TriggerVibration) => None,
+        Item::Input(SpeedLimiter | LightRest | LightBrightness | Speaker | SpeakerVolume | SpeakerPhone | SpeakerRadio) => None,
         Item::Input(BumperYaw) => Some("menu.sw.truekeys.aside"),
         Item::Input(_)
         | Item::Bind(_)
@@ -78,12 +89,19 @@ fn with_truekeys(item: Item) -> Option<&'static str> {
 }
 
 pub(in crate::settings::menu) fn reason(s: &State, item: Item) -> Option<String> {
+    fixed(s, item).or_else(|| visible::apart(s, item).map(tr))
+}
+
+pub(in crate::settings::menu) fn fixed(s: &State, item: Item) -> Option<String> {
     if let Some(why) = with_truekeys(item).filter(|_| truekeys::has_the_keys()) {
         return Some(tr(why));
     }
     let hooked = |there: bool| (!there && !card::preview()).then(|| tr("menu.world.unavailable"));
     match item {
-        Item::Setting(i) => setting(s, i),
+        Item::Setting(i) => setting(s, i).or_else(|| {
+            let held = s.opts[i].def.key == levels::REFLECTION_RAYS.key() && beer::armed();
+            held.then(|| tr("title.reflection_rays.why"))
+        }),
         Item::Together(at) => {
             let levels = &placement::table().together[usize::from(at)].levels;
             levels.first()?.values.iter().find_map(|&(i, _)| setting(s, i))
@@ -97,6 +115,8 @@ pub(in crate::settings::menu) fn reason(s: &State, item: Item) -> Option<String>
             forced.then(|| set_by("COROQ_WIDE_UI"))
         }
         Item::Hdr => hdr::forced().map(|_| set_by(hdr::SWITCH)),
+        Item::ColorFilter => filter_lock(color_filter::forced().is_some(), color_filter::held()),
+        Item::HdrLook => look_lock(hdr::look_forced().is_some(), hdr::look_failed()),
         Item::HdrPeak => hdr::peak_forced().map(|_| set_by(hdr::PEAK_SWITCH)),
         Item::HdrPaper => hdr::paper_forced().map(|_| set_by(hdr::UI_SWITCH)),
         Item::Console => {
@@ -120,10 +140,11 @@ pub(in crate::settings::menu) fn reason(s: &State, item: Item) -> Option<String>
             state => tr(state.label()),
         }),
         Item::DlssFgRoute => fg_reason::fg_route_env().map(|_| set_by(fg_reason::FG_ROUTE_ENV)),
-        Item::XefgMfg => fg_reason::xefg_mfg_env().then(|| set_by(fg_reason::XEFG_MFG_ENV)),
+        Item::XefgMfg => fg_reason::xefg_mfg_env().map(|_| set_by(fg_reason::XEFG_MFG_ENV)),
         Item::MfgUnlocker => fg_reason::mfg_unlocker_env().map(|_| set_by(fg_reason::MFG_UNLOCKER_ENV)),
         Item::FirstPerson | Item::FirstPersonFov => hooked(crate::first_person::hooked()),
         Item::FovOnFoot | Item::FovVehicle => hooked(crate::camera_fov::hooked()),
+        Item::Body(_) | Item::BodyReset => hooked(crate::body_shape::hooked()),
         Item::RainFix => {
             hooked(crate::rain_fix::hooked()).or_else(|| crate::rain_fix::forced().map(|_| set_by(crate::rain_fix::ENV)))
         }
@@ -134,11 +155,19 @@ pub(in crate::settings::menu) fn reason(s: &State, item: Item) -> Option<String>
         }
         Item::PipelineWorkers => coroq_gpu::pipeline::workers_forced().map(|_| set_by("COROQ_PIPELINE_WORKERS")),
         Item::KeepAwake => awake::forced().map(|_| set_by("COROQ_KEEP_AWAKE")),
+        Item::Switch(_) if choices::own_file_alone(item) && fg_reason::mfg_unlocker_env() == Some(false) => {
+            Some(set_by(fg_reason::MFG_UNLOCKER_ENV))
+        }
+        Item::Switch(at) if SWITCHES[usize::from(at)].key == FOR_RECONSTRUCTION => {
+            let never = rr::locked().filter(|reason| !card::preview() && never_on_this_pc(*reason));
+            let why = || never.and_then(facts::reconstruction_key).map(tr);
+            choices::switch_forced(usize::from(at)).map(set_by).or_else(why)
+        }
         Item::Switch(at) => choices::switch_forced(usize::from(at)).map(set_by),
         Item::SimpleBackground | Item::Opacity => (!overlay::blends()).then(|| tr("ui.blend_missing")),
         Item::PrepOverlay => overlay::prep_override().map(|_| set_by("COROQ_PREP_OVERLAY")),
         Item::Bind(_) | Item::ResetKeys | Item::KeyLayout | Item::KeyContext => {
-            profile::KEYS_FIXED.then(|| set_by("COROQ_KEY_BINDINGS"))
+            profile::KEYS_FIXED.then(|| set_by("COROQ_KEY_BINDINGS")).or_else(|| dlss5_key().filter(|_| item == Item::Bind(Action::Dlss5)))
         }
         Item::PadButton(_) | Item::ResetPad | Item::PadContext => profile::PAD_FIXED.then(|| set_by("COROQ_PAD_MAP")),
         Item::IgnoreKbm => kbm_ignore::forced().map(|_| set_by("COROQ_KBM_IGNORE")),
@@ -149,6 +178,9 @@ pub(in crate::settings::menu) fn reason(s: &State, item: Item) -> Option<String>
         }
         Item::PadTriggers | Item::PadIntensity | Item::PadLight => pad_effects::off().then(|| set_by("COROQ_PAD_EFFECTS")),
         Item::PadHaptics | Item::PadVibration => haptics_switched_off().then(|| set_by("COROQ_DUALSENSE_HAPTICS")),
+        Item::Input(input_rows::InputRow::TouchMap) if touch_map_hooked() == Some(false) => Some(tr("menu.world.unavailable")),
+        Item::Input(input_rows::InputRow::Speaker) if speaker::refused() => Some(tr("menu.world.unavailable")),
+        Item::Input(input_rows::InputRow::SpeedLimiter) if pad_effects::limiter::refused() => Some(tr("menu.world.unavailable")),
         Item::Input(row) => input_rows::lock(row).map(set_by),
         Item::SoundDevice | Item::SoundVolume | Item::SoundMute | Item::SoundChannels => {
             (!audio_endpoint::on() && !card::preview()).then(|| tell("audio.needs_switch", &["COROQ_AUDIO_PROXY=1"]))
@@ -158,6 +190,14 @@ pub(in crate::settings::menu) fn reason(s: &State, item: Item) -> Option<String>
         Item::DlcAddon(_) => (!profile::current().dlc.enabled).then(|| tr("menu.dlc.all_off")),
         _ => None,
     }
+}
+
+pub(in crate::settings::menu) fn dlss5_key() -> Option<String> {
+    let at = switches::of("dlss_nr")?;
+    if !visible::on_the_card(SWITCHES[at].card) {
+        return Some(tr("bind.Dlss5.why"));
+    }
+    choices::switch_forced(at).map(set_by)
 }
 
 fn screen_effect(at: u8) -> Option<String> {
@@ -192,6 +232,24 @@ fn reconstruction(s: &State) -> Option<String> {
     reconstruction_lock(rr::forced(), running.or(next_without_rays.then_some(RrReason::RtOff)))
 }
 
+fn never_on_this_pc(reason: RrReason) -> bool {
+    matches!(reason, RrReason::NoDlss | RrReason::DriverOld | RrReason::ModelMissing | RrReason::NotAvailable)
+}
+
+fn filter_lock(forced: bool, held: Option<Held>) -> Option<String> {
+    if held == Some(Held::Refused) {
+        return Some(tr("menu.color_filter.refused"));
+    }
+    forced.then(|| set_by(color_filter::SWITCH))
+}
+
+fn look_lock(forced: bool, failed: bool) -> Option<String> {
+    if failed {
+        return Some(tr("menu.hdr_look.failed"));
+    }
+    forced.then(|| set_by(hdr::LOOK_SWITCH))
+}
+
 fn reconstruction_lock(forced: Option<bool>, locked: Option<RrReason>) -> Option<String> {
     if forced.is_some() {
         return Some(set_by("COROQ_DLSS_RR"));
@@ -199,8 +257,16 @@ fn reconstruction_lock(forced: Option<bool>, locked: Option<RrReason>) -> Option
     locked.map(|reason| facts::reconstruction_key(reason).map_or_else(|| refused(reason.english()), tr))
 }
 
+fn absent(key: &str) -> Option<&'static str> {
+    let row = placement::table().absent.get(key)?;
+    row.card.is_none_or(card::lacks).then_some(row.why)
+}
+
 fn setting(s: &State, i: usize) -> Option<String> {
     let o = &s.opts[i];
+    if let Some(why) = absent(o.def.key) {
+        return Some(tr(why));
+    }
     let maker = (o.def.target == Target::Reflex).then(card::latency_row).flatten();
     if let Some(row) = maker.filter(|_| card::latency_beside().is_none())
         && let Some(lock) = card::latency_lock(row)
@@ -254,6 +320,11 @@ pub(in crate::settings::menu) fn choice_reason(s: &State, item: Item, k: usize) 
         Item::Together(at) => {
             let level = placement::table().together[usize::from(at)].levels.get(k)?;
             level.values.iter().find_map(|&(i, k)| setting_choice(s, i, k))
+        }
+        Item::Body(at) => {
+            let (part, who) = (usize::from(at), s.menu.body_who);
+            let (now, to) = (crate::body_shape::percent(who, part), k as i16 - crate::body_shape::BODY[part].limit);
+            (to.abs() > crate::body_shape::limit(who, part) && to.abs() >= now.abs()).then(|| tr("candybody.limit"))
         }
         Item::Shape => Shape::ALL.get(k).is_some_and(|shape| !shape.verified()).then(untested),
         Item::Switch(at) if SWITCHES[usize::from(at)].key == "fsr_version" => {
@@ -364,6 +435,26 @@ mod tests {
     fn only_a_plain_switch_locks_an_effect() {
         assert!(given_as(Some("0")) && given_as(Some(" 1 ")));
         assert!(!given_as(Some("auto")) && !given_as(None));
+    }
+
+    #[test]
+    fn a_look_that_cannot_be_drawn_says_so_before_anything_else() {
+        assert_eq!(look_lock(false, false), None);
+        assert!(look_lock(true, false).is_some_and(|said| said.contains(hdr::LOOK_SWITCH)));
+        let failed = Some(tr("menu.hdr_look.failed"));
+        assert!(failed.as_ref().is_some_and(|said| !said.is_empty()));
+        assert_eq!([look_lock(false, true), look_lock(true, true)], [failed.clone(), failed]);
+    }
+
+    #[test]
+    fn a_color_filter_that_is_refused_says_so_before_anything_else() {
+        for held in [None, Some(Held::Interface)] {
+            assert_eq!(filter_lock(false, held), None);
+            assert!(filter_lock(true, held).is_some_and(|said| said.contains(color_filter::SWITCH)));
+        }
+        let refused = Some(tr("menu.color_filter.refused"));
+        assert!(refused.as_ref().is_some_and(|said| !said.is_empty()));
+        assert_eq!([false, true].map(|forced| filter_lock(forced, Some(Held::Refused))), [refused.clone(), refused]);
     }
 
     #[test]

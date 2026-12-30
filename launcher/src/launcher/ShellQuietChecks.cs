@@ -129,6 +129,19 @@ internal sealed partial class Shell {
         need(Motion.Held && !shell.quiet,"a benchmark under way: the shimmer stands");
         shell.playing = false; shell.QuietEnd(false); shell.bench = null;
         need(!Motion.Held,"the benchmark over: the shimmer runs again");
+        bool keptOpen = shell.prefs.stayOpenWhilePlaying; string bad;
+        try {
+            shell.playing = true; shell.prefs.stayOpenWhilePlaying = false;
+            shell.StillTick(at("world"));
+            need(!shell.eased,"a game from the window: it is the window put away that rests");
+            CliRun = Cli.Parse(new[]{ "launch","1" },out bad);
+            shell.StillTick(at("shaders"));
+            need(!shell.eased && shell.padTimer.IsEnabled,"started by a command, the game loading: as it was");
+            shell.StillTick(at("world"));
+            need(shell.eased && !shell.padTimer.IsEnabled && shell.journalTimer.Interval == JournalQuiet && shell.leaving.IsEnabled,"started by a command, the game drawing: at rest");
+            shell.prefs.stayOpenWhilePlaying = true; shell.StillTick(at("world"));
+            need(!shell.eased && shell.padTimer.IsEnabled && shell.journalTimer.Interval == JournalEvery && !shell.leaving.IsEnabled,"kept open by the player: live");
+        } finally { CliRun = null; shell.prefs.stayOpenWhilePlaying = keptOpen; shell.playing = false; shell.QuietEnd(false); }
         string saved = Environment.GetEnvironmentVariable(StillSwitch);
         Shell before;
         Environment.SetEnvironmentVariable(StillSwitch,"0");

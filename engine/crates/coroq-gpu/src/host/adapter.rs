@@ -15,7 +15,8 @@ pub(crate) mod screen;
 pub(crate) use held::let_go;
 #[cfg(test)]
 pub(super) use held::hold;
-pub(crate) use screen::{display_elsewhere, display_line, screen_name};
+pub(crate) use screen::{ShownOn, display_lines, screen_name, shown_on};
+pub(super) use screen::{pair, pair_under, shown_by, told_apart as virtual_screens_are_told_apart, under};
 
 fn describe(desc: &DXGI_ADAPTER_DESC1) -> String {
     let len = desc
@@ -232,8 +233,18 @@ pub(crate) fn device_vendor() -> u32 {
     device_card().0
 }
 
+static STAND_IN: std::sync::OnceLock<(u32, u32)> = std::sync::OnceLock::new();
+
+pub(crate) fn stand_in(card: (u32, u32)) -> bool {
+    STAND_IN.set(card).is_ok()
+}
+
 pub(crate) fn device_card() -> (u32, u32) {
-    device_description().map_or((0, 0), |d| (d.VendorId, d.DeviceId))
+    STAND_IN.get().copied().or_else(|| device_description().map(|d| (d.VendorId, d.DeviceId))).unwrap_or((0, 0))
+}
+
+pub(crate) fn device_memory() -> u64 {
+    crate::memory::ballast::capped(device_description().map_or(0, |d| d.DedicatedVideoMemory as u64))
 }
 
 pub(crate) fn device_is_arc() -> bool {
@@ -246,14 +257,24 @@ pub(crate) fn device_is_arc() -> bool {
     })
 }
 
+fn device_adapter() -> Option<IDXGIAdapter1> {
+    by_luid(device_luid()?)
+}
+
+fn by_luid(luid: LUID) -> Option<IDXGIAdapter1> {
+    unsafe { CreateDXGIFactory2::<IDXGIFactory4>(DXGI_CREATE_FACTORY_FLAGS(0)).and_then(|f| f.EnumAdapterByLuid(luid)).ok() }
+}
+
 pub(super) fn device_description() -> Option<DXGI_ADAPTER_DESC1> {
-    let luid = device_luid()?;
-    unsafe {
-        CreateDXGIFactory2::<IDXGIFactory4>(DXGI_CREATE_FACTORY_FLAGS(0))
-            .and_then(|f| f.EnumAdapterByLuid::<IDXGIAdapter1>(luid))
-            .and_then(|a| a.GetDesc1())
-            .ok()
-    }
+    unsafe { device_adapter()?.GetDesc1() }.ok()
+}
+
+pub(crate) fn device_driver() -> Option<u64> {
+    driver(&device_adapter()?)
+}
+
+fn driver(card: &IDXGIAdapter1) -> Option<u64> {
+    unsafe { card.CheckInterfaceSupport(&IDXGIDevice::IID) }.ok().map(|version| version as u64)
 }
 
 pub(crate) const NO_DRIVER_ADDS: &str = "no driver adds them to this card";
@@ -315,6 +336,17 @@ pub fn cards_present() -> Option<Vec<String>> {
     (!cards.is_empty() && told_apart).then_some(cards)
 }
 
+fn cards_first<T>(order: &mut [T], id: impl Fn(&T) -> Pci, only_a_screen: impl Fn(&T) -> bool) {
+    for at in 0..order.len() {
+        let its_card = |&other: &usize| id(&order[other]) == id(&order[at]) && !only_a_screen(&order[other]);
+        if only_a_screen(&order[at])
+            && let Some(card) = (at + 1..order.len()).find(its_card)
+        {
+            order.swap(at, card);
+        }
+    }
+}
+
 fn pick() -> Option<LUID> {
     unsafe {
         let factory = CreateDXGIFactory2::<IDXGIFactory6>(DXGI_CREATE_FACTORY_FLAGS(0)).ok()?;
@@ -332,7 +364,8 @@ fn pick() -> Option<LUID> {
                 || "unknown".to_owned(),
                 |v| crate::overlay::panel::system::driver_version(v as u64, d.VendorId),
             );
-            listed.push(format!("{i} {}, driver {driver}", describe(&d)));
+            let screen = if screen::is_virtual(d.AdapterLuid) == Some(true) { ", a virtual screen" } else { "" };
+            listed.push(format!("{i} {}{screen}, driver {driver}", describe(&d)));
         }
         tracing::info!(target: "coroq_gpu::host", "host adapters in DXGI's order (0 is Windows' default): {}", listed.join("; "));
         if windows_default() {
@@ -350,6 +383,7 @@ fn pick() -> Option<LUID> {
             let Ok(d) = a.GetDesc1() else { continue };
             order.push((a, d));
         }
+        cards_first(&mut order, |(_, d)| (d.VendorId, d.DeviceId), |(_, d)| screen::only_a_screen(d.AdapterLuid));
         let wanted = preferred();
         let automatic = !std::env::var("COROQ_ADAPTER_FEATURES").is_ok_and(|v| v.trim() == "0");
         let probe_all = probe_features(wanted, automatic);
@@ -449,6 +483,21 @@ mod preferred_tests {
         assert_eq!(of(&[launcher, ("COROQ_ADAPTER", "Default")]), None);
         assert_eq!(of(&[launcher, ("COROQ_DEDICATED_GPU", "0")]), None);
         assert_eq!(of(&[launcher, ("COROQ_ADAPTER", "a card")]), Some((0x10DE, 0x2C02)), "no card's number");
+    }
+
+    #[test]
+    fn a_virtual_screen_is_not_taken_for_the_card_whose_numbers_it_bears() {
+        let (fast, slow) = ((0x10DE, 0x2D04), (0x1002, 0x13C0));
+        let taken = |mut order: Vec<(Pci, bool, &'static str)>, wanted| {
+            cards_first(&mut order, |&(id, _, _)| id, |&(_, only_a_screen, _)| only_a_screen);
+            let at = probe_candidates(order.iter().map(|&(id, _, _)| (id, false)), wanted, true, |_| true);
+            at.map(|at| order[at].2)
+        };
+        let listed = vec![(fast, true, "a virtual screen"), (slow, false, "the slow card"), (fast, false, "the fast card")];
+        assert_eq!(taken(listed.clone(), Some(fast)), Some("the fast card"));
+        assert_eq!(taken(listed.clone(), Some(slow)), Some("the slow card"));
+        assert_eq!(taken(listed, None), Some("the fast card"), "the model Windows puts first stays first");
+        assert_eq!(taken(vec![(fast, true, "a virtual screen")], Some(fast)), Some("a virtual screen"), "where there is no other");
     }
 
     #[test]

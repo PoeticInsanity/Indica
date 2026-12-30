@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
 
-use super::super::{pad_effects, playstation};
+use super::super::{pad_effects, playstation, speaker};
 use super::ring::TITLE;
 use super::voice::{CHANNELS, Voice};
 use super::wave::RATE;
@@ -136,6 +136,9 @@ unsafe extern "C" fn feed(user: *mut c_void, stream: Stream, wanted: c_int, _que
             .voice
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if speaker::playing().is_some_and(|live| live.wireless) {
+            voice.hush();
+        }
         voice.begin(super::levels(), frames);
         let mut chunk = [0.0f32; CHUNK * CHANNELS];
         while frames > 0 {
@@ -192,8 +195,8 @@ impl Player {
             return;
         }
         self.looked = Some(Instant::now());
-        let choice = pad_effects::vibration();
-        let wanted = super::audio_pad(super::switch(), choice, &playstation::usb_dualsenses());
+        let motors = super::motors_by_audio(super::switch(), pad_effects::vibration());
+        let wanted = super::audio_pad(motors, speaker::wanted(), &playstation::usb_dualsenses());
         if let Some(open) = &self.open {
             let why = match wanted {
                 Ok(pad) if pad != open.pad => Some("its DualSense went away".to_owned()),
@@ -222,7 +225,7 @@ impl Player {
         if self.tried.is_some_and(|at| at.elapsed() < RETRY) {
             return;
         }
-        if let Err(why) = self.start(pad) {
+        if let Err(why) = self.start(pad, motors) {
             self.tried = Some(Instant::now());
             self.say(&why);
         }
@@ -239,7 +242,7 @@ impl Player {
             .then(|| format!("Windows mutes {} (or its volume is at 0)", open.name))
     }
 
-    fn start(&mut self, pad: u64) -> Result<(), String> {
+    fn start(&mut self, pad: u64, motors: Result<(), Why>) -> Result<(), String> {
         let api = match self.api.get_or_insert_with(|| Api::bind(&self.dll)) {
             Ok(api) => api,
             Err(why) => return Err(format!("no SDL audio: {why}")),
@@ -272,7 +275,7 @@ impl Player {
         }
         let feeder = Box::new(Feeder {
             put: api.put,
-            voice: Mutex::new(Voice::at(RATE, &TITLE)),
+            voice: Mutex::new(Voice::at(RATE, &TITLE).speaking(&speaker::SOUND)),
         });
         let spec = Spec {
             format: F32,
@@ -298,11 +301,19 @@ impl Player {
             super::aim(None);
             return Err(why);
         }
-        tracing::info!(
-            device = %name,
-            "DualSense vibration: the title's motors play on the pad's actuators (its audio's channels 3 and 4); the \
-             pad's emulation takes them back if that audio stops (COROQ_DUALSENSE_HAPTICS)"
-        );
+        match motors {
+            Ok(()) => tracing::info!(
+                device = %name,
+                "DualSense vibration: the title's motors play on the pad's actuators (its audio's channels 3 and 4); the \
+                 pad's emulation takes them back if that audio stops (COROQ_DUALSENSE_HAPTICS)"
+            ),
+            Err(why) => tracing::info!(
+                device = %name,
+                "DualSense speaker: the pad's audio opens for it alone (its channel 2); the pad's emulation plays the \
+                 motors: {}",
+                why.text()
+            ),
+        }
         self.said = None;
         self.open = Some(Open {
             stream,

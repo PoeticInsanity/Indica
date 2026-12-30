@@ -80,6 +80,10 @@ fn stream_pool_16g_cap_enabled() -> bool {
     })
 }
 
+pub(super) fn most(physical: u64) -> u64 {
+    if physical < LARGE_CARD_VRAM { STREAM_POOL_16G_CAP } else { STREAM_POOL_12G_DEFAULT }
+}
+
 fn ram_allowed(total_ram: u64) -> bool {
     total_ram == 0 || total_ram >= STREAM_POOL_12G_MIN_RAM
 }

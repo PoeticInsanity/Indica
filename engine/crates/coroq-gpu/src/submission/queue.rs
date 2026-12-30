@@ -12,6 +12,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use crate::device::object::{self, E_INVALIDARG, HRESULT, Iid, Object, QUEUE, S_OK, Table, This, guid};
 use crate::diag::load_stall;
+use crate::diag::long_present::{self, Part};
 use crate::textures::resource::PAGEABLE_IIDS;
 
 const QUEUE_INTERFACES: [Iid; 4] = [
@@ -755,6 +756,9 @@ extern "system" fn execute(this: This, count: u32, lists: *const This) {
     if lists.is_null() {
         return;
     }
+    if !this.is_null() && host_queues::host_queue_for(queue(this).kind) == host_queues::GRAPHICS {
+        crate::host::middle::stands_before_the_first();
+    }
     let _timed = crate::diag::frame_waits::time_guest_call(crate::diag::frame_waits::GuestCall::Execute);
     let _chained = crate::diag::frame_chain::span(crate::diag::frame_chain::Kind::Submission);
     let _spent = crate::host::execute_timed();
@@ -1069,9 +1073,16 @@ extern "system" fn present(
     _parameters: *const u8,
 ) -> HRESULT {
     coroq_telemetry::title_thread_name("title: presents");
+    let _step = crate::host::title_presents();
     let _chained = crate::diag::frame_chain::span(crate::diag::frame_chain::Kind::Present);
+    let _whole = long_present::begin(long_present::Who::Title, presented() + 1);
+    crate::host::middle::is_over();
     crate::host::ahead::observe(crate::host::ahead::Observe::Present);
-    if crate::host::compute_queue::asynchronous() && !present_wait::ready(this) {
+    let ready = !crate::host::compute_queue::asynchronous() || {
+        let _part = long_present::inside(Part::GameWaits);
+        present_wait::ready(this)
+    };
+    if !ready {
         tracing::error!("queues: present timed out behind a guest wait");
         return windows::Win32::Graphics::Dxgi::DXGI_ERROR_WAS_STILL_DRAWING.0;
     }
@@ -1087,6 +1098,7 @@ extern "system" fn present(
     crate::diag::pass_recorder::mark_present_start();
     let releasing = load_stall::stamp();
     if !crate::host::compute_queue::asynchronous() || lost_waits::any() {
+        let _part = long_present::inside(Part::HeldLists);
         if crate::host::late() {
             release_held(None, Releaser::Present);
         }
@@ -1132,6 +1144,7 @@ extern "system" fn present(
         crate::diag::capture::dump_render_targets(frame);
     }
     let shown_planes = shown_planes(planes, plane_parameters);
+    let mut whole = None;
     if planes > 0
         && !plane_parameters.is_null()
         && let Some(plane) = unsafe { plane_parameters.add(shown_planes.base).as_ref() }
@@ -1160,8 +1173,14 @@ extern "system" fn present(
         if crate::presentation::framegen::hudless::looking() {
             crate::presentation::framegen::hudless::presents(resource);
         }
-        title_rate_cap();
-        let reflex = crate::presentation::reflex::present_prepare();
+        {
+            let _part = long_present::inside(Part::GameRate);
+            title_rate_cap();
+        }
+        let reflex = {
+            let _part = long_present::inside(Part::Reflex);
+            crate::presentation::reflex::present_prepare()
+        };
         let shown = if crate::tape::shown(&texture, &over, frame) { None } else { host.present(&texture, &over, frame) };
         if shown.is_some() {
             crate::presentation::lead::presented(crate::host::started());
@@ -1172,8 +1191,7 @@ extern "system" fn present(
         }
         #[cfg(feature = "diagnostics")]
         log_black_frame(frame, resource, shown);
-        #[cfg(not(feature = "diagnostics"))]
-        let _ = shown;
+        whole = shown.filter(|_| crate::host::middle::asked()).map(|_| crate::host::middle::ToShow { texture, over, frame });
     }
     #[cfg(feature = "diagnostics")]
     crate::diag::pass_recorder::close_presented_frame(frame);
@@ -1181,6 +1199,8 @@ extern "system" fn present(
         hook();
     }
     coroq_telemetry::frame_mark();
+    let _part = long_present::inside(Part::Middle);
+    crate::host::middle::again(whole);
     S_OK
 }
 #[cfg(feature = "diagnostics")]

@@ -287,8 +287,7 @@ mod tests {
         lay_out(&mut out, &font, &mut motion, &mut touch, sheet, true).1
     }
 
-    #[test]
-    fn the_menu_says_where_it_stands_and_where_a_sample_of_the_panel_goes() {
+    fn a_page() -> Sheet {
         let row = Row {
             at: 0,
             key: 1,
@@ -304,7 +303,22 @@ mod tests {
             focused: true,
         };
         let help = Help { title: "Corner".into(), passages: vec![Passage::Text("Where the panel stands.".into()); 3] };
-        let page = Sheet { rows: vec![row], help, sets_panel: true, ..Sheet::default() };
+        Sheet { rows: vec![row], help, sets_panel: true, ..Sheet::default() }
+    }
+
+    #[test]
+    fn a_word_without_room_is_cut_with_a_mark_that_is_drawn() {
+        for (letters, size) in [(0.5, [64, 48]), (0.5, [640, 360]), (2., [1920, 1080]), (3., [1280, 720]), (4., [640, 360])] {
+            let font = font::build(letters, crate::presentation::window::Script::Latin, font::Set::Menu).unwrap();
+            assert!(font.face(font::Style::Word).own('\u{2026}').is_some_and(|mark| mark.width > 0));
+            let mut touch = Touch { size, ..Touch::default() };
+            lay_out(&mut DrawList::new(), &font, &mut Motion::new(true), &mut touch, &a_page(), true);
+        }
+    }
+
+    #[test]
+    fn the_menu_says_where_it_stands_and_where_a_sample_of_the_panel_goes() {
+        let page = a_page();
         for size in [[1280, 720], [1920, 1080], [3440, 1440]] {
             let s = scale(size[0], size[1]);
             let Stand { sheet: Some(sheet), strip: None, sample: Some(room), share: 1. } = stands(&page, size) else { panic!("{size:?}") };
@@ -352,6 +366,95 @@ mod tests {
         assert_eq!(zones(&["Off", "On"], true), [Hit::Choice(3, 0), Hit::Choice(3, 1)]);
         assert_eq!(zones(&long, true), [Hit::Value(3)]);
         assert_eq!(zones(&long, false), [Hit::Value(3), Hit::Less(3), Hit::More(3)]);
+    }
+
+    fn achievement_sheet(rows: Vec<Row>) -> Sheet {
+        Sheet { rows, length: 520., ..Sheet::default() }
+    }
+
+    fn progress_row(at: usize, y: f32, kind: Kind, trophy: bool, focused: bool) -> Row {
+        Row {
+            at,
+            key: 10 + at as u64,
+            kind,
+            depth: 0,
+            y,
+            label: format!("Achievement row {at} {}", "long name ".repeat(12)),
+            under: format!("Description {at} {}", "detail ".repeat(36)),
+            flag: trophy.then(|| Flag { word: "Completion trophy".into(), strong: true }),
+            waits: None,
+            control: Control::Progress {
+                value: "54 of 54 base achievements".into(),
+                status: "In Bearbeitung".into(),
+                line: "Unlocked 2026-12-28".into(),
+                at: if trophy { 54 } else { 25 },
+                of: if trophy { 54 } else { 100 },
+                trophy,
+                unlocked: trophy,
+            },
+            enabled: true,
+            focused,
+        }
+    }
+
+    #[test]
+    fn achievement_rows_and_long_filter_strings_paint_and_keep_their_hit_zones() {
+        let font = font::build(1., crate::presentation::window::Script::Latin, font::Set::Menu).unwrap();
+        let long_filter = ["Sonne und Lampen", "Nur die Sonne", "Wie im Spiel", "Noch eins"]
+            .into_iter()
+            .map(str::to_owned)
+            .collect::<Vec<_>>();
+        let filter_row = |names: Vec<String>, y: f32| Row {
+            at: 0,
+            key: 1,
+            kind: Kind::Filter,
+            depth: 0,
+            y,
+            label: "Filter achievements".into(),
+            under: String::new(),
+            flag: None,
+            waits: None,
+            control: Control::Segments { names, picked: Some(0), lists: true },
+            enabled: true,
+            focused: true,
+        };
+        let long_row = filter_row(long_filter.clone(), 0.);
+        let short_row = filter_row(vec!["All".into(), "In progress".into(), "Unlocked".into(), "Locked".into()], 0.);
+        let banner = Row {
+            at: 1,
+            key: 2,
+            kind: Kind::Banner,
+            depth: 0,
+            y: 44.,
+            label: "Banner text ".repeat(20),
+            under: String::new(),
+            flag: None,
+            waits: None,
+            control: Control::None,
+            enabled: true,
+            focused: false,
+        };
+        let base = progress_row(2, 124., Kind::Achievement { trophy: false }, false, false);
+        let trophy = progress_row(3, 268., Kind::Achievement { trophy: true }, true, true);
+
+        let zones = |row: Row| {
+            let mut touch = Touch { size: [1920, 1080], ..Touch::default() };
+            let sheet = achievement_sheet(vec![row, banner.clone(), base.clone(), trophy.clone()]);
+            lay_out(&mut DrawList::new(), &font, &mut Motion::new(true), &mut touch, &sheet, true);
+            touch.zones.into_iter().filter_map(|(_, zone)| if let Zone::Plain(hit) = zone { Some(hit) } else { None }).collect::<Vec<_>>()
+        };
+        let long_zones = zones(long_row.clone());
+        assert!(long_zones.contains(&Hit::Value(0)), "long filter names fall back to a list: {long_zones:?}");
+        assert!(!long_zones.iter().any(|hit| matches!(hit, Hit::Choice(0, _))));
+        let short_zones = zones(short_row);
+        assert!(short_zones.contains(&Hit::Choice(0, 0)), "short filter names are segmented: {short_zones:?}");
+        assert!(long_zones.contains(&Hit::Row(2)) && long_zones.contains(&Hit::Row(3)));
+        assert!(!long_zones.iter().any(|hit| matches!(hit, Hit::Row(1))), "banners are not focusable rows");
+
+        // The same achievement row can be drawn as the game-side strip.
+        let mut touch = Touch { size: [1920, 1080], ..Touch::default() };
+        let sheet = Sheet { see_game: true, ..achievement_sheet(vec![long_row, banner, base, trophy]) };
+        lay_out(&mut DrawList::new(), &font, &mut Motion::new(true), &mut touch, &sheet, true);
     }
 
     #[test]

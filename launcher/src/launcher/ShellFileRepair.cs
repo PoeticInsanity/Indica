@@ -110,7 +110,10 @@ internal sealed partial class Shell {
     internal void RestartRepaired() {
         if (demo) return;
         if (UpdateWork.Busy || working) { Toast(T("updateLater"),T("updateBusy"),"info"); return; }
-        var start = new ProcessStartInfo(Path.Combine(RepairInstall,ProductNames.Desktop),"--after-agent " + ReopenWhere() + " " + Process.GetCurrentProcess().Id.ToString(CultureInfo.InvariantCulture)) {
+        StartAgain("--after-agent " + ReopenWhere());
+    }
+    void StartAgain(string arguments) {
+        var start = new ProcessStartInfo(Path.Combine(RepairInstall,ProductNames.Desktop),arguments + " " + Process.GetCurrentProcess().Id.ToString(CultureInfo.InvariantCulture)) {
             UseShellExecute = false, WorkingDirectory = RepairInstall };
         if (RestartProbe != null) { RestartProbe(start); return; }
         using (Process.Start(start)) {}

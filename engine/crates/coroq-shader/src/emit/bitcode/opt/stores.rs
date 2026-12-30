@@ -2,20 +2,11 @@ use super::Effect;
 use crate::emit::bitcode::{Bin, Module, Op, Term, V, successors};
 
 pub(crate) fn fixed_lds_stores() -> bool {
-    #[cfg(test)]
-    if let Some(on) = TEST_FIXED_LDS_STORES.get() {
-        return on;
-    }
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| {
         std::env::var_os("COROQ_FIXED_LDS_STORES")
             .is_none_or(|v| v.to_str().map(str::trim) != Some("0"))
     })
-}
-
-#[cfg(test)]
-thread_local! {
-    pub(crate) static TEST_FIXED_LDS_STORES: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
 }
 
 impl Module {

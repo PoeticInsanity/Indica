@@ -53,10 +53,10 @@ internal static class BenchProgressChecks {
         Func<double,int,string,string> line = (at,made,chain) => ((long)(at * Hz)).ToString(CultureInfo.InvariantCulture) + "," + Hz + "," + chain + "," + made + ",1.0\n";
         var text = new StringBuilder("qpc_ticks,qpc_hz,swap_chain,generated,gpu_busy_ms\n");
         text.Append(line(12,0,"1")).Append(line(12.5,0,"1")).Append(line(29.7,0,"1"));
-        for (int i = 0; i <= 40; i++) text.Append(line(30 + i * 0.025,0,"1")).Append(line(30.012 + i * 0.025,1,"1"));
+        for (int i = 0; i <= 40; i++) text.Append(line(30 + i * 0.025,0,"1")).Append(line(30.006 + i * 0.025,2,"1")).Append(line(30.012 + i * 0.025,1,"1"));
         File.WriteAllText(file,text.ToString());
         frames.Follow(windows);
-        need(frames.Slow == 0 && Math.Abs(frames.Rate.Value - 40) < 2,"40 a second, generated ones apart, the way there not counted: " + frames.Rate);
+        need(frames.Slow == 0 && Math.Abs(frames.Rate.Value - 80) < 3 && Math.Abs(frames.Flow.Value - 40) < 2,"80 a second, 40 of them by Indica Flow, generated ones and the way there not counted: " + frames.Rate + ", " + frames.Flow);
         string next = line(31.15,0,"1") + line(31.175,0,"1") + line(31.4,0,"1") + line(31.4,0,"2");
         File.AppendAllText(file,next.Substring(0,next.Length - 60));
         frames.Follow(windows);

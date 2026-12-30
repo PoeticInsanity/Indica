@@ -1,5 +1,9 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
+//
+// Indica integration: selective Candy v1.5.1 port adding local plane-aware lamp denoising
+// (source stand be98f993ba31daf14b76654d35b8aee0ebde0852; archive SHA-256
+// 82321c38155c4743efe7db6423adbe64db52c33305745cf5e59459c7e6652936).
 
 #include "shadow_atlas.hlsli"
 #include "high_product.hlsli"
@@ -321,6 +325,78 @@ void comp_main()
     {
         heap_RWTexture2D_float4(min(tl_1_288, 999999u))[uint2(_1076, _1074)] = float4(asfloat(_1069), asfloat(_1079), asfloat(_1078), asfloat(_1077));
     }
+#ifdef COROQ_SMOOTH_LAMPS
+    // Plane-aware filter adapted from Vodka Continued 1.1.2, shaders/smooth
+    // (GPL-3.0-or-later). Both atlases in Coroq use linear visibility and
+    // a two-bit history class. Propagate a reset from the inner 3x3.
+    if (!_925 && _293 == 8u && _162 != 0u)
+    {
+        // Keep the window at 5x5. Give its outer taps more weight when a
+        // fresh shadow has only a binary visibility sample and no history.
+        const int side = 2;
+        float2 reach = clamp(float2(_757, _762), 2.0f, _483 == 0.0f ? 5.0f : 3.0f);
+        float value = asfloat(_434), frames = _483, weight = 1.0f, youngest = _483;
+        Texture2D<float4> depths = heap_Texture2D_float4(min(tl_0_3520, 999999u));
+        int2 here = int2(_323, _326);
+        Texture2D<float4> cells = heap_Texture2D_float4(min(tl_1_192, 999999u));
+        uint2 extent, grid;
+        cells.GetDimensions(grid.x, grid.y);
+        depths.GetDimensions(extent.x, extent.y);
+        float right = depths.Load(int3(here + int2(1, 0), 0)).x - _872;
+        float left = _872 - depths.Load(int3(here - int2(1, 0), 0)).x;
+        float below = depths.Load(int3(here + int2(0, 1), 0)).x - _872;
+        float above = _872 - depths.Load(int3(here - int2(0, 1), 0)).x;
+        float2 slope = float2(abs(right) < abs(left) ? right : left, abs(below) < abs(above) ? below : above);
+        float room = 0.0025f * abs(_915);
+        [unroll] for (int y = -side; y <= side; ++y)
+        [unroll] for (int x = -side; x <= side; ++x)
+        {
+            int2 offset = int2(x, y);
+            float2 away = float2(offset) / reach;
+            float w = exp(-2.0f * dot(away, away));
+            if (all(offset == 0) || any(uint2(here + offset) >= extent))
+                continue;
+            float depth = depths.Load(int3(here + offset, 0)).x;
+            if (!(abs(depth - _872 - dot(slope, float2(offset))) < room))
+                continue;
+            int2 at = int2(_279, _78) + offset;
+            int3 cell = int3(int2(_177, _181) + (at >> 3), 0);
+            if (any(uint2(cell.xy) >= grid))
+                continue;
+            uint place = asuint(cells.Load(cell).x);
+            if (place == 0xffffffffu)
+                continue;
+            float tap, age;
+            uint flat = asuint(heap_Texture2D_float4(min(tl_1_96, 999999u)).Load(cell).x);
+            if (flat < 256u && (asuint(heap_Texture2D_float4(min(tl_1_64, 999999u)).Load(cell).x) & 4u) != 0u)
+            {
+                tap = float(flat) / 255.0f;
+                age = float(asuint(heap_Texture2D_float4(min(tl_1_224, 999999u)).Load(cell).x));
+            }
+            else if (place < 256u)
+            {
+                tap = float(place) / 255.0f;
+                age = float(asuint(heap_Texture2D_float4(min(tl_1_32, 999999u)).Load(cell).x));
+            }
+            else
+            {
+                uint2 tile = uint2((place - 256u) % _162, (place - 256u) / _162) * uint2(_293, 8u);
+                uint b = asuint(heap_Texture2D_float4(min(tl_1_128, 999999u)).Load(int3(tile + uint2(at & 7), 0)).x);
+                tap = ATLAS_VISIBILITY(float(ATLAS_AMPLITUDE(b)) / 63.0f);
+                age = float(ATLAS_CLASS(b));
+            }
+            value += w * tap;
+            frames += w * age;
+            weight += w;
+            if (all(abs(offset) <= 1))
+                youngest = min(youngest, age);
+        }
+        uint age = youngest == 0.0f ? 0u : min(uint(frames / weight + 0.5f), 3u);
+        uint light = uint(63.0f * ATLAS_STORED(saturate(value / weight)) + 0.5f);
+        heap_RWTexture2D_float4(min(tl_1_288, 999999u))[uint2(_328 + _279, _327 + _78)] = asfloat(ATLAS_PACK(light, age)).xxxx;
+        return;
+    }
+#endif
     bool _1102 = !_925;
     float _1103 = asfloat(_856);
     float _1104 = asfloat(_1052);

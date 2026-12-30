@@ -40,8 +40,7 @@ pub(super) fn on() -> bool {
     }
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
-        let on = std::env::var("COROQ_ENTRIES_AT_ONCE").as_deref().map(str::trim) != Ok("0")
-            && !crate::textures::mips::timing::tracking();
+        let on = std::env::var("COROQ_ENTRIES_AT_ONCE").as_deref().map(str::trim) != Ok("0");
         tracing::info!(
             on,
             "table lists: an entry whose record tells its word, and for which the list has nothing to make ready, {} \
@@ -84,6 +83,7 @@ pub(in crate::submission::draw) struct AtOnce {
     places: u64,
     named: u64,
     first: u64,
+    followed: bool,
 }
 
 impl AtOnce {
@@ -140,6 +140,9 @@ impl Seen {
             } else {
                 once.first += 1;
                 sight.note_used();
+                if once.followed && let Some(taken) = stage::shown(r, live) {
+                    crate::textures::events::timing_picked(taken.view());
+                }
                 self.named.set(n);
             }
             self.always.set(n);
@@ -199,6 +202,7 @@ impl State {
             places: 0,
             named: 0,
             first: 0,
+            followed: crate::textures::mips::timing::tracking(),
         })
     }
 

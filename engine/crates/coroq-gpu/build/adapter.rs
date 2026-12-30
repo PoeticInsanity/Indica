@@ -45,6 +45,14 @@ pub fn host(root: &Path, path: &Path) -> [u8; 32] {
     super::digest_source(&source)
 }
 
+const LISTS_HOOK: &str = "pub(in crate::pipeline) mod lists;";
+
+pub fn emulated(path: &Path) -> [u8; 32] {
+    let source = std::fs::read_to_string(path).expect("emulation source");
+    assert_eq!(source.matches(LISTS_HOOK).count(), 1, "{} no longer holds {LISTS_HOOK:?}", path.display());
+    super::digest_source(&source.replacen(LISTS_HOOK, "", 1))
+}
+
 const MESH_FOLD_HOOKS: &[&str] = &[
     "pub(super) mod mesh_fold;",
     "Err(e) if mesh_fold::unfolds(shaders, &e) => {
@@ -63,4 +71,36 @@ fn without_mesh_fold(root: &Path, source: &mut String) {
         assert_eq!(source.matches(hook).count(), 1, "src/pipeline/host.rs no longer holds {hook:?}");
         *source = source.replacen(hook, "", 1);
     }
+}
+
+const REPLACEMENTS: &str = "src/pipeline/shader_replace.rs";
+
+const ONE_MAKER_HOOKS: &[(&str, &str)] = &[
+    (
+        "pub(crate) use super::amd::REPLACE_EXCLUDED as AMD_EXCLUDED;\n",
+        "pub(crate) const AMD_EXCLUDED: [&str; 2] = [\"191ecaed66eea3b1\", \"a1bf269d5b19f025\"];\n",
+    ),
+    ("            super::intel::REPLACE_EXCLUDE_SWITCH,\n", ""),
+    (
+        "        crate::host::vendor_profile::INTEL => Some((super::intel::REPLACE_EXCLUDE_SWITCH, &super::intel::REPLACE_EXCLUDED)),\n",
+        "",
+    ),
+    ("gtx_1080, (NVIDIA, 0)] {", "gtx_1080, (NVIDIA, 0), arc] {"),
+    ("assert!(kept(None, radeon).is_empty());", "assert_eq!(kept(None, radeon), all[1..2]);"),
+    ("assert_eq!(kept(None, arc), all[1..]);", "assert_eq!(kept(None, arc), all);"),
+];
+
+pub fn as_on_every_card(rel: &str, content: Vec<u8>) -> Vec<u8> {
+    if rel != REPLACEMENTS {
+        return content;
+    }
+    let mut source = String::from_utf8(content).expect("replacement source");
+    for &(hook, ordinary) in ONE_MAKER_HOOKS {
+        assert_eq!(source.matches(hook).count(), 1, "{rel} no longer holds {hook:?}");
+        source = source.replacen(hook, ordinary, 1);
+    }
+    for maker in ["amd::", "intel::"] {
+        assert!(!source.contains(maker), "{rel}: a line for one maker would move the shader key of every card");
+    }
+    source.into_bytes()
 }

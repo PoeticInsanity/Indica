@@ -5,23 +5,51 @@ use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 
 use windows::Win32::Graphics::Direct3D12::*;
-use windows::Win32::Graphics::Dxgi::Common::{DXGI_FORMAT_R32_TYPELESS, DXGI_FORMAT_R32_UINT};
+use windows::Win32::Graphics::Dxgi::Common::{
+    DXGI_FORMAT, DXGI_FORMAT_R11G11B10_FLOAT, DXGI_FORMAT_R16_FLOAT, DXGI_FORMAT_R16_TYPELESS,
+    DXGI_FORMAT_R16G16B16A16_FLOAT, DXGI_FORMAT_R32_TYPELESS, DXGI_FORMAT_R32_UINT, DXGI_FORMAT_R32G32B32A32_FLOAT,
+};
 use windows::core::s;
 
 use crate::host::HostList;
+use crate::host::compute_queue::first_bind;
 use crate::submission::barriers::{ACCESS_UNORDERED_ACCESS, GlobalBarrier, SYNC_COMPUTE_SHADING};
+use crate::submission::descriptor::View;
+use crate::submission::descriptor::host::made_at;
 
-const RING: u32 = 64;
+const RING: u32 = 128;
 
 const GROUP: u32 = 8;
 
-const SOURCE: &str = r"
+const SHARED: &str = r"
 cbuffer Light : register(b0) { uint word; uint width; uint height; float part; };
-RWTexture2D<uint> image : register(u0);
 float3 unpacked(uint light)
 {
     return float3(light & 511, light >> 9 & 511, light >> 18 & 511) * asfloat(((light >> 27) + 103) << 23);
 }
+";
+
+const MARKED: &str = r"
+Texture2D<uint2> marks : register(t0);
+#ifdef FLOATS
+RWTexture2D<float4> image : register(u0);
+#define LIGHT float4(unpacked(word), 0)
+#else
+RWTexture2D<uint> image : register(u0);
+#define LIGHT word
+#endif
+[numthreads(8, 8, 1)]
+void main(uint3 at : SV_DispatchThreadID)
+{
+    if (at.x < width && at.y < height && (marks[at.xy].y & asuint(part)) != 0)
+        image[at.xy] = LIGHT;
+}
+";
+
+const FLOATS: &str = "#define FLOATS\n";
+
+const WORDS: &str = r"
+RWTexture2D<uint> image : register(u0);
 uint packed(float3 light)
 {
     const uint exponent = max(asuint(max(light.r, max(light.g, light.b))) >> 23, 111) - 111;
@@ -46,9 +74,28 @@ void main(uint3 at : SV_DispatchThreadID)
 }
 ";
 
+const SHARES: &str = r"
+RWTexture2D<float> image : register(u0);
+[numthreads(8, 8, 1)]
+void main(uint3 at : SV_DispatchThreadID)
+{
+    if (at.x < width && at.y < height)
+        image[at.xy] = part;
+}
+";
+
+#[derive(Clone, Copy)]
+enum Fill {
+    Everywhere(f32),
+    Share(f32),
+    Marked { format: DXGI_FORMAT, marks: u32, bit: u32 },
+}
+
 struct Pass {
     root: ID3D12RootSignature,
-    pipeline: ID3D12PipelineState,
+    everywhere: ID3D12PipelineState,
+    marked: [ID3D12PipelineState; 2],
+    share: OnceLock<Option<ID3D12PipelineState>>,
     views: ID3D12DescriptorHeap,
     cpu: usize,
     gpu: u64,
@@ -60,9 +107,11 @@ unsafe impl Send for Pass {}
 unsafe impl Sync for Pass {}
 
 static RECORDED: AtomicU64 = AtomicU64::new(0);
+static MARKED_RECORDED: AtomicU32 = AtomicU32::new(0);
 static LEFT: AtomicU64 = AtomicU64::new(0);
 
-pub(crate) fn left(why: &str) {
+pub(crate) fn left(why: &'static str) {
+    super::told::refused(why);
     if LEFT.fetch_add(1, Ordering::Relaxed) == 0 {
         tracing::warn!(
             why,
@@ -82,39 +131,52 @@ fn pass() -> Option<&'static Pass> {
     .as_ref()
 }
 
-fn make(device: &ID3D12Device) -> windows::core::Result<Pass> {
-    let range = D3D12_DESCRIPTOR_RANGE {
-        RangeType: D3D12_DESCRIPTOR_RANGE_TYPE_UAV,
-        NumDescriptors: 1,
-        BaseShaderRegister: 0,
-        RegisterSpace: 0,
-        OffsetInDescriptorsFromTableStart: 0,
-    };
-    let table = D3D12_ROOT_PARAMETER {
-        ParameterType: D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE,
-        Anonymous: D3D12_ROOT_PARAMETER_0 {
-            DescriptorTable: D3D12_ROOT_DESCRIPTOR_TABLE {
-                NumDescriptorRanges: 1,
-                pDescriptorRanges: &range,
-            },
-        },
-        ShaderVisibility: D3D12_SHADER_VISIBILITY_ALL,
-    };
-    let root = crate::host::root_signature_from_params(
-        device,
-        &[crate::host::root_param_constants(0, 4), table],
-    )?;
-    let code = crate::host::compile(SOURCE, s!("main"), s!("cs_5_1"))?;
-    let kind = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
-    unsafe {
-        let pipeline = device.CreateComputePipelineState(&D3D12_COMPUTE_PIPELINE_STATE_DESC {
-            pRootSignature: std::mem::transmute_copy(&root),
+fn program(
+    device: &ID3D12Device,
+    root: &ID3D12RootSignature,
+    parts: &[&str],
+) -> windows::core::Result<ID3D12PipelineState> {
+    let code = crate::host::compile(&parts.concat(), s!("main"), s!("cs_5_1"))?;
+    let pipeline = unsafe {
+        device.CreateComputePipelineState(&D3D12_COMPUTE_PIPELINE_STATE_DESC {
+            pRootSignature: std::mem::transmute_copy(root),
             CS: D3D12_SHADER_BYTECODE {
                 pShaderBytecode: code.as_ptr().cast(),
                 BytecodeLength: code.len(),
             },
             ..Default::default()
-        })?;
+        })
+    }?;
+    Ok(first_bind::born(pipeline))
+}
+
+fn make(device: &ID3D12Device) -> windows::core::Result<Pass> {
+    let ranges = [D3D12_DESCRIPTOR_RANGE_TYPE_UAV, D3D12_DESCRIPTOR_RANGE_TYPE_SRV].map(|kind| D3D12_DESCRIPTOR_RANGE {
+        RangeType: kind,
+        NumDescriptors: 1,
+        BaseShaderRegister: 0,
+        RegisterSpace: 0,
+        OffsetInDescriptorsFromTableStart: 0,
+    });
+    let [image, marks] = ranges.each_ref().map(|range| D3D12_ROOT_PARAMETER {
+        ParameterType: D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE,
+        Anonymous: D3D12_ROOT_PARAMETER_0 {
+            DescriptorTable: D3D12_ROOT_DESCRIPTOR_TABLE {
+                NumDescriptorRanges: 1,
+                pDescriptorRanges: range,
+            },
+        },
+        ShaderVisibility: D3D12_SHADER_VISIBILITY_ALL,
+    });
+    let root = crate::host::root_signature_from_params(
+        device,
+        &[crate::host::root_param_constants(0, 4), image, marks],
+    )?;
+    let made = |parts: &[&str]| program(device, &root, parts);
+    let everywhere = made(&[SHARED, WORDS])?;
+    let marked = [made(&[SHARED, MARKED])?, made(&[FLOATS, SHARED, MARKED])?];
+    let kind = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
+    unsafe {
         let views: ID3D12DescriptorHeap =
             device.CreateDescriptorHeap(&D3D12_DESCRIPTOR_HEAP_DESC {
                 Type: kind,
@@ -130,15 +192,20 @@ fn make(device: &ID3D12Device) -> windows::core::Result<Pass> {
             step: device.GetDescriptorHandleIncrementSize(kind),
             views,
             root,
-            pipeline,
+            everywhere,
+            marked,
+            share: OnceLock::new(),
             next: AtomicU32::new(0),
         })
     }
 }
 
 pub(crate) fn writable(desc: &D3D12_RESOURCE_DESC) -> bool {
+    matches!(desc.Format, DXGI_FORMAT_R32_UINT | DXGI_FORMAT_R32_TYPELESS) && one_image(desc)
+}
+
+fn one_image(desc: &D3D12_RESOURCE_DESC) -> bool {
     desc.Dimension == D3D12_RESOURCE_DIMENSION_TEXTURE2D
-        && matches!(desc.Format, DXGI_FORMAT_R32_UINT | DXGI_FORMAT_R32_TYPELESS)
         && desc.SampleDesc.Count == 1
         && desc.DepthOrArraySize == 1
         && desc.Width > 0
@@ -148,15 +215,84 @@ pub(crate) fn writable(desc: &D3D12_RESOURCE_DESC) -> bool {
 }
 
 pub(crate) fn record(list: &HostList, images: &[ID3D12Resource], word: u32, part: f32) -> bool {
-    let images: Vec<(&ID3D12Resource, D3D12_RESOURCE_DESC)> = images
+    let images: Vec<Filled> = images
         .iter()
-        .map(|i| (i, unsafe { i.GetDesc() }))
-        .filter(|(_, d)| writable(d))
+        .map(|image| Filled { image, desc: unsafe { image.GetDesc() }, how: Fill::Everywhere(part) })
+        .filter(|filled| writable(&filled.desc))
         .collect();
     if images.is_empty() {
         left("the image is not a 2D texture of 32-bit words open to unordered access");
         return false;
     }
+    let recorded = fill(list, &images, word);
+    if recorded {
+        super::told::placed();
+    }
+    if recorded && RECORDED.fetch_add(1, Ordering::Relaxed) == 0 {
+        tracing::info!(word = format_args!("{word:#010x}"), part, "uniform light: first pass recorded");
+    }
+    recorded
+}
+
+pub(crate) fn record_share(list: &HostList, image: &ID3D12Resource, share: f32) -> bool {
+    let filled = Filled { image, desc: unsafe { image.GetDesc() }, how: Fill::Share(share) };
+    let made = || Some(pass()?.share(&crate::host::host()?.device)?);
+    filled.how.takes(&filled.desc) && made().is_some() && fill(list, &[filled], 0)
+}
+
+pub(crate) fn record_marked(
+    list: &HostList,
+    images: &[(ID3D12Resource, DXGI_FORMAT)],
+    marks: &View,
+    bit: u32,
+    word: u32,
+) -> bool {
+    let Some(pass) = pass() else {
+        left("no pass");
+        return false;
+    };
+    let of_marks = pass.next_slot();
+    let how = |format| Fill::Marked { format, marks: of_marks, bit };
+    let images: Vec<Filled> = images
+        .iter()
+        .map(|(image, format)| Filled { image, desc: unsafe { image.GetDesc() }, how: how(*format) })
+        .filter(|Filled { desc, how, .. }| how.takes(desc))
+        .collect();
+    if images.is_empty() {
+        left("no image of what is reflected is of a format known here");
+        return false;
+    }
+    let Some(read) = made_at(marks, pass.cpu_at(of_marks)) else {
+        left("the marks of what reflects cannot be read");
+        return false;
+    };
+    list.keep(&read);
+    if MARKED_RECORDED.fetch_or(bit, Ordering::Relaxed) & bit == 0 {
+        tracing::info!(bit, images = images.len(), "uniform light: first pass over what reflects recorded");
+    }
+    fill(list, &images, word)
+}
+
+struct Filled<'a> {
+    image: &'a ID3D12Resource,
+    desc: D3D12_RESOURCE_DESC,
+    how: Fill,
+}
+
+impl Fill {
+    fn takes(self, desc: &D3D12_RESOURCE_DESC) -> bool {
+        const FLOATS: [DXGI_FORMAT; 3] =
+            [DXGI_FORMAT_R16G16B16A16_FLOAT, DXGI_FORMAT_R11G11B10_FLOAT, DXGI_FORMAT_R32G32B32A32_FLOAT];
+        match self {
+            Fill::Marked { format, .. } if FLOATS.contains(&format) => one_image(desc),
+            Fill::Marked { format, .. } => format == DXGI_FORMAT_R32_UINT && writable(desc),
+            Fill::Everywhere(_) => writable(desc),
+            Fill::Share(_) => matches!(desc.Format, DXGI_FORMAT_R16_FLOAT | DXGI_FORMAT_R16_TYPELESS) && one_image(desc),
+        }
+    }
+}
+
+fn fill(list: &HostList, images: &[Filled], word: u32) -> bool {
     let Some(pass) = pass() else {
         left("no pass");
         return false;
@@ -170,39 +306,56 @@ pub(crate) fn record(list: &HostList, images: &[ID3D12Resource], word: u32, part
     });
     let _native = list.list.native_section();
     let l: &ID3D12GraphicsCommandList = &list.list;
-    for (image, desc) in &images {
-        encode(&host.device, l, pass, image, desc, word, part);
-        list.keep(*image);
+    for filled in images {
+        encode(&host.device, l, pass, filled, word);
+        list.keep(filled.image);
     }
     list.keep(&pass.views);
-    if RECORDED.fetch_add(1, Ordering::Relaxed) == 0 {
-        tracing::info!(
-            word = format_args!("{word:#010x}"),
-            part,
-            "uniform light: first pass recorded"
-        );
-    }
     true
+}
+
+impl Pass {
+    fn share(&self, device: &ID3D12Device) -> Option<&ID3D12PipelineState> {
+        let made = || {
+            program(device, &self.root, &[SHARED, SHARES])
+                .inspect_err(|e| tracing::warn!(error = %e, "uniform light: no pass for a mask of shadows"))
+                .ok()
+        };
+        self.share.get_or_init(made).as_ref()
+    }
+
+    fn next_slot(&self) -> u32 {
+        self.next.fetch_add(1, Ordering::Relaxed) % RING
+    }
+
+    fn cpu_at(&self, slot: u32) -> D3D12_CPU_DESCRIPTOR_HANDLE {
+        D3D12_CPU_DESCRIPTOR_HANDLE { ptr: self.cpu + (slot * self.step) as usize }
+    }
+
+    fn gpu_at(&self, slot: u32) -> D3D12_GPU_DESCRIPTOR_HANDLE {
+        D3D12_GPU_DESCRIPTOR_HANDLE { ptr: self.gpu + u64::from(slot * self.step) }
+    }
 }
 
 fn encode(
     device: &ID3D12Device,
     l: &ID3D12GraphicsCommandList,
     pass: &Pass,
-    image: &ID3D12Resource,
-    desc: &D3D12_RESOURCE_DESC,
+    &Filled { image, ref desc, how }: &Filled,
     word: u32,
-    part: f32,
 ) {
-    let slot = pass.next.fetch_add(1, Ordering::Relaxed) % RING;
-    let cpu = D3D12_CPU_DESCRIPTOR_HANDLE {
-        ptr: pass.cpu + (slot * pass.step) as usize,
+    let (format, pipeline, last) = match how {
+        Fill::Everywhere(part) => (DXGI_FORMAT_R32_UINT, &pass.everywhere, part.to_bits()),
+        Fill::Marked { format, bit, .. } => (format, &pass.marked[usize::from(format != DXGI_FORMAT_R32_UINT)], bit),
+        Fill::Share(share) => match pass.share(device) {
+            Some(pipeline) => (DXGI_FORMAT_R16_FLOAT, pipeline, share.to_bits()),
+            None => return,
+        },
     };
-    let gpu = D3D12_GPU_DESCRIPTOR_HANDLE {
-        ptr: pass.gpu + u64::from(slot * pass.step),
-    };
+    let slot = pass.next_slot();
+    let cpu = pass.cpu_at(slot);
     let view = D3D12_UNORDERED_ACCESS_VIEW_DESC {
-        Format: DXGI_FORMAT_R32_UINT,
+        Format: format,
         ViewDimension: D3D12_UAV_DIMENSION_TEXTURE2D,
         Anonymous: D3D12_UNORDERED_ACCESS_VIEW_DESC_0 {
             Texture2D: D3D12_TEX2D_UAV {
@@ -212,7 +365,7 @@ fn encode(
         },
     };
     let (width, height) = (desc.Width as u32, desc.Height);
-    let constants = [word, width, height, part.to_bits()];
+    let constants = [word, width, height, last];
     unsafe {
         device.CreateUnorderedAccessView(image, None::<&ID3D12Resource>, Some(&view), cpu);
         crate::diag::view_targets::record_descriptor_write(
@@ -222,9 +375,12 @@ fn encode(
         );
         l.SetDescriptorHeaps(&[Some(pass.views.clone())]);
         l.SetComputeRootSignature(&pass.root);
-        l.SetPipelineState(&pass.pipeline);
+        first_bind::set(l, pipeline);
         l.SetComputeRoot32BitConstants(0, 4, constants.as_ptr().cast(), 0);
-        l.SetComputeRootDescriptorTable(1, gpu);
+        l.SetComputeRootDescriptorTable(1, pass.gpu_at(slot));
+        if let Fill::Marked { marks, .. } = how {
+            l.SetComputeRootDescriptorTable(2, pass.gpu_at(marks));
+        }
         l.Dispatch(width.div_ceil(GROUP), height.div_ceil(GROUP), 1);
     }
 }
@@ -234,9 +390,7 @@ mod tests {
     use super::*;
     use crate::raytracing::absent::rgb9e5;
 
-    use windows::Win32::Graphics::Direct3D::D3D_FEATURE_LEVEL_11_0;
-    use windows::Win32::Graphics::Dxgi::Common::DXGI_SAMPLE_DESC;
-    use windows::Win32::Graphics::Dxgi::*;
+    use windows::Win32::Graphics::Dxgi::Common::{DXGI_FORMAT_R16G16_UINT, DXGI_SAMPLE_DESC};
     use windows::core::Interface;
 
     const LEAST: [f32; 3] = [1.5, 1.425, 1.32];
@@ -276,14 +430,49 @@ mod tests {
         assert!(on_warp(&own, 0, 1.0).iter().all(|&word| word == 0), "a room at night stays as it was");
     }
 
+    fn marks() -> Vec<u32> {
+        let some = [0, 8, 4, 12, 3, 0x88, 0xf7];
+        some.into_iter().cycle().take((SIDE[0] * SIDE[1]) as usize).collect()
+    }
+
+    fn marked(format: DXGI_FORMAT, bit: u32) -> Fill {
+        Fill::Marked { format, marks: RING - 1, bit }
+    }
+
+    #[test]
+    fn a_reflection_is_lit_wherever_the_title_marks_one_even_a_black_one() {
+        let word = rgb9e5(LEAST);
+        let own: Vec<u32> = lights().into_iter().enumerate().map(|(at, word)| if at % 3 == 0 { 0 } else { word }).collect();
+        for bit in [8, 4] {
+            let lit = |mark: u32| mark & bit != 0;
+            let wanted: Vec<u32> = own.iter().zip(marks()).map(|(&own, mark)| if lit(mark) { word } else { own }).collect();
+            assert!(own.iter().zip(marks()).any(|(&own, mark)| own == 0 && lit(mark)), "a black one is among them");
+            assert_eq!(filled(&own, word, marked(DXGI_FORMAT_R32_UINT, bit)), wanted, "mark {bit}");
+        }
+    }
+
+    #[test]
+    fn the_coat_the_title_keeps_takes_the_same_light_as_floats() {
+        let word = rgb9e5([1.5, 2.0, 0.75]);
+        let coat = (15 << 6 | 32) | (16 << 6) << 11 | (14 << 5 | 16) << 22;
+        let own = lights();
+        let is = filled(&own, word, marked(DXGI_FORMAT_R11G11B10_FLOAT, 4));
+        for (at, (is, (own, mark))) in is.into_iter().zip(own.into_iter().zip(marks())).enumerate() {
+            assert_eq!(is, if mark & 4 != 0 { coat } else { own }, "{at}: mark {mark}");
+        }
+    }
+
     fn on_warp(own: &[u32], word: u32, part: f32) -> Vec<u32> {
+        filled(own, word, Fill::Everywhere(part))
+    }
+
+    fn filled(own: &[u32], word: u32, how: Fill) -> Vec<u32> {
         const PITCH: u32 = D3D12_TEXTURE_DATA_PITCH_ALIGNMENT;
-        let _alone = crate::host::software_device_alone();
         let [width, height] = SIDE;
         let sizes = DXGI_SAMPLE_DESC { Count: 1, Quality: 0 };
         let of_bytes = D3D12_RESOURCE_DESC {
             Dimension: D3D12_RESOURCE_DIMENSION_BUFFER,
-            Width: u64::from(PITCH * height),
+            Width: u64::from(2 * PITCH * height),
             Height: 1,
             DepthOrArraySize: 1,
             MipLevels: 1,
@@ -291,24 +480,25 @@ mod tests {
             Layout: D3D12_TEXTURE_LAYOUT_ROW_MAJOR,
             ..Default::default()
         };
+        let texels = match how {
+            Fill::Marked { format, .. } if format != DXGI_FORMAT_R32_UINT => format,
+            _ => DXGI_FORMAT_R32_TYPELESS,
+        };
         let of_light = D3D12_RESOURCE_DESC {
             Dimension: D3D12_RESOURCE_DIMENSION_TEXTURE2D,
             Width: u64::from(width),
             Height: height,
             DepthOrArraySize: 1,
             MipLevels: 1,
-            Format: DXGI_FORMAT_R32_TYPELESS,
+            Format: texels,
             SampleDesc: sizes,
             Flags: D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS,
             ..Default::default()
         };
-        assert!(writable(&of_light));
+        let of_marks = D3D12_RESOURCE_DESC { Format: DXGI_FORMAT_R16G16_UINT, Flags: D3D12_RESOURCE_FLAG_NONE, ..of_light };
+        assert!(how.takes(&of_light) && !how.takes(&of_marks));
         unsafe {
-            let factory: IDXGIFactory4 = CreateDXGIFactory2(DXGI_CREATE_FACTORY_FLAGS(0)).expect("factory");
-            let adapter: IDXGIAdapter = factory.EnumWarpAdapter().expect("WARP");
-            let mut device: Option<ID3D12Device> = None;
-            D3D12CreateDevice(&adapter, D3D_FEATURE_LEVEL_11_0, &mut device).expect("WARP device");
-            let device = device.expect("WARP device");
+            let device = crate::host::software_device();
             let pass = make(&device).expect("the pass");
             let made = |heap, desc: &D3D12_RESOURCE_DESC, state| -> ID3D12Resource {
                 let heap = D3D12_HEAP_PROPERTIES { Type: heap, ..Default::default() };
@@ -318,44 +508,43 @@ mod tests {
             };
             let upload = made(D3D12_HEAP_TYPE_UPLOAD, &of_bytes, D3D12_RESOURCE_STATE_GENERIC_READ);
             let back = made(D3D12_HEAP_TYPE_READBACK, &of_bytes, D3D12_RESOURCE_STATE_COPY_DEST);
-            let image = made(D3D12_HEAP_TYPE_DEFAULT, &of_light, D3D12_RESOURCE_STATE_COPY_DEST);
+            let [image, noted] = [&of_light, &of_marks].map(|desc| made(D3D12_HEAP_TYPE_DEFAULT, desc, D3D12_RESOURCE_STATE_COPY_DEST));
             let rows = |of: &ID3D12Resource| {
                 let mut at = std::ptr::null_mut();
                 of.Map(0, None, Some(&mut at)).expect("mapped");
-                (0..height as usize).map(move |row| at.cast::<u32>().add(row * PITCH as usize / 4)).collect::<Vec<_>>()
+                (0..2 * height as usize).map(move |row| at.cast::<u32>().add(row * PITCH as usize / 4)).collect::<Vec<_>>()
             };
-            for (to, row) in rows(&upload).into_iter().zip(own.chunks_exact(width as usize)) {
+            let seen: Vec<u32> = marks().into_iter().map(|mark| mark << 16 | 0xffff).collect();
+            for (to, row) in rows(&upload).into_iter().zip(own.chunks_exact(width as usize).chain(seen.chunks_exact(width as usize))) {
                 to.copy_from_nonoverlapping(row.as_ptr(), row.len());
             }
-            let footprint = D3D12_PLACED_SUBRESOURCE_FOOTPRINT {
-                Offset: 0,
-                Footprint: D3D12_SUBRESOURCE_FOOTPRINT {
-                    Format: DXGI_FORMAT_R32_TYPELESS,
-                    Width: width,
-                    Height: height,
-                    Depth: 1,
-                    RowPitch: PITCH,
-                },
-            };
-            let bytes = |of: &ID3D12Resource| D3D12_TEXTURE_COPY_LOCATION {
+            let bytes = |of: &ID3D12Resource, from: u32, format: DXGI_FORMAT| D3D12_TEXTURE_COPY_LOCATION {
                 pResource: std::mem::transmute_copy(of),
                 Type: D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT,
-                Anonymous: D3D12_TEXTURE_COPY_LOCATION_0 { PlacedFootprint: footprint },
+                Anonymous: D3D12_TEXTURE_COPY_LOCATION_0 {
+                    PlacedFootprint: D3D12_PLACED_SUBRESOURCE_FOOTPRINT {
+                        Offset: u64::from(from * PITCH),
+                        Footprint: D3D12_SUBRESOURCE_FOOTPRINT { Format: format, Width: width, Height: height, Depth: 1, RowPitch: PITCH },
+                    },
+                },
             };
-            let light = D3D12_TEXTURE_COPY_LOCATION {
-                pResource: std::mem::transmute_copy(&image),
+            let whole = |of: &ID3D12Resource| D3D12_TEXTURE_COPY_LOCATION {
+                pResource: std::mem::transmute_copy(of),
                 Type: D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX,
                 Anonymous: D3D12_TEXTURE_COPY_LOCATION_0 { SubresourceIndex: 0 },
             };
+            device.CreateShaderResourceView(&noted, None, pass.cpu_at(RING - 1));
             let allocator: ID3D12CommandAllocator = device.CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT).expect("allocator");
             let list: ID3D12GraphicsCommandList =
                 device.CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, &allocator, None).expect("list");
-            let turn = |before, after| list.ResourceBarrier(&[crate::host::transition(&image, before, after)]);
-            list.CopyTextureRegion(&light, 0, 0, 0, &bytes(&upload), None);
-            turn(D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
-            encode(&device, &list, &pass, &image, &of_light, word, part);
-            turn(D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COPY_SOURCE);
-            list.CopyTextureRegion(&bytes(&back), 0, 0, 0, &light, None);
+            let turn = |of, before, after| list.ResourceBarrier(&[crate::host::transition(of, before, after)]);
+            list.CopyTextureRegion(&whole(&image), 0, 0, 0, &bytes(&upload, 0, texels), None);
+            list.CopyTextureRegion(&whole(&noted), 0, 0, 0, &bytes(&upload, height, of_marks.Format), None);
+            turn(&noted, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+            turn(&image, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+            encode(&device, &list, &pass, &Filled { image: &image, desc: of_light, how }, word);
+            turn(&image, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COPY_SOURCE);
+            list.CopyTextureRegion(&bytes(&back, 0, texels), 0, 0, 0, &whole(&image), None);
             list.Close().expect("closed");
             let queue: ID3D12CommandQueue = device.CreateCommandQueue(&D3D12_COMMAND_QUEUE_DESC::default()).expect("queue");
             let fence: ID3D12Fence = device.CreateFence(0, D3D12_FENCE_FLAG_NONE).expect("fence");
@@ -363,7 +552,8 @@ mod tests {
             queue.Signal(&fence, 1).expect("signal");
             fence.SetEventOnCompletion(1, windows::Win32::Foundation::HANDLE::default()).expect("done");
             device.GetDeviceRemovedReason().expect("the device is still there");
-            rows(&back).into_iter().flat_map(|row| std::slice::from_raw_parts(row, width as usize).to_vec()).collect()
+            let rows = rows(&back).into_iter().take(height as usize);
+            rows.flat_map(|row| std::slice::from_raw_parts(row, width as usize).to_vec()).collect()
         }
     }
 }

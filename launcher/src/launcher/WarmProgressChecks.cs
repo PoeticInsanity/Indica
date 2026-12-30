@@ -28,7 +28,7 @@ internal sealed partial class Shell {
         shell.warmHadRead = true;
         shell.ShowWarmProgress(new WarmupProgress { Done = 5000, Total = 10000 });
         var moves = shell.ShadersOf(g);
-        need(moves.Phase == ShaderPhase.Preparing && moves.Percent == 0.5 && moves.Pass == 2 && moves.Passes == 2
+        need(moves.Phase == ShaderPhase.Preparing && moves.Percent == ShaderPace.SpentAt(0.5) && moves.Pass == 2 && moves.Passes == 2
             && shell.PaneMade(moves) == shell.T("shaderPanePart",shell.Grouped(5000),shell.Grouped(10000)),"counter did not resume");
 
         int calls = 0, latest = 0;

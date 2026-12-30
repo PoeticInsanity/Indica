@@ -71,6 +71,7 @@ const FORMS: [&str; 24] = [
     "max(a, b) with the zeros put in order",
     "min(a, b) with the zeros put in order",
 ];
+const WRITTEN_ALIKE: &str = "+0) with the zero put in order";
 pub const WORDS: usize = FORMS.len();
 
 trait Numbers {
@@ -284,7 +285,8 @@ pub fn apart(written: &[[u32; WORDS]], expected: &[[u32; WORDS]]) -> Vec<String>
     let mut found = Vec::new();
     for (([a, b], written), expected) in cases().zip(written).zip(expected) {
         for ((form, &got), &want) in FORMS.iter().zip(written).zip(expected) {
-            if got != want && !(nan(got) && nan(want)) {
+            let says_nothing = nan(a) && form.ends_with(WRITTEN_ALIKE);
+            if got != want && !says_nothing && !(nan(got) && nan(want)) {
                 found.push(format!("{form} of {a:#010x} and {b:#010x}: {got:#010x}, expected {want:#010x}"));
             }
         }
@@ -368,6 +370,23 @@ mod tests {
             let told = first.iter().chain(&second).any(|line| line.starts_with(&format!("{form} of")));
             assert_eq!(told, !form.ends_with("in order"), "{form}");
         }
+    }
+
+    #[test]
+    fn a_clamp_made_a_saturate_says_nothing_of_the_zeros() {
+        let (_, expected) = probe();
+        let alike: Vec<usize> = (0..WORDS).filter(|&i| FORMS[i].ends_with(WRITTEN_ALIKE)).collect();
+        assert_eq!(alike.len(), 2);
+        let with_words = |of: fn(u32) -> bool, word: u32| {
+            let mut written = expected.clone();
+            for ([a, _], words) in cases().zip(&mut written).filter(|([a, _], _)| of(*a)) {
+                assert_ne!(words[alike[0]], word, "{a:#x}");
+                alike.iter().for_each(|&i| words[i] = word);
+            }
+            apart(&written, &expected).len()
+        };
+        assert_eq!(with_words(|a| f32::from_bits(a).is_nan(), 0), 0);
+        assert_eq!(with_words(|a| a == SIGN, SIGN), alike.len() * VALUES.len());
     }
 
     #[test]

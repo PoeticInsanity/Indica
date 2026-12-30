@@ -75,13 +75,11 @@ mod tests {
     use super::super::{INSTANCES, INSTANCES_LAYOUT, compile_kernel, transition};
     use super::*;
     use windows::Win32::Foundation::HANDLE;
-    use windows::Win32::Graphics::Direct3D::D3D_FEATURE_LEVEL_11_0;
     use windows::Win32::Graphics::Direct3D12::*;
     use windows::Win32::Graphics::Dxgi::Common::DXGI_SAMPLE_DESC;
-    use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory2, DXGI_CREATE_FACTORY_FLAGS, IDXGIAdapter, IDXGIFactory4};
 
-    const NAMES: [[u32; 2]; 3] = [[0x0002_0000, 0x8000], [0x0003_0000, 0x8000], [0, 0]];
-    const HELD: [u32; 4] = [0x0002_0000, 0x8000, 0x1234_0000, 0x0000_0007];
+    const NAMES: [[u32; 2]; 4] = [[0x0002_0000, 0x8000], [0x0003_0000, 0x8000], [0, 0], [0x0004_0000, 0x8000]];
+    const HELD: [u32; 8] = [0x0002_0000, 0x8000, 0x1234_0000, 0x0000_0007, 0x0004_0000, 0x8000, 0, 0];
     const TABLE_AT: usize = 1024;
     const COPIES_AT: usize = 2048;
     const ROOM: usize = 4096;
@@ -118,14 +116,7 @@ mod tests {
 
     #[test]
     fn an_instance_whose_structure_is_not_held_is_left_out_and_counted() {
-        let _alone = crate::host::software_device_alone();
-        let device = unsafe {
-            let factory: IDXGIFactory4 = CreateDXGIFactory2(DXGI_CREATE_FACTORY_FLAGS(0)).expect("factory");
-            let adapter: IDXGIAdapter = factory.EnumWarpAdapter().expect("WARP");
-            let mut device: Option<ID3D12Device> = None;
-            D3D12CreateDevice(&adapter, D3D_FEATURE_LEVEL_11_0, &mut device).expect("WARP device");
-            device.expect("WARP device")
-        };
+        let device = crate::host::software_device();
         let pass = compile_kernel(&device, "instances", INSTANCES, &INSTANCES_LAYOUT).expect("the pass");
         let unheld = UnheldBottoms::new(&device).expect("the count");
         let from = buffer(&device, D3D12_HEAP_TYPE_UPLOAD);
@@ -140,7 +131,7 @@ mod tests {
             words[at + 12] = 0xFF00_0000 | n as u32;
             words[at + 14..at + 16].copy_from_slice(name);
         }
-        words[TABLE_AT / 4..TABLE_AT / 4 + 4].copy_from_slice(&HELD);
+        words[TABLE_AT / 4..TABLE_AT / 4 + HELD.len()].copy_from_slice(&HELD);
         words[COPIES_AT / 4] = 40;
         let written = unsafe {
             let mut data = std::ptr::null_mut();
@@ -153,7 +144,7 @@ mod tests {
             let list: ID3D12GraphicsCommandList =
                 device.CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, &memory, None).expect("a list");
             pass.bind_on(&list);
-            let constants = [NAMES.len() as u32, 1, 0, 0];
+            let constants = [NAMES.len() as u32, HELD.len() as u32 / 4, 0, 0];
             let source = from.GetGPUVirtualAddress();
             list.SetComputeRoot32BitConstants(0, 4, constants.as_ptr().cast(), 0);
             for (slot, at) in [(1, 0), (2, TABLE_AT), (3, COPIES_AT)] {
@@ -179,6 +170,7 @@ mod tests {
         assert_eq!(written[0][12..], [0xFF00_0000, 0, HELD[2], HELD[3]], "the structure's place on the card");
         assert_eq!(written[1][12..], [1, 0, 0, 0], "no structure: no ray meets it");
         assert_eq!(written[2][12..], [0xFF00_0002, 0, 0, 0], "none was asked for: as the title wrote it");
+        assert_eq!(written[3][12..], [3, 0, 0, 0], "it stands nowhere yet: no ray meets it, and it is not counted");
         assert_eq!(unheld.now(), 1);
     }
 }

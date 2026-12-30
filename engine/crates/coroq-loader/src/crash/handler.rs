@@ -97,7 +97,7 @@ pub(super) unsafe extern "system" fn first_pass(info: *mut EXCEPTION_POINTERS) -
     }
     if code == EXCEPTION_BREAKPOINT
         && record.ExceptionFlags == 0
-        && super::pool_wait::resume(record.ExceptionAddress as usize, context.R12, &mut context.R14, &mut context.Rip)
+        && super::pool_wait::resume(record, context)
     {
         return EXCEPTION_CONTINUE_EXECUTION;
     }

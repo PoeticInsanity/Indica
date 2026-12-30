@@ -6,10 +6,13 @@ use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 pub const BLOCK: usize = 256;
 
 const FRAMES: usize = 16 * BLOCK;
-const BACKLOG: usize = 8 * BLOCK;
-const MARGIN: usize = 2 * BLOCK;
+
+const PROMPT: Patience = Patience { margin: 2 * BLOCK, backlog: 8 * BLOCK };
+const PATIENT: Patience = Patience { margin: 4 * BLOCK, backlog: 12 * BLOCK };
 
 pub const FLOOR: f32 = 1.0 / 1024.0;
+
+pub const EIGHT_DECIBELS: f32 = 2.511_886_4;
 
 pub static TITLE: Ring = Ring::new();
 
@@ -21,6 +24,7 @@ pub struct Ring {
     played: AtomicU64,
     listeners: AtomicU32,
     placed: AtomicBool,
+    gain: AtomicU32,
 }
 
 impl Ring {
@@ -33,6 +37,7 @@ impl Ring {
             played: AtomicU64::new(0),
             listeners: AtomicU32::new(0),
             placed: AtomicBool::new(false),
+            gain: AtomicU32::new(EIGHT_DECIBELS.to_bits()),
         }
     }
 
@@ -42,6 +47,14 @@ impl Ring {
 
     pub fn placed(&self) -> bool {
         self.placed.load(Ordering::Acquire)
+    }
+
+    pub fn amplify(&self, gain: f32) {
+        self.gain.store(gain.to_bits(), Ordering::Relaxed);
+    }
+
+    pub fn gain(&self) -> f32 {
+        f32::from_bits(self.gain.load(Ordering::Relaxed))
     }
 
     pub fn heard(&self) -> bool {
@@ -64,6 +77,10 @@ impl Ring {
         self.written.store(written, Ordering::Release);
     }
 
+    pub fn sounds(&self) -> bool {
+        self.loud.load(Ordering::Relaxed) == self.written.load(Ordering::Relaxed)
+    }
+
     pub fn since_last(&self) -> (f32, u64) {
         (
             f32::from_bits(self.peak.swap(0, Ordering::Relaxed)),
@@ -72,8 +89,15 @@ impl Ring {
     }
 }
 
+#[derive(Clone, Copy)]
+struct Patience {
+    margin: usize,
+    backlog: usize,
+}
+
 pub struct Listener<'a> {
     ring: &'a Ring,
+    patience: Patience,
     read: u64,
     handed: u64,
     flowing: bool,
@@ -81,13 +105,26 @@ pub struct Listener<'a> {
 
 impl<'a> Listener<'a> {
     pub fn new(ring: &'a Ring) -> Listener<'a> {
+        Listener::with(ring, PROMPT)
+    }
+
+    pub fn patient(ring: &'a Ring) -> Listener<'a> {
+        Listener::with(ring, PATIENT)
+    }
+
+    fn with(ring: &'a Ring, patience: Patience) -> Listener<'a> {
         ring.listeners.fetch_add(1, Ordering::Relaxed);
         Listener {
             ring,
+            patience,
             read: ring.written.load(Ordering::Acquire),
             handed: 0,
             flowing: false,
         }
+    }
+
+    pub fn gain(&self) -> f32 {
+        self.ring.gain()
     }
 
     pub fn sounds(&self) -> bool {
@@ -107,13 +144,14 @@ impl<'a> Listener<'a> {
             self.skip();
             return 0;
         }
+        let Patience { margin, backlog } = self.patience;
         let written = self.ring.written.load(Ordering::Acquire);
-        self.read = self.read.max(written.saturating_sub(BACKLOG as u64));
+        self.read = self.read.max(written.saturating_sub(backlog as u64));
         let waiting = (written - self.read) as usize;
         let enough = if self.flowing {
             wanted
         } else {
-            (wanted + MARGIN).min(BACKLOG)
+            (wanted + margin).min(backlog)
         };
         let flowed = std::mem::replace(&mut self.flowing, waiting >= enough);
         if flowed || self.flowing {
@@ -195,7 +233,7 @@ mod tests {
         let mut listener = Listener::new(&ring);
         push(&ring, 40);
         for turn in 0..4 {
-            let start = 40 * BLOCK - BACKLOG + turn * PULL;
+            let start = 40 * BLOCK - PROMPT.backlog + turn * PULL;
             assert_eq!(pull(&mut listener), frames(start, PULL));
         }
         assert_eq!(pull(&mut listener), frames(40 * BLOCK - 128, 128));
@@ -203,7 +241,20 @@ mod tests {
         assert!(pull(&mut listener).is_empty());
         push(&ring, 1);
         assert_eq!(pull(&mut listener), frames(40 * BLOCK, PULL));
-        assert_eq!(listener.take(10 * BACKLOG), 4 * BLOCK - PULL);
+        assert_eq!(listener.take(10 * PROMPT.backlog), 4 * BLOCK - PULL);
+    }
+
+    #[test]
+    fn a_patient_listener_waits_for_twice_the_margin_and_rides_over_a_late_mixer() {
+        let ring = Ring::new();
+        let mut listener = Listener::patient(&ring);
+        push(&ring, 5);
+        assert!(pull(&mut listener).is_empty());
+        push(&ring, 1);
+        assert_eq!(pull(&mut listener), frames(0, PULL));
+        assert_eq!(pull(&mut listener), frames(PULL, PULL), "a mixer 10 ms late is not heard");
+        push(&ring, 40);
+        assert_eq!(pull(&mut listener), frames(46 * BLOCK - PATIENT.backlog, PULL));
     }
 
     #[test]
@@ -213,10 +264,10 @@ mod tests {
         let quiet = [FLOOR * 0.99; BLOCK];
         for _ in 0..20 {
             ring.push(&quiet, &quiet);
-            assert_eq!((listener.sounds(), listener.take(PULL)), (false, 0));
+            assert_eq!((ring.sounds(), listener.sounds(), listener.take(PULL)), (false, false, 0));
         }
         ring.push(&[0.0; BLOCK], &[-FLOOR; BLOCK]);
-        assert!(listener.sounds());
+        assert!(ring.sounds() && listener.sounds());
         assert_eq!(ring.since_last(), (FLOOR, 0));
         listener.skip();
         assert!(!listener.sounds());

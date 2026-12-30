@@ -4,7 +4,7 @@
 
 Connect an AI client to Indica with `coroq-cli mcp`: what the server does, its tools, and what the player keeps.
 
-**On this page:** [Usage](#usage) · [What it is](#what-it-is) · [Install](#install) · [What the player keeps](#what-the-player-keeps) · [Tools](#tools) · [Long tasks](#long-tasks) · [Images](#images) · [Resources and prompts](#resources-and-prompts) · [Errors](#errors) · [Example session](#example-session)
+**On this page:** [Usage](#usage) · [What it is](#what-it-is) · [Install](#install) · [What the player keeps](#what-the-player-keeps) · [Tools](#tools) · [Long tasks](#long-tasks) · [Images](#images) · [Resources and prompts](#resources-and-prompts) · [Mods with an AI](#mods-with-an-ai) · [Errors](#errors) · [Example session](#example-session)
 
 Français : [mcp.fr.md](mcp.fr.md)
 
@@ -42,7 +42,7 @@ exit code (see [Errors](#errors)).
   agent`. The launcher is the `Indica.exe` beside `coroq-cli.exe`, never one found elsewhere.
 - The launcher is started with a cleaned environment: `COROQ_*`, `BENCHMARK_*`, `COR_*`, `CORECLR_*`, `DOTNET_*` and
   `__COMPAT_LAYER` are removed.
-- The server opens no file. The launcher reads only the Indica folder (`%APPDATA%\Indica`). Ids are checked before any path is made, links are
+- The server opens no file. The launcher reads the Indica folder (`%APPDATA%\Indica`), and a mod on this PC when `check_mod` or `install_mod` names it. Ids are checked before any path is made, links are
   refused, and the player's folders are masked in what the AI receives (`%COROQ%`, `%LOCALAPPDATA%`, `%APPDATA%`,
   `%USERPROFILE%`).
 
@@ -180,7 +180,7 @@ The guards are in the launcher, not in the AI client. The client's own confirmat
 - **Time to answer**: 60, 120 (the default), 180 or 300 s.
 - Before every job and every change, Indica asks the player in its own dialog: a benchmark, shaders to prepare, starting
   the game, stopping it, a settings change or reset, the advice applied, a restore of the settings, a profile saved,
-  replaced or deleted, a copy of the saves or a restore, a mod turned on or off, the shader cache cleared, the keys
+  replaced or deleted, a copy of the saves or a restore, a mod installed, turned on or turned off, the shader cache cleared, the keys
   imported. The dialog shows the game, the settings changed, the profile with its settings, the copy, the mod, the
   games and minutes, and that the game takes the screen. Refuse is the default. No answer in the time the player chose
   is a refusal (`consent_timeout`, code 7). What happens is what the dialog showed: what changed (or appeared) after the
@@ -261,7 +261,10 @@ Consent: the player is asked in Indica.
 | `list_saves` | A game's snapshots of the saves. | read | no |
 | `snapshot_save` | Takes a snapshot of the saves. | write | yes |
 | `restore_save` | Puts a snapshot back, after keeping the current saves as a snapshot. | write | yes |
-| `list_mods` | The mods and whether each is on. | read | no |
+| `list_mods` | The mods and the script hooks, and whether each is on. | read | no |
+| `check_mod` | Reads a mod on this PC, a `.dll`, an `.asi` or an extracted folder, without running it: what it is, the loader it needs, the libraries missing, where it goes, the signs that it draws over the game (`path`). | read | no |
+| `install_mod` | Puts that mod in its place and turns it on. With `dry_run` true, the default, it only says what it would do. A different file of the same name is left alone unless `replace` is true. | write | yes, when `dry_run` is false |
+| `get_mods_status` | What the last session did with each mod: loaded, or refused and why. | read | no |
 | `set_mod_enabled` | Turns a mod on or off (from the next start). | write | yes |
 | `shader_cache_status` | Each game's shaders and the cache's size. | read | no |
 | `clear_shader_cache` | Empties a game's console shader cache: the next start prepares again. | write | yes |
@@ -281,6 +284,8 @@ Consent: the player is asked in Indica.
 >   nothing leaves the PC), and, but `get_shot` and `compare_shots` (images), an `outputSchema` for its
 >   `structuredContent`.
 > - A family the player turned off answers code 6 with `reason_id` `permission_off`: never retry it.
+> - `check_mod` and `install_mod` take a full path of this PC: it starts with a drive letter, or with `%USERPROFILE%`,
+>   `%APPDATA%` or `%LOCALAPPDATA%`. Nothing is downloaded, no archive is opened, and nothing of the mod is run.
 > - `job_stop` declares a required `job_id`. The server runs the launcher's `stop --job`: only that job, and only when
 >   this session started it. `job_status` and `job_wait` read a job of this session only (`not_found` otherwise).
 > - The server itself reads and writes no file: every answer comes from the launcher, settings go on its standard input,
@@ -367,6 +372,8 @@ Prompts:
 | `compare_runs` | `a`, `b` | Two runs compared: figures beyond the noise, frames, captures. |
 | `diagnose_crash` | `id` (optional) | A crash's cause and its fix, from the report, the engine's log and the PC's checks. |
 | `check_this_pc` | none | What to fix on this PC, the most important first. |
+| `install_a_mod` | `path` | Check a mod on this PC, show the plan, then install it if the player agrees. |
+| `port_a_mod` | `path` (optional) | Turn a mod written for another loader into a script hook, from its source. |
 
 Rules every prompt repeats:
 
@@ -378,6 +385,40 @@ Rules every prompt repeats:
 5. Never call a setting without effect before comparing its captures with `compare_shots`.
 6. The player is asked before every job and every change: wait with `job_wait`, never retry a refusal (code 7), and
    stop when a family is turned off (code 6, `permission_off`).
+
+## Mods with an AI
+
+Download the mod yourself from its author's page and extract it into a folder of its own. Close the game and Indica's
+window: while one of them is open, Indica installs nothing. Then type, with the path of that folder:
+
+> Check the mod in `C:\Mods\MyMod` with Indica, tell me what is missing, then install it if I agree.
+
+The AI reads the files without running them, says which loader or library is missing, and shows where each file would go.
+Indica then opens a window of its own to ask you: nothing is copied before you choose **Allow**. After your next session,
+ask:
+
+> Did my mods load in Indica? If not, why?
+
+`install_mod` refuses:
+
+- an archive: extract it first;
+- a file from a game's folder, and a file that carries the name of one of Indica's own libraries;
+- a network drive, a link, and a path that goes back up with `..`;
+- a file that is not a 64-bit library, and a mod whose loader is not in Indica yet;
+- a different file of the same name, unless `replace` is true. The old one then goes to the removed mods.
+
+It never changes a file of the game: it writes only in Indica's mods folder and settings. What the mod itself does once
+the game starts is up to its author: install only what you trust. For the kinds of mods, see [Mods](mods.md).
+
+We have not tried this in the game yet, with ViceHook, ScriptHook or any mod.
+
+### The skill
+
+Indica comes with a skill, `coroq-mods`: the method an AI follows to check a mod, install it, and turn a mod written for
+another loader into a script hook, with an example in C and in Rust. A skill is a folder that holds a `SKILL.md`.
+Copy the folder `docs\skills\coroq-mods`, which is beside `coroq-cli.exe`, into the skills folder of your client, then
+start it again: the client's documentation names that folder. A client that reads no skills can be given the file
+itself. The examples have been built and called outside the game, never in it.
 
 ## Errors
 

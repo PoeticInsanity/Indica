@@ -1,5 +1,9 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
+//
+// Indica integration: selective Candy v1.5.1 port for frame-generation picture planes (source
+// stand be98f993ba31daf14b76654d35b8aee0ebde0852; archive SHA-256
+// 82321c38155c4743efe7db6423adbe64db52c33305745cf5e59459c7e6652936).
 
 use std::sync::{Arc, OnceLock};
 
@@ -69,6 +73,7 @@ pub(super) fn prepare(
         .collect::<Option<Vec<_>>>()?;
     Some(Arc::new(Pictures {
         kept,
+        small: OnceLock::new(),
         generated,
         uses,
         over,
@@ -77,16 +82,8 @@ pub(super) fn prepare(
     }))
 }
 
-fn scene(
-    slot: Option<&Pictures>,
-    key: (u32, u32, i32),
-    count: usize,
-    mut make: impl FnMut(&D3D12_RESOURCE_DESC, D3D12_RESOURCE_STATES) -> Option<ID3D12Resource>,
-) -> Option<(ID3D12Resource, Vec<ID3D12Resource>, Arc<Uses>)> {
-    if let Some(p) = slot {
-        return Some((p.kept.clone(), p.generated.clone(), p.uses.clone()));
-    }
-    let desc = D3D12_RESOURCE_DESC {
+pub(super) fn scene_desc(key: (u32, u32, i32)) -> D3D12_RESOURCE_DESC {
+    D3D12_RESOURCE_DESC {
         Dimension: D3D12_RESOURCE_DIMENSION_TEXTURE2D,
         Width: u64::from(key.0),
         Height: key.1,
@@ -99,7 +96,19 @@ fn scene(
         },
         Flags: D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS,
         ..Default::default()
-    };
+    }
+}
+
+fn scene(
+    slot: Option<&Pictures>,
+    key: (u32, u32, i32),
+    count: usize,
+    mut make: impl FnMut(&D3D12_RESOURCE_DESC, D3D12_RESOURCE_STATES) -> Option<ID3D12Resource>,
+) -> Option<(ID3D12Resource, Vec<ID3D12Resource>, Arc<Uses>)> {
+    if let Some(p) = slot {
+        return Some((p.kept.clone(), p.generated.clone(), p.uses.clone()));
+    }
+    let desc = scene_desc(key);
     let kept = make(&desc, PICTURE_REST)?;
     let generated = (0..count)
         .map(|_| make(&desc, PICTURE_REST))

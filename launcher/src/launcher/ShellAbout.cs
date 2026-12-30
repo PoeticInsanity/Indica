@@ -32,6 +32,11 @@ internal sealed partial class Shell {
         SettingLine(rights,T("aboutUpstream"),LicenceButton("NOTICE"),T("aboutUpstreamHint"));
         SettingLine(rights,T("aboutThirdParties"),LicenceButton("THIRD_PARTY.md"),T("licencesFolder"));
 
+        var credits = Labeled(panel,T("aboutCredits"));
+        SettingLine(credits,T("aboutCreditCoroq"),null,T("aboutCreditCoroqText"));
+        SettingLine(credits,T("aboutCreditCandy"),null,T("aboutCreditCandyText"));
+        SettingLine(credits,T("aboutCreditCommunity"),null,T("aboutCreditCommunityText"));
+
         var people = Labeled(panel,T("aboutCommunity"));
         LinkRow(people,"Indica releases",Brand.Site);
         SettingLine(people,T("aboutTour"),RowButton(T("aboutTourStart"),delegate { StartTour(0); },"Button","compass"),T("aboutTourHint"));

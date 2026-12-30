@@ -59,15 +59,16 @@ internal sealed partial class Shell {
         if (demo || working) return;
         Unhold(g);
         readThenPlay = false;
-        warmThenPlay = g; warmSoon = essential; warmBoth = CompleteChosen && !essential && g.shaders != "ready";
+        essential |= !RestWaited(g);
+        warmThenPlay = g; warmSoon = essential; warmBoth = !essential && g.shaders != "ready";
         if (CompleteChosen) RequestComplete(g);
         Guard(Persist);
-        ShadersLog("Prepare, then play: " + g.Title + " (the level chosen " + PrepStateLog.Level(prefs) + (essential ? ", the game after the essential part" : "") + "); " + PrepStateLog.Game(g));
+        ShadersLog("Prepare, then play: " + g.Title + " (the level chosen " + PrepStateLog.Level(prefs) + (essential && CompleteChosen ? ", the game after the essential part, the rest about " + Math.Ceiling(RestTime(g).High / 60) + " min" : "") + "); " + PrepStateLog.Game(g));
         if (warmGame == g && !warmSkip) {
             Precompile.Hurry(WorkersFor(warmFull,true));
             RefreshWarm(); UpdateWarm();
         } else if (warmGame != null) Ahead(g);
-        else if (g.shaders == "ready") WaitComplete(g);
+        else if (g.shaders == "ready" && !RenewedShaders.Left(g)) WaitComplete(g);
         else StartWarmup(g);
         if (warmGame == null && !warmQueue.Contains(g) && afterEnding == null) warmThenPlay = null;
         else OpenShaders(g);
@@ -131,7 +132,7 @@ internal sealed partial class Shell {
         RefreshWarm(); UpdateWarm();
     }
     void ResumeShaders(GameEntry g) {
-        bool complete = g.shaders == "ready";
+        bool complete = g.shaders == "ready" && !RenewedShaders.Left(g) && !RenewedDue(g);
         WarmRetry.Finish(g,complete);
         ShadersLog("Preparation of " + g.Title + " resumed by the player; " + PrepStateLog.Game(g));
         if (complete) StartComplete(g); else StartWarmup(g);
@@ -144,6 +145,7 @@ internal sealed partial class Shell {
     }
     string RunFailure(Exception e) {
         var refused = e as Problem;
+        if (refused != null && refused.Cause != null) return Follow(T(refused.Cause) + Period.TrimEnd(),locale.Error(e));
         if (refused == null || refused.Message != "warmupUnsupported") return locale.Error(e);
         string reason = (string)refused.Args[0];
         ShadersLog("The engine cannot prepare shaders on this PC: " + reason);

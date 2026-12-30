@@ -84,7 +84,7 @@ fn on() -> bool {
     *ON.get_or_init(|| std::env::var("COROQ_SCREEN_IDENTITY").ok().as_deref().map(str::trim) != Some("0"))
 }
 
-fn interface(number: &str) -> String {
+pub(super) fn interface(number: &str) -> String {
     let wide: Vec<u16> = number.encode_utf16().chain([0]).collect();
     let mut first = None;
     for at in 0..16 {

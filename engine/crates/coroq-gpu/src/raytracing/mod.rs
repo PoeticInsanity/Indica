@@ -5,4 +5,5 @@ pub mod absent;
 pub mod bvh;
 pub(crate) mod irradiance;
 pub mod reflections;
+pub mod rested;
 pub mod structures;

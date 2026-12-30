@@ -13,18 +13,34 @@ use super::super::card_pace::WAIT_SWITCH;
 use super::super::*;
 use super::SWITCH;
 use crate::diag::snaps;
+use crate::host::frame_time::Origin;
+use crate::host::middle::Around;
 use crate::host::{PresentQueue, own_queue};
 use crate::memory::host_pools::Pool;
 use crate::presentation::framegen::{hudless, trace};
 use crate::textures::resource::HostTexture;
 
+mod ahead;
+mod cameras;
 mod cuts;
+mod delay;
+mod driving;
+mod first;
+mod first_call;
+mod kept;
+mod later;
+mod let_go;
+mod long;
+mod looks;
 mod menu;
 mod metering;
+mod middles;
 mod neural;
+mod photo;
 mod refused;
 mod said;
 mod speed;
+mod turned;
 mod waits;
 
 use said::TOO_LATE;
@@ -103,6 +119,8 @@ struct Title {
     host: &'static Host,
     size: [u32; 2],
     render: [u32; 2],
+    format: DXGI_FORMAT,
+    world: fn(i32, i32) -> u32,
     ticks_per_ms: f64,
     chain: SwapChain,
     fence: ID3D12Fence,
@@ -119,16 +137,20 @@ struct Title {
 
 impl Title {
     fn new(host: &'static Host, size: [u32; 2], render: [u32; 2]) -> Title {
+        Title::shown_in(host, size, render, (FORMAT, DXGI_SWAP_EFFECT_FLIP_DISCARD))
+    }
+
+    fn shown_in(host: &'static Host, size: [u32; 2], render: [u32; 2], (format, effect): (DXGI_FORMAT, DXGI_SWAP_EFFECT)) -> Title {
         let queue = PresentQueue::for_test(host);
         let chain = DXGI_SWAP_CHAIN_DESC1 {
             Width: size[0],
             Height: size[1],
-            Format: FORMAT,
+            Format: format,
             SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
             BufferUsage: DXGI_USAGE_RENDER_TARGET_OUTPUT,
             BufferCount: 3,
             Scaling: DXGI_SCALING_STRETCH,
-            SwapEffect: DXGI_SWAP_EFFECT_FLIP_DISCARD,
+            SwapEffect: effect,
             ..Default::default()
         };
         let made = |size, format, state| texture(&flat(size, format), state).expect("a texture");
@@ -140,13 +162,15 @@ impl Title {
                 host,
                 size,
                 render,
+                format,
+                world,
                 ticks_per_ms: queue.queue.GetTimestampFrequency().expect("the card's clock") as f64 / 1e3,
                 chain: SwapChain::for_test(chain.cast().expect("a swap chain")),
                 fence: host.device.CreateFence(0, D3D12_FENCE_FLAG_NONE).expect("a fence"),
                 sent: 0,
                 gate: host.device.CreateFence(0, D3D12_FENCE_FLAG_NONE).expect("a fence"),
                 gated: 0,
-                shown: std::array::from_fn(|_| Arc::new(HostTexture::own(made(size, FORMAT, COMMON), COMMON.0 as u32))),
+                shown: std::array::from_fn(|_| Arc::new(HostTexture::own(made(size, format, COMMON), COMMON.0 as u32))),
                 plane: Arc::new(HostTexture::own(made(size, FORMAT, COMMON), COMMON.0 as u32)),
                 apart: false,
                 stands: 0.0,
@@ -157,6 +181,10 @@ impl Title {
     }
 
     fn sends(&mut self, record: impl FnOnce(&ID3D12GraphicsCommandList) -> Vec<ID3D12Resource>) {
+        self.sends_as(Origin::Generation, record);
+    }
+
+    fn sends_as(&mut self, origin: Origin, record: impl FnOnce(&ID3D12GraphicsCommandList) -> Vec<ID3D12Resource>) {
         let kind = D3D12_COMMAND_LIST_TYPE_DIRECT;
         let (allocator, list) = unsafe {
             let allocator: ID3D12CommandAllocator = self.host.device.CreateCommandAllocator(kind).expect("an allocator");
@@ -166,7 +194,10 @@ impl Title {
         let read = record(&list);
         unsafe { list.Close() }.expect("closed");
         self.sent += 1;
-        drop(self.host.run_for_present(&list, &self.fence, self.sent).expect("sent"));
+        match origin {
+            Origin::Generation => drop(self.host.run_for_present(&list, &self.fence, self.sent).expect("sent")),
+            _ => self.host.run_over_picture(origin, &list, &self.fence, self.sent).expect("sent"),
+        }
         let ended = unsafe { self.fence.GetCompletedValue() };
         self.lists.retain(|(value, _)| *value > ended);
         self.lists.push((self.sent, (allocator, list, read)));
@@ -235,10 +266,7 @@ impl Title {
     }
 
     fn starts(&mut self) {
-        set_camera_source(|| None);
-        ask_generator(Some(2));
-        ask(1);
-        prepare().iter().for_each(|line| println!("{line}"));
+        asked_for_fsr();
         until("the first frame", || {
             assert!(can(Generator::Fsr), "{:?}", offered_by(Generator::Fsr));
             self.frame(0, true).then_some(())
@@ -260,58 +288,85 @@ impl Title {
         assert!(faults.is_empty(), "{}", faults.join("\n"));
     }
 
-    fn presents(&self, n: u32) -> bool {
-        let (shown, size) = (&self.shown[n as usize % 2], self.size);
-        let over: &[Over] = if self.apart { &[(&self.plane, FORMAT)] } else { &[] };
-        let mut trace = trace::Frame::begin(n.into(), size, FORMAT.0, over.len());
-        present(self.host, &self.chain, (shown, None), over, size, Layout::whole(size), (FORMAT, FORMAT), &mut trace)
+    fn over(&self) -> Option<Over<'_>> {
+        self.apart.then_some((&self.plane, FORMAT))
     }
 
-    fn frame(&mut self, n: u32, title_goes_on: bool) -> bool {
-        let (shown, plane, copies) = (self.shown[n as usize % 2].clone(), self.plane.clone(), self.copies.clone());
-        let bare = (!self.apart).then(|| {
-            until("a picture without the interface", || {
-                if let Some(p) = held(&PRESENTING).as_mut() {
-                    p.let_go_run();
-                }
-                hudless::given_for_test(&shown.texture, self.size, FORMAT)
-            })
-        });
-        let (moved, within) = (STEP * n as i32, bare.is_some());
+    fn presents(&self, n: u32) -> bool {
+        self.presents_among(n, Around::default())
+    }
+
+    fn presents_among(&self, n: u32, around: Around) -> bool {
+        let (shown, over, size) = (&self.shown[n as usize % 2], self.over(), self.size);
+        let over = over.as_slice();
+        let mut trace = trace::Frame::begin(n.into(), size, self.format.0, over.len());
+        trace.around = around;
+        present(self.host, &self.chain, (shown, None), over, size, Layout::whole(size), (self.format, self.format), &mut trace)
+    }
+
+    fn without_interface(&self, slot: usize) -> Arc<hudless::Picture> {
+        until("a picture without the interface", || {
+            if let Some(p) = held(&PRESENTING).as_mut() {
+                p.let_go_run();
+            }
+            hudless::given_for_test(&self.shown[slot].texture, self.size, self.format)
+        })
+    }
+
+    fn draws(&mut self, slot: usize, bare: Option<&hudless::Picture>, place: i32, vectors: &dyn Fn(i32, i32) -> u32) {
+        let (shown, plane, copies) = (self.shown[slot].clone(), self.plane.clone(), self.copies.clone());
+        let (moved, within, world) = (STEP * place, bare.is_some(), self.world);
         let whole = |x, y| if within && interface(x, y) { u32::MAX } else { world(x - moved, y) };
         let alone = |x, y| if interface(x, y) { u32::MAX } else { 0 };
         let without = |x, y| world(x - moved, y);
         self.writes(&[
             (&shown.texture, COMMON, &whole),
-            match &bare {
+            match bare {
                 Some(bare) => (&bare.texture, hudless::REST, &without),
                 None => (&plane.texture, COMMON, &alone),
             },
             (&copies.depth, INPUT_REST, &depth),
-            (&copies.vectors, INPUT_REST, &vectors),
+            (&copies.vectors, INPUT_REST, vectors),
         ]);
+    }
+
+    fn draws_over(&mut self, slot: usize) {
+        let (shown, plane, copies) = (self.shown[slot].clone(), self.plane.clone(), self.copies.clone());
+        self.writes(&[
+            (&shown.texture, COMMON, &noise),
+            (&plane.texture, COMMON, &noise),
+            (&copies.depth, INPUT_REST, &noise),
+            (&copies.vectors, INPUT_REST, &noise),
+        ]);
+    }
+
+    fn holds_the_compute_queue(&mut self, title_goes_on: bool) -> bool {
+        self.gated += 1;
+        let beside = own_queue::compute_made().filter(|_| title_goes_on);
+        beside.inspect(|queue| queue.holds_until(&self.gate, self.gated)).is_some()
+    }
+
+    fn lets_the_compute_queue_go(&self) {
+        unsafe { self.gate.Signal(self.gated) }.expect("the compute queue goes on");
+    }
+
+    fn frame(&mut self, n: u32, title_goes_on: bool) -> bool {
+        let slot = n as usize % 2;
+        let bare = (!self.apart).then(|| self.without_interface(slot));
+        self.draws(slot, bare.as_deref(), n as i32, &vectors);
         drop(bare);
         *held(&SUBMITTED) = Some(Some(self.inputs()));
-        let beside = own_queue::compute_made().filter(|_| title_goes_on);
-        self.gated += 1;
-        if let Some(queue) = beside {
-            queue.holds_until(&self.gate, self.gated);
-        }
+        let beside = self.holds_the_compute_queue(title_goes_on);
         let generated = self.presents(n);
         if title_goes_on {
-            self.writes(&[
-                (&shown.texture, COMMON, &noise),
-                (&plane.texture, COMMON, &noise),
-                (&copies.depth, INPUT_REST, &noise),
-                (&copies.vectors, INPUT_REST, &noise),
-            ]);
+            self.draws_over(slot);
             self.landed();
-            if beside.is_some() && generated {
+            if beside && generated {
                 let made = held(&PRESENTING).as_ref().is_some_and(finished);
                 assert!(!made, "frame {n}: the title's next list ended first, and the generated picture was not made yet");
             }
         }
-        unsafe { self.gate.Signal(self.gated) }.expect("the compute queue goes on");
+        self.lets_the_compute_queue_go();
         generated
     }
 
@@ -323,24 +378,29 @@ impl Title {
         });
     }
 
-    fn tells(&mut self, n: u32) {
-        self.settled();
-        let pictures = held(&PRESENTING).as_ref().and_then(|p| p.pictures.clone()).expect("the pictures");
-        let made = [&pictures.kept, &pictures.generated[0]];
-        let copies = made.map(|p| snaps::read_back_buffer(&self.host.device, &crate::host::desc_of(p)).expect("a copy"));
+    fn reads<const N: usize>(&mut self, pictures: &[ID3D12Resource; N]) -> [Vec<[u8; 4]>; N] {
+        let device = &self.host.device;
+        let copies = pictures.each_ref().map(|p| snaps::read_back_buffer(device, &crate::host::desc_of(p)).expect("a copy"));
         self.sends(|list| {
-            for (picture, (copy, place)) in made.iter().zip(&copies) {
+            for (picture, (copy, place)) in pictures.iter().zip(&copies) {
                 unsafe { snaps::record_copy(list, picture, copy, *place) };
             }
             Vec::new()
         });
         self.landed();
-        let [kept, generated] = copies.map(|(copy, place)| unsafe {
+        copies.map(|(copy, place)| unsafe {
             let mut at = std::ptr::null_mut();
             copy.Map(0, None, Some(&mut at)).expect("mapped");
             let texel = |x: u32, y: u32| at.byte_add((y * place.Footprint.RowPitch + 4 * x) as usize).cast::<[u8; 4]>().read();
-            (0..SIZE[1]).flat_map(|y| (0..SIZE[0]).map(move |x| (x, y))).map(|(x, y)| texel(x, y)).collect::<Vec<_>>()
-        });
+            (0..SIZE[1]).flat_map(|y| (0..SIZE[0]).map(move |x| (x, y))).map(|(x, y)| texel(x, y)).collect()
+        })
+    }
+
+    fn tells(&mut self, n: u32) {
+        self.settled();
+        let pictures = held(&PRESENTING).as_ref().and_then(|p| p.pictures.clone()).expect("the pictures");
+        let [kept, generated] = self.reads(&[&pictures.kept, &pictures.generated[0]].map(Clone::clone));
+        let later: Vec<_> = pictures.generated[1..].iter().map(|picture| self.reads(std::array::from_ref(picture))).collect();
         let digest = |texels: &[[u8; 4]]| {
             let mut hasher = DefaultHasher::new();
             hasher.write(texels.as_flattened());
@@ -367,6 +427,9 @@ impl Title {
             off(&generated, moved - STEP / 2),
             off(&generated, moved),
         );
+        for (nth, [picture]) in later.iter().enumerate() {
+            println!("picture {n:02}, generated {}: {:016x} ({:.2} off the title's)", nth + 2, digest(picture), off(picture, moved));
+        }
     }
 }
 
@@ -396,6 +459,13 @@ fn card() -> &'static Host {
     host
 }
 
+fn asked_for_fsr() {
+    set_camera_source(|| None);
+    ask_generator(Some(2));
+    ask(1);
+    prepare().iter().for_each(|line| println!("{line}"));
+}
+
 fn generating_with_a_stand_in() -> Title {
     let mut title = asking_a_stand_in();
     until("the first picture", || title.frame(0, false).then_some(()));
@@ -403,18 +473,32 @@ fn generating_with_a_stand_in() -> Title {
 }
 
 fn asking_a_stand_in() -> Title {
+    Title::new(offered_a_stand_in(), SIZE, RENDER)
+}
+
+fn asking_a_stand_in_for(each: u32) -> Title {
+    let host = offered_a_stand_in_for(each);
+    Title::new(host, SIZE, RENDER)
+}
+
+fn offered_a_stand_in() -> &'static Host {
+    offered_a_stand_in_for(1)
+}
+
+fn offered_a_stand_in_for(each: u32) -> &'static Host {
     use crate::presentation::upscale::{dlss, ngx_for_test};
     crate::platform::scheduled_for_test();
     ngx_for_test::takes_the_place_of_nvidias();
+    ngx_for_test::offers_to_generate(each);
     let host = card();
     set_camera_source(|| None);
     dlss::ask_upscaler(Some(dlss::DLSS));
     dlss::taken_for_test(dlss::DLSS);
     ask_generator(Some(1));
-    ask(1);
+    ask(each);
     prepare().iter().for_each(|line| println!("{line}"));
     assert!(can(Generator::Dlss), "{:?}", offered_by(Generator::Dlss));
-    Title::new(host, SIZE, RENDER)
+    host
 }
 
 fn play() {
@@ -480,6 +564,18 @@ fn the_same_pictures(test: &str, given: &[(&str, &str)], checked: &[(&str, &str)
         assert!(ended_well, "{SWITCH}={queue} {more:?}");
         assert_eq!(pictures, &seen[0].3, "{SWITCH}={queue} {more:?}");
     }
+}
+
+#[test]
+fn a_pc_without_the_debug_layer_makes_the_pictures_too() {
+    if std::env::var_os(CHILD).is_some() {
+        crate::host::install_warp();
+        said::by_the_debug_layers(&crate::host::host().expect("a card").device);
+        return assert!(said::faults().is_empty());
+    }
+    let test = "a_pc_without_the_debug_layer_makes_the_pictures_too";
+    let (said, ended_well) = in_a_process_of_its_own(module_path!(), test, "0", &[(SOFTWARE, "1")]);
+    assert!(ended_well && said.contains(said::NO_LAYER));
 }
 
 #[test]

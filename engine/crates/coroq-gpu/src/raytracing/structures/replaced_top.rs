@@ -17,7 +17,7 @@ pub(super) fn on() -> bool {
                  build or copy over it, and every submission before it, has run"
             } else {
                 "a top level rebuilt or replaced lets go of its bottom levels and its memory span when the build or \
-                 copy over it is recorded"
+                 copy over it is recorded, unless a slot of the view heap shows it"
             }
         );
         on
@@ -34,14 +34,6 @@ pub(super) fn unless_same<T>(old: &Option<Arc<T>>, new: &Option<Arc<T>>) -> Opti
 
 pub(super) fn keep_until_run<T: Clone + Send + 'static>(l: &HostList, kept: T) {
     l.defer_host(move || crate::host::retire(kept.clone()));
-}
-
-pub(super) fn let_go<T: Clone + Send + 'static>(l: &HostList, kept: T) {
-    if on() {
-        keep_until_run(l, kept);
-    } else {
-        crate::host::retire(kept);
-    }
 }
 
 #[cfg(test)]

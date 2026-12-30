@@ -11,6 +11,7 @@ use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use std::sync::{Mutex, Once, OnceLock, TryLockError};
 use std::time::{Duration, Instant};
 
+pub use ring::Picture;
 use ring::{BusyRecord, BusyRing, CSV_HEADER, PresentRecord, PresentRing, release, take_figures, write_line};
 
 const TARGET: &str = "coroq_gpu::diag::frame_file";
@@ -24,7 +25,7 @@ const FILE_BUFFER_BYTES: usize = 64 * 1024;
 const TRIES: u32 = 50;
 const TRY_EVERY: Duration = Duration::from_millis(2);
 
-pub type OnRecord = fn(i64, usize, bool, i64);
+pub type OnRecord = fn(i64, usize, Picture, i64);
 
 struct FrameFile {
     ring: PresentRing,
@@ -65,12 +66,48 @@ pub fn start(on_record: OnRecord, fallback: Fallback) -> bool {
     frame_file(on_record, fallback).is_some()
 }
 
+#[derive(Clone, Copy, Debug)]
+pub struct Row {
+    swap_chain: usize,
+    picture: Picture,
+    line: u64,
+}
+
+impl Row {
+    #[inline]
+    pub fn of(swap_chain: usize, picture: Picture, on_record: OnRecord, fallback: Fallback) -> Option<Row> {
+        let frame_file = frame_file(on_record, fallback)?;
+        let line = if picture == Picture::Title { frame_file.lines.fetch_add(1, Relaxed) + 1 } else { 0 };
+        Some(Row { swap_chain, picture, line })
+    }
+
+    #[inline]
+    pub fn line(&self) -> Option<u64> {
+        (self.line != 0).then_some(self.line)
+    }
+
+    #[inline]
+    pub fn now(self) -> bool {
+        self.write(clock::ticks())
+    }
+
+    pub fn at(self, at: Instant) -> bool {
+        self.write(clock::ticks_at(at))
+    }
+
+    #[inline]
+    fn write(self, ticks: i64) -> bool {
+        let Row { swap_chain, picture, line } = self;
+        let frame_file = FRAME_FILE.get().and_then(Option::as_ref);
+        frame_file.is_some_and(|f| f.ring.push(PresentRecord { ticks, swap_chain, picture, line }))
+    }
+}
+
 #[inline]
 pub fn presenting(swap_chain: usize, generated: bool, on_record: OnRecord, fallback: Fallback) -> Option<u64> {
-    let frame_file = frame_file(on_record, fallback)?;
-    let line = if generated { 0 } else { frame_file.lines.fetch_add(1, Relaxed) + 1 };
-    let pushed = frame_file.ring.push(PresentRecord { ticks: clock::ticks(), swap_chain, generated, line });
-    (pushed && !generated).then_some(line)
+    let picture = if generated { Picture::Generated } else { Picture::Title };
+    let row = Row::of(swap_chain, picture, on_record, fallback)?;
+    if row.now() { row.line() } else { None }
 }
 
 #[inline]
@@ -151,8 +188,9 @@ fn open(path: PathBuf, on_record: OnRecord) -> Option<FrameFile> {
     }
     tracing::info!(
         target: TARGET,
-        "frame file: writing {} (a line per present: performance counter, its frequency, swap chain, generated 1 or 0, \
-         then for the title's pictures the card's and the engine's ms at work on the frame; written out every second)",
+        "frame file: writing {} (a line per present: performance counter, its frequency, swap chain, generated 1 or 0, 2 for \
+         one the card calculated between two of the title's, then for the title's pictures the card's and the engine's ms at \
+         work on the frame; written out every second)",
         path.display()
     );
     let out = Out {
@@ -180,7 +218,7 @@ impl FrameFile {
             out.figures.push_back(figures);
         }
         while let Some(record) = self.ring.pop() {
-            (self.on_record)(record.ticks, record.swap_chain, record.generated, self.frequency);
+            (self.on_record)(record.ticks, record.swap_chain, record.picture, self.frequency);
             if out.pending.len() == FRAME_RING_RECORDS
                 && let Some(oldest) = out.pending.pop_front()
             {
@@ -261,8 +299,18 @@ extern "C" fn at_exit() {
     flush();
 }
 
+fn ticks_at(at: Instant, (now, ticks): (Instant, i64), frequency: i64) -> i64 {
+    let apart = |ns: u128| (ns as f64 * frequency as f64 / 1e9).round() as i64;
+    match at.checked_duration_since(now) {
+        Some(later) => ticks + apart(later.as_nanos()),
+        None => ticks - apart(now.duration_since(at).as_nanos()),
+    }
+}
+
 #[cfg(windows)]
 mod clock {
+    use std::time::Instant;
+
     use windows_sys::Win32::System::Performance::{
         QueryPerformanceCounter, QueryPerformanceFrequency,
     };
@@ -279,6 +327,10 @@ mod clock {
         let ok = unsafe { QueryPerformanceFrequency(&mut frequency) } != 0;
         (ok && frequency > 0).then_some(frequency)
     }
+
+    pub(super) fn ticks_at(at: Instant) -> i64 {
+        super::ticks_at(at, (Instant::now(), ticks()), frequency().unwrap_or_default())
+    }
 }
 
 #[cfg(not(windows))]
@@ -294,5 +346,45 @@ mod clock {
 
     pub(super) fn frequency() -> Option<i64> {
         Some(1_000_000_000)
+    }
+
+    pub(super) fn ticks_at(at: Instant) -> i64 {
+        super::ticks_at(at, (Instant::now(), ticks()), 1_000_000_000)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_moment_is_told_on_the_counters_clock() {
+        let now = Instant::now();
+        let later = now + Duration::from_micros(12_500);
+        assert_eq!(ticks_at(now, (now, 9_000_000), 10_000_000), 9_000_000);
+        assert_eq!(ticks_at(later, (now, 9_000_000), 10_000_000), 9_125_000);
+        assert_eq!(ticks_at(now, (later, 9_000_000), 10_000_000), 8_875_000);
+    }
+
+    #[test]
+    fn a_picture_between_two_of_the_titles_has_a_mark_of_its_own_and_no_figures() {
+        let of = |picture, line| PresentRecord { ticks: 7, swap_chain: 0xAB, picture, line };
+        let mut out = Vec::new();
+        let ring = PresentRing::new(4);
+        for (picture, line) in [(Picture::Title, 3), (Picture::Middle, 0), (Picture::Generated, 0)] {
+            assert!(ring.push(of(picture, line)));
+            let record = ring.pop().expect("what was pushed");
+            assert_eq!(record, of(picture, line));
+            write_line(&mut out, &record, 10, None).expect("written");
+        }
+        let rows = ["7,10,00000000000000AB,0,,,,", "7,10,00000000000000AB,2,,,,", "7,10,00000000000000AB,1,,,,"];
+        assert_eq!(String::from_utf8(out).expect("text").lines().collect::<Vec<_>>(), rows);
+        let figures = BusyRecord { line: 4, gpu_us: Some(9), cpu_us: None, unsent_us: None, sent_us: None };
+        let mut waiting = VecDeque::new();
+        assert_eq!(release(&of(Picture::Title, 4), &mut waiting, true), None, "its figures are still to come");
+        assert_eq!(release(&of(Picture::Middle, 0), &mut waiting, true), Some(None), "it waits for none");
+        waiting.push_back(figures);
+        assert_eq!(release(&of(Picture::Middle, 0), &mut waiting, true), Some(None));
+        assert_eq!(release(&of(Picture::Title, 4), &mut waiting, true), Some(Some(figures)));
     }
 }

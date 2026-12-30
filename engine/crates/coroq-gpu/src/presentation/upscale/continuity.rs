@@ -7,8 +7,20 @@ use std::time::Instant;
 const MOST_GAP_US: u64 = 1_000_000;
 
 pub(super) fn now_us() -> u64 {
+    #[cfg(test)]
+    if STOPPED.load(Relaxed) {
+        return MOST_GAP_US + 1;
+    }
     static EPOCH: std::sync::LazyLock<Instant> = std::sync::LazyLock::new(Instant::now);
     EPOCH.elapsed().as_micros() as u64 + MOST_GAP_US + 1
+}
+
+#[cfg(test)]
+static STOPPED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+#[cfg(test)]
+pub(crate) fn clock_stopped_for_test() {
+    STOPPED.store(true, Relaxed);
 }
 
 pub(super) struct Continuity {

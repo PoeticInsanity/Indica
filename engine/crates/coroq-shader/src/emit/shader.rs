@@ -5,26 +5,13 @@ use super::bitcode::{Attr, Md, Module, Ty, V};
 use super::container::{self, Binding, Psv, SigElement};
 
 pub fn lds_negated_add_cas() -> bool {
-    #[cfg(test)]
-    if let Some(on) = TEST_LDS_NEGATED_ADD_CAS.get() {
-        return on;
-    }
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| std::env::var_os("COROQ_LDS_NEGATED_ADD_CAS").is_none_or(|v| v.to_str().map(str::trim) != Some("0")))
 }
 
 pub fn join_edges() -> bool {
-    #[cfg(test)]
-    if let Some(on) = TEST_JOIN_EDGES.get() {
-        return on;
-    }
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| std::env::var_os("COROQ_JOIN_EDGES").is_none_or(|v| v.to_str().map(str::trim) != Some("0")))
-}
-
-#[cfg(test)]
-thread_local! {
-    pub(crate) static TEST_JOIN_EDGES: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
 }
 
 fn even_waits() -> bool {
@@ -44,10 +31,11 @@ pub fn loop_tails() -> bool {
 
 #[cfg(test)]
 thread_local! {
-    pub(crate) static TEST_LDS_NEGATED_ADD_CAS: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
     pub(crate) static LDS_CAS_LAST: std::cell::Cell<(u32, usize)> = const { std::cell::Cell::new((0, 0)) };
     pub(crate) static FLAGS_LAST: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
 }
+
+const LEAST_WAVE: u32 = 8;
 
 pub const USER_DATA_SPACE: u32 = 0;
 pub const SAMPLER_SPACE: u32 = 0;
@@ -63,17 +51,8 @@ pub const SLOT_TABLES: u8 = 252;
 pub const SLOT_VIEW_ADDRESSES: u8 = 246;
 
 pub fn slot_addresses() -> bool {
-    #[cfg(test)]
-    if let Some(on) = TEST_SLOT_ADDRESSES.get() {
-        return on;
-    }
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| std::env::var_os("COROQ_SLOT_ADDRESSES").is_none_or(|v| v.to_str().map(str::trim) != Some("0")))
-}
-
-#[cfg(test)]
-thread_local! {
-    pub(crate) static TEST_SLOT_ADDRESSES: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
 }
 
 pub const CONSTANTS_IN_HEAP: u32 = 1 << 31;
@@ -178,6 +157,7 @@ impl super::HostShader {
 
 pub const PROMOTED_SRV_BASE: u8 = 128;
 pub const USER_PROMOTED_SRV_SHIFTS: u32 = 0x10b;
+pub const USER_RELIEF_STEPS: u32 = 0x10c;
 pub const SHIFT_PACK_SHIFT: u32 = 28;
 pub const TABLE_SLOT_MASK: u32 = 0x0fff_ffff;
 
@@ -306,6 +286,7 @@ pub(crate) struct Shader {
     pub threads: Option<[u32; 3]>,
     pub wave_size: Option<u32>,
     pub lds_dwords: u32,
+    pub(super) waits: super::bitcode::opt::Waits,
     lds: Option<V>,
     pair_counter: bool,
     main: V,
@@ -319,6 +300,30 @@ impl Shader {
                 wave != 0 && t[0] % wave != 0 && t.iter().product::<u32>() % wave == 0
             }
             _ => false,
+        }
+    }
+
+    fn group_threads(&self) -> u32 {
+        self.host_threads().filter(|_| self.mesh.is_none()).map_or(0, |t| t.iter().product())
+    }
+
+    fn even_syncs(&mut self) {
+        let group = self.group_threads();
+        if group > 64 && self.wave_size.is_some_and(|w| w < 64) && even_waits() && self.m.even_syncs(group) > 0 {
+            super::fired("EVEN-WAITS");
+        }
+    }
+
+    fn wait_to_the_end(&mut self) {
+        let group = self.group_threads();
+        let many = group > self.wave_size.unwrap_or(LEAST_WAVE);
+        if !many || !super::intel_profile().last_waits() || self.m.meetings(group).ends.is_empty() {
+            return;
+        }
+        self.even_syncs();
+        if self.m.wait_to_the_end(group) > 0 {
+            self.flags |= flags::WAVE_OPS;
+            super::fired("LAST-WAITS");
         }
     }
 
@@ -380,6 +385,7 @@ impl Shader {
             threads: None,
             wave_size: None,
             lds_dwords: 0,
+            waits: Default::default(),
             lds: None,
             pair_counter: false,
             main,
@@ -862,18 +868,21 @@ impl Shader {
         self.fix_user_data_size(ud_size);
         if super::fast_fp() {
             self.m.set_fast_fp(true);
-            let strict = self
-                .outputs
-                .iter()
-                .enumerate()
-                .filter(|(_, o)| super::bitcode::strict_kind(u32::from(o.kind)))
-                .map(|(id, _)| id as u32);
-            self.m.set_strict_outputs(strict.collect());
+            let of = |asked: fn(u32) -> bool| {
+                let outputs = self.outputs.iter().enumerate();
+                outputs.filter(|(_, o)| asked(u32::from(o.kind))).map(|(id, _)| id as u32).collect()
+            };
+            let (strict, targets) = (of(super::bitcode::strict_kind), of(super::bitcode::target_kind));
+            self.m.set_strict_outputs(strict);
+            self.m.set_targets(targets);
         }
         if self.root_uavs.len() + self.table_uavs.len() > 8 {
             self.flags |= flags::UAVS_64;
         }
-        let module = super::shader_opt() & super::bitcode::opt::MODULE;
+        let mut module = super::shader_opt() & super::bitcode::opt::MODULE;
+        if self.threads.is_none() || self.mesh.is_some() {
+            module &= !super::bitcode::opt::SIZES;
+        }
         let mut passes = if module & !super::bitcode::opt::MORE == 0 {
             module
         } else {
@@ -908,6 +917,11 @@ impl Shader {
                     self.lds_dwords = 0;
                 }
             }
+            let waits = std::mem::take(&mut self.waits);
+            if super::bitcode::opt::fewer_waits_on() && let Some(fewer) = self.m.fewer_waits(&waits, self.lds_dwords) {
+                self.lds_dwords = fewer.dwords;
+                super::fired("FEWER-WAITS");
+            }
             if passes & super::bitcode::opt::GUARDS != 0
                 && (self.threads.is_some() || self.pixel)
                 && self.mesh.is_none()
@@ -923,6 +937,7 @@ impl Shader {
                     super::fired("LIGHTING-GATE");
                 }
             }
+            self.wait_to_the_end();
             let used = self.m.usage();
             for (flag, used) in [
                 (flags::WAVE_OPS, used.wave_ops),
@@ -940,6 +955,9 @@ impl Shader {
         }
         if super::amd_profile().dimensions() && self.m.guard_buffer_dimensions() {
             self.flags |= flags::WAVE_OPS;
+        }
+        if super::whole_lane_reads() && self.m.whole_lane_reads() > 0 {
+            super::fired("AMD-WHOLE-LANE-READS");
         }
         let cas = if lds_negated_add_cas() {
             super::bitcode::lds_cas::run(&mut self.m)
@@ -1442,16 +1460,11 @@ impl Shader {
         if loop_tails() && self.m.duplicate_loop_tails() > 0 {
             super::fired("MV-LOOP-TAILS");
         }
-        let group = self.host_threads().filter(|_| self.mesh.is_none()).map_or(0, |t| t.iter().product());
-        if group > 64 && self.wave_size.is_some_and(|w| w < 64) && even_waits() && self.m.even_syncs(group) > 0 {
-            super::fired("EVEN-WAITS");
-        }
+        self.even_syncs();
         self.m.single_latches();
         self.m.set_native_low_precision(self.flags & flags::NATIVE_LOW_PRECISION != 0);
         let bitcode = self.m.write();
         super::exact_check::keep(&self.m, &bitcode);
-        #[cfg(test)]
-        super::bitcode::simt::keep(&mut self.m, &bitcode);
         let mut dxil = Vec::with_capacity(24 + bitcode.len());
         dxil.extend((kind << 16 | 0x66).to_le_bytes());
         dxil.extend((((24 + bitcode.len()) / 4) as u32).to_le_bytes());

@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use std::sync::{Mutex, OnceLock};
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering};
+
+use crate::diag::turns::Turns;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Direct {
@@ -45,9 +47,10 @@ const FULL_RESOLUTION_TIER: i32 = 3;
 
 static TIER: AtomicUsize = AtomicUsize::new(0);
 static EVERY_TIER: AtomicBool = AtomicBool::new(false);
+static WATER: AtomicBool = AtomicBool::new(false);
 
 pub fn traced() -> bool {
-    super::structures::requested()
+    super::structures::traces_for_the_title()
 }
 
 pub unsafe fn follow_tier(tier: usize) {
@@ -58,12 +61,82 @@ pub fn full_at_every_tier(on: bool) {
     EVERY_TIER.store(on, Ordering::Relaxed);
 }
 
+pub fn water_in_full(on: bool) {
+    WATER.store(on, Ordering::Relaxed);
+}
+
+pub(crate) fn some_in_full() -> bool {
+    WATER.load(Ordering::Relaxed) || full_resolution()
+}
+
 pub(crate) fn full_resolution() -> bool {
     if EVERY_TIER.load(Ordering::Relaxed) {
         return true;
     }
     let at = TIER.load(Ordering::Relaxed);
     at != 0 && unsafe { (at as *const i32).read_volatile() } == FULL_RESOLUTION_TIER
+}
+
+pub const PANES_SWITCH: &str = "COROQ_RR_PANES";
+
+static PANES: Turns = Turns::of(PANES_SWITCH);
+static PANES_PROGRAM: AtomicBool = AtomicBool::new(false);
+static PANES_FILTERED: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
+
+fn asks_for_our_filter(value: Option<&str>) -> bool {
+    value.is_some_and(|value| value.trim() == "ours")
+}
+
+pub(crate) fn panes_keep_the_titles_filter() -> bool {
+    static OURS: OnceLock<bool> = OnceLock::new();
+    !*OURS.get_or_init(|| asks_for_our_filter(std::env::var(PANES_SWITCH).ok().as_deref()))
+}
+
+pub(crate) fn panes_program_made() {
+    if !PANES_PROGRAM.load(Ordering::Relaxed) {
+        PANES_PROGRAM.store(true, Ordering::Relaxed);
+    }
+}
+
+pub(crate) fn panes_filtered(ours: bool) {
+    static SAID: AtomicBool = AtomicBool::new(false);
+    PANES_FILTERED[usize::from(ours)].fetch_add(1, Ordering::Relaxed);
+    if ours && !SAID.load(Ordering::Relaxed) && !SAID.swap(true, Ordering::Relaxed) {
+        tracing::info!(
+            "DLSS Ray Reconstruction: while it denoises, a filter of our own adds up the rays of the last pictures on window \
+             panes, and forgets them where the reflection changed ({PANES_SWITCH}=ours; without it, the title's own with a ray \
+             for every piece; 0: the title's own alone; said once)"
+        );
+    }
+}
+
+pub(crate) fn second(frames: f64) {
+    const LINE_EVERY: u64 = 5;
+    static SECONDS: AtomicU64 = AtomicU64::new(0);
+    static FRAMES: AtomicU64 = AtomicU64::new(0);
+    if !PANES_PROGRAM.load(Ordering::Relaxed) {
+        return;
+    }
+    FRAMES.fetch_add(frames as u64, Ordering::Relaxed);
+    if !(SECONDS.fetch_add(1, Ordering::Relaxed) + 1).is_multiple_of(LINE_EVERY) {
+        return;
+    }
+    let frames = FRAMES.swap(0, Ordering::Relaxed).max(1) as f64;
+    let [titles, ours] = PANES_FILTERED.each_ref().map(|times| times.swap(0, Ordering::Relaxed) as f64 / frames);
+    if titles + ours > 0.0 {
+        tracing::info!(
+            target: "coroq_gpu::host",
+            "reflections on window panes, per frame: {ours:.2} times through our own filter, {titles:.2} through the title's \
+             ({PANES_SWITCH})"
+        );
+    }
+}
+
+pub fn panes_have_every_ray() -> bool {
+    PANES_PROGRAM.load(Ordering::Relaxed)
+        && PANES.on()
+        && crate::presentation::upscale::rr::denoising()
+        && !full_resolution()
 }
 
 pub fn detach_borrowed(first: &mut [usize; 2], second: [usize; 2]) {
@@ -174,8 +247,18 @@ pub fn probes_written() -> Option<ProbesWritten> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
+
+    pub(crate) fn panes_counted() -> [u64; 2] {
+        PANES_FILTERED.each_ref().map(|times| times.load(Ordering::Relaxed))
+    }
+
+    #[test]
+    fn panes_take_our_filter_only_when_it_is_asked_for() {
+        assert!(asks_for_our_filter(Some("ours")) && asks_for_our_filter(Some(" ours ")));
+        assert!([None, Some(""), Some("0"), Some("1"), Some("rays")].iter().all(|value| !asks_for_our_filter(*value)));
+    }
 
     #[test]
     fn the_safe_vectors_are_finite_and_the_title_one_is_not() {

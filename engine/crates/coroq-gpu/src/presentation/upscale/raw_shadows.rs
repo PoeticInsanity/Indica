@@ -12,6 +12,7 @@ use windows::Win32::Graphics::Direct3D12::{
 };
 use windows::core::Interface;
 
+use crate::host::compute_queue::first_bind;
 use crate::pipeline::host::HostPipeline;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -399,7 +400,7 @@ fn make(root: &ID3D12RootSignature, code: &[u8]) -> windows::core::Result<ID3D12
         CS: D3D12_SHADER_BYTECODE { pShaderBytecode: code.as_ptr().cast(), BytecodeLength: code.len() },
         ..Default::default()
     };
-    unsafe { host.device.CreateComputePipelineState(&desc) }
+    unsafe { host.device.CreateComputePipelineState(&desc) }.map(first_bind::born)
 }
 
 #[derive(Default)]

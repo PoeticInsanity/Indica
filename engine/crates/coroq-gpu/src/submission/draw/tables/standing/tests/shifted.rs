@@ -12,6 +12,7 @@ use windows::core::Interface;
 use super::super::super::super::entries::at_once::{ASKED_APART, ONE_AFTER_THE_OTHER};
 use super::super::super::super::memo::COUNTED_BY_EACH_DRAW;
 use super::super::super::super::promoted::GIVEN_AT_ONCE;
+use super::super::super::super::sheet::ON_A_SHEET;
 use super::super::super::list_reads::{MADE_WHOLE, WHOLE};
 use super::super::super::one_pass::IN_ONE_PASS;
 use super::super::super::packed_shifts::READ_AT_A_BIND;
@@ -34,6 +35,7 @@ struct Way {
     made_whole: bool,
     one_pass: bool,
     at_once: bool,
+    on_a_sheet: bool,
     by_turns: bool,
 }
 
@@ -50,6 +52,7 @@ const NOW: Way = Way {
     made_whole: false,
     one_pass: false,
     at_once: false,
+    on_a_sheet: false,
     by_turns: false,
 };
 const PASS: Way = Way { one_pass: true, ..NOW };
@@ -66,11 +69,13 @@ const BEFORE: Way = Way {
     made_whole: false,
     one_pass: false,
     at_once: false,
+    on_a_sheet: false,
     by_turns: false,
 };
 
 mod bound;
 mod counters;
+mod held;
 
 impl Way {
     fn goes(self) {
@@ -86,6 +91,7 @@ impl Way {
         MADE_WHOLE.set(self.made_whole);
         IN_ONE_PASS.set(self.one_pass);
         GIVEN_AT_ONCE.set(self.at_once);
+        ON_A_SHEET.set(self.on_a_sheet);
     }
 }
 
@@ -94,34 +100,6 @@ struct Stage {
     tables: Vec<TablePlan>,
     read: Option<(ListReads, Vec<TablePlan>)>,
     counters: Option<Counters>,
-}
-
-fn shader(packed_shifts: bool) -> HostShader {
-    HostShader {
-        stage: coroq_shader::HwStage::Ps,
-        dxil: Vec::new(),
-        user_data: Vec::new(),
-        samplers: Vec::new(),
-        static_samplers: Vec::new(),
-        root_cbvs: Vec::new(),
-        root_srvs: Vec::new(),
-        root_uavs: Vec::new(),
-        root_indexed_views: Vec::new(),
-        half_views: Vec::new(),
-        half_accesses: 0,
-        lds_meetings: [0; 2],
-        constant_reads: Vec::new(),
-        slot_views: Vec::new(),
-        direct_cbvs: Vec::new(),
-        promoted_cbvs: Vec::new(),
-        promoted_srvs: Vec::new(),
-        promoted_table_srvs: Vec::new(),
-        promoted_bundle: 0,
-        promoted_samplers: Vec::new(),
-        promoted_table_uavs: Vec::new(),
-        raw_uav_shift_base: 0,
-        packed_shifts,
-    }
 }
 
 fn read_table(slot: u8, named: Named) -> TablePlan {
@@ -170,7 +148,7 @@ impl Stage {
             plan
         };
         let tables = roots.into_iter().map(|root| read(root, dice)).collect();
-        Stage::of(shader(!dice.one_in(5)), tables)
+        Stage::of(empty_shader(!dice.one_in(5)), tables)
     }
 
     fn of(host: HostShader, tables: Vec<TablePlan>) -> Self {
@@ -253,7 +231,6 @@ impl Side {
             host: &stage.host,
             tables,
             reads,
-            way: super::super::super::Way { as_read: true, one_pass: way.one_pass },
             counters: stage.counters,
             direct_rows: false,
             #[cfg(feature = "diagnostics")]
@@ -261,7 +238,11 @@ impl Side {
         };
         self.drawn_from = self.list.write_mark().0;
         let mut made = Vec::new();
-        let handle = self.state.program_lists(&self.list, program, false, &mut made).expect("the lists of a program");
+        let one_pass = way.one_pass && program.counters.is_none();
+        let pass = reads.filter(|_| one_pass).and_then(|reads| OnePass::of(program.host, false, reads, tables));
+        let way = super::super::super::Way { as_read: true, one_pass: way.one_pass };
+        let handle =
+            self.state.program_lists(&self.list, || program, (way, pass), false, &mut made).expect("the lists of a program");
         (handle.ptr, made)
     }
 
@@ -479,7 +460,7 @@ fn a_list_takes_up_no_slot_of_the_one_its_state_served_before() {
     tables.settle();
     let title = &tables.title;
     let layout = &tables.layouts[0];
-    let stage = Stage::of(shader(true), vec![read_table(0, Named::every(&layout.entries))]);
+    let stage = Stage::of(empty_shader(true), vec![read_table(0, Named::every(&layout.entries))]);
     let mut side = Side::new(title, false);
     let firsts = [title.slots - 8, 0, 48, 0];
     let (mut own, mut straight, mut past) = (0, 0, 0);
@@ -522,7 +503,7 @@ fn a_slot_a_list_made_for_itself_is_named_again_in_one_pass_until_a_view_moves()
     tables.settle();
     let title = &tables.title;
     let layout = &tables.layouts[0];
-    let stage = Stage::of(shader(true), vec![read_table(0, Named::every(&layout.entries))]).that_reads(|_, _| true);
+    let stage = Stage::of(empty_shader(true), vec![read_table(0, Named::every(&layout.entries))]).that_reads(|_, _| true);
     let null = title::heap(title.heap as This).host().expect("a view heap").title_null();
     let mut side = Side::new(title, false);
     side.set_table(title, 0, title.at(0), Some(layout.at));
@@ -579,7 +560,7 @@ fn lists_are_put_together(by_need: bool) {
     let title = &tables.title;
     let reads = |slots: &[u8]| {
         let read = |slot: u8| read_table(slot, Named::every(&tables.layouts[usize::from(slot)].entries));
-        Stage::of(shader(true), slots.iter().map(|&slot| read(slot)).collect())
+        Stage::of(empty_shader(true), slots.iter().map(|&slot| read(slot)).collect())
     };
     let mut side = Side::new(title, false);
     let started = Instant::now();
@@ -712,7 +693,7 @@ fn a_texture_a_program_reads_and_writes_there_is_asked_for_in_the_order_of_the_w
         }
         let read = [dice.roll() & dice.roll(), dice.roll() & dice.roll() & dice.roll()];
         let named = (0..).zip(&tables.layouts).map(|(root, layout)| read_table(root, Named::every(&layout.entries))).collect();
-        let stage = Stage::of(shader(true), named).that_reads(|root, k| read[usize::from(root)] & 1 << k != 0);
+        let stage = Stage::of(empty_shader(true), named).that_reads(|root, k| read[usize::from(root)] & 1 << k != 0);
         for (side, way) in sides.iter_mut().zip([Way { made_whole: true, ..NOW }, NOW, PASS]) {
             side.lists(&stage, way);
         }
@@ -890,7 +871,7 @@ fn what_a_bind_of_a_programs_lists_costs_each_way() {
     let stages: Vec<Stage> = (0..STAGES)
         .map(|n| {
             let tables = (0..TABLES_EACH).map(|k| read_table(k as u8, Named::some(&mut dice, &layouts[n * TABLES_EACH + k].entries)));
-            Stage::of(shader(true), tables.collect())
+            Stage::of(empty_shader(true), tables.collect())
         })
         .collect();
     let shifted = |n: usize, side: &mut Side| {
@@ -985,7 +966,7 @@ fn what_the_lists_of_a_town_cost_each_way() {
             let Named { named, bits, picks } = &layouts[at].2;
             read_table(k as u8, Named { named: named.clone(), bits: bits.clone(), picks: picks.clone() })
         });
-        (Stage::of(shader(true), tables.collect()), picked)
+        (Stage::of(empty_shader(true), tables.collect()), picked)
     };
     let lists: Vec<Vec<(Stage, Vec<usize>)>> = (0..LISTS)
         .map(|list| {

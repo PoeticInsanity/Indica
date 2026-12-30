@@ -46,7 +46,7 @@ impl<T> Recording<T> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::rate::tests::{device, lists};
+    use super::super::rate::tests::lists;
     use super::*;
     use crate::host::KeptByList;
     use crate::host::mesh_park;
@@ -54,8 +54,7 @@ mod tests {
 
     #[test]
     fn a_list_counts_what_its_calls_write_for_the_card() {
-        let _alone = crate::host::software_device_alone();
-        let device = device();
+        let device = crate::host::software_device();
         let (root, pipeline) = mesh_park::make(&device).expect("a pipeline");
         let bound = || KeptByList::new(&pipeline);
         let wait = GlobalBarrier { sync: [2; 2], access: [16, 128] };

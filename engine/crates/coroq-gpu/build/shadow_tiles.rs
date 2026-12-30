@@ -1,3 +1,10 @@
+// Copyright (C) 2026 the Coroq contributors.
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// Indica integration: selective Candy v1.5.1 port adding the COROQ_SMOOTH_LAMPS shadow kernel
+// build (source stand be98f993ba31daf14b76654d35b8aee0ebde0852; archive SHA-256
+// 82321c38155c4743efe7db6423adbe64db52c33305745cf5e59459c7e6652936).
+
 use crate::position_copy::compiler;
 use std::path::{Path, PathBuf};
 
@@ -105,6 +112,11 @@ pub fn build() {
             &["COROQ_SHADOW_NINE_MEAN"],
         );
     }
+    compile(
+        &sources.join("b1eb5db361c10621.compute.hlsl"),
+        "b1eb5db361c10621_smooth.dxil",
+        &["COROQ_SHADOW_NINE_MEAN", "COROQ_SMOOTH_LAMPS"],
+    );
     compile(&dir.join("probe.hlsl"), "tile_probe.dxil", &[]);
     compile(
         &dir.join("probe.hlsl"),

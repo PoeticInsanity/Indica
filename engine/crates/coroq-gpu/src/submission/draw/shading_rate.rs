@@ -39,10 +39,23 @@ fn card(device: &ID3D12Device) -> Card {
     }
 }
 
+pub fn offered() -> Option<bool> {
+    static OFFERED: OnceLock<bool> = OnceLock::new();
+    if let Some(&offered) = OFFERED.get() {
+        return Some(offered);
+    }
+    let host = crate::host::made()?;
+    Some(*OFFERED.get_or_init(|| card(&host.device) != Card::None))
+}
+
+fn asked(value: Option<&str>) -> bool {
+    value.is_none_or(|v| v.trim() != "0")
+}
+
 fn followed() -> Card {
     static CARD: OnceLock<Card> = OnceLock::new();
     *CARD.get_or_init(|| {
-        let on = std::env::var("COROQ_SHADING_RATE").is_ok_and(|v| v.trim() == "1");
+        let on = asked(std::env::var("COROQ_SHADING_RATE").ok().as_deref());
         let can = crate::host::host().map_or(Card::None, |h| card(&h.device));
         tracing::info!(
             on,
@@ -141,6 +154,14 @@ mod tests {
         for odd in [2, 3, 7, 8, 11, 15, 16, 0x0305, u32::MAX] {
             assert_eq!(of_the_draw(odd, [0, 0]), 0);
         }
+    }
+
+    #[test]
+    fn the_title_s_rates_are_followed_unless_turned_off() {
+        assert_eq!([None, Some("1"), Some(""), Some("0"), Some(" 0 ")].map(asked), [true, true, true, false, false]);
+        let mut state = State::default();
+        state.set_shading_rate(0, [0, 0]);
+        assert_eq!((state.shading_rate, state.rate_of_draw()), (0, 0), "a title that asks for no rate gets none");
     }
 
     #[test]

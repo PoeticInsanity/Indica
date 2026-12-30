@@ -424,6 +424,7 @@ def main(argv=None):
         need(module.version_parts("0.3.0 RC.2") == ("0.3.0-rc.2", "0.3.0 RC.2", "0.3.0.0"), f"{name} RC display/semver/numeric")
         need(module.version_parts("0.3.0-rc.2") == ("0.3.0-rc.2", "0.3.0 RC.2", "0.3.0.0"), f"{name} semver input")
         need(module.version_parts("0.3.0") == ("0.3.0", "0.3.0", "0.3.0.0"), f"{name} release version")
+        need(module.version_parts("0.4.0-alpha.1") == ("0.4.0-alpha.1", "0.4.0 Alpha 1", "0.4.0.0"), f"{name} alpha display/semver/numeric")
         try:
             module.version_parts("0.3.0.0")
             raise AssertionError(f"{name} accepted a four-part numeric version as input")
@@ -440,18 +441,18 @@ def main(argv=None):
     need("check_qol_tree" in build_installer and "module.verify_tree" in build_installer,
          "build_installer must verify qol/ before running ISCC")
     need("check_151_tree" in build_installer and "TrueKeys" in build_installer,
-         "build_installer must verify Coroq 1.5.1 TrueKeys docs")
+         "build_installer must verify TrueKeys docs")
     build_bundle = (INSTALLER / "build_bundle.py").read_text(encoding="utf-8")
     for token in ['"IndicaSetup.exe"', "Indica-Setup-{semver}.exe", '"version": display', 'HERE / "build_installer.py"']:
         need(token in build_bundle, f"build_bundle.py is missing {token}")
     need("check_qol_tree(tree)" in build_bundle, "build_bundle.py must verify qol/ before building")
     need("CoroqSetup" not in build_bundle and "Coroq-Setup" not in build_bundle and "CoroqSetup" not in build_installer, "old setup names gone from build helpers")
     package_windows = (LAUNCHER / "scripts" / "package_windows.py").read_text(encoding="utf-8")
-    need('CLI_DOC = "docs/cli.md"' in package_windows and "def check_coroq_151(" in package_windows,
-         "package_windows.py must define CLI_DOC and validate the Coroq 1.5.1 contracts")
+    need('CLI_DOC = "docs/cli.md"' in package_windows and "def check_coroq_161(" in package_windows,
+         "package_windows.py must define CLI_DOC and validate the upstream 1.6.1 contracts")
     release_tree = (LAUNCHER / "scripts" / "release_tree.py").read_text(encoding="utf-8")
     need("native/manifest/pipelines-series-s.cqm" in release_tree and "native/engine-switches.txt" in release_tree,
-         "release_tree.py must require the Coroq 1.5.1 engine manifests")
+         "release_tree.py must require the upstream 1.6.1 engine manifests")
 
     art = load("indica_check_art", HERE / "check_art.py")
     art.main()

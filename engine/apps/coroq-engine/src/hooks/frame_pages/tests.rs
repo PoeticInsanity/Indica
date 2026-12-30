@@ -29,13 +29,12 @@ fn every_page_of_the_pool_and_its_base_move_to_the_card() {
     }
 }
 
-static FIRST: [AtomicUsize; 3] = [const { AtomicUsize::new(0) }; 3];
-static SECOND: [AtomicUsize; 3] = [const { AtomicUsize::new(0) }; 3];
+static HANDED: [AtomicUsize; 3] = [const { AtomicUsize::new(0) }; 3];
 static CALLED: AtomicUsize = AtomicUsize::new(0);
 
 on_the_titles_side! {
-    first_argument "rcx" FIRST SECOND CALLED;
-    third_argument "r8" FIRST SECOND CALLED;
+    first_argument "rcx" HANDED CALLED;
+    third_argument "r8" HANDED CALLED;
 }
 
 extern "system" fn as_called(a: usize, b: usize, c: usize, d: usize, told: *mut [usize; 4]) -> usize {
@@ -46,8 +45,7 @@ extern "system" fn as_called(a: usize, b: usize, c: usize, d: usize, told: *mut 
 #[test]
 fn an_address_on_the_card_reaches_the_title_as_its_own_and_nothing_else_changes() {
     type Function = extern "system" fn(usize, usize, usize, usize, *mut [usize; 4]) -> usize;
-    let (card, len, title) = (0x1F4_5678_0000, 3 * PAGE, 0x3248_0000);
-    let (other_card, other_len, other_title) = (0x1F4_6000_0080, 100 * PAGE + 64, 0x3C70_0080);
+    let (card, len, title) = (0x1F4_5678_0000, 100 * PAGE + 64, 0x3248_0000);
     CALLED.store(as_called as *const () as usize, Ordering::Release);
     let functions = [first_argument, third_argument].map(|f| f as *const () as usize);
     let call = |at: usize, arguments: [usize; 4]| {
@@ -58,25 +56,16 @@ fn an_address_on_the_card_reaches_the_title_as_its_own_and_nothing_else_changes(
         assert_eq!(answer, told[0] ^ told[2]);
         told
     };
-    let first = [card, card + 7, card + len - 1, card + len, card - 1, title, title + 64, 0, usize::MAX];
-    let second = [other_card, other_card + 9, other_card + other_len - 1, other_card + other_len, other_card - 1, other_title];
-    let asked = [&first[..], &second[..]].concat();
-    let sides = [(&FIRST, card, len, title), (&SECOND, other_card, other_len, other_title)];
-    for given in &asked {
-        assert_eq!(call(0, [*given, card, card, card]), [*given, card, card, card], "nothing was handed over");
+    let asked = [card, card + 7, card + len - 1, card + len, card - 1, title, title + 64, 0, usize::MAX];
+    for given in asked {
+        assert_eq!(call(0, [given, card, card, card]), [given, card, card, card], "nothing was handed over");
     }
-    for known in [[false, true], [true, true], [true, false]] {
-        let mut there: Vec<(usize, usize)> = asked.iter().map(|&given| (given, given)).collect();
-        for ((places, card, len, title), known) in sides.into_iter().zip(known) {
-            for (place, value) in [(TITLE_AT, title), (CARD_AT, card), (LEN_AT, if known { len } else { 0 })] {
-                places[place / 8].store(value, Ordering::Release);
-            }
-            let inside = there.iter_mut().filter(|(given, _)| known && (card..card + len).contains(given));
-            inside.for_each(|(given, there)| *there = *given - card + title);
-        }
-        for (given, there) in there {
-            assert_eq!(call(0, [given, 1, 2, 3]), [there, 1, 2, 3], "{given:#x} in the first, {known:?}");
-            assert_eq!(call(1, [1, 2, given, 3]), [1, 2, there, 3], "{given:#x} in the third, {known:?}");
-        }
+    for (place, value) in [(TITLE_AT, title), (CARD_AT, card), (LEN_AT, len)] {
+        HANDED[place / 8].store(value, Ordering::Release);
+    }
+    for given in asked {
+        let there = if (card..card + len).contains(&given) { given - card + title } else { given };
+        assert_eq!(call(0, [given, 1, 2, 3]), [there, 1, 2, 3], "{given:#x} in the first");
+        assert_eq!(call(1, [1, 2, given, 3]), [1, 2, there, 3], "{given:#x} in the third");
     }
 }

@@ -108,7 +108,7 @@ impl Api {
         match self.calls {
             Calls::Nvapi { .. } => "NVAPI",
             Calls::Streamline => "Streamline",
-            Calls::Xell => "Xe Low Latency",
+            Calls::Xell => XELL,
         }
     }
 
@@ -217,7 +217,7 @@ pub fn held_by_frame_generation() -> bool {
 
 fn sleep_held() -> bool {
     use crate::presentation::framegen::dlssfg;
-    let layer = dlssfg::generated_each() > 0 || dlssfg::will_generate();
+    let layer = dlssfg::generated_each() > 0 || dlssfg::will_generate_now();
     GIVEN_LIMIT.load(Relaxed) != 0 || generating_beside(0) || layer && !low_latency::own_alone_with_frames()
 }
 
@@ -244,6 +244,11 @@ fn given_mode() -> Mode {
 
 pub(crate) fn xell_in_effect() -> Option<Mode> {
     driving().filter(|api| api.is_xell()).map(|_| given_mode())
+}
+
+#[cfg(test)]
+pub(crate) fn without_a_driver_for_test() {
+    assert!(API.set(Err("a test".to_owned())).is_ok());
 }
 
 #[cfg(test)]
@@ -395,13 +400,20 @@ fn give_card(card: Option<&'static Result<Api, String>>, mode: u8, limit: u32, s
             status == 0
         }
         Calls::Streamline => crate::presentation::framegen::streamline::reflex_mode(u32::from(mode), limit),
-        Calls::Xell => crate::presentation::framegen::xefg::xell_mode(u32::from(mode)),
+        Calls::Xell => {
+            let taken = crate::presentation::framegen::xefg::xell_mode(u32::from(mode));
+            if !taken {
+                tracing::warn!(mode, "{XELL}: not applied: it refused the low latency mode, no game tick sleeps");
+            }
+            taken
+        }
     };
+    let who = spoken_for(Some(api));
     if !taken || !say {
         return taken && on;
     }
     if !on {
-        tracing::info!("Reflex: low latency mode off; no sleep and no markers");
+        tracing::info!("{who}: low latency mode off; no sleep and no markers");
     } else if matches!(api.calls, Calls::Streamline) {
         let unlocker = crate::presentation::framegen::unlocker::loaded();
         let sleep = sl_policy::sl_sleep_policy();
@@ -419,7 +431,7 @@ fn give_card(card: Option<&'static Result<Api, String>>, mode: u8, limit: u32, s
     } else {
         tracing::info!(
             boost,
-            "Reflex: low latency mode on; the update thread sleeps before each game tick for as long as the driver says"
+            "{who}: low latency mode on; the update thread sleeps before each game tick for as long as the driver says"
         );
     }
     on
@@ -428,7 +440,7 @@ fn give_card(card: Option<&'static Result<Api, String>>, mode: u8, limit: u32, s
 fn load_api() -> Result<Api, String> {
     let host = crate::host::host().ok_or("no host device")?;
     if intel() && crate::presentation::framegen::xefg::xell_ready() {
-        tracing::info!("Reflex: through Xe Low Latency (XeSS frame generation)");
+        tracing::info!("{XELL}: this Intel card's low latency, the one of XeSS frame generation");
         return Ok(Api { device: host.device.as_raw() as usize, calls: Calls::Xell });
     }
     if crate::presentation::framegen::streamline::reflex_ready() {
@@ -437,7 +449,7 @@ fn load_api() -> Result<Api, String> {
     }
     if crate::presentation::framegen::xefg::low_latency::wanted() {
         crate::presentation::framegen::xefg::low_latency::open()?;
-        tracing::info!("Reflex: through Xe Low Latency on its own (an Intel card)");
+        tracing::info!("{XELL}: this Intel card's low latency, on its own");
         return Ok(Api { device: host.device.as_raw() as usize, calls: Calls::Xell });
     }
     nvapi::load(host)
@@ -539,8 +551,12 @@ pub(crate) fn reads_the_screen() -> bool {
     RESTING.load(Relaxed) && low_latency::own_takes_over()
 }
 
+fn between() -> bool {
+    screen_again::knows_the_middle() && super::middle_image::running().is_some()
+}
+
 pub(crate) fn note_queued(queued: u32) {
-    QUEUED.store(super::lead::waiting_for_the_screen(queued), Relaxed);
+    QUEUED.store(super::lead::waiting_for_the_screen(queued, between()), Relaxed);
 }
 
 pub(crate) fn note_gpu_wait(us: u64) {
@@ -574,6 +590,7 @@ pub(crate) fn frame_presented(frame_us: u32) {
         limit_us: u64::from(crate::submission::frame::limit_us()),
         slept_us: SLEPT_US.swap(0, Relaxed),
         queued: Some(QUEUED.swap(UNREAD, Relaxed)).filter(|&queued| queued != UNREAD),
+        between: between(),
     });
 }
 
@@ -690,13 +707,18 @@ pub fn tick_begin() {
     SIMULATING.store(SIMULATED.fetch_add(1, Relaxed), Relaxed);
 }
 
+fn measuring() -> bool {
+    SwapChain::measuring_latency() || crate::overlay::latency::on() || crate::host::middle::asked()
+}
+
 fn begin_tick() {
     crate::diag::stall::game_tick(true);
     let paths = paths();
     let anti_lag = super::antilag::take_input_sleep();
     SwapChain::pace_tick(tick_driver(anti_lag, paths.driver));
-    let measuring = SwapChain::measuring_latency();
+    let measuring = measuring();
     if !paths.any() && !measuring {
+        super::lead::the_maker_has_slept();
         return;
     }
     let (activation, sleeps) = match paths.driver {
@@ -705,7 +727,10 @@ fn begin_tick() {
         Some(_) => (frames().tick_activation(measuring), true),
         None => (frames().tick_activation(measuring), false),
     };
-    let Some(activation) = activation else { return };
+    let Some(activation) = activation else {
+        super::lead::the_maker_has_slept();
+        return;
+    };
     let frame = issue_frame_number();
     if let Some(api) = paths.driver {
         if sleeps {
@@ -722,7 +747,9 @@ fn begin_tick() {
     if let Some(api) = paths.told {
         sleep_before_tick(api, frame);
     }
+    super::lead::the_maker_has_slept();
     remember_tick(frame);
+    super::lead::began();
     frames().tick_begun(activation, frame, &mut marker(paths));
 }
 
@@ -763,14 +790,14 @@ pub fn tick_end() {
     crate::diag::stall::game_tick(false);
     crate::diag::dark_entry::tick_finished();
     let paths = paths();
-    if !paths.any() && !SwapChain::measuring_latency() {
+    if !paths.any() && !measuring() {
         return;
     }
     frames().tick_ended(&mut marker(paths));
 }
 
 pub fn frame_built() {
-    let measuring = SwapChain::measuring_latency();
+    let measuring = measuring();
     if !Paths::given().any() && !measuring {
         return;
     }
@@ -778,12 +805,13 @@ pub fn frame_built() {
     if !paths.any() && !measuring {
         return;
     }
-    frames().built(&mut marker(paths));
+    let built = frames().built(&mut marker(paths));
+    built.into_iter().for_each(crate::host::middle::image_built);
 }
 
 pub fn frame_posted(token: u64) {
     crate::diag::dark_entry::posted(token);
-    let measuring = SwapChain::measuring_latency();
+    let measuring = measuring();
     if Paths::given().any() || measuring {
         frames().posted(token, measuring, issue_frame_number);
     }
@@ -792,7 +820,7 @@ pub fn frame_posted(token: u64) {
 pub(crate) fn submit_begin() {
     crate::platform::thread_policy::phase::submit_begin();
     let paths = paths();
-    let measuring = SwapChain::measuring_latency();
+    let measuring = measuring();
     if !paths.any() && !measuring {
         return;
     }
@@ -801,7 +829,7 @@ pub(crate) fn submit_begin() {
 
 pub(crate) fn submit_end_before_pace() {
     let paths = paths();
-    if !paths.any() && !SwapChain::measuring_latency() {
+    if !paths.any() && !measuring() {
         return;
     }
     frames().submit_end_before_pace(&mut marker(paths));
@@ -809,12 +837,16 @@ pub(crate) fn submit_end_before_pace() {
 
 pub(crate) fn present_prepare() -> u64 {
     let paths = paths();
-    let measuring = SwapChain::measuring_latency();
+    let measuring = measuring();
     if !paths.any() && !measuring {
         PRESENTING.store(0, Relaxed);
         return 0;
     }
-    let frame = frames().present_prepare(measuring, issue_frame_number, present_in_order, &mut marker(paths));
+    let in_order = |frame| {
+        crate::host::middle::image_presented(frame);
+        present_in_order(frame)
+    };
+    let frame = frames().present_prepare(measuring, issue_frame_number, in_order, &mut marker(paths));
     PRESENTING.store(if paths.any() { frame } else { 0 }, Relaxed);
     frame
 }
@@ -1018,6 +1050,7 @@ pub struct Report {
     pub frames: u32,
     pub to_present_ms: f64,
     pub to_card_end_ms: f64,
+    pub to_the_later_ms: f64,
     pub card_active_ms: f64,
     pub generated_ms: f64,
     pub newest: u64,
@@ -1025,7 +1058,7 @@ pub struct Report {
 
 pub fn report_of(frames: &[FrameReport], after: u64) -> Report {
     let mut r = Report { newest: after, ..Report::default() };
-    let (mut present, mut card, mut active, mut generated, mut generated_n) = (0u64, 0u64, 0u64, 0u64, 0u64);
+    let (mut present, mut card, mut later, mut active, mut generated, mut generated_n) = (0u64, 0u64, 0u64, 0u64, 0u64, 0u64);
     for f in frames.iter().filter(|f| f.frame > after) {
         r.newest = r.newest.max(f.frame);
         if f.simulation_start == 0 || f.present_end < f.simulation_start || f.gpu_end < f.simulation_start {
@@ -1034,6 +1067,7 @@ pub fn report_of(frames: &[FrameReport], after: u64) -> Report {
         r.frames += 1;
         present += f.present_end - f.simulation_start;
         card += f.gpu_end - f.simulation_start;
+        later += f.present_end.max(f.gpu_end) - f.simulation_start;
         active += u64::from(f.gpu_active_us);
         if f.generated_frame_us != 0 {
             generated += u64::from(f.generated_frame_us);
@@ -1043,6 +1077,7 @@ pub fn report_of(frames: &[FrameReport], after: u64) -> Report {
     if r.frames > 0 {
         let n = f64::from(r.frames) * 1e3;
         (r.to_present_ms, r.to_card_end_ms, r.card_active_ms) = (present as f64 / n, card as f64 / n, active as f64 / n);
+        r.to_the_later_ms = later as f64 / n;
     }
     if generated_n > 0 {
         r.generated_ms = generated as f64 / 1e3 / generated_n as f64;
@@ -1064,9 +1099,22 @@ fn driver_report() -> Option<Report> {
     Some(report)
 }
 
+const XELL: &str = "Xe Low Latency";
+
+fn spoken_for(driver: Option<&Api>) -> &'static str {
+    if driver.is_some_and(Api::is_xell) { XELL } else { "Reflex" }
+}
+
+fn worth_a_line(driver: Option<&Api>, (sleeps, avg_ms, longest_ms): (u64, f64, f64), amiss: u64) -> bool {
+    driver.is_some_and(Api::is_xell) || amiss > 0 || sleeps > 0 && (avg_ms >= 3.0 || longest_ms >= 10.0)
+}
+
 pub(crate) fn line() {
     let paths = Paths::given();
     if !paths.any() && !SwapChain::measuring_latency() {
+        for count in [&TICK_NUMBERED, &SELF_NUMBERED, &SKIPPED_BY_RENDER, &SKIPPED_BY_SUBMIT, &TIMED, &TIMED_TOTAL_US, &TIMED_MAX_US] {
+            count.store(0, Relaxed);
+        }
         return;
     }
     let driver = paths.driver.is_some();
@@ -1079,16 +1127,16 @@ pub(crate) fn line() {
     let not_begun = SKIPPED_BY_RENDER.swap(0, Relaxed);
     let not_run = SKIPPED_BY_SUBMIT.swap(0, Relaxed);
     let (by_card, card_calls) = REFUSED.take(API.get().and_then(|api| api.as_ref().ok()).map_or("", Api::name));
-    let (by_xell, xell_calls) = XELL_REFUSED.take("Xe Low Latency");
+    let (by_xell, xell_calls) = XELL_REFUSED.take(XELL);
     let (refused, refused_calls) = (by_card + by_xell, card_calls + &xell_calls);
     let unslept = UNSLEPT.swap(0, Relaxed);
     let limit_us = GIVEN_LIMIT.load(Relaxed);
-    let notable = paths.any() && ((sleeps > 0 && (avg_ms >= 3.0 || longest_ms >= 10.0)) || not_begun > 0 || not_run > 0 || refused > 0);
-    if notable {
+    let who = spoken_for(paths.driver);
+    if paths.any() && worth_a_line(paths.driver, (sleeps, avg_ms, longest_ms), not_begun + not_run + refused) {
         tracing::info!(
             through,
             limit_us,
-            "Reflex since the last line: {sleeps} sleeps before a game tick, {avg_ms:.1} ms on average, the longest {longest_ms:.1} ms; \
+            "{who} since the last line: {sleeps} sleeps before a game tick, {avg_ms:.1} ms on average, the longest {longest_ms:.1} ms; \
              presents with a tick's frame number {ticked} and with one of their own {own}; built frames the render thread did not \
              begin {not_begun} and posted ones the submit thread did not {not_run}; calls refused {refused}{refused_calls}; ticks without a sleep {unslept}"
         );
@@ -1096,7 +1144,7 @@ pub(crate) fn line() {
         tracing::debug!(
             through,
             limit_us,
-            "Reflex since the last line: {sleeps} sleeps before a game tick, {avg_ms:.1} ms on average, the longest {longest_ms:.1} ms; \
+            "{who} since the last line: {sleeps} sleeps before a game tick, {avg_ms:.1} ms on average, the longest {longest_ms:.1} ms; \
              presents with a tick's frame number {ticked} and with one of their own {own}; built frames the render thread did not \
              begin {not_begun} and posted ones the submit thread did not {not_run}; calls refused {refused}{refused_calls}; ticks without a sleep {unslept}"
         );
@@ -1105,24 +1153,75 @@ pub(crate) fn line() {
     let total_us = TIMED_TOTAL_US.swap(0, Relaxed);
     let max_us = TIMED_MAX_US.swap(0, Relaxed);
     let report = if driver { driver_report() } else { None };
-    tracing::debug!(
-        "Reflex latency since the last line: from a tick's start to its frame's present {:.1} ms on average, {:.1} ms \
-         the longest ({} presents); the driver's report: {}",
-        total_us as f64 / 1e3 / timed.max(1) as f64,
-        max_us as f64 / 1e3,
-        timed,
-        match report {
-            Some(r) if r.frames > 0 => format!(
-                "{} frames, simulation to present {:.1} ms, simulation to the card's end {:.1} ms, card active {:.1} ms, \
-                 frame generation {:.2} ms",
-                r.frames, r.to_present_ms, r.to_card_end_ms, r.card_active_ms, r.generated_ms
-            ),
-            Some(_) => "no frame".to_owned(),
-            None => "none on this way".to_owned(),
-        },
-    );
+    let said = || {
+        format!(
+            "from a tick's start to its frame's present {:.1} ms on average, {:.1} ms the longest ({timed} presents); the \
+             performance panel: {}; the driver's report: {}",
+            total_us as f64 / 1e3 / timed.max(1) as f64,
+            max_us as f64 / 1e3,
+            crate::overlay::perf::timing().latency.map_or_else(|| "no latency".to_owned(), |latency| {
+                format!("{:.1} ms{}", latency.ms, if latency.estimated { ", estimated" } else { "" })
+            }),
+            match report {
+                Some(r) if r.frames > 0 => format!(
+                    "{:.1} ms from the simulation to the later of the present, {:.1} ms, and of the card's end, {:.1} ms, over {} \
+                     frames; card active {:.1} ms, frame generation {:.2} ms",
+                    r.to_the_later_ms, r.to_present_ms, r.to_card_end_ms, r.frames, r.card_active_ms, r.generated_ms
+                ),
+                Some(_) => "no frame".to_owned(),
+                None => "none on this way".to_owned(),
+            },
+        )
+    };
+    if SwapChain::measuring_latency() {
+        tracing::info!("{who} latency since the last line: {}", said());
+    } else {
+        tracing::debug!("{who} latency since the last line: {}", said());
+    }
     apart::line();
     auto_line(unslept);
+}
+
+#[cfg(test)]
+mod report_tests {
+    use super::{Api, Calls, FrameReport, Report, report_of, spoken_for, worth_a_line};
+
+    #[test]
+    fn xe_low_latency_is_named_and_told_even_when_it_holds_nothing() {
+        let by = |calls| Api { device: 0, calls };
+        let (xell, streamline) = (by(Calls::Xell), by(Calls::Streamline));
+        assert_eq!([Some(&xell), Some(&streamline), None].map(spoken_for), ["Xe Low Latency", "Reflex", "Reflex"]);
+        let quiet = (240, 0.4, 2.0);
+        assert!(worth_a_line(Some(&xell), quiet, 0) && worth_a_line(Some(&xell), (0, 0.0, 0.0), 0));
+        assert!(!worth_a_line(Some(&streamline), quiet, 0) && !worth_a_line(None, (0, 0.0, 0.0), 0));
+        for (held, amiss) in [((240, 3.0, 4.0), 0), ((240, 0.4, 10.0), 0), (quiet, 1)] {
+            assert!(worth_a_line(Some(&streamline), held, amiss), "{held:?}, {amiss}");
+        }
+    }
+
+    #[test]
+    fn a_frame_lasts_until_the_later_of_its_present_and_the_card_s_end() {
+        let frame = |frame, present_end, gpu_end| FrameReport {
+            frame,
+            simulation_start: 1_000,
+            present_end,
+            gpu_end,
+            gpu_active_us: 9_000,
+            ..FrameReport::default()
+        };
+        let frames = [frame(4, 31_000, 41_000), frame(5, 31_000, 41_000), frame(6, 51_000, 21_000), frame(7, 0, 41_000)];
+        let report = report_of(&frames, 4);
+        let told = Report {
+            frames: 2,
+            to_present_ms: 40.0,
+            to_card_end_ms: 30.0,
+            to_the_later_ms: 45.0,
+            card_active_ms: 9.0,
+            newest: 7,
+            ..Report::default()
+        };
+        assert_eq!(report, told, "one seen before, two that count, one without a present");
+    }
 }
 
 #[cfg(test)]

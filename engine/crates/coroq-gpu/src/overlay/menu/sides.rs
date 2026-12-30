@@ -92,7 +92,14 @@ fn navs(m: &Sheet) -> Vec<Nav<'_>> {
         all.push(Nav { r: Rect::new(NAV_X, y, NAV_WIDE, NAV), hit, icon, word, waits, on });
     };
     for (i, tab) in m.tabs.iter().enumerate() {
-        add(NAV_TOP + i as f32 * (NAV + GAP), Hit::Tab(i), Icon::page(i), tab.label.as_str(), rows::timing(tab.waits), i == m.page);
+        add(
+            NAV_TOP + i as f32 * (NAV + GAP),
+            Hit::Tab(i),
+            Icon::for_tabs(i, m.tabs.len()),
+            tab.label.as_str(),
+            rows::timing(tab.waits),
+            i == m.page,
+        );
     }
     if m.foot.question.is_none() {
         add(QUIT_TOP, Hit::Quit, Some(Icon::Quit), &m.foot.quit, None, m.rail == Some(Spot::Quit));
@@ -311,7 +318,9 @@ pub(super) fn bar(p: &mut Paint, bar: &Bar, share: f32) {
     let x = if tone.is_some() { TEXT + 17. } else { TEXT };
     let titled = x + p.measure(Style::Head, &bar.title) + 12.;
     let wide = p.cap_width(Style::Detail, &bar.key, 22.);
-    if !bar.key.is_empty() && titled <= right - wide - 12. {
+    let beside = right - wide - 12.;
+    let whole = |line: &String| TEXT + p.measure(Style::Note, line) + 12. <= beside;
+    if !bar.key.is_empty() && titled <= beside && bar.lines.iter().any(whole) {
         p.cap(Style::Detail, &bar.key, right - wide - 4., r.y + 30., 22., c(pal.muted, 1.), c(pal.edge_strong, 1.));
         right -= wide + 12.;
     }
@@ -421,7 +430,11 @@ pub(super) fn strip(p: &mut Paint, m: &Sheet, size: [u32; 2], share: f32) -> Opt
 #[cfg(test)]
 mod tests {
     use super::super::font::{Set, build};
-    use super::{SIDE_WIDE, Style, value_room};
+    use super::super::icon::Icon;
+    use super::super::motion::Motion;
+    use super::super::sheet::{Hit, Sheet, Tab, Timing};
+    use super::super::{DrawList, Touch, lay_out};
+    use super::{Bar, Button, QUIT_TOP, SIDE_WIDE, Style, Weight, navs, value_room};
     use crate::presentation::window::Script;
 
     #[test]
@@ -431,5 +444,42 @@ mod tests {
         let value = wide(Style::Count, "Natywna (3440 \u{d7} 1440)");
         assert!(value > SIDE_WIDE * 0.6 && value <= value_room(wide(Style::Note, "Rozdzielczo\u{15b}\u{107}")), "{value}");
         assert_eq!(value_room(SIDE_WIDE), SIDE_WIDE * 0.6);
+    }
+
+    #[test]
+    fn ten_tabs_fit_above_the_quit_button_and_use_the_trophy_icon() {
+        let tabs: Vec<Tab> = (0..10).map(|i| Tab { label: format!("Tab {i}"), waits: Timing::None }).collect();
+        let sheet = Sheet { tabs, ..Sheet::default() };
+        let navs = navs(&sheet);
+        let tabs: Vec<_> = navs.iter().filter(|nav| matches!(nav.hit, Hit::Tab(_))).collect();
+        assert_eq!(tabs.len(), 10);
+        let last = tabs.last().unwrap();
+        assert!(last.r.bottom() <= QUIT_TOP, "last tab ends at {} before quit at {QUIT_TOP}", last.r.bottom());
+        assert_eq!(Icon::for_tabs(8, 10), Some(Icon::Trophy));
+        assert_eq!(Icon::for_tabs(9, 10), Some(Icon::System));
+        assert_eq!(Icon::for_tabs(8, 9), Some(Icon::System));
+        assert_eq!(Icon::page(8), Some(Icon::System));
+    }
+
+    #[test]
+    fn the_shortcut_of_the_bar_gives_way_before_its_line_is_cut() {
+        let font = build(1., Script::Latin, Set::Menu).unwrap();
+        let drawn = |line: &str, key: &str| {
+            let button = |word: &str| Button { word: word.into(), key: String::new(), weight: Weight::Quiet };
+            let bar = Bar {
+                title: "Zmiany: 10".into(),
+                lines: vec![line.into()],
+                key: key.into(),
+                buttons: ["Odrzu\u{107}", "Uruchom ponownie", "Zastosuj"].map(button).into(),
+                ..Bar::default()
+            };
+            let (mut out, sheet) = (DrawList::new(), Sheet { bar: Some(bar), ..Sheet::default() });
+            let mut touch = Touch { size: [1920, 1080], ..Touch::default() };
+            lay_out(&mut out, &font, &mut Motion::new(true), &mut touch, &sheet, true);
+            out.verts.len()
+        };
+        let (short, long) = ("Ray tracing, +9", "Dodatkowe renderowane klatki, +9");
+        assert!(drawn(short, "Ctrl+Enter") > drawn(short, ""), "it stands beside a short line");
+        assert_eq!(drawn(long, "Ctrl+Enter"), drawn(long, ""), "nothing but the whole line");
     }
 }

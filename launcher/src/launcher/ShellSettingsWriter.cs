@@ -1,12 +1,14 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 
 namespace Coroq {
 internal sealed partial class Shell {
     readonly object settingsOrder = new object();
     Task settingsTail = Task.FromResult(0);
+    static HashSet<Task> checkWrites;
     internal Action BeforeSettingsWrite;
     internal Task SettingsSaved { get { lock (settingsOrder) return settingsTail; } }
 

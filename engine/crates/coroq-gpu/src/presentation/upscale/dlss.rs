@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 mod ahead;
-pub(crate) use ahead::{busy, making, unclaimed, used as makes_ahead};
+pub(crate) use ahead::{making, passes, unclaimed, used as makes_ahead};
 mod history;
 mod spare;
 pub mod start;
@@ -11,7 +11,7 @@ pub(super) mod mask;
 mod road_moire;
 mod sanitize;
 pub(super) use sanitize::{
-    Fit, fsr_enabled as fsr_sanitize, fsr_fit, record_inputs as sanitize_inputs, xess_enabled as xess_sanitize,
+    Fit, float_view, fsr_enabled as fsr_sanitize, fsr_fit, record_inputs as sanitize_inputs, xess_enabled as xess_sanitize,
 };
 
 use std::ffi::c_void;
@@ -24,6 +24,7 @@ use windows::core::Interface;
 
 use crate::device::console::Console;
 use crate::device::object::This;
+use crate::host::middle::{Because, not_made};
 use crate::presentation::asked_again::{self, Rest};
 use crate::presentation::framegen::offer::{self, Tier};
 use crate::presentation::upscale::refusal;
@@ -113,6 +114,7 @@ const UPSCALER_SHIFT: u32 = 32;
 static MISSING: [OnceLock<String>; 3] = [const { OnceLock::new() }; 3];
 
 static RESET_REQUEST: AtomicUsize = AtomicUsize::new(0);
+static ANOTHER_ASKS: AtomicBool = AtomicBool::new(false);
 
 static RENDER_THREAD: AtomicBool = AtomicBool::new(false);
 
@@ -755,6 +757,10 @@ pub fn reset_hooked(request: usize) {
     RESET_REQUEST.store(request, Relaxed);
 }
 
+pub fn ask_reset() {
+    ANOTHER_ASKS.store(true, Relaxed);
+}
+
 pub fn render_thread_hooked() {
     RENDER_THREAD.store(true, Relaxed);
 }
@@ -1120,6 +1126,9 @@ pub fn render_frame_begins() {
     if !(own_waits || waits) {
         ROOM_AT.store(0, Relaxed);
         super::settle::idle();
+        if phases_ready && request != 0 && ANOTHER_ASKS.swap(false, Relaxed) {
+            unsafe { (request as *mut u8).write_volatile(1) };
+        }
         return;
     }
     let added = added_by_the_change(taken, asked);
@@ -1150,6 +1159,34 @@ pub fn render_frame_begins() {
         return;
     }
     unsafe { (request as *mut u8).write_volatile(1) };
+}
+
+#[cfg(test)]
+mod another_asks_tests {
+    use std::sync::atomic::AtomicU8;
+
+    use super::*;
+    use crate::submission::draw::title_for_test::{in_a_process_of_its_own, is_the_child};
+
+    #[test]
+    fn a_reset_asked_by_another_is_raised_once_unless_one_came_before() {
+        if !is_the_child() {
+            const NAME: &str = "a_reset_asked_by_another_is_raised_once_unless_one_came_before";
+            return in_a_process_of_its_own(module_path!(), NAME, true);
+        }
+        static REQUEST: AtomicU8 = AtomicU8::new(0);
+        let raised = || {
+            render_frame_begins();
+            REQUEST.swap(0, Relaxed)
+        };
+        ask_reset();
+        assert_eq!(raised(), 0, "the title's request is not known");
+        reset_hooked(REQUEST.as_ptr() as usize);
+        assert_eq!([raised(), raised()], [1, 0]);
+        ask_reset();
+        resetting();
+        assert_eq!([raised(), raised()], [0, 0]);
+    }
 }
 
 const ADDED_A_PIXEL: u64 = 256;
@@ -1217,6 +1254,7 @@ fn forget_sizes_at_reset() -> bool {
 }
 
 pub fn resetting() {
+    ANOTHER_ASKS.store(false, Relaxed);
     let sizes = (render_size_before_reset(), render_size_after_reset());
     if forget_sizes_at_reset() {
         title_sizes::reset_observation();
@@ -1446,6 +1484,17 @@ pub fn render_size_after_reset() -> [u32; 2] {
         return own_render_for([width as u32, height as u32]).map(|side| side.max(1));
     }
     let scale = held(f32::from_bits(packed as u32), width, height, upscaler_of(packed));
+    let (w, h) = sized(width, height, scale, grid());
+    [w.max(1) as u32, h.max(1) as u32]
+}
+
+pub(crate) fn render_size_chosen() -> [u32; 2] {
+    let output = output_size();
+    if own_asked() {
+        return own_render_for(output).map(|side| side.max(1));
+    }
+    let [width, height] = output.map(|side| side.clamp(1, i32::MAX as u32) as i32);
+    let scale = held(f32::from_bits(ASKED_SCALE.load(Relaxed)), width, height, ASKED_UPSCALER.load(Relaxed));
     let (w, h) = sized(width, height, scale, grid());
     [w.max(1) as u32, h.max(1) as u32]
 }
@@ -1872,6 +1921,11 @@ fn chosen() -> (u32, Why) {
     choose(std::env::var("COROQ_DLSS_PRESET").ok().as_deref(), LAUNCHER_PRESET.get().copied(), card)
 }
 
+pub(super) fn may_ask_for_the_model(letter: u8) -> bool {
+    let (preset, _) = chosen();
+    preset == 0 || preset_name(preset).as_bytes() == [letter]
+}
+
 pub fn expected_default_preset() -> Option<char> {
     let (preset, why) = chosen();
     expected(preset, why, chosen_mode())
@@ -1918,6 +1972,10 @@ pub(crate) const PROJECT_ID: &std::ffi::CStr = c"6e0c1f52-5b0a-4c1e-9d63-2f1a7c9
 pub fn prepare() -> Result<String, String> {
     let _zone = coroq_telemetry::zone!("upscaler: prepare");
     let host = crate::host::host().ok_or("no host D3D12 device")?;
+    start_ngx(host).inspect_err(|why| crate::presentation::upscale::rr::dlss_refused(why))
+}
+
+fn start_ngx(host: &crate::host::Host) -> Result<String, String> {
     let (module, core) = load_core()?;
     let init = export(module, c"NVSDK_NGX_D3D12_Init_ProjectID")?;
     let get_capability = export(module, c"NVSDK_NGX_D3D12_GetCapabilityParameters")?;
@@ -1947,6 +2005,7 @@ pub fn prepare() -> Result<String, String> {
     };
     let model = std::env::var("COROQ_DLSS_PATH").ok().filter(|p| !p.trim().is_empty());
     let searched = search_dirs(model.as_deref());
+    super::int8::before_ngx(model.as_deref());
     let paths: &'static [*const u16] = Box::leak(
         searched.iter().map(|p| Box::leak(wide(p).into_boxed_slice()).as_ptr()).collect(),
     );
@@ -2178,11 +2237,53 @@ struct Feature {
     render: [u32; 2],
     output: [u32; 2],
     quality: i32,
+    model: u32,
     auto_exposure: bool,
     ahead: bool,
     history: history::History,
     lighting: lighting::Filter,
     continuity: super::continuity::Continuity,
+    answers: AtomicU64,
+    asked_again: AtomicBool,
+}
+
+impl Feature {
+    fn called_again(
+        self: &Arc<Feature>,
+        ngx: &'static Ngx,
+        answer: u64,
+        motion_scale: [f32; 2],
+        frame_delta: f32,
+        matrices: Option<crate::presentation::upscale::rr::Matrices>,
+        seen: Option<super::middle_motion::Seen>,
+    ) -> crate::host::middle::Call {
+        let feature = self.clone();
+        Box::new(move |list, asked| {
+            let Some(_held) = super::ngx_lock::lock_if_free() else { return not_made(Because::Held) };
+            if feature.answers.load(Relaxed) != answer {
+                return not_made(Because::Answered);
+            }
+            let map = Map { params: feature.params as *mut Params, layout: ngx.layout };
+            let exact = seen.as_ref().and_then(|seen| seen.exact(list, asked.share, &asked.camera));
+            if let Some(vectors) = &exact {
+                map.set_resource(c"MotionVectors", vectors.as_raw());
+            }
+            let share = if exact.is_some() { 1.0 } else { asked.share };
+            map.set_f32(c"MV.Scale.X", motion_scale[0] * share);
+            map.set_f32(c"MV.Scale.Y", motion_scale[1] * share);
+            map.set_f32(c"FrameTimeDeltaInMsec", frame_delta * asked.by);
+            map.set_i32(c"Reset", 0);
+            let seen = matrices.as_ref().map(|of| (of.world_to_view_after(&asked.camera), of.view_to_clip_after(&asked.camera)));
+            if let Some((world_to_view, view_to_clip)) = &seen {
+                map.set_pointer(c"WorldToViewMatrix", world_to_view.as_ptr().cast());
+                map.set_pointer(c"ViewToClipMatrix", view_to_clip.as_ptr().cast());
+            }
+            let result = unsafe { (ngx.evaluate)(list.as_raw(), feature.handle as *const c_void, map.params, std::ptr::null()) };
+            feature.answers.fetch_add(1, Relaxed);
+            feature.asked_again.store(succeeded(result), Relaxed);
+            succeeded(result)
+        })
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -2197,6 +2298,13 @@ impl Kind {
             Kind::Super => "Super Resolution",
             Kind::Reconstruction => "Ray Reconstruction",
         }
+    }
+
+    fn asked_again(self) -> bool {
+        crate::host::middle::upscaled_too(match self {
+            Kind::Super => "dlss",
+            Kind::Reconstruction => "dlss-rr",
+        })
     }
 }
 
@@ -2438,6 +2546,12 @@ fn read<T: Copy>(desc: *const u8, offset: usize) -> T {
     unsafe { desc.add(offset).cast::<T>().read_unaligned() }
 }
 
+#[cfg(test)]
+pub(crate) fn made_within(ctx: *mut c_void, patience: std::time::Duration) -> bool {
+    let ctx = unsafe { &*ctx.cast::<Context>() };
+    ctx.ahead.ends_within(patience) && ctx.xess.as_ref().is_none_or(|xess| xess.made_within(patience)) && !making()
+}
+
 pub extern "system" fn create_context(context: *mut *mut c_void, desc: *const u8, _alloc: *const c_void) -> u32 {
     let _zone = coroq_telemetry::zone!("upscaler: create context");
     if context.is_null() || desc.is_null() {
@@ -2543,6 +2657,7 @@ pub extern "system" fn destroy_context(context: *mut *mut c_void, _alloc: *const
     }
     drop(unsafe { Box::from_raw(ctx.cast::<Context>()) });
     sanitize::clear();
+    super::middle_motion::clear();
     mask::clear();
     crate::presentation::upscale::rr::forget();
     if DLSS_CONTEXTS.fetch_sub(1, Relaxed) <= 1 {
@@ -2705,8 +2820,22 @@ fn quality_of(render: [u32; 2], output: [u32; 2], exact: bool) -> i32 {
     }
 }
 
+type Shape = (Kind, [u32; 2], [u32; 2]);
+
+fn size_serves((kind, render, output): Shape, (asked, asked_render, asked_output): Shape) -> bool {
+    kind == asked && output == asked_output && asked_render[0] <= render[0] && asked_render[1] <= render[1]
+}
+
+fn goes_on(kept: Shape, answers: u64, asked: Shape) -> bool {
+    answers != 0 && size_serves(kept, asked)
+}
+
 fn quality_serves(made: i32, made_render: [u32; 2], render: [u32; 2], exact: bool) -> bool {
     !exact || made != PERF_QUALITY_DLAA || made_render == render
+}
+
+fn reconstruction_model(quality: i32) -> u32 {
+    crate::presentation::upscale::rr::preset_for(matches!(mode_word(quality), "performance" | "ultra_performance"))
 }
 
 fn word(upscaler: u32) -> &'static str {
@@ -2871,11 +3000,14 @@ fn make_feature(ngx: &Ngx, list: *mut c_void, order: Order) -> Option<Feature> {
         render,
         output,
         quality,
+        model: if kind == Kind::Super { ngx.preset } else { reconstruction_model(quality) },
         auto_exposure,
         ahead,
         history,
         lighting: lighting::Filter::new(kind, given, ngx.negate_jitter),
         continuity: super::continuity::Continuity::new(),
+        answers: AtomicU64::new(0),
+        asked_again: AtomicBool::new(false),
     })
 }
 
@@ -2905,11 +3037,9 @@ fn take_feature(
     let exact = exact_dlaa();
     let quality = feature_quality(if wanted_render == upscale { render } else { wanted_render }, upscale);
     let fits = |f: &Feature, kind: Kind| {
-        f.kind == kind
-            && f.output == upscale
-            && render[0] <= f.render[0]
-            && render[1] <= f.render[1]
+        size_serves((f.kind, f.render, f.output), (kind, render, upscale))
             && quality_serves(f.quality, f.render, render, exact)
+            && (kind == Kind::Super || f.model == reconstruction_model(f.quality))
             && ((kind == Kind::Reconstruction && !crate::presentation::upscale::rr::auto_exposure_on())
                 || f.auto_exposure
                 || !auto_exposure)
@@ -3120,14 +3250,13 @@ pub extern "system" fn dispatch(context: *mut *mut c_void, desc: *const u8) -> u
         return FFX_PARAMETER;
     }
     let ctx = unsafe { &*ctx.cast::<Context>() };
+    crate::host::middle::upscaler_called_in_turn();
     steps::of_the_next_image();
     if super::rr::reads_what_lists_keep() {
         crate::submission::list::all_done();
     }
     crate::submission::list::direct_part(read::<usize>(desc, 0x10) as This, crate::submission::list::Direct::Upscaler);
-    if ahead::goes_on_without(ctx, desc) {
-        return FFX_OK;
-    }
+    let Some(_through) = ahead::goes(ctx, desc) else { return FFX_OK };
     ctx.recovery.dispatch(
         super::recovery::enabled(),
         ctx.answered_by(),
@@ -3252,9 +3381,18 @@ fn dispatch_upscale(ctx: &Context, desc: *const u8, restart: bool) -> u32 {
         vectors_jittered: ctx.flags & FFX_MV_JITTERED != 0,
         vectors_at_output: ctx.flags & FFX_DISPLAY_RESOLUTION_MV != 0,
     };
+    let running = ctx.feature.lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_some_and(|f| f.kind == Kind::Reconstruction);
+    let kept = !running && {
+        let spare = ctx.spare.lock().unwrap_or_else(|e| e.into_inner());
+        let asked = (Kind::Reconstruction, render, upscale);
+        spare.as_ref().is_some_and(|f| goes_on((f.kind, f.render, f.output), f.answers.load(Relaxed), asked))
+    };
+    let last = if running { Kind::Reconstruction } else { Kind::Super };
+    let between = last.asked_again().then(|| crate::submission::list::room_between(title_list)).flatten();
     crate::submission::list::with_state(title_list, |list, state| {
         ran = true;
         let _external = list.list.external_section();
+        let _apart = between.as_ref().map(|between| between.apart().list.external_section());
         let found = (
             input_resource(list, color),
             input_resource(list, depth),
@@ -3286,7 +3424,6 @@ fn dispatch_upscale(ctx: &Context, desc: *const u8, restart: bool) -> u32 {
         let given = reactive;
         let transparency_given = resource(0x108);
         let transparency = !transparency_given.is_null();
-        let running = ctx.feature.lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_some_and(|f| f.kind == Kind::Reconstruction);
         let guides = crate::presentation::upscale::rr::ready(
             list,
             state,
@@ -3300,6 +3437,7 @@ fn dispatch_upscale(ctx: &Context, desc: *const u8, restart: bool) -> u32 {
                 depth_inverted: frame.depth_inverted,
                 hdr: ctx.flags & FFX_HDR != 0,
                 running,
+                kept,
             },
         );
         let vector_area = if ctx.flags & FFX_DISPLAY_RESOLUTION_MV != 0 { upscale } else { render };
@@ -3312,9 +3450,22 @@ fn dispatch_upscale(ctx: &Context, desc: *const u8, restart: bool) -> u32 {
         };
         let vectors = clean_vectors.as_ref().unwrap_or(vectors);
         let rr_wanted = crate::presentation::upscale::rr::denoise::wanted(&guides);
+        let by_beer = {
+            use crate::presentation::upscale::rr::{beer, without_beer};
+            let by_beer = guides.is_ok() && beer::on(beer::Part::Guides);
+            if !by_beer && beer::rests(list, without_beer(&guides)) {
+                state.after_foreign(list);
+            }
+            by_beer
+        };
         let hit = guides.as_ref().ok().and_then(|g| {
-            use crate::presentation::upscale::rr::{hit, water};
+            use crate::presentation::upscale::rr::{beer, hit, water};
             let f = hit::Frame { render, depth, planes: frame.planes, depth_inverted: frame.depth_inverted };
+            if by_beer {
+                let made = beer::evaluated(list, g, &f, [read(desc, 0x168), read(desc, 0x16C)]);
+                state.after_foreign(list);
+                return made;
+            }
             let water = water::give(list, state, g, &f);
             let made = hit::decode(list, g.normals, &f, water.as_ref());
             if made.is_some() {
@@ -3338,6 +3489,11 @@ fn dispatch_upscale(ctx: &Context, desc: *const u8, restart: bool) -> u32 {
                 alloc: wanted_render,
                 sr: bias,
                 rr: guides.is_ok(),
+                roughness: guides
+                    .as_ref()
+                    .ok()
+                    .filter(|_| crate::presentation::upscale::rr::beer::raw_now())
+                    .and_then(|g| unsafe { ID3D12Resource::from_raw_borrowed(&g.normals) }),
             },
         );
         if mask.bound() {
@@ -3365,6 +3521,7 @@ fn dispatch_upscale(ctx: &Context, desc: *const u8, restart: bool) -> u32 {
         }
         drop(std::mem::take(&mut taken.gone));
         let Some(feature) = taken.feature else {
+            list.note_goes_only_once();
             outcome = Outcome::CreateFailed(availability);
             crate::presentation::framegen::dlssfg::missed_upscale(title_list);
             if taken.made_here {
@@ -3373,6 +3530,11 @@ fn dispatch_upscale(ctx: &Context, desc: *const u8, restart: bool) -> u32 {
             return;
         };
         let motion_scale = inputs::motion_scale(scale);
+        let (filtered, answers) = (std::cell::Cell::new(false), std::cell::Cell::new(0));
+        let called_on = between.as_ref().map_or(raw, |between| {
+            crate::diag::card_time::own(between.apart(), "layer: DLSS upscaling");
+            between.apart().list.as_raw()
+        });
         let run = |feature: &Feature, forced: bool, textures: [&ID3D12Resource; 3]| -> (u32, bool) {
             let map = Map { params: feature.params as *mut Params, layout: ngx.layout };
             let mut reset_history = false;
@@ -3410,7 +3572,8 @@ fn dispatch_upscale(ctx: &Context, desc: *const u8, restart: bool) -> u32 {
                 inputs::pre_exposure(pre_exposure, inputs::exposure_guard_on()),
             );
             map.set_f32(c"DLSS.Exposure.Scale", 1.0);
-            map.set_f32(c"FrameTimeDeltaInMsec", frame_delta);
+            let since = crate::host::middle::time_since(feature.asked_again.swap(false, Relaxed));
+            map.set_f32(c"FrameTimeDeltaInMsec", frame_delta * since);
             let masked = mask.read_by(feature.kind);
             let optional = [exposure_given, masked];
             let view = std::cell::OnceCell::new();
@@ -3458,16 +3621,18 @@ fn dispatch_upscale(ctx: &Context, desc: *const u8, restart: bool) -> u32 {
                         discard,
                         sample,
                         |source, reprojected| {
+                            filtered.set(filtered.get() || source != textures[0].as_raw());
                             map.set_resource(c"Color", source);
                             map.set_i32(c"Reset", i32::from(discard));
                             let result = unsafe {
                                 (ngx.evaluate)(
-                                    raw,
+                                    called_on,
                                     feature.handle as *const c_void,
                                     map.params,
                                     std::ptr::null(),
                                 )
                             };
+                            answers.set(feature.answers.fetch_add(1, Relaxed) + 1);
                             inputs.trace(
                                 feature.kind,
                                 discard,
@@ -3486,6 +3651,17 @@ fn dispatch_upscale(ctx: &Context, desc: *const u8, restart: bool) -> u32 {
         let lost = feature.continuity.lost(dispatch, now);
         let (mut result, mut reset_history) = run(&*feature, restart || lost, textures);
         feature.continuity.evaluated(dispatch, now, succeeded(result));
+        let once = taken.made_here || filtered.get() || !succeeded(result) || !feature.kind.asked_again();
+        match between.as_ref().filter(|_| !once) {
+            Some(between) => {
+                let guided = guides.as_ref().ok().filter(|_| feature.kind == Kind::Reconstruction);
+                let matrices = guided.map(|guides| *guides.matrices);
+                let seen = super::middle_motion::Seen::of([depth, vectors], render, motion_scale, frame.depth_inverted);
+                let seen = seen.filter(|_| !frame.vectors_at_output);
+                between.apart().note_called_again(feature.called_again(ngx, answers.get(), motion_scale, frame_delta, matrices, seen));
+            }
+            None => list.note_goes_only_once(),
+        }
         let mut feature = feature;
         if feature.kind == Kind::Reconstruction {
             crate::presentation::upscale::rr::evaluated(succeeded(result), result);
@@ -3508,9 +3684,10 @@ fn dispatch_upscale(ctx: &Context, desc: *const u8, restart: bool) -> u32 {
                 }
             }
         }
-        drop(mask);
         state.after_foreign(list);
         crate::diag::gpu_markers::exit_in(list, marker);
+        let list = between.as_ref().map_or(list, |between| between.goes_on(list, state));
+        mask.given_back_on(list);
         let reconstructed = feature.kind == Kind::Reconstruction;
         let stale = guides.as_ref().is_ok_and(|g| g.step == crate::presentation::upscale::rr::Step::Stale);
         crate::presentation::upscale::rr::denoise::evaluated(rr_wanted, succeeded(result).then_some(reconstructed), stale);
@@ -3544,6 +3721,9 @@ fn dispatch_upscale(ctx: &Context, desc: *const u8, restart: bool) -> u32 {
             crate::presentation::framegen::dlssfg::missed_upscale(title_list);
         }
     });
+    if let Some(between) = between {
+        crate::submission::list::goes_between(title_list, between);
+    }
     if !ran {
         SKIPPED.fetch_add(1, Relaxed);
         static SAID: AtomicBool = AtomicBool::new(false);
@@ -3603,6 +3783,17 @@ pub(crate) fn report(frames: f64) {
 #[cfg(test)]
 mod size_and_preset_tests {
     use super::*;
+
+    #[test]
+    fn a_kept_reconstruction_spares_the_question_of_room_at_its_own_size_only() {
+        let kept = (Kind::Reconstruction, [1280, 720], [1920, 1080]);
+        assert!(goes_on(kept, 600, kept));
+        assert!(goes_on(kept, 1, (Kind::Reconstruction, [960, 544], [1920, 1080])), "a smaller render fits in it");
+        assert!(!goes_on(kept, 600, (Kind::Reconstruction, [2560, 1440], [3840, 2160])), "another output: made again");
+        assert!(!goes_on(kept, 600, (Kind::Reconstruction, [1920, 1080], [1920, 1080])), "a larger render: made again");
+        assert!(!goes_on((Kind::Super, kept.1, kept.2), 600, kept), "Super Resolution holds none of its memory");
+        assert!(!goes_on(kept, 0, kept), "made ahead and never used: its first start leaves the reserve free");
+    }
 
     #[test]
     fn the_grid_is_on_unless_turned_off() {

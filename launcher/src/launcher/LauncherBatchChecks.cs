@@ -2,17 +2,21 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 
 namespace Coroq {
 internal static class LauncherBatchChecks {
     internal static void Privacy() {
         Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("privacyMore: " + what); };
-        var privacy = new DiagnosticPrivacy(@"C:\Users\SampleAccount","SampleAccount","SAMPLE-PC");
+        var privacy = new DiagnosticPrivacy("C:\\Users\\SampleAccount","SampleAccount","SAMPLE-PC");
         string escaped = privacy.Line(@"{""path"":""C:\\Users\\OtherAccount\\Documents\\save.dat""}");
         need(!escaped.Contains("OtherAccount") && escaped.Contains("save.dat"),"an escaped path of another profile (" + escaped + ")");
-        string profile = privacy.Line(@"opened C:\Users\OtherAccount and D:\Games\Title\title.exe");
+        string profile = privacy.Line("opened C:\\Users\\OtherAccount and C:\\Games\\Title\\title.exe");
         need(!profile.Contains("OtherAccount") && profile.Contains("[user]") && profile.Contains("title.exe") && !profile.Contains("Games"),"a profile folder on its own (" + profile + ")");
         string url = privacy.Line("fetch https://someone:secret@example.org/path?token=abc");
         need(!url.Contains("someone") && !url.Contains("secret") && !url.Contains("abc") && url.Contains("example.org"),"the user part of an address (" + url + ")");
@@ -38,6 +42,12 @@ internal static class LauncherBatchChecks {
         need(fault != null && fault.Module == "nvwgf2umx.dll" && fault.Version == "32.0.15.9174" && fault.Code == 0xC0000005 && fault.Offset == 0x13a2b40 && fault.Pid == 0x1a2c,
             "the values of Application Error 1000");
         need(fault.Line == "nvwgf2umx.dll+0x13A2B40 (0xC0000005)","the module line (" + fault.Line + ")");
+        foreach (var pid in new object[]{ 93336, 93336u, "0x16c98", "16c98" }) {
+            var written = WindowsEvents.FaultFrom(WindowsEvents.FaultText(new object[]{ "coroq-engine.exe","1.5.2.0","6b2e5713","nvwgf2umx.dll","32.0.16.2114","6b2e5713",
+                "c0000409","0000000000a4f319",pid,134426731915264867UL,@"C:\Coroq\native\coroq-engine.exe",@"C:\Windows\System32\nvwgf2umx.dll","" }));
+            need(written.Pid == 93336 && written.Module == "nvwgf2umx.dll" && written.Code == 0xC0000409 && written.Offset == 0xa4f319,
+                "the process number of an event, a " + pid.GetType().Name + ": " + written.Pid + ", " + written.Line);
+        }
         var rule = CrashRules.Match(fault);
         need(rule != null && rule.Id == "frame-generation","the driver's frame generation module");
         Func<string,uint,string> id = (module,code) => { var r = CrashRules.Match(new WindowsEvents.Fault { Module = module, Code = code }); return r == null ? null : r.Id; };
@@ -51,7 +61,7 @@ internal static class LauncherBatchChecks {
         }
         need(id("amdkmdag.sys",0) == "driver" && id("amdxx64.dll",CrashRules.Access) == "driver","AMD's own driver stays the driver");
         var at = new DateTime(2026,12,18,10,0,0,DateTimeKind.Utc);
-        var privacy = new DiagnosticPrivacy(@"C:\Users\SampleAccount","SampleAccount","SAMPLE-PC");
+        var privacy = new DiagnosticPrivacy("C:\\Users\\SampleAccount","SampleAccount","SAMPLE-PC");
         Func<string,WindowsEvents.Event> ev = text => new WindowsEvents.Event { Provider = "Application Error", Id = 1000, Time = at, Level = "error", Text = text };
         var ours = WindowsEvents.Describe(new[]{ ev("app: coroq-engine.exe\nmodule: amdxc64.dll 1.0\nexception: c0000005\noffset: 0x10\npid: 0x10\nmodule path: C:\\Users\\SampleAccount\\x\\amdxc64.dll"),
             ev("app: notepad.exe\nmodule: ntdll.dll\nexception: c0000005\noffset: 0x10\npid: 0x11") },at,"test",privacy);
@@ -64,7 +74,8 @@ internal static class LauncherBatchChecks {
         PrimaryExceptions(need);
         TitleAssertions(need);
         RtssStacks(need);
-        NvidiaBackground(need);
+        RtssWithAnyGenerator(need);
+        NvidiaDriver(need);
     }
     static Shell.Crash ReadCrash(uint exit,string exception,string backtrace) {
         var c = new Shell.Crash { EngineCode = unchecked((int)exit), Started = new DateTime(2026,12,19,10,0,0,DateTimeKind.Utc) };
@@ -78,10 +89,10 @@ internal static class LauncherBatchChecks {
             var r = CrashRules.Match(new WindowsEvents.Fault { Module = module, Code = code, Offset = offset });
             return r == null ? null : r.Id;
         };
-        foreach (ulong offset in new ulong[]{ 0x1330a44, 0x1330a4a, 0x1ce6e13, 0x29defb1 })
+        foreach (ulong offset in new ulong[]{ 0x1330a44, 0x1330a4a, 0x1ce6e13, 0x29defb1, 0x2237178, 0x2237320 })
             need(id(image,CrashRules.Breakpoint,offset) == "damaged-archive" && id(image.ToUpperInvariant(),CrashRules.Breakpoint,offset) == "damaged-archive",
                 "the title's assertion at +0x" + offset.ToString("x") + " is a damaged archive");
-        need(id(image,CrashRules.Breakpoint,0x1330a45) == null && id(image,CrashRules.Breakpoint,0x2215c35) == null,"another offset of the title has no rule");
+        need(id(image,CrashRules.Breakpoint,0x1330a45) == null && id(image,CrashRules.Breakpoint,0x2215c35) == null && id(image,CrashRules.Access,0x3e42541) == null,"another offset of the title has no rule");
         need(id(image,CrashRules.Access,0x1330a44) == null && id("ntdll.dll",CrashRules.Breakpoint,0x1330a44) == null && id("coroq-image-.dll",CrashRules.Breakpoint,0x1330a44) == null
             && id("coroq-image-b99f.dll.bak",CrashRules.Breakpoint,0x1330a44) == null,"a breakpoint in the title's image only");
         foreach (uint exit in new uint[]{ CrashRules.Breakpoint, 0xC0000409 }) {
@@ -92,19 +103,23 @@ internal static class LauncherBatchChecks {
         var windows = new Shell.Crash { Fault = new WindowsEvents.Fault { Module = image, Code = CrashRules.Breakpoint, Offset = 0x1330a4a } };
         windows.LookForFault();
         need(windows.Rule != null && windows.Rule.Id == "damaged-archive","the Application Error of the same assertion");
+        var missing = ReadCrash(CrashRules.Breakpoint,"exception: 0x80000003 (a breakpoint) at " + image + "+0x3e42541\n","backtrace:\n  #0  " + image + "+0x3e42541\n");
+        need(missing.Rule != null && missing.Rule.Id == "missing-file" && missing.Rule.Subject == GameFolder.Ttpf && missing.Rule.Steps.SequenceEqual(new[]{"crashStepRecopy"}),"the assertion without the main data file names it");
         foreach (string code in Locale.Codes) {
             var l = new Locale(code,code);
             need(l.T("crashRuleArchive").Contains(".rpf") && l.T("crashStepRecopy").Length > 0 && (code == "en" || l.T("crashStepRecopy") != new Locale("en","en").T("crashStepRecopy")),
                 "the archive card's words in " + code);
+            need(l.T(missing.Rule.Cause,missing.Rule.Subject).Contains(GameFolder.Ttpf),"the missing file named in " + code);
         }
-        Console.WriteLine("crashRules: the title's assertions on a damaged .rpf archive name the archive card, in its image only, nine languages");
+        Console.WriteLine("crashRules: the title's assertions on a damaged .rpf archive name the archive card, the one without its main data file names the file, in its image only, nine languages");
     }
+    static string Backtrace(IEnumerable<string> frames) { return "backtrace:\n" + String.Concat(frames.Select((f,i) => "  #" + i.ToString().PadRight(2) + " " + f + "\n")); }
     static void RtssStacks(Action<bool,string> need) {
         const uint FastFail = 0xC0000409;
         const string exception = "exception: 0xC0000005 (an access violation) at 0x7ffb522b0000\n  execute at 0x7ffb522b0000: nothing mapped there\n  parameters: 0x8 0x7ffb522b0000\n";
         string[] frames = { "0x7ffb522b0000", "NvPresent64.dll+0x3844e", "NvPresent64.dll+0x388d1", "RTSSHooks64.dll+0x71ffb", "sl.dlss_g.dll+0x6756c",
             "sl.dlss_g.dll+0x4fd25", "sl.dlss_g.dll+0x550ab", "sl.interposer.dll+0x29158", "coroq-engine.exe+0xd38bef", "KERNEL32.DLL+0x2dda7" };
-        Func<string[],string> stack = list => "backtrace:\n" + String.Concat(list.Select((f,i) => "  #" + i.ToString().PadRight(2) + " " + f + "\n"));
+        Func<string[],string> stack = Backtrace;
         foreach (uint exit in new uint[]{ CrashRules.Access, FastFail }) {
             var c = ReadCrash(exit,exception,stack(frames));
             need(c.Frames.SequenceEqual(frames),"the frames in order (" + String.Join(" ",c.Frames) + ")");
@@ -122,8 +137,8 @@ internal static class LauncherBatchChecks {
             var c = ReadCrash(FastFail,exception,stack(changed));
             need(c.Rule == null || c.Rule.Id != "rtss-frame-generation","not the sequence: " + replacement);
         }
-        var late = new[]{ "0x1", "a.dll+0x1", "b.dll+0x1", "c.dll+0x1", "d.dll+0x1", "e.dll+0x1", "NvPresent64.dll+0x1", "RTSSHooks64.dll+0x1", "sl.dlss_g.dll+0x1" };
-        need(ReadCrash(FastFail,exception,stack(late)).Rule == null,"the sequence past the first eight frames");
+        var late = new[]{ "0x1", "a.dll+0x1", "b.dll+0x1", "c.dll+0x1", "d.dll+0x1", "e.dll+0x1", "f.dll+0x1", "NvPresent64.dll+0x1", "RTSSHooks64.dll+0x1", "sl.dlss_g.dll+0x1" };
+        need(ReadCrash(FastFail,exception,stack(late)).Rule == null,"the overlay past the first eight frames");
         string broken = stack(frames).Replace("  #2  NvPresent64.dll+0x388d1\n","  #2  NvPresent64.dll+0x388d1\n  other thread:\n");
         var cut = ReadCrash(FastFail,exception,broken);
         need(cut.Frames.Count == 3 && cut.Rule == null,"a line that is not a frame ends the stack (" + cut.Frames.Count + ")");
@@ -139,15 +154,47 @@ internal static class LauncherBatchChecks {
         windows.Frames.AddRange(frames);
         windows.LookForFault();
         need(windows.Rule != null && windows.Rule.Id == "driver","the Application Error alone has no stack");
-        need(CrashRules.RtssInFrameGeneration(new[]{"NvPresent64.dll+0x1","RTSSHooks64.dll+0x2","sl.dlss_g.dll+0x3"}) && !CrashRules.RtssInFrameGeneration(null)
-            && !CrashRules.RtssInFrameGeneration(new[]{"RTSSHooks64.dll+0x2","NvPresent64.dll+0x1","sl.dlss_g.dll+0x3"}),"the order of the three");
+        need(CrashRules.RtssPresenter(new[]{"NvPresent64.dll+0x1","RTSSHooks64.dll+0x2","sl.dlss_g.dll+0x3"}) == "sl.dlss_g.dll" && CrashRules.RtssPresenter(null) == null
+            && CrashRules.RtssPresenter(new[]{"RTSSHooks64.dll+0x2","NvPresent64.dll+0x1","sl.dlss_g.dll+0x3"}) == "nvpresent64.dll","the order of the three");
         var english = new Locale("en","en");
         foreach (string code in Locale.Codes) {
             var l = new Locale(code,code);
-            need(l.T("crashRuleRtssFg").Contains("RTSS") && l.T("crashRuleRtssFg").Contains("DLSS") && l.T("crashStepRtss").Contains("RTSS") && l.T("crashStepRtss").Contains("MSI Afterburner")
+            need(l.T("crashRuleRtssFg").Contains("RTSS") && !l.T("crashRuleRtssFg").Contains("DLSS") && l.T("crashStepRtss").Contains("RTSS") && l.T("crashStepRtss").Contains("MSI Afterburner")
                 && (code == "en" || (l.T("crashRuleRtssFg") != english.T("crashRuleRtssFg") && l.T("crashStepRtss") != english.T("crashStepRtss"))),"the RTSS card's words in " + code);
         }
-        Console.WriteLine("crashRules: NvPresent64, RTSSHooks64 and sl.dlss_g in a row in the first eight frames of the report's stack name the RTSS and DLSS frame generation card, nine languages");
+        Console.WriteLine("crashRules: NvPresent64, RTSSHooks64 and sl.dlss_g in a row, the overlay in the first eight frames of the report's stack, name the RTSS and frame generation card, nine languages");
+    }
+    static void RtssWithAnyGenerator(Action<bool,string> need) {
+        string[] hook = { "RTSSHooks64.dll+0x4bee2", "RTSSHooks64.dll+0x7d481", "RTSSHooks64.dll+0x728b2", "RTSSHooks64.dll+0x726d3" },
+            engine = { "coroq-engine.exe+0x1c1fb8", "coroq-engine.exe+0x1b46cb", "KERNEL32.DLL+0x2dda7" }, none = new string[0];
+        string[][] own = { new[]{ "d3d11.dll+0x50870" }, new[]{ "0x2a110a48840", "d3d11.dll+0x71a63", "d3d11.dll+0x5086b" }, new[]{ "0x7ffb522b0000", "NvPresent64.dll+0x3844e", "NvPresent64.dll+0x388d1" },
+            new[]{ "ntdll.dll+0x1b2c0" }, none };
+        Func<string[],string[],string,string> card = (above,below,said) => {
+            var rule = ReadCrash(CrashRules.Access,"exception: 0xC0000005 (an access violation) at " + above.Concat(hook).First() + "\n",
+                Backtrace(above.Concat(hook).Concat(below).Concat(engine)) + (said == null ? "" : "\nframe generation: " + said + "\n")).Rule;
+            return rule == null ? "none" : rule.Id + (rule.Subject == null ? "" : ", " + rule.Subject) + ": " + String.Join(" ",rule.Steps);
+        };
+        const string both = "rtss-frame-generation: crashStepRtss crashStepFgOff", alone = "overlay, RivaTuner Statistics Server: crashStepRtss",
+            driver = "frame-generation: crashStepFgOff crashStepDriver", steam = "overlay, Steam: crashStepOverlay";
+        Action<string,string,string> same = (got,wanted,what) => need(got == wanted,what + " (" + got + ")");
+        foreach (string presenter in new[]{ "sl.dlss_g.dll", "amd_fidelityfx_framegeneration_dx12.dll", "libxess_fg.dll", null }) {
+            var below = presenter == null ? none : new[]{ presenter + "+0x21f965", presenter + "+0x220a57" };
+            string by = presenter ?? "the engine";
+            foreach (string said in presenter == null ? new[]{ "DLSS, 2x", "FSR, 2x", "XeSS, 4x", "asked, not generating", "off", null } : new[]{ "XeSS, 2x", "asked, not generating", null }) {
+                string wanted = presenter == null && (said == null || said == "off") ? alone : both;
+                foreach (var above in own) same(card(above,below,said),wanted,by + " presents, frame generation " + (said ?? "not said") + ", " + (above.Length == 0 ? "in RTSS" : above[0]));
+                same(card(new[]{ "nvwgf2umx.dll+0x460be7", "D3D12Core.dll+0x1", "RTSSHooks64.dll+0x5", "d3d11on12.dll+0x1", "d3d11.dll+0x50870" },below,said),wanted,by + ", RTSS met twice");
+            }
+            foreach (string passed in new[]{ "dxgi.dll", "D3D12Core.dll" })
+                same(card(new[]{ "nvwgf2umx.dll+0x460be7", passed + "+0x1" },below,"DLSS, 2x"),driver,by + ", a call that RTSS only passes on to " + passed);
+            same(card(new[]{ "GameOverlayRenderer64.dll+0x9c1f0" },below,"DLSS, 2x"),steam,by + ", another overlay under RTSS");
+            same(card(Enumerable.Repeat("d3d11.dll+0x1",CrashRules.StackFrames).ToArray(),below,"DLSS, 2x"),"none",by + ", RTSS past the first eight frames");
+        }
+        var module = CrashRules.Match(new WindowsEvents.Fault { Module = "RTSSHooks64.dll", Code = CrashRules.Access });
+        need(module != null && module.Id == "overlay" && module.Steps.Single() == "crashStepRtss","RTSS named by Windows alone: the same advice");
+        var fsr = CrashRules.Match(new WindowsEvents.Fault { Module = "amd_fidelityfx_framegeneration_dx12.dll", Code = CrashRules.Access });
+        need(fsr != null && fsr.Id == "frame-generation","FSR's generator is not the driver");
+        Console.WriteLine("crashRules: RTSS named for what it does itself, whether DLSS, FSR, XeSS or the engine presents, with frame generation in the words when it is on; not for a call it only passes on, nor for another overlay");
     }
     const string BackgroundRefused = "\ndriver background work: allowed at the stop, held 0 times since the start; unavailable: the device refuses it, "
         + "0x887a002d DXGI_ERROR_SDK_COMPONENT_MISSING: Windows takes the hold only in developer mode\n";
@@ -160,15 +207,14 @@ internal static class LauncherBatchChecks {
         crash.Game = game; crash.Code = 1; crash.Detail = ""; crash.Duration = TimeSpan.FromMinutes(12);
         return crash;
     }
-    static void NvidiaBackground(Action<bool,string> need) {
+    static void NvidiaDriver(Action<bool,string> need) {
         const string off = "\nframe generation: off\n", taken = "\ndriver background work: held at the stop, held 2 times since the start; the device takes it\n";
         Func<string,string> id = states => { var r = NvidiaCrash(states).Rule; return r == null ? null : r.Id; };
-        var advised = NvidiaCrash(off + BackgroundRefused).Rule;
-        need(advised != null && advised.Id == "nvidia-background" && advised.Cause == "crashRuleNvidiaBackground"
-            && advised.Steps.SequenceEqual(new[]{"crashStepDriver","crashStepDeveloperMode"}) && advised.Page == "ms-settings:developers","frame generation off and the hold refused for want of developer mode");
-        need(id(off + taken) == "driver" && id(off) == "driver" && id(off + BackgroundRefused.Replace("0x887a002d","0x80004001")) == "driver",
-            "developer mode is not advised when it is on, or when it is not what is missing");
-        need(NvidiaCrash(off).Rule.Page == null,"the driver's card opens no page");
+        foreach (string background in new[]{ "", BackgroundRefused, taken }) {
+            var advised = NvidiaCrash(off + background).Rule;
+            need(advised != null && advised.Id == "driver" && advised.Cause == "crashRuleDriver" && advised.Steps.SequenceEqual(new[]{"crashStepDriver"}),
+                "with frame generation off, the driver is named and its update advised, whatever the report says of its background work:" + background);
+        }
         foreach (string generation in new[]{ "", "\nframe generation: DLSS, 2x\n", "\nframe generation: asked, not generating\n" })
             need(id(generation + BackgroundRefused) == "frame-generation","frame generation on, or an earlier engine that does not say:" + generation);
         need(id("\nlast log lines (at most 200, oldest first):\n  frame generation: off\n" + BackgroundRefused) == "frame-generation","a log line is not the state");
@@ -176,10 +222,17 @@ internal static class LauncherBatchChecks {
         windows.EngineCode = 1;
         windows.Fault = new WindowsEvents.Fault { Module = "nvwgf2umx.dll", Code = CrashRules.Access, Offset = 0x460be7 };
         windows.LookForFault();
-        need(!windows.PrimaryApplies && windows.Rule != null && windows.Rule.Id == "nvidia-background","the fault Windows recorded, with the state this run's report gives");
+        need(!windows.PrimaryApplies && windows.Rule != null && windows.Rule.Id == "driver","the fault Windows recorded, with the state this run's report gives");
         windows.Started = windows.ReportTime.Value.AddMinutes(5);
         windows.LookForFault();
         need(windows.Rule != null && windows.Rule.Id == "frame-generation","the report of an earlier run says nothing of this one");
+        windows.GenerationOff = true;
+        windows.FindRule();
+        need(windows.Rule != null && windows.Rule.Id == "driver","without a report of this run, the game's settings say that frame generation was off");
+        var asked = NvidiaCrash("\nframe generation: DLSS, 2x\n");
+        asked.GenerationOff = true;
+        asked.FindRule();
+        need(asked.Rule != null && asked.Rule.Id == "frame-generation","what the report says comes before the settings");
         var english = new Locale("en","en");
         foreach (string code in Locale.Codes) {
             var l = new Locale(code,code);
@@ -187,7 +240,7 @@ internal static class LauncherBatchChecks {
                 && l.T("crashOpenWindowsSettings").Contains("Windows") && (code == "en" || new[]{"crashRuleNvidiaBackground","crashStepDeveloperMode","crashOpenWindowsSettings"}.All(k => l.T(k) != english.T(k))),
                 "the NVIDIA driver card's words in " + code);
         }
-        Console.WriteLine("crashRules: nvwgf2umx.dll with frame generation off names the driver, and Windows' developer mode when the hold on its background work was refused for want of it, nine languages");
+        Console.WriteLine("crashRules: nvwgf2umx.dll with frame generation off names the driver and advises its update, and Windows' developer mode when the hold on its background work was refused for want of it, nine languages");
     }
     static void PrimaryExceptions(Action<bool,string> need) {
         const uint FastFail = 0xC0000409, FatalExit = 0x40000015;
@@ -241,12 +294,12 @@ internal static class LauncherBatchChecks {
     internal static void Shortcuts(string root) {
         Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("shortcuts: " + what); };
         need(GameShortcut.FileName("Title: Part 2?") == "Title Part 2.lnk" && GameShortcut.FileName("  ") == "Indica.lnk" && GameShortcut.FileName("a.") == "a.lnk","the file name");
-        need(GameShortcut.Key(@"D:\Games\A\a.exe") == GameShortcut.Key(@"d:\games\a\A.EXE") && GameShortcut.Key("x") != GameShortcut.Key("y"),"the icon key");
+        need(GameShortcut.Key(@"C:\Games\A\a.exe") == GameShortcut.Key(@"c:\games\a\A.EXE") && GameShortcut.Key("x") != GameShortcut.Key("y"),"the icon key");
         var ico = GameShortcut.IcoBytes(new List<byte[]>{ new byte[]{1,2,3}, new byte[]{4} },new[]{256,16});
         need(ico.Length == 6 + 32 + 4 && ico[2] == 1 && ico[4] == 2 && ico[6] == 0 && ico[22] == 16 && BitConverter.ToInt32(ico,18) == 38 && BitConverter.ToInt32(ico,34) == 41,"the icon directory");
-        string program = Path.Combine(root,"coroq-desktop.exe"), game = @"D:\Games\Title\title.exe";
+        string program = Path.Combine(root,"coroq-desktop.exe"), game = @"C:\Games\Title\title.exe";
         File.WriteAllText(program,"");
-        need(GameShortcut.Matches(program,Steam.Options(game),program,game) && !GameShortcut.Matches(program,Steam.Options(@"D:\Other\o.exe"),program,game),"ours by target and arguments");
+        need(GameShortcut.Matches(program,Steam.Options(game),program,game) && !GameShortcut.Matches(program,Steam.Options(@"C:\Other\o.exe"),program,game),"ours by target and arguments");
         string folder = Path.Combine(root,"links");
         Directory.CreateDirectory(folder);
         string fallback = GameShortcut.Icon(null,folder,"fallback");
@@ -266,7 +319,7 @@ internal static class LauncherBatchChecks {
         need(GameShortcut.WriteAt(link,"Title",program,game,null) && File.Exists(link) && GameShortcut.Ours(link,program,game),"a shortcut written and read back");
         need(GameShortcut.IconOf(link) == program,"without a published icon the shortcut uses the program's icon");
         need(GameShortcut.WriteAt(link,"Title",program,game,gameIcon) && GameShortcut.IconOf(link) == gameIcon,"a game shortcut points at the published VI icon");
-        need(!GameShortcut.Ours(link,program,@"D:\Other\o.exe"),"another game's shortcut is not ours");
+        need(!GameShortcut.Ours(link,program,@"C:\Other\o.exe"),"another game's shortcut is not ours");
         string other = Path.Combine(folder,GameShortcut.FileName("Other"));
         File.WriteAllText(other,"not a link");
         need(!GameShortcut.WriteAt(other,"Other",program,game,null) && File.ReadAllText(other) == "not a link","a foreign file is kept");
@@ -327,12 +380,12 @@ internal static class LauncherBatchChecks {
         refused = false;
         using (File.Open(png,FileMode.Open,FileAccess.ReadWrite,FileShare.None))
             try { PhonePhotos.Export(full,png); } catch (Exception e) { if (!(e is IOException || e is UnauthorizedAccessException)) throw; refused = true; }
-        need(refused && File.ReadAllText(png) == "former" && Directory.GetFiles(root,".coroq-*").Length == 0,"a file Windows holds stays as it was");
+        need(refused && File.ReadAllText(png) == "former" && Directory.GetFiles(root,".indica-*").Length == 0,"a file Windows holds stays as it was");
         refused = false;
         try { PhonePhotos.Export(null,png); } catch (ArgumentException) { refused = true; }
-        need(refused && File.Exists(png) && File.ReadAllText(png) == "former" && Directory.GetFiles(root,".coroq-*").Length == 0,"an export that fails leaves the file it would replace");
+        need(refused && File.Exists(png) && File.ReadAllText(png) == "former" && Directory.GetFiles(root,".indica-*").Length == 0,"an export that fails leaves the file it would replace");
         PhonePhotos.Export(full,png);
-        need(File.ReadAllBytes(png)[1] == (byte)'P' && Directory.GetFiles(root,".coroq-*").Length == 0,"an export takes the place of the file chosen");
+        need(File.ReadAllBytes(png)[1] == (byte)'P' && Directory.GetFiles(root,".indica-*").Length == 0,"an export takes the place of the file chosen");
         string all = Path.Combine(root,"all"); Directory.CreateDirectory(all);
         File.WriteAllBytes(Path.Combine(storage,"GA411_4"),File.ReadAllBytes(Path.Combine(storage,"GA411_3")));
         File.SetLastWriteTimeUtc(Path.Combine(storage,"GA411_4"),File.GetLastWriteTimeUtc(Path.Combine(storage,"GA411_3")));
@@ -343,7 +396,8 @@ internal static class LauncherBatchChecks {
         File.Delete(Path.Combine(storage,"GA412_1"));
         PhonePhotos.ExportAll(data,all);
         need(Directory.GetFiles(all).Length == 4,"a second export beside the first");
-        Console.WriteLine("photos: the phone's slots read behind their header, as thumbnails and PNG exports");
+        Shell.GalleryNavigationChecks(Path.Combine(root,"gallery-navigation"));
+        Console.WriteLine("photos: the phone's slots read behind their header, as thumbnails and PNG exports; Photos and Screenshots Show all pages every older tile in place");
     }
     internal static void Saves(string root) {
         Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("saveDetails: " + what); };
@@ -412,11 +466,75 @@ internal static class LauncherBatchChecks {
         need(SaveCopy.Put(snap,null) == null && SaveCopy.Put(snap,"relative") == null,"no folder, no copy");
         Console.WriteLine("saveDetails: header time and progress; unchanged snapshots skipped; pinned ones kept; copies after a session, the newest kept");
     }
+    static void VramRays(VramFit.Model m,Func<string,double,string,int,int,VramFit.Card> card,Func<VramFit.Card,VramFit.Card> calibrated) {
+        Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("vramFit, ray tracing: " + what); };
+        Func<VramFit.Result,string,long> cost = (r,part) => { int at = r.Parts.IndexOf(part); return at < 0 ? 0 : r.Costs[at]; };
+        var on = new VramFit.Choice { Upscaler = "dlss", DlssMode = "quality", DlssPreset = "k", FrameGeneration = "off" };
+        var off = on.Copy(); off.RayTracing = false;
+        foreach (var at in new[]{Tuple.Create("NVIDIA GeForce RTX 3070",8.0),Tuple.Create("NVIDIA GeForce RTX 4070",12.0),Tuple.Create("NVIDIA GeForce RTX 5080",16.0)})
+            foreach (string console in new[]{"series-s","series-x"}) {
+                var c = calibrated(card(at.Item1,at.Item2,console,1920,1080));
+                VramFit.Result with = VramFit.Measure(c,on), without = VramFit.Measure(c,off);
+                long rays = console == "series-s" ? m.RaysS : m.RaysX;
+                string what = at.Item1 + ", " + console;
+                need(with.Estimate == (console == "series-s" ? m.SeriesS : m.SeriesX)[at.Item2 < 12 ? 0 : 1],what + ": the total as calibrated, " + with.Estimate);
+                need(rays > 0 && cost(with,VramFit.Rays) == rays && !without.Parts.Contains(VramFit.Rays),what + ": a line of its own, " + cost(with,VramFit.Rays));
+                need(cost(with,"console") == cost(without,"console") && with.Estimate - without.Estimate == rays,what + ": only that line goes");
+            }
+        var six = card("NVIDIA GeForce RTX 2060",6,"series-s",1920,1080); calibrated(six);
+        var light = new VramFit.Choice { Upscaler = "dlss", DlssMode = "performance", DlssPreset = "default", FrameGeneration = "off", TextureDetail = 2 };
+        var least = light.Copy();
+        need(VramFit.Measure(six,light).Verdict == "over" && !VramFit.Measure(six,light).BelowMinimum && VramFit.Reduce(six,least).SequenceEqual(new[]{VramFit.Rays}) && !least.RayTracing
+            && VramFit.Measure(six,least).Verdict != "over","6 GB at the lightest settings: ray tracing is what is left, and it is enough (" + VramFit.Measure(six,light).Estimate + ", "
+            + VramFit.Measure(six,least).Estimate + " of " + VramFit.Measure(six,least).Budget + ")");
+        six.CardBudget = 4000;
+        need(VramFit.Reduce(six,light.Copy()).Contains(VramFit.Rays) && VramFit.Measure(six,light).BelowMinimum,"6 GB still over after every offer: told so");
+        need(light.RayTracing && light.DlssMode == "performance","measuring turns nothing off");
+
+        Func<double,string,int,int,VramFit.Choice,string> offers = (gib,console,w,h,g) => {
+            var reduced = g.Copy();
+            string said = String.Join(",",VramFit.Reduce(calibrated(card("NVIDIA GeForce RTX 3070",gib,console,w,h)),reduced));
+            return said + "|" + reduced.DlssMode + "|" + (reduced.RayTracing ? "on" : "off");
+        };
+        need(offers(8,"series-s",1920,1080,on) == "|quality|on","nothing offered where it fits");
+        need(offers(8,"series-x",2560,1440,on) == "upscaler_mode|balanced|on","8 GB, Series X, ray tracing kept where a smaller size drawn is enough: " + offers(8,"series-x",2560,1440,on));
+        var tighter = card("NVIDIA GeForce RTX 3070",8,"series-x",2560,1440); tighter.CardBudget = 6750;
+        var alone = on.Copy();
+        need(VramFit.Reduce(calibrated(tighter),alone).SequenceEqual(new[]{VramFit.Rays}) && alone.DlssMode == "quality" && !alone.RayTracing,"8 GB, Series X, held to 6750 MB: the size drawn left alone where ray tracing is enough");
+        var native = on.Copy(); native.Upscaler = "off";
+        need(!offers(8,"series-x",2560,1440,native).Contains(VramFit.Mode),"no upscaler, no size to offer: " + offers(8,"series-x",2560,1440,native));
+
+        Func<int,VramFit.Card> held = mb => { var ten = card("NVIDIA GeForce RTX 3080",10,"series-x",3840,2160); ten.ObservedBudget = mb; return calibrated(ten); };
+        string[] sizes = { "quality", "balanced", "performance" };
+        for (int mb = 6000; mb <= 10800; mb += 50) {
+            var c = held(mb); var lowered = on.Copy();
+            var done = VramFit.Reduce(c,lowered);
+            int at = Array.IndexOf(sizes,lowered.DlssMode);
+            Func<string,bool,bool> over = (mode,traced) => { var g = on.Copy(); g.DlssMode = mode; g.RayTracing = traced; return VramFit.Measure(c,g).Verdict == "over"; };
+            need(at >= 0 && done.Contains(VramFit.Mode) == at > 0 && done.Contains(VramFit.Rays) == !lowered.RayTracing,mb + " MB: " + String.Join(",",done) + ", " + lowered.DlssMode);
+            need(sizes.Take(at).All(mode => over(mode,lowered.RayTracing)),"4K Quality with " + mb + " MB: " + lowered.DlssMode + " offered, ray tracing " + lowered.RayTracing + ", where a larger size drawn is enough");
+            need(lowered.RayTracing || over("performance",true),mb + " MB: ray tracing offered where a smaller size drawn was enough");
+        }
+        var step = on.Copy();
+        need(VramFit.Reduce(held(8350),step).SequenceEqual(new[]{VramFit.Mode,VramFit.Rays}) && step.DlssMode == "balanced" && !step.RayTracing,"10 GB with 8350 MB, 4K Quality: Balanced is enough once ray tracing is off, not " + step.DlssMode);
+
+        var settings = GraphicsSettings.Defaults();
+        var identity = VramFit.Identity(calibrated(card("NVIDIA GeForce RTX 3070",8,"series-s",1920,1080)),settings,0);
+        need(identity.Count == 16 && identity["rayTracing"] == "on","the last run is kept with ray tracing on: " + identity.Count);
+        settings.RayTracingMode = "off";
+        var rayless = VramFit.Identity(calibrated(card("NVIDIA GeForce RTX 3070",8,"series-s",1920,1080)),settings,0);
+        need(rayless["rayTracing"] == "off" && !VramFit.Choice.Of(settings,null).RayTracing && !VramFit.Choice.Of(GraphicsSettings.Defaults(),new Gpu { name = "NVIDIA GeForce GTX 1080", vendor = 0x10de, dxr = 10 }).RayTracing,"off in the settings, or on a card that cannot");
+        Func<Dictionary<string,string>,VramFit.Seen> run = kept => VramFit.Seen.Parse("{\"schema\":1,\"gpu\":\"g\",\"driverVersion\":\"d\",\"settings\":" + Files.Json.Serialize(kept)
+            + ",\"windows\":3,\"peakUsedMb\":6900,\"medianUsedMb\":5100,\"medianBudgetMb\":7200,\"maxPressureLevel\":1,\"overTargetSamples\":0,\"totalSamples\":45}");
+        var older = new Dictionary<string,string>(identity); older.Remove("rayTracing");
+        need(run(identity).Same(identity) && !run(identity).Same(rayless) && run(older) != null && !run(older).Same(identity) && !run(older).Same(rayless),
+            "a run with ray tracing says nothing of the settings without it; an older record says nothing of either");
+    }
     internal static void Vram() {
         Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("vramFit: " + what); };
         GpuFamilyChecks.Architectures();
         var m = VramFit.Calibrated;
-        need(m.ReservePercent == 12 && m.Split == 10240 && m.SeriesS[0] == 6400 && m.SeriesX[0] == 7300 && m.SeriesX[1] == 7200 && m.Fg[2] == 390 && m.Scales["balanced"][0] == 58
+        need(m.ReservePercent == 12 && m.Split == 10240 && m.SeriesS[0] == 5980 && m.SeriesX[0] == 6780 && m.SeriesX[1] == 7200 && m.Fg[2] == 390 && m.Scales["balanced"][0] == 58
             && m.Scales.Count == 6,"the calibrated model is embedded");
         need(m.Budget(8192,0,0) == 7209 && m.Budget(16384,0,0) == 14784 && m.Budget(8192,6900,0) == 6900 && m.Budget(8192,0,5500) == 5500,"budgets: 12% kept, 960 to 1600 MB");
         Func<string,double,string,int,int,VramFit.Card> card = (name,gib,console,w,h) => new VramFit.Card { Vram = (long)(gib * (1L << 30)),
@@ -427,29 +545,32 @@ internal static class LauncherBatchChecks {
             return c;
         };
         var cases = new[] {
-            new object[]{"observed 7200 MB on 8 GB","NVIDIA GeForce RTX 3070",8.0,"series-s",1920,1080,"auto","quality",false,"off",null,false,false,"default",0,false,0,7200,6400L,7200L,"fits",""},
-            new object[]{"Radeon 8 GB at 7378 MB","AMD Radeon RX 6600",8.0,"series-s",1920,1080,"auto","quality",false,"off",null,false,false,"default",0,false,0,7378,6660L,7378L,"fits",""},
-            new object[]{"Series X 1440p Quality, RR and DLSS FG","NVIDIA GeForce RTX 3070",8.0,"series-x",2560,1440,"dlss","quality",true,"2x","dlss",false,false,"default",0,false,0,6900,8401L,6900L,"over","ray_reconstruction,frame_generation"},
-            new object[]{"8017 MB reported","NVIDIA GeForce RTX 3070",7.8291015625,"series-x",2560,1440,"dlss","quality",true,"2x","dlss",false,false,"default",0,false,0,0,8401L,7055L,"over","ray_reconstruction,frame_generation"},
-            new object[]{"Pro detail at 1440p","NVIDIA GeForce RTX 4070",12.0,"series-x",2560,1440,"dlss","quality",true,"2x","dlss",false,false,"default",0,true,0,0,9581L,10814L,"fits",""},
-            new object[]{"FSR Quality and FSR FG","AMD Radeon RX 6700 XT",12.0,"series-x",2560,1440,"fsr","quality",false,"2x","fsr",false,false,"default",0,false,0,0,8083L,10814L,"fits",""},
-            new object[]{"XeSS native on a capped card","AMD Radeon RX 6700 XT",12.0,"series-x",2560,1440,"xess","dlaa",false,"2x","xess",false,false,"default",0,false,6660,11000,8856L,6660L,"over","frame_generation"},
-            new object[]{"over threshold below 150 MB","NVIDIA GeForce RTX 3070",8.0,"series-s",1920,1080,"auto","quality",false,"off",null,false,false,"default",0,false,6251,0,6400L,6251L,"tight",""},
-            new object[]{"over threshold at 150 MB","NVIDIA GeForce RTX 3070",8.0,"series-s",1920,1080,"auto","quality",false,"off",null,false,false,"default",0,false,6250,0,6400L,6250L,"over",""},
-            new object[]{"exact margin","NVIDIA GeForce RTX 3070",8.0,"series-s",1920,1080,"auto","quality",false,"off",null,false,false,"default",0,false,6826,0,6400L,6826L,"tight",""},
-            new object[]{"one MB past the margin","NVIDIA GeForce RTX 3070",8.0,"series-s",1920,1080,"auto","quality",false,"off",null,false,false,"default",0,false,6827,0,6400L,6827L,"fits",""},
-            new object[]{"model M on Ampere with memory to spare","NVIDIA GeForce RTX 3070",8.0,"series-s",1920,1080,"auto","performance",false,"off",null,false,false,"m",0,false,0,0,6295L,7209L,"tight","dlss_preset"},
-            new object[]{"FSR ignores the DLSS model and RR","NVIDIA GeForce RTX 2070",8.0,"series-s",1920,1080,"fsr","quality",true,"off",null,false,false,"l",0,false,0,0,6400L,7209L,"fits",""},
-            new object[]{"Series S Quality, RR, FG 2x, Frame Warp, model M","NVIDIA GeForce RTX 3070",8.0,"series-s",1920,1080,"dlss","quality",true,"2x",null,true,false,"m",0,false,0,0,7090L,7209L,"tight",""},
-            new object[]{"Series X 1440p Performance","NVIDIA GeForce RTX 3070",8.0,"series-x",2560,1440,"dlss","performance",false,"off",null,false,false,"default",0,false,0,0,7469L,7209L,"over",""},
-            new object[]{"RTX 5080 Series X 1440p, RR and FG 2x","NVIDIA GeForce RTX 5080",16.0,"series-x",2560,1440,"dlss","quality",true,"2x",null,false,false,"default",0,false,0,0,8481L,14784L,"fits",""},
-            new object[]{"1440p ultra quality keeps FG 3x","NVIDIA GeForce RTX 4060",8.0,"series-s",2560,1440,"auto","ultra quality",false,"3x",null,false,false,"default",0,false,0,0,7311L,7209L,"tight",""},
-            new object[]{"RTX 5060 Series X 4K native, FG 4x","NVIDIA GeForce RTX 5060",8.0,"series-x",3840,2160,"auto","dlaa",false,"4x",null,false,false,"default",0,false,0,0,10540L,7209L,"over","frame_generation"},
-            new object[]{"RTX 4070 Series X 4K, RR, FG 2x, model M","NVIDIA GeForce RTX 4070",12.0,"series-x",3840,2160,"auto","quality",true,"2x",null,false,false,"m",0,false,0,0,9912L,10814L,"fits",""},
-            new object[]{"RTX 5080 Series X 4K with every frame feature","NVIDIA GeForce RTX 5080",16.0,"series-x",3840,2160,"auto","dlaa",true,"4x",null,true,false,"l",0,false,0,0,11456L,14784L,"fits",""},
-            new object[]{"Radeon ultrawide: Frame Warp counts, NVIDIA's features do not","AMD Radeon RX 9070 XT",16.0,"series-x",3440,1440,"auto","dlaa",true,"2x",null,true,true,"m",0,false,0,0,9252L,14784L,"fits",""},
+            new object[]{"observed 7200 MB on 8 GB","NVIDIA GeForce RTX 3070",8.0,"series-s",1920,1080,"auto","quality",false,"off",null,false,false,"default",0,false,0,7200,5980L,7200L,"fits",""},
+            new object[]{"Radeon 8 GB at 7378 MB","AMD Radeon RX 6600",8.0,"series-s",1920,1080,"auto","quality",false,"off",null,false,false,"default",0,false,0,7378,6240L,7378L,"fits",""},
+            new object[]{"Series X 1440p Quality, RR and DLSS FG","NVIDIA GeForce RTX 3070",8.0,"series-x",2560,1440,"dlss","quality",true,"2x","dlss",false,false,"default",0,false,0,6900,8376L,6900L,"over","ray_reconstruction,frame_generation,upscaler_mode"},
+            new object[]{"8017 MB reported","NVIDIA GeForce RTX 3070",7.8291015625,"series-x",2560,1440,"dlss","quality",true,"2x","dlss",false,false,"default",0,false,0,0,8376L,7055L,"over","ray_reconstruction,frame_generation,upscaler_mode"},
+            new object[]{"Pro detail at 1440p","NVIDIA GeForce RTX 4070",12.0,"series-x",2560,1440,"dlss","quality",true,"2x","dlss",false,false,"default",0,true,0,0,10076L,10814L,"fits",""},
+            new object[]{"FSR Quality and FSR FG","AMD Radeon RX 6700 XT",12.0,"series-x",2560,1440,"fsr","quality",false,"2x","fsr",false,false,"default",0,false,0,0,8578L,10814L,"fits",""},
+            new object[]{"XeSS native on a capped card","AMD Radeon RX 6700 XT",12.0,"series-x",2560,1440,"xess","dlaa",false,"2x","xess",false,false,"default",0,false,6660,11000,10244L,6660L,"over","frame_generation,upscaler_mode,ray_tracing"},
+            new object[]{"over threshold below 150 MB","NVIDIA GeForce RTX 3070",8.0,"series-s",1920,1080,"auto","quality",false,"off",null,false,false,"default",0,false,5831,0,5980L,5831L,"tight",""},
+            new object[]{"over threshold at 150 MB","NVIDIA GeForce RTX 3070",8.0,"series-s",1920,1080,"auto","quality",false,"off",null,false,false,"default",0,false,5830,0,5980L,5830L,"over","ray_tracing"},
+            new object[]{"exact margin","NVIDIA GeForce RTX 3070",8.0,"series-s",1920,1080,"auto","quality",false,"off",null,false,false,"default",0,false,6378,0,5980L,6378L,"tight",""},
+            new object[]{"one MB past the margin","NVIDIA GeForce RTX 3070",8.0,"series-s",1920,1080,"auto","quality",false,"off",null,false,false,"default",0,false,6379,0,5980L,6379L,"fits",""},
+            new object[]{"model M on Ampere with memory to spare","NVIDIA GeForce RTX 3070",8.0,"series-s",1920,1080,"auto","performance",false,"off",null,false,false,"m",0,false,0,0,5800L,7209L,"tight","dlss_preset"},
+            new object[]{"FSR ignores the DLSS model and RR","NVIDIA GeForce RTX 2070",8.0,"series-s",1920,1080,"fsr","quality",true,"off",null,false,false,"l",0,false,0,0,5980L,7209L,"fits",""},
+            new object[]{"Series S Quality, RR, FG 2x, Frame Warp, model M","NVIDIA GeForce RTX 3070",8.0,"series-s",1920,1080,"dlss","quality",true,"2x",null,true,false,"m",0,false,0,0,6670L,7209L,"fits",""},
+            new object[]{"Series X 1440p Performance","NVIDIA GeForce RTX 3070",8.0,"series-x",2560,1440,"dlss","performance",false,"off",null,false,false,"default",0,false,0,0,6949L,7209L,"tight",""},
+            new object[]{"RTX 5080 Series X 1440p, RR and FG 2x","NVIDIA GeForce RTX 5080",16.0,"series-x",2560,1440,"dlss","quality",true,"2x",null,false,false,"default",0,false,0,0,8976L,14784L,"fits",""},
+            new object[]{"1440p ultra quality gives up FG 3x","NVIDIA GeForce RTX 4060",8.0,"series-s",2560,1440,"auto","ultra quality",false,"3x",null,false,false,"default",0,false,0,0,7763L,7209L,"over","frame_generation"},
+            new object[]{"RTX 5060 Series X 4K native, FG 4x","NVIDIA GeForce RTX 5060",8.0,"series-x",3840,2160,"auto","dlaa",false,"4x",null,false,false,"default",0,false,0,0,13103L,7209L,"over","frame_generation,upscaler_mode,ray_tracing"},
+            new object[]{"RTX 4070 Series X 4K, RR, FG 2x, model M","NVIDIA GeForce RTX 4070",12.0,"series-x",3840,2160,"auto","quality",true,"2x",null,false,false,"m",0,false,0,0,11820L,10814L,"over","ray_reconstruction,frame_generation"},
+            new object[]{"RTX 5080 Series X 4K with every frame feature","NVIDIA GeForce RTX 5080",16.0,"series-x",3840,2160,"auto","dlaa",true,"4x",null,true,false,"l",0,false,0,0,14539L,14784L,"tight",""},
+            new object[]{"Radeon ultrawide: Frame Warp counts, NVIDIA's features do not","AMD Radeon RX 9070 XT",16.0,"series-x",3440,1440,"auto","dlaa",true,"2x",null,true,true,"m",0,false,0,0,12034L,14784L,"fits",""},
             new object[]{"workstation Ampere model L at 16 GB","NVIDIA RTX A4000",16.0,"series-s",1920,1080,"auto","quality",false,"off",null,false,false,"l",0,false,0,0,6150L,14784L,"tight","dlss_preset"},
-            new object[]{"trim stops at tight","NVIDIA GeForce RTX 3070",8.0,"series-s",2560,1440,"auto","quality",true,"2x",null,true,false,"default",0,false,0,0,7631L,7209L,"over","ray_reconstruction"},
+            new object[]{"trim stops at tight","NVIDIA GeForce RTX 3070",8.0,"series-s",2560,1440,"auto","performance",true,"2x",null,true,false,"default",0,false,6700,0,7025L,6700L,"over","ray_reconstruction"},
+            new object[]{"RTX 3080 Series X 4K Quality","NVIDIA GeForce RTX 3080",10.0,"series-x",3840,2160,"auto","quality",false,"off",null,false,false,"default",0,false,0,9283,10060L,9283L,"over","upscaler_mode"},
+            new object[]{"RTX 3080 Series X 4K Performance","NVIDIA GeForce RTX 3080",10.0,"series-x",3840,2160,"auto","performance",false,"off",null,false,false,"default",0,false,0,9283,8527L,9283L,"fits",""},
+            new object[]{"RTX 4070 Series X 4K Quality","NVIDIA GeForce RTX 4070",12.0,"series-x",3840,2160,"auto","quality",false,"off",null,false,false,"default",0,false,0,11176,10480L,11176L,"tight",""},
         };
         foreach (var k in cases) {
             string name = (string)k[0];
@@ -465,11 +586,11 @@ internal static class LauncherBatchChecks {
         }
         var own = card("NVIDIA GeForce RTX 3070",8,"series-s",1920,1080);
         var quality = new VramFit.Choice { Upscaler = "dlss", DlssMode = "quality", DlssPreset = "k", FrameGeneration = "off" };
-        need(VramFit.Measure(own,quality).Estimate == 6400 + 113,"the title's pool on an 8 GB card counts against the calibrated 3600 MB");
+        need(VramFit.Measure(own,quality).Estimate == 5980 + 113,"the title's pool on an 8 GB card counts against the calibrated 3600 MB");
         own.StreamMib = 2403;
-        need(VramFit.Measure(own,quality).Estimate == 6400 - 359,"a third of the card for streaming takes off");
+        need(VramFit.Measure(own,quality).Estimate == 5980 - 359,"a third of the card for streaming takes off");
         own.StreamMib = 3600; own.RenderWidth = 1280; own.RenderHeight = 720;
-        need(VramFit.Measure(own,quality).Estimate == 6400,"the render size stands for the mode");
+        need(VramFit.Measure(own,quality).Estimate == 5980,"the render size stands for the mode");
         var big = card("NVIDIA GeForce RTX 5080",16,"series-x",1920,1080);
         big.StreamMib = 8192;
         need(VramFit.Measure(big,quality).Estimate == VramFit.Measure(card("NVIDIA GeForce RTX 5080",16,"series-x",1920,1080),quality).Estimate + 587,"a raised pool costs");
@@ -486,7 +607,7 @@ internal static class LauncherBatchChecks {
         var c8 = calibrated(card("NVIDIA GeForce RTX 3070",8,"series-x",3840,2160));
         var probe = heavyLoad.Copy();
         var trimmed = VramFit.Reduce(c8,probe);
-        need(trimmed.SequenceEqual(new[]{"neural_rendering","ray_reconstruction","frame_warp","dlss_preset","frame_generation"}),"trimmed in order: " + String.Join(",",trimmed));
+        need(trimmed.SequenceEqual(VramFit.Trims),"trimmed in order, ray tracing last: " + String.Join(",",trimmed));
         need(probe.DlssPreset == "default" && heavyLoad.RayReconstruction,"the choice measured left as it was");
         Func<double,double,int,long> neural = (gb,scale,passes) => {
             var one = quality.Copy(); one.NeuralRendering = true; one.NeuralScale = scale; one.NeuralPasses = passes;
@@ -514,21 +635,37 @@ internal static class LauncherBatchChecks {
             need(!VramFit.Choice.Of(nrSettings,rtx40).NeuralRendering && !Dlss5.Unlocked(rtx40,null) && VramFit.Choice.Of(nrSettings,rtx50).NeuralRendering,"DLSS 5 on RTX 50 alone by the old rule");
         } finally { Environment.SetEnvironmentVariable(Dlss5.OnRtx40,rtx40Rule); }
         need(VramFit.Reduce(calibrated(card("NVIDIA GeForce RTX 4090",24,"series-x",3840,2160)),quality).Count == 0,"nothing trimmed when it fits");
+        var rays = GraphicsSettings.Defaults();
+        rays.Upscaler = "dlss"; rays.DlssMode = "quality"; rays.DlssPreset = "k"; rays.FrameGeneration = "off"; rays.RayReconstruction = true;
+        Func<string,GraphicsSettings,VramFit.Result> traced = (mode,g) => {
+            g.RayTracingMode = mode;
+            return VramFit.Measure(calibrated(card("NVIDIA GeForce RTX 2070",8,"series-x",2560,1440)),VramFit.Choice.Of(g,null));
+        };
+        need(new[]{null,"console","dxr"}.All(mode => traced(mode,rays).Parts.Contains("ray_reconstruction")),"Ray Reconstruction counts with ray tracing");
+        long with = traced("dxr",rays).Estimate, without = traced("off",rays).Estimate;
+        need(!traced("off",rays).Parts.Contains("ray_reconstruction") && !traced("off",rays).Flagged.Contains("ray_reconstruction") && without < with,
+            "Ray Reconstruction holds no memory without ray tracing: " + without + " MB, " + with + " MB with it");
+        rays.RayReconstruction = false;
+        need(traced("off",rays).Estimate == without && traced("dxr",rays).Estimate == without + m.RaysX,"without ray tracing, Ray Reconstruction changes nothing; with it alone, only ray tracing's own line is added");
+        VramRays(m,card,calibrated);
         var gs = GraphicsSettings.Defaults();
         gs.Upscaler = "dlss"; gs.FrameGeneration = "4x"; gs.FrameWarp = true; gs.DlssPreset = "m"; gs.SetSwitch("dlss_nr","on");
         var keys = new[]{"dlss_rr","frame_warp","dlss_preset","dlss_nr"};
         var held = keys.Select(k => gs.Field(k)).ToArray();
         need(held[0] == null,"ray reconstruction left unset");
-        var before = new VramFit.Before(gs,VramFit.Trims);
-        foreach (string trim in VramFit.Trims) VramFit.Apply(gs,trim);
+        string drawn = gs.DlssMode, tracing = gs.RayTracingMode;
+        var smaller = new VramFit.Choice { DlssMode = "performance" };
+        var before = new VramFit.Before(gs,VramFit.Trims,smaller);
+        foreach (string trim in VramFit.Trims) VramFit.Apply(gs,trim,smaller);
+        need(drawn != "performance" && tracing != "off" && gs.DlssMode == "performance" && gs.RayTracingMode == "off","the size drawn and ray tracing applied");
         need(!gs.RayReconstruction && !gs.FrameWarp && gs.DlssPreset == "default" && gs.FrameGeneration == "off" && gs.SwitchWord("dlss_nr") == "off","each trim applied");
         before.Restore(gs);
-        need(keys.Select(k => gs.Field(k)).SequenceEqual(held) && gs.FrameGeneration == "4x","undone exactly: " + String.Join(",",keys.Select(k => Convert.ToString(gs.Field(k)))));
+        need(keys.Select(k => gs.Field(k)).SequenceEqual(held) && gs.FrameGeneration == "4x" && gs.DlssMode == drawn && gs.RayTracingMode == tracing,"undone exactly: " + gs.DlssMode + "," + gs.RayTracingMode + "," + String.Join(",",keys.Select(k => Convert.ToString(gs.Field(k)))));
         var x1440 = calibrated(card("NVIDIA GeForce RTX 3070",8,"series-x",2560,1440));
         x1440.RenderWidth = 1707; x1440.RenderHeight = 960;
         var line = new VramFit.Choice { Upscaler = "dlss", DlssMode = "quality", DlssPreset = "k", FrameGeneration = "2x", RayReconstruction = true };
         string said = VramFit.Line(VramFit.Measure(x1440,line),x1440,line);
-        need(said != null && said.StartsWith("Config fit: over (est. ",StringComparison.Ordinal) && said.Contains("GB usable on 8 GB ampere; active: console=series-x, resolution=2560x1440, render=1707x960")
+        need(said != null && said.StartsWith("Config fit: over (est. ",StringComparison.Ordinal) && said.Contains("GB usable on 8 GB ampere; active: console=series-x, ray_tracing, resolution=2560x1440, render=1707x960")
             && said.Contains("ray_reconstruction, frame_generation=2x)"),said ?? "no line");
         need(VramFit.Line(VramFit.Measure(card("NVIDIA GeForce RTX 4090",24,"series-s",1920,1080),quality),card("NVIDIA GeForce RTX 4090",24,"series-s",1920,1080),quality) == null,"no line when it fits");
         var seen = VramFit.Seen.Parse("{\"schema\":1,\"gpu\":\"NVIDIA GeForce RTX 3070\",\"driverVersion\":\"32.0.15.6614\",\"settings\":{\"console\":\"series-s\",\"cardBudget\":\"0\"},"
@@ -550,7 +687,7 @@ internal static class LauncherBatchChecks {
             need(l.T("vramFitValue","7.1–7.7","10.6").Contains("10.6") && l.T("vramFitOver","7.1–7.7","10.6").Contains("10.6") && l.T("vramFitPreset","M").Contains("M")
                 && l.T("vramFitLast_calm","6.9","7.2").Contains("6.9") && l.T("vramFitLast_pressure","6.9","7.2").Contains("7.2")
                 && l.T("vramFitMinimum").Contains("Series S") && l.T("vramFitMinimum").Contains("1080p") && !l.T("vramFitMinimum").Contains("{0}")
-                && VramFit.Trims.All(t => l.T("vramFitTrim_" + t).Length > 0),"the words in " + code);
+                && VramFit.Trims.All(t => l.T("vramFitTrim_" + t,"M").Length > 0),"the words in " + code);
         }
         Console.WriteLine("vramFit: the engine's calibrated model on the reference cases (budget, verdict, trims), the streaming pool and render size, badges, the triage line, the last run's record and range");
     }
@@ -566,9 +703,9 @@ internal static class LauncherBatchChecks {
     }
     internal static void Search(string root) {
         Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("gameSearch: " + what); };
-        string vdf = "\"libraryfolders\"\n{\n\t\"0\"\n\t{\n\t\t\"path\"\t\t\"C:\\\\Program Files (x86)\\\\Steam\"\n\t}\n\t\"1\"\n\t{\n\t\t\"path\"\t\t\"D:\\\\SteamLibrary\"\n\t}\n}";
+        string vdf = "\"libraryfolders\"\n{\n\t\"0\"\n\t{\n\t\t\"path\"\t\t\"C:\\\\Program Files (x86)\\\\Steam\"\n\t}\n\t\"1\"\n\t{\n\t\t\"path\"\t\t\"C:\\\\SteamLibrary\"\n\t}\n}";
         var libraries = GameSearch.SteamLibraries(vdf);
-        need(libraries.Count == 2 && libraries[1] == @"D:\SteamLibrary" && libraries[0] == @"C:\Program Files (x86)\Steam","the Steam libraries (" + String.Join("|",libraries) + ")");
+        need(libraries.Count == 2 && libraries[1] == @"C:\SteamLibrary" && libraries[0] == @"C:\Program Files (x86)\Steam","the Steam libraries (" + String.Join("|",libraries) + ")");
         string games = Path.Combine(root,"XboxGames");
         Directory.CreateDirectory(Path.Combine(games,"Title","Content"));
         File.WriteAllText(Path.Combine(games,"Title","Content",GameFolder.Manifest),"<Game/>");
@@ -580,4 +717,71 @@ internal static class LauncherBatchChecks {
         Console.WriteLine("gameSearch: XboxGames, Games and Steam libraries, three levels, ten seconds");
     }
 }
+
+internal sealed partial class Shell {
+    static byte[] GalleryPicture(bool jpeg) {
+        var pixels = new System.Windows.Media.Imaging.WriteableBitmap(64,48,96,96,System.Windows.Media.PixelFormats.Bgr32,null);
+        System.Windows.Media.Imaging.BitmapEncoder encoder = jpeg
+            ? (System.Windows.Media.Imaging.BitmapEncoder)new System.Windows.Media.Imaging.JpegBitmapEncoder()
+            : new System.Windows.Media.Imaging.PngBitmapEncoder();
+        encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(pixels));
+        using (var stream = new MemoryStream()) { encoder.Save(stream); return stream.ToArray(); }
+    }
+    internal static void GalleryNavigationChecks(string root) {
+        UiContext();
+        bool still = Motion.Still; Motion.Still = true;
+        var probe = EngineRunningProbe; EngineRunningProbe = () => false;
+        string shots = Environment.GetEnvironmentVariable("COROQ_SCREENSHOTS");
+        try {
+            using (var fx = new ReliabilityFixture(root,"saves-gallery").Seed()) {
+                string gameDir = Directory.CreateDirectory(fx.Resolve("Games/Runner")).FullName;
+                File.WriteAllText(Path.Combine(gameDir,"title.exe"),"synthetic stand-in");
+                string shotsDir = Directory.CreateDirectory(fx.Resolve("Screenshots")).FullName;
+                Environment.SetEnvironmentVariable("COROQ_SCREENSHOTS",shotsDir);
+                var game = new GameEntry { path = Path.Combine(gameDir,"title.exe"), title = "Runner", shaders = "never" };
+                fx.Prefs.library.Add(game); fx.Prefs.onboarded = true; fx.Prefs.language = "en"; fx.Prefs.prepLevel = "essential";
+                fx.Prefs.lastVersion = Product.Version; fx.Prefs.whatsNewSeen = Product.Version; fx.Prefs.Write(fx.Home);
+                string storage = Directory.CreateDirectory(Path.Combine(fx.Data,"7952987A","storage")).FullName;
+                byte[] jpeg = GalleryPicture(true), png = GalleryPicture(false);
+                var now = new DateTime(2026,12,26,12,0,0,DateTimeKind.Utc);
+                for (int i = 0; i <= PicturesShown; i++) {
+                    string photo = Path.Combine(storage,"GA411_" + i.ToString(CultureInfo.InvariantCulture));
+                    File.WriteAllBytes(photo,jpeg); File.SetLastWriteTimeUtc(photo,now.AddMinutes(i));
+                    string shot = Path.Combine(shotsDir,"shot-" + i.ToString("00",CultureInfo.InvariantCulture) + ".png");
+                    File.WriteAllBytes(shot,png); File.SetLastWriteTimeUtc(shot,now.AddMinutes(i));
+                }
+                var shell = new Shell(fx.Home,fx.Prefs,false) { view = new Size(1280,800) };
+                try {
+                    shell.current = game; shell.page = "details"; shell.detailsTab = "saves"; shell.Draw();
+                    PumpUntil(() => shell.photoGrid != null && shell.shotGrid != null && shell.photoGrid.Children.Count == PicturesShown && shell.shotGrid.Children.Count == PicturesShown,8000,"gallery: first tiles");
+                    bool gallery = shell.photoAll != null && shell.shotAll != null && shell.photoAll.Visibility == Visibility.Visible && shell.shotAll.Visibility == Visibility.Visible;
+                    if (!gallery) throw new InvalidOperationException("galleryNavigation: Show all appears when more than " + PicturesShown + " items");
+                    if (shell.photoMore.Visibility != Visibility.Visible || shell.photoMore.Text != shell.T("photosMore",shell.Grouped(1)))
+                        throw new InvalidOperationException("galleryNavigation: photos count the one older tile: " + shell.photoMore.Text);
+                    if (shell.shotEmpty.Visibility != Visibility.Visible || shell.shotEmpty.Text != shell.T("shotsMore",shell.Grouped(1)))
+                        throw new InvalidOperationException("galleryNavigation: screenshots count the one older file: " + shell.shotEmpty.Text);
+                    string showAll = shell.T("listShowAll",shell.Grouped(PicturesShown + 1));
+                    if (Convert.ToString(shell.photoAll.Content) != showAll || Convert.ToString(shell.shotAll.Content) != showAll)
+                        throw new InvalidOperationException("galleryNavigation: Show all names the full count: " + shell.photoAll.Content + " / " + shell.shotAll.Content);
+                    shell.photoAll.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                    shell.shotAll.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                    PumpUntil(() => shell.photoGrid.Children.Count == PicturesShown + 1 && shell.shotGrid.Children.Count == PicturesShown + 1,8000,"gallery: all tiles shown");
+                    if (shell.photoMore.Visibility != Visibility.Collapsed || shell.photoAll.Visibility != Visibility.Collapsed || shell.shotEmpty.Visibility != Visibility.Collapsed || shell.shotAll.Visibility != Visibility.Collapsed)
+                        throw new InvalidOperationException("galleryNavigation: Show all shows the remaining tiles and hides the older-count controls");
+                    int photos = shell.photoGrid.Children.Cast<Button>().Select(b => ((PhonePhotos.Photo)b.Tag).Name).Distinct().Count();
+                    int shotsShown = shell.shotGrid.Children.Cast<Button>().Select(b => ((Screenshot)b.Tag).Path).Distinct().Count();
+                    if (photos != PicturesShown + 1 || shotsShown != PicturesShown + 1)
+                        throw new InvalidOperationException("galleryNavigation: every older photo and screenshot is reachable (" + photos + ", " + shotsShown + ")");
+                    if (!File.Exists(Path.Combine(storage,"GA411_" + PicturesShown)) || !File.Exists(Path.Combine(shotsDir,"shot-" + PicturesShown.ToString("00",CultureInfo.InvariantCulture) + ".png")))
+                        throw new InvalidOperationException("galleryNavigation: Show all leaves rendered sources in place");
+                } finally { shell.Close(); }
+            }
+        } finally {
+            Environment.SetEnvironmentVariable("COROQ_SCREENSHOTS",shots);
+            EngineRunningProbe = probe; Motion.Still = still;
+        }
+        Console.WriteLine("galleryNavigation: Photos and Screenshots show the newest " + PicturesShown + " with their older counts, Show all reveals every older tile in place, and no file is changed");
+    }
+}
+
 }

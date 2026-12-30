@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use super::*;
+use crate::presentation::upscale::own_texture::laid_out_to_read;
 use crate::submission::barriers::{
     ACCESS_SHADER_RESOURCE, ACCESS_UNORDERED_ACCESS, LAYOUT_UNORDERED_ACCESS, SYNC_ALL,
     TextureBarrier, WHOLE, record_textures,
@@ -237,7 +238,8 @@ pub(super) fn constants(
         words[4..6].copy_from_slice(&delta.map(f32::to_bits));
         if let Some(p) = projection {
             words[3] = 1;
-            words[6..8].copy_from_slice(&p.jitter.map(f32::to_bits));
+            let jitter = if follows_the_jitter() { p.jitter } else { p.jitter.map(|by| -by) };
+            words[6..8].copy_from_slice(&jitter.map(f32::to_bits));
             for (dst, row) in words[8..20].chunks_exact_mut(4).zip(p.rows) {
                 dst.copy_from_slice(&row.map(f32::to_bits));
             }
@@ -257,10 +259,10 @@ impl Pass {
             size,
             root,
             pipeline,
-            color: texture(device, size, COLOR)?,
+            color: laid_out_to_read(device, size, COLOR)?,
             history: [
-                texture(device, size, HISTORY)?,
-                texture(device, size, HISTORY)?,
+                laid_out_to_read(device, size, HISTORY)?,
+                laid_out_to_read(device, size, HISTORY)?,
             ],
             next: 0,
             tables: [None, None],
@@ -319,5 +321,111 @@ impl Pass {
         self.next = 1 - slot;
         crate::diag::card_time::own(list, "layer: DLSS upscaling");
         Ok(self.color.as_raw())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::presentation::upscale::rr::bench::Bench;
+    use crate::submission::draw::title_for_test::{in_a_process_with, is_the_child};
+
+    const SIDE: u32 = 16;
+    const SPOT: [u32; 2] = [8, 7];
+    const ONE: u16 = 0x3c00;
+    const BRIGHTER: u16 = 0x3c66;
+
+    fn filtered(
+        [now, last]: [[f32; 2]; 2],
+        deep: impl Fn([f32; 2]) -> f32,
+        moves: impl Fn([f32; 2]) -> [f32; 2],
+        projection: Option<history::Reprojection>,
+    ) -> [f32; 2] {
+        let mut bench = Bench::new();
+        let (device, size) = (bench.device.clone(), [SIDE; 2]);
+        let still = |x: u32, y: u32, jitter: [f32; 2]| [x as f32 + 0.5 - jitter[0], y as f32 + 0.5 - jitter[1]];
+        let color = bench.picture(COLOR, size, |x, y| [if [x, y] == SPOT { BRIGHTER } else { ONE }; 4]);
+        let depth = bench.picture(DXGI_FORMAT_R32_FLOAT, size, |x, y| deep(still(x, y, now)));
+        let motion = bench.picture(HISTORY, size, |x, y| moves(still(x, y, now)));
+        let history = bench.picture(HISTORY, size, |x, y| [1.0, deep(still(x, y, last))]);
+        let written = [COLOR, HISTORY].map(|format| texture(&device, size, format).expect("a texture"));
+        let (root, state) = pipeline(&device).expect("the filter");
+        let formats = [COLOR, DXGI_FORMAT_R32_FLOAT, HISTORY, HISTORY];
+        let heap = views(&device, [&color, &depth, &motion, &history], formats, written.each_ref()).expect("its views");
+        let words = constants(size, Some(to_the_last_image(now, last)), projection);
+        let turn = |from, to| written.each_ref().map(|t| crate::host::transition(t, from, to));
+        let (read, write) = (D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+        unsafe {
+            bench.list.ResourceBarrier(&turn(read, write));
+            bench.list.SetDescriptorHeaps(&[Some(heap.clone())]);
+            bench.list.SetComputeRootSignature(&root);
+            bench.list.SetPipelineState(&state);
+            bench.list.SetComputeRoot32BitConstants(0, WORDS, words.as_ptr().cast(), 0);
+            bench.list.SetComputeRootDescriptorTable(1, heap.GetGPUDescriptorHandleForHeapStart());
+            bench.list.Dispatch(SIDE.div_ceil(8), SIDE.div_ceil(8), 1);
+            bench.list.ResourceBarrier(&turn(write, read));
+        }
+        let texels = bench.read::<[u16; 4]>(&[&written[0]]).remove(0);
+        let at = |[x, y]: [u32; 2]| crate::presentation::upscale::rr::bench::half(texels[(y * SIDE + x) as usize][0]);
+        [at(SPOT), at([SPOT[0] + 3, SPOT[1]])]
+    }
+
+    fn a_still_image() -> [f32; 2] {
+        let deep = |[x, y]: [f32; 2]| 0.01 * 1.015f32.powf(x + y);
+        filtered([[0.5, 0.0], [-0.5, 0.0]], deep, |_| [0.0; 2], None)
+    }
+
+    fn a_camera_that_goes_closer() -> [f32; 2] {
+        let middle = SIDE as f32 / 2.0;
+        let projection = history::Reprojection {
+            jitter: [0.5, -0.5],
+            depth: [0.0, 0.1],
+            rows: [[2.0, 0.0, 0.0, 0.0], [0.0, 2.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0]],
+        };
+        let moves = |at: [f32; 2]| at.map(|n| n - middle);
+        filtered([[0.5, -0.5], [0.5, -0.5]], |_| 0.01, moves, Some(projection))
+    }
+
+    fn in_its_own(name: &str, follows: &str) -> bool {
+        if !is_the_child() {
+            in_a_process_with(module_path!(), name, true, &[("COROQ_LAST_IMAGE_JITTER", follows)]);
+        }
+        is_the_child()
+    }
+
+    #[test]
+    fn a_spot_of_a_still_image_is_calmed_by_the_last_image_after_another_jitter() {
+        let name = "a_spot_of_a_still_image_is_calmed_by_the_last_image_after_another_jitter";
+        if in_its_own(name, "1") {
+            let [spot, beside] = a_still_image();
+            assert!((spot - 1.0375).abs() < 0.004 && beside == 1.0, "{spot} {beside}");
+        }
+    }
+
+    #[test]
+    fn on_the_other_side_of_the_jitter_the_last_image_calms_nothing() {
+        let name = "on_the_other_side_of_the_jitter_the_last_image_calms_nothing";
+        if in_its_own(name, "0") {
+            let [spot, beside] = a_still_image();
+            assert!((spot - 1.1).abs() < 0.004 && beside == 1.0, "{spot} {beside}");
+        }
+    }
+
+    #[test]
+    fn what_the_camera_moved_is_worked_out_from_where_a_point_is_without_the_jitter() {
+        let name = "what_the_camera_moved_is_worked_out_from_where_a_point_is_without_the_jitter";
+        if in_its_own(name, "1") {
+            let [spot, beside] = a_camera_that_goes_closer();
+            assert!((spot - 1.0375).abs() < 0.004 && beside == 1.0, "{spot} {beside}");
+        }
+    }
+
+    #[test]
+    fn with_the_jitter_added_twice_the_camera_s_move_does_not_agree_with_the_title_s() {
+        let name = "with_the_jitter_added_twice_the_camera_s_move_does_not_agree_with_the_title_s";
+        if in_its_own(name, "0") {
+            let [spot, beside] = a_camera_that_goes_closer();
+            assert!((spot - 1.1).abs() < 0.004 && beside == 1.0, "{spot} {beside}");
+        }
     }
 }

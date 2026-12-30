@@ -1,0 +1,167 @@
+card 7957 7189 NVIDIA GeForce RTX 4060
+series-s 1920x1080 quality 1280x720 rays dlss - 3594 5980 6226 6677 enough
+series-s 1920x1080 quality 1280x720 no-rays dlss - 3594 5370 5616 6677 enough
+series-s 2560x1440 quality 1712x960 rays dlss - 3594 6835 7117 6677 short
+series-s 2560x1440 quality 1712x960 no-rays dlss - 3594 6225 6507 6677 enough
+series-x 1920x1080 quality 1280x720 rays dlss - 3594 6780 7026 6677 short
+series-x 1920x1080 quality 1280x720 no-rays dlss - 3594 6000 6246 6677 enough
+series-x 2560x1440 quality 1712x960 rays dlss - 3594 7635 7917 6677 short
+series-x 2560x1440 quality 1712x960 no-rays dlss - 3594 6855 7137 6677 short
+series-x 2560x1440 dlaa 2560x1440 rays dlss - 3594 9576 9960 6677 short
+series-x 2560x1440 dlaa 2560x1440 no-rays dlss - 3594 8796 9180 6677 short
+series-x 3840x2160 performance 1920x1088 rays dlss - 3594 8542 8846 6677 short
+series-x 3840x2160 performance 1920x1088 no-rays dlss - 3594 7762 8066 6677 short
+series-s 1920x1080 quality 1280x720 rays dlss texture_detail=1 3594 5830 6076 6677 enough
+series-s 1920x1080 quality 1280x720 rays dlss frame_generation=2x 3594 6270 6516 6677 enough
+series-s 1920x1080 quality 1280x720 no-rays dlss frame_generation=2x,frame_warp=on 3594 5750 5996 6677 enough
+series-s 1920x1080 quality 1280x720 rays dlss dlss_rr=on 3594 6290 6536 6677 enough
+series-s 1920x1080 quality 1280x720 no-rays dlss dlss_rr=on 3594 5370 5616 6677 enough
+series-s 1920x1080 quality 1280x720 rays fsr dlss_rr=on 3594 5980 6226 6677 enough
+series-s 2560x1440 1/2 1280x720 rays off - 3594 6149 6395 6677 enough
+series-s 2560x1440 1/2 1280x720 rays off frame_generation=2x 3594 6512 6758 6677 short
+series-s 2560x1440 1/2 1280x720 no-rays off frame_generation=2x,dlss_rr=on 3594 5902 6148 6677 enough
+card 8133 7365 AMD Radeon RX 7600
+series-s 1920x1080 quality 1280x720 rays fsr - 3600 6240 6486 6853 enough
+series-s 1920x1080 quality 1280x720 no-rays fsr - 3600 5630 5876 6853 enough
+series-s 2560x1440 quality 1712x960 rays fsr - 3600 7095 7377 6853 short
+series-s 2560x1440 quality 1712x960 no-rays fsr - 3600 6485 6767 6853 enough
+series-x 1920x1080 quality 1280x720 rays fsr - 3600 7040 7286 6853 short
+series-x 1920x1080 quality 1280x720 no-rays fsr - 3600 6260 6506 6853 enough
+series-x 2560x1440 quality 1712x960 rays fsr - 3600 7895 8177 6853 short
+series-x 2560x1440 quality 1712x960 no-rays fsr - 3600 7115 7397 6853 short
+series-x 2560x1440 dlaa 2560x1440 rays fsr - 3600 9836 10220 6853 short
+series-x 2560x1440 dlaa 2560x1440 no-rays fsr - 3600 9056 9440 6853 short
+series-x 3840x2160 performance 1920x1088 rays fsr - 3600 8802 9106 6853 short
+series-x 3840x2160 performance 1920x1088 no-rays fsr - 3600 8022 8326 6853 short
+series-s 1920x1080 quality 1280x720 rays fsr frame_generation=2x,frame_generator=fsr 3600 6575 6821 6853 enough
+series-s 1920x1080 quality 1280x720 rays fsr texture_detail=2 3600 5990 6236 6853 enough
+card 8128 7360 Intel Arc A750
+series-s 1920x1080 quality 1280x720 rays xess - 3600 5980 6226 6848 enough
+series-s 1920x1080 quality 1280x720 no-rays xess - 3600 5370 5616 6848 enough
+series-s 2560x1440 quality 1712x960 rays xess - 3600 6835 7117 6848 short
+series-s 2560x1440 quality 1712x960 no-rays xess - 3600 6225 6507 6848 enough
+series-x 1920x1080 quality 1280x720 rays xess - 3600 6780 7026 6848 short
+series-x 1920x1080 quality 1280x720 no-rays xess - 3600 6000 6246 6848 enough
+series-x 2560x1440 quality 1712x960 rays xess - 3600 7635 7917 6848 short
+series-x 2560x1440 quality 1712x960 no-rays xess - 3600 6855 7137 6848 short
+series-x 2560x1440 dlaa 2560x1440 rays xess - 3600 9576 9960 6848 short
+series-x 2560x1440 dlaa 2560x1440 no-rays xess - 3600 8796 9180 6848 short
+series-x 3840x2160 performance 1920x1088 rays xess - 3600 8542 8846 6848 short
+series-x 3840x2160 performance 1920x1088 no-rays xess - 3600 7762 8066 6848 short
+series-s 1920x1080 quality 1280x720 rays xess frame_generation=2x,frame_generator=xess 3600 6315 6561 6848 enough
+card 10053 9283 NVIDIA GeForce RTX 3080
+series-s 1920x1080 quality 1280x720 rays dlss - 3600 5980 6226 8703 enough
+series-s 1920x1080 quality 1280x720 no-rays dlss - 3600 5370 5616 8703 enough
+series-s 2560x1440 quality 1712x960 rays dlss - 3600 6835 7117 8703 enough
+series-s 2560x1440 quality 1712x960 no-rays dlss - 3600 6225 6507 8703 enough
+series-x 1920x1080 quality 1280x720 rays dlss - 3600 6780 7026 8703 enough
+series-x 1920x1080 quality 1280x720 no-rays dlss - 3600 6000 6246 8703 enough
+series-x 2560x1440 quality 1712x960 rays dlss - 3600 7635 7917 8703 enough
+series-x 2560x1440 quality 1712x960 no-rays dlss - 3600 6855 7137 8703 enough
+series-x 2560x1440 dlaa 2560x1440 rays dlss - 3600 9576 9960 8703 short
+series-x 2560x1440 dlaa 2560x1440 no-rays dlss - 3600 8796 9180 8703 short
+series-x 3840x2160 performance 1920x1088 rays dlss - 3600 8542 8846 8703 short
+series-x 3840x2160 performance 1920x1088 no-rays dlss - 3600 7762 8066 8703 enough
+series-x 2560x1440 quality 1712x960 rays dlss dlss_rr=on 3600 8018 8300 8703 enough
+series-x 2560x1440 quality 1712x960 rays dlss frame_generation=2x,frame_generator=fsr 3600 8043 8325 8703 enough
+series-x 2560x1440 quality 1712x960 rays fsr dlss_rr=on,frame_warp=on 3600 7985 8267 8703 enough
+card 11107 10338 NVIDIA GeForce RTX 2080 Ti
+series-s 1920x1080 quality 1280x720 rays dlss - 3977 6150 6396 9692 enough
+series-s 1920x1080 quality 1280x720 no-rays dlss - 3977 5540 5786 9692 enough
+series-s 2560x1440 quality 1712x960 rays dlss - 3977 7005 7287 9692 enough
+series-s 2560x1440 quality 1712x960 no-rays dlss - 3977 6395 6677 9692 enough
+series-x 1920x1080 quality 1280x720 rays dlss - 8192 7787 8033 9692 enough
+series-x 1920x1080 quality 1280x720 no-rays dlss - 8192 7007 7253 9692 enough
+series-x 2560x1440 quality 1712x960 rays dlss - 8192 8642 8924 9692 enough
+series-x 2560x1440 quality 1712x960 no-rays dlss - 8192 7862 8144 9692 enough
+series-x 2560x1440 dlaa 2560x1440 rays dlss - 8192 10583 10967 9692 short
+series-x 2560x1440 dlaa 2560x1440 no-rays dlss - 8192 9803 10187 9692 short
+series-x 3840x2160 performance 1920x1088 rays dlss - 8192 9549 9853 9692 short
+series-x 3840x2160 performance 1920x1088 no-rays dlss - 8192 8769 9073 9692 enough
+card 12029 11261 NVIDIA GeForce RTX 4070
+series-s 1920x1080 quality 1280x720 rays dlss - 3977 6150 6396 10558 enough
+series-s 1920x1080 quality 1280x720 no-rays dlss - 3977 5540 5786 10558 enough
+series-s 2560x1440 quality 1712x960 rays dlss - 3977 7005 7287 10558 enough
+series-s 2560x1440 quality 1712x960 no-rays dlss - 3977 6395 6677 10558 enough
+series-x 1920x1080 quality 1280x720 rays dlss - 8192 7787 8033 10558 enough
+series-x 1920x1080 quality 1280x720 no-rays dlss - 8192 7007 7253 10558 enough
+series-x 2560x1440 quality 1712x960 rays dlss - 8192 8642 8924 10558 enough
+series-x 2560x1440 quality 1712x960 no-rays dlss - 8192 7862 8144 10558 enough
+series-x 2560x1440 dlaa 2560x1440 rays dlss - 8192 10583 10967 10558 short
+series-x 2560x1440 dlaa 2560x1440 no-rays dlss - 8192 9803 10187 10558 enough
+series-x 3840x2160 performance 1920x1088 rays dlss - 8192 9549 9853 10558 enough
+series-x 3840x2160 performance 1920x1088 no-rays dlss - 8192 8769 9073 10558 enough
+series-x 2560x1440 quality 1712x960 rays dlss dlss_rr=on 8192 9205 9487 10558 enough
+series-x 2560x1440 quality 1712x960 rays dlss frame_generation=dynamic 8192 9105 9387 10558 enough
+series-x 2560x1440 quality 1712x960 rays dlss dlss_rr=on,frame_generation=2x 8192 9568 9850 10558 enough
+series-x 2560x1440 quality 1712x960 rays dlss detail=ultra 8192 9742 10024 10558 enough
+series-x 3840x2160 performance 1920x1088 rays dlss dlss_rr=on,frame_generation=4x 8192 10989 11293 10558 short
+series-x 3840x2160 performance 1920x1088 no-rays dlss dlss_rr=on 8192 8769 9073 10558 enough
+series-x 3840x2160 1/2 1920x1088 rays off frame_generation=2x,dlss_rr=on 8192 10889 11193 10558 short
+card 12242 11474 AMD Radeon RX 7700 XT
+series-s 1920x1080 quality 1280x720 rays fsr - 3977 6270 6516 10757 enough
+series-s 1920x1080 quality 1280x720 no-rays fsr - 3977 5660 5906 10757 enough
+series-s 2560x1440 quality 1712x960 rays fsr - 3977 7125 7407 10757 enough
+series-s 2560x1440 quality 1712x960 no-rays fsr - 3977 6515 6797 10757 enough
+series-x 1920x1080 quality 1280x720 rays fsr - 8192 7907 8153 10757 enough
+series-x 1920x1080 quality 1280x720 no-rays fsr - 8192 7127 7373 10757 enough
+series-x 2560x1440 quality 1712x960 rays fsr - 8192 8762 9044 10757 enough
+series-x 2560x1440 quality 1712x960 no-rays fsr - 8192 7982 8264 10757 enough
+series-x 2560x1440 dlaa 2560x1440 rays fsr - 8192 10703 11087 10757 short
+series-x 2560x1440 dlaa 2560x1440 no-rays fsr - 8192 9923 10307 10757 enough
+series-x 3840x2160 performance 1920x1088 rays fsr - 8192 9669 9973 10757 enough
+series-x 3840x2160 performance 1920x1088 no-rays fsr - 8192 8889 9193 10757 enough
+series-x 2560x1440 quality 1712x960 rays fsr frame_generation=2x,frame_generator=fsr 8192 9170 9452 10757 enough
+series-x 2560x1440 quality 1712x960 rays fsr frame_warp=on 8192 9112 9394 10757 enough
+card 12118 11349 Intel Arc B580
+series-s 1920x1080 quality 1280x720 rays xess - 3977 6150 6396 10640 enough
+series-s 1920x1080 quality 1280x720 no-rays xess - 3977 5540 5786 10640 enough
+series-s 2560x1440 quality 1712x960 rays xess - 3977 7005 7287 10640 enough
+series-s 2560x1440 quality 1712x960 no-rays xess - 3977 6395 6677 10640 enough
+series-x 1920x1080 quality 1280x720 rays xess - 8192 7787 8033 10640 enough
+series-x 1920x1080 quality 1280x720 no-rays xess - 8192 7007 7253 10640 enough
+series-x 2560x1440 quality 1712x960 rays xess - 8192 8642 8924 10640 enough
+series-x 2560x1440 quality 1712x960 no-rays xess - 8192 7862 8144 10640 enough
+series-x 2560x1440 dlaa 2560x1440 rays xess - 8192 10583 10967 10640 short
+series-x 2560x1440 dlaa 2560x1440 no-rays xess - 8192 9803 10187 10640 enough
+series-x 3840x2160 performance 1920x1088 rays xess - 8192 9549 9853 10640 enough
+series-x 3840x2160 performance 1920x1088 no-rays xess - 8192 8769 9073 10640 enough
+series-x 2560x1440 quality 1712x960 rays xess frame_generation=2x,frame_generator=xess 8192 9050 9332 10640 enough
+card 15977 15209 NVIDIA GeForce RTX 5080
+series-s 1920x1080 quality 1280x720 rays dlss - 3977 6150 6396 14259 enough
+series-s 1920x1080 quality 1280x720 no-rays dlss - 3977 5540 5786 14259 enough
+series-s 2560x1440 quality 1712x960 rays dlss - 3977 7005 7287 14259 enough
+series-s 2560x1440 quality 1712x960 no-rays dlss - 3977 6395 6677 14259 enough
+series-x 1920x1080 quality 1280x720 rays dlss - 8192 7787 8033 14259 enough
+series-x 1920x1080 quality 1280x720 no-rays dlss - 8192 7007 7253 14259 enough
+series-x 2560x1440 quality 1712x960 rays dlss - 8192 8642 8924 14259 enough
+series-x 2560x1440 quality 1712x960 no-rays dlss - 8192 7862 8144 14259 enough
+series-x 2560x1440 dlaa 2560x1440 rays dlss - 8192 10583 10967 14259 enough
+series-x 2560x1440 dlaa 2560x1440 no-rays dlss - 8192 9803 10187 14259 enough
+series-x 3840x2160 performance 1920x1088 rays dlss - 8192 9549 9853 14259 enough
+series-x 3840x2160 performance 1920x1088 no-rays dlss - 8192 8769 9073 14259 enough
+series-x 3840x2160 performance 1920x1088 rays dlss dlss_rr=on,frame_generation=4x,frame_warp=on 8192 11235 11539 14259 enough
+series-x 2560x1440 quality 1712x960 rays dlss vram_limit=11264 8192 8642 8924 10560 enough
+series-s 1920x1080 quality 1280x720 rays dlss vram_limit=7168 3584 5862 6108 6656 enough
+card 24142 23374 NVIDIA GeForce RTX 4090
+series-x 2560x1440 quality 1712x960 rays dlss vram_limit=11264 12288 9255 9537 10560 enough
+series-x 3840x2160 performance 1920x1088 no-rays dlss vram_limit=10752 12288 9382 9686 10080 enough
+series-s 2560x1440 quality 1712x960 rays dlss vram_limit=11264 3977 7005 7287 10560 enough
+series-x 1920x1080 quality 1280x720 rays dlss vram_limit=8192 3600 6280 6526 7680 enough
+series-x 3840x2160 performance 1920x1088 rays dlss dlss_rr=on,vram_limit=11264 12288 10932 11236 10560 short
+card 7957 7019 NVIDIA GeForce RTX 4060
+series-s 2560x1440 quality 1712x960 no-rays dlss - 3509 6225 6507 6507 enough
+card 7957 7018 NVIDIA GeForce RTX 4060
+series-s 2560x1440 quality 1712x960 no-rays dlss - 3509 6225 6507 6506 short
+card 10053 8603 NVIDIA GeForce RTX 3080
+series-x 3840x2160 performance 1920x1088 no-rays dlss - 3600 7762 8066 8066 enough
+card 10053 8602 NVIDIA GeForce RTX 3080
+series-x 3840x2160 performance 1920x1088 no-rays dlss - 3600 7762 8066 8065 short
+card 12029 10866 NVIDIA GeForce RTX 4070
+series-x 2560x1440 dlaa 2560x1440 no-rays dlss - 8192 9803 10187 10187 enough
+card 12029 10865 NVIDIA GeForce RTX 4070
+series-x 2560x1440 dlaa 2560x1440 no-rays dlss - 8192 9803 10187 10186 short
+card 12242 10994 AMD Radeon RX 7700 XT
+series-x 2560x1440 dlaa 2560x1440 no-rays fsr - 8192 9923 10307 10307 enough
+card 12242 10993 AMD Radeon RX 7700 XT
+series-x 2560x1440 dlaa 2560x1440 no-rays fsr - 8192 9923 10307 10306 short

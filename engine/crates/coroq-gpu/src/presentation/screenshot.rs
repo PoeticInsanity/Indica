@@ -137,6 +137,10 @@ fn pictures() -> Option<PathBuf> {
 
 pub(crate) fn due() -> bool {
     PRESENTER.store(thread_now(), Relaxed);
+    asked()
+}
+
+pub(crate) fn asked() -> bool {
     ASKED.load(Relaxed)
 }
 

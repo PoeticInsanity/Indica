@@ -1,7 +1,7 @@
-use super::{Bin, Cast, Const, Module, Op, Term, TypeDef, V, for_each_operand, successors};
+use super::handles::UAV;
+use super::{Bin, Cast, Module, Op, Term, TypeDef, V, for_each_operand, successors};
 use std::collections::HashMap;
 
-const UAV: i64 = 1 << 12;
 const COHERENT: i64 = 1 << 14;
 
 const DISCARD: i64 = 82;
@@ -15,14 +15,6 @@ pub(crate) enum Dropped {
 }
 
 impl Module {
-    fn intrinsic(&self, value: V) -> Option<(i64, &[V])> {
-        let V::Inst(i) = value else { return None };
-        let Op::Call(_, args) = &self.insts[i as usize].op else {
-            return None;
-        };
-        Some((self.int_value(*args.first()?)?, &args[1..]))
-    }
-
     pub(super) fn lane_bit(&self, i: u32) -> bool {
         let inst = &self.insts[i as usize];
         matches!(inst.op, Op::Bin(Bin::And | Bin::Or | Bin::Xor, ..))
@@ -47,20 +39,6 @@ impl Module {
             }
         }
         false
-    }
-
-    pub(super) fn properties(&self, handle: V) -> Option<(i64, V)> {
-        let (216, [_, V::Const(p)]) = self.intrinsic(handle)? else {
-            return None;
-        };
-        let Const::Aggregate(fields) = &self.consts[*p as usize].1 else {
-            return None;
-        };
-        Some((self.int_value(V::Const(fields[0]))?, V::Const(fields[1])))
-    }
-
-    pub(super) fn read_only(&self, handle: V) -> bool {
-        self.properties(handle).is_some_and(|(kind, _)| kind & UAV == 0)
     }
 
     fn shares_uavs(&self) -> bool {

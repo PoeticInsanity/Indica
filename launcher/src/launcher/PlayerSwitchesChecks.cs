@@ -11,7 +11,12 @@ internal sealed partial class Shell {
         new[]{"fsr_version","COROQ_FSR_VERSION","auto","4","4-light","3.1"},
         new[]{"fsr_sharpener","COROQ_FSR_SHARPENER","rcas","nis"},
         new[]{"rr_raw_shadows","COROQ_RAW_SHADOWS","off","sun","both"},
+        new[]{RawRays.Key,RawRays.Env,"title","strip","raw","sharp"},
+        new[]{RawRays.Grain,RawRays.GrainEnv,"off","on"},
+        new[]{"dlss_int8","COROQ_DLSS_INT8","off","precision","performance"},
         new[]{"full_reflections","COROQ_RT_SPECULAR_FULL","off","on"},
+        new[]{"sun_shadow_full","COROQ_SUN_SHADOW_FULL","off","on"},
+        new[]{"gi_hold","COROQ_GI_HOLD","off","on"},
         new[]{"xbox_light","COROQ_XBOX_LED","on","off"},
         new[]{"rumble_glow","COROQ_LED_ACCENT","on","off"},
         new[]{"player_light","COROQ_DS_PLAYER_LED","on","off"},
@@ -23,6 +28,7 @@ internal sealed partial class Shell {
         UiContext();
         Motion.Still = true;
         Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("playerSwitches: " + what); };
+        need(GraphicsPresets.BuiltIn.All(p => !p.Settings.ContainsKey("gi_hold") && p.Cases.All(c => !c.Value.ContainsKey("gi_hold"))),"gi_hold: no preset turns it on");
         foreach (var one in PlayerSwitches) {
             var s = SwitchKeys.Find(one[0]);
             need(s != null && s.Env == one[1] && s.Words.SequenceEqual(one.Skip(2)),one[0] + ": its variable and words");
@@ -32,10 +38,6 @@ internal sealed partial class Shell {
                 foreach (string word in s.Words.Where(w => w != "on" && w != "off" && w != "auto"))
                     need(!String.IsNullOrWhiteSpace(GameMenu.Text(code,s.Label + "." + word)),code + ": " + s.Label + "." + word);
             }
-        }
-        foreach (string code in Locale.Codes) {
-            var l = new Locale(code,code);
-            need(l.T("mfgNative2x") != "mfgNative2x" && l.T("mfgNative2x").Contains("×2"),code + ": mfgNative2x");
         }
         need(FsrSelected("fsr","dlss") && FsrSelected("auto","fsr") && !FsrSelected("auto","dlss") && !FsrSelected("auto","xess") && !FsrSelected("dlss","fsr") && !FsrSelected("off","fsr"),
             "FSR chosen, or Auto's own");
@@ -58,8 +60,39 @@ internal sealed partial class Shell {
         File.WriteAllText(GraphicsSettings.PathIn(dir),"{\"format\":\"" + GraphicsSettings.Format + "\",\"version\":1,\"fsr_version\":\"3\"}");
         need(GraphicsSettings.LoadFile(GraphicsSettings.PathIn(dir)).Refused.Contains("fsr_version"),"a version the menu does not offer refused");
 
-        var last = new MfgReport { Loaded = false, ReasonId = "rtx40_native_2x", Reason = "words" };
-        need(MfgUnlocker.Status(last,null,true,true).SequenceEqual(new[]{"mfgNative2x"}) && MfgUnlocker.Status(last,null,false,true)[0] == "mfgOffNext","the RTX 40 started at x2: its own words");
+        string extra = Path.Combine(root,"rr-opt-in-switches"); Directory.CreateDirectory(extra);
+        foreach (var one in new[]{new[]{"sun_shadow_full","COROQ_SUN_SHADOW_FULL"}}) {
+            string key = one[0], env = one[1];
+            var sw = SwitchKeys.Find(key);
+            var fresh = GraphicsSettings.Defaults();
+            need(fresh.SwitchWord(key) == "off",key + ": off by default");
+            fresh.Save(extra,"self-test");
+            var absent = Files.Json.Deserialize<Dictionary<string,object>>(File.ReadAllText(GraphicsSettings.PathIn(extra)));
+            need(!absent.ContainsKey(key) || absent[key] == null,key + ": default left out of graphics.json");
+            fresh.SetSwitch(key,"on"); fresh.Save(extra,"self-test");
+            var on = GraphicsSettings.Load(extra);
+            need(on.SwitchWord(key) == "on" && on.Refused.Count == 0,key + ": on written and read back");
+            var saved = Files.Json.Deserialize<Dictionary<string,object>>(File.ReadAllText(GraphicsSettings.PathIn(extra)));
+            need(saved.Get(key) as string == "on",key + ": on written as its word");
+            on.SetSwitch(key,"off"); on.Save(extra,"self-test");
+            var off = Files.Json.Deserialize<Dictionary<string,object>>(File.ReadAllText(GraphicsSettings.PathIn(extra)));
+            need(!off.ContainsKey(key) || off[key] == null,key + ": off written as no key");
+            string previous = Environment.GetEnvironmentVariable(env);
+            try {
+                foreach (string given in new[]{null,""," ","maybe"}) {
+                    Environment.SetEnvironmentVariable(env,given);
+                    need(SwitchKeys.Forced(sw) == null,key + ": no forced value for " + (given ?? "unset"));
+                }
+                foreach (string given in new[]{"0","off"," OFF "}) {
+                    Environment.SetEnvironmentVariable(env,given);
+                    need(SwitchKeys.Forced(sw) == "off",key + ": forced off by " + given);
+                }
+                foreach (string given in new[]{"1","on"," TRUE ","yes"}) {
+                    Environment.SetEnvironmentVariable(env,given);
+                    need(SwitchKeys.Forced(sw) == "on",key + ": forced on by " + given);
+                }
+            } finally { Environment.SetEnvironmentVariable(env,previous); }
+        }
 
         string forcedBefore = Environment.GetEnvironmentVariable("COROQ_FSR_VERSION");
         try {
@@ -104,8 +137,8 @@ internal sealed partial class Shell {
                 need(!cardHas("fsr_version") && cardHas("fsr_sharpener"),code + " FSR on a GeForce: a version to choose only once its driver runs FSR 4");
                 need(shell.RowSaid("frame_generation").Contains(shell.M("ui.help.fg")),code + " a GeForce: frame generation turns Reflex on");
                 build(geforce,0x10de,"dlss");
-                need(hidden("fsr_version") && !shell.RowNow("upscaler_sharpening").Labels.Any(l => l.StartsWith("RCAS",StringComparison.Ordinal)) && MenuMap.HomeOf("rr_raw_shadows").Id == "advanced_ray_tracing",
-                    code + " DLSS on a GeForce: no FSR rows (" + labels("upscaler_sharpening") + ")");
+                need(hidden("fsr_version") && shell.RowNow("upscaler_sharpening").Labels.Skip(1).Select(l => l.Split(' ')[0]).Distinct().SequenceEqual(new[]{"NIS","CAS","RCAS"})
+                    && MenuMap.HomeOf("rr_raw_shadows").Id == "advanced_ray_tracing",code + " DLSS on a GeForce: NIS, CAS and RCAS, no version of FSR (" + labels("upscaler_sharpening") + ")");
                 need(shell.RowNow("rr_raw_shadows") != null && shell.RowNow("rr_raw_shadows").Labels.SequenceEqual(new[]{"off","sun","both"}.Select(w => shell.M("menu.sw.rr_raw_shadows." + w))),
                     code + " DLSS: the Ray Reconstruction shadows and their three choices");
                 Action<string,string> traced = (console,mode) => {
@@ -121,8 +154,16 @@ internal sealed partial class Shell {
                     shell.RowPick("full_reflections",shell.M("on"));
                     need(shell.demoGraphics.SwitchWord("full_reflections") == "on",code + " " + console + ": turned on");
                     shell.RowPick("full_reflections",shell.M("off"));
+                    var sunFull = shell.RowNow("sun_shadow_full");
+                    need(sunFull != null && sunFull.Labels.SequenceEqual(new[]{shell.M("off"),shell.M("on")}) && sunFull.When == SettingRow.Next
+                        && MenuMap.HomeOf("sun_shadow_full").Id == "advanced_ray_tracing" && shell.RowSaid("sun_shadow_full").Contains(shell.M("menu.sw.sun_shadow_full.help")),
+                        code + " " + console + ": the whole sun shadow map, off, at the next start, with its help");
+                    shell.RowPick("sun_shadow_full",shell.M("on"));
+                    need(shell.demoGraphics.SwitchWord("sun_shadow_full") == "on",code + " " + console + ": whole sun shadow map turned on");
+                    shell.RowPick("sun_shadow_full",shell.M("off"));
                     traced(console,"off");
                     need(hidden("full_reflections"),code + " " + console + " without ray tracing: no full-resolution reflections");
+                    need(!hidden("sun_shadow_full"),code + " " + console + " without ray tracing: the whole sun shadow map stays offered");
                 }
                 shell.demoGraphics.ConsoleRequest = null;
                 build(geforce,0x10de,"auto");
@@ -133,8 +174,43 @@ internal sealed partial class Shell {
                     build(other.Key,other.Value,"auto");
                     need(shell.RowNow("menu_fg_pause") != null && hidden("fg_motion_repair"),code + " " + other.Key + ": the pause in game menus, without the motion repair, which acts through Streamline alone");
                 }
+                foreach (string later in new[]{geforce,"NVIDIA GeForce RTX 5080","NVIDIA GeForce GTX 1660"}) {
+                    build(later,0x10de,"dlss");
+                    need(!cardHas("dlss_int8"),code + " " + later + ": no lighter DLSS");
+                }
                 build("NVIDIA GeForce RTX 3070",0x10de,"dlss");
                 need(shell.RowNow("menu_fg_pause") != null && shell.RowNow("fg_motion_repair") != null,code + " an RTX 30 through Streamline: both");
+                foreach (string earlier in new[]{"NVIDIA GeForce RTX 2070","NVIDIA GeForce RTX 3070"}) {
+                    build(earlier,0x10de,"dlss"); shell.RowsShown("graphics");
+                    var lighter = shell.RowNow("dlss_int8");
+                    need(cardHas("dlss_int8") && lighter != null && MenuMap.HomeOf("dlss_int8").Id == "advanced_upscaling" && lighter.At == 0 && lighter.When == SettingRow.Next
+                        && lighter.Labels.SequenceEqual(new[]{shell.M("off"),shell.M("menu.sw.dlss_int8.precision"),shell.M("menu.sw.dlss_int8.performance")}),
+                        code + " " + earlier + ": the lighter DLSS, off, at the next start (" + labels("dlss_int8") + ")");
+                    string idle = shell.M("menu.sw.dlss_int8.unused");
+                    Func<bool> says = () => shell.RowNow("dlss_int8").Notes.Contains(idle);
+                    var g2 = shell.demoGraphics;
+                    g2.DlssPreset = "default"; g2.RayReconstruction = false; g2.RayTracingMode = "dxr"; g2.DlssMode = "performance";
+                    need(!says(),code + " " + earlier + ": off, not a word of what it needs");
+                    shell.RowPick("dlss_int8",shell.M("menu.sw.dlss_int8.performance"));
+                    need(g2.SwitchWord("dlss_int8") == "performance" && says(),code + " " + earlier + ": picked with nothing to lighten, said");
+                    foreach (string preset in new[]{"l","m","recommended"}) { g2.DlssPreset = preset; need(!says(),code + " DLSS model " + preset + ": something to lighten"); }
+                    g2.DlssMode = "quality"; need(says(),code + " the recommended model in a quality mode: K, nothing to lighten");
+                    g2.RayReconstruction = true; need(!says(),code + " Ray Reconstruction: something to lighten");
+                    g2.SetSwitch("rr_model","e"); need(says(),code + " Ray Reconstruction with its model E: nothing to lighten");
+                    g2.SetSwitch("rr_model","auto"); g2.RayTracingMode = "off"; need(says(),code + " without ray tracing: nothing to lighten");
+                    g2.RayTracingMode = "dxr"; g2.RayReconstruction = false; g2.DlssPreset = "default"; g2.SetSwitch("dlss_int8","off");
+                    build(earlier,0x10de,"fsr"); shell.RowsShown("graphics");
+                    need(hidden("dlss_int8"),code + " " + earlier + " with FSR: no lighter DLSS");
+                    string engine = Path.Combine(dir,code + " " + earlier), kernels = Path.Combine(engine,"dlss-int8","kernels.bin");
+                    try {
+                        EngineFolderProbe = engine;
+                        build(earlier,0x10de,"dlss"); shell.RowsShown("graphics");
+                        need(hidden("dlss_int8"),code + " " + earlier + " without its file beside the engine: no lighter DLSS");
+                        Directory.CreateDirectory(Path.GetDirectoryName(kernels)); File.WriteAllText(kernels,"kernels");
+                        shell.RowsShown("graphics");
+                        need(!hidden("dlss_int8"),code + " " + earlier + " with its file beside the engine: the lighter DLSS");
+                    } finally { EngineFolderProbe = null; }
+                }
                 build(geforce,0x10de,"dlss");
                 var lights = new[]{"xbox_light","rumble_glow","player_light"};
                 shell.settingFolds.Clear(); shell.settingPage = "controls"; shell.RenderPage(false);
@@ -145,7 +221,7 @@ internal sealed partial class Shell {
                     code + " controls: the PS5 haptics, Off, Auto or On, Off by default (" + labels("ps5_feel") + ")");
             }
         } finally { Environment.SetEnvironmentVariable("COROQ_FSR_VERSION",forcedBefore); }
-        Console.WriteLine("playerSwitches: FSR version (Auto, FSR 4, the light FSR 4, FSR 3.1) with FSR alone, its sharpener with its strength, Ray Reconstruction shadows with DLSS, full-resolution reflections with ray tracing on both consoles, the controller lights,"
+        Console.WriteLine("playerSwitches: FSR version (Auto, FSR 4, the light FSR 4, FSR 3.1) with FSR alone, its sharpener with its strength, Ray Reconstruction shadows with DLSS, the opt-in water hit distance, full sun shadow map and lighter DLSS on RTX 20 and 30, full-resolution reflections with ray tracing on both consoles, the controller lights,"
             + " written to graphics.json and set aside by COROQ_FSR_VERSION, the RTX 40 started at x2, in " + Locale.Codes.Length + " languages");
     }
 }

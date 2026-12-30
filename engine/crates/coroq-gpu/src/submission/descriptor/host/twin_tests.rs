@@ -23,6 +23,7 @@ const SIZE: u32 = 1 << (LEVELS - 1);
 const FOOTPRINTS: u32 = 3;
 const FIRST_LEVEL: f32 = 2.0;
 const NEAR: f32 = 0.02;
+const CHANGES_AT_ONCE: std::time::Duration = std::time::Duration::from_secs(1);
 
 const READ: &str = "
 cbuffer Asked : register(b0) { uint row; };
@@ -150,9 +151,9 @@ impl Reader {
         }
     }
 
-    fn slot_and_twin(&self, samplers: &title::Heap, slot: u32) -> [Vec<f32>; 2] {
+    fn reads(&self, list: &ID3D12GraphicsCommandList, samplers: &title::Heap, slot: u32) {
         let samplers = &samplers.host().expect("the card's samplers").heap;
-        self.card.run(self.host, |list| unsafe {
+        unsafe {
             list.SetDescriptorHeaps(&[Some(self.views.clone()), Some(samplers.clone())]);
             list.SetComputeRootSignature(&self.layout);
             list.SetPipelineState(&self.program);
@@ -164,9 +165,17 @@ impl Reader {
                 list.SetComputeRootDescriptorTable(2, D3D12_GPU_DESCRIPTOR_HANDLE { ptr: start + u64::from(slot * step) });
                 list.Dispatch(FOOTPRINTS, 1, 1);
             }
-        });
+        }
+    }
+
+    fn told(&self) -> [Vec<f32>; 2] {
         let rows = self.card.read_in(self.host, (&self.told, 0), D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
         [0, 1].map(|row: usize| rows[row].iter().map(|&word| f32::from_bits(word)).collect())
+    }
+
+    fn slot_and_twin(&self, samplers: &title::Heap, slot: u32) -> [Vec<f32>; 2] {
+        self.card.run(self.host, |list| self.reads(list, samplers, slot));
+        self.told()
     }
 }
 
@@ -205,4 +214,42 @@ fn a_twin_reads_the_level_of_its_footprint_at_any_sharpness_on_warp() {
     let [told, twin] = reader.slot_and_twin(samplers, RELIEF);
     is_near(&told, 1.0, "a sampler with one bias");
     is_near(&twin, 1.0, "the twin of a sampler with one bias");
+}
+
+#[test]
+fn an_image_on_its_way_keeps_its_samplers_when_the_sharpness_changes_on_warp() {
+    if !is_the_child() {
+        let name = "an_image_on_its_way_keeps_its_samplers_when_the_sharpness_changes_on_warp";
+        return in_a_process_of_its_own(module_path!(), name, true);
+    }
+    install_warp();
+    let host = host().expect("the software card");
+    let reader = Reader::new(host);
+    let samplers = heap(true);
+    title::create_sampler_x(NOTHING, &console(0.0, -1.0), samplers.handle(RELIEF).expect("a slot"));
+    let [told, _] = reader.slot_and_twin(samplers, RELIEF);
+    is_near(&told, -1.0, "as the game asks");
+
+    let gate: ID3D12Fence = unsafe { host.device.CreateFence(0, D3D12_FENCE_FLAG_NONE) }.expect("a gate");
+    let list = host.new_list().expect("a list");
+    reader.reads(&list.list, samplers, RELIEF);
+    list.close();
+    unsafe { host.graphics().0.Wait(&gate, 1) }.expect("the card stands");
+    let (sent, _) = host.execute_own(&list);
+    assert_ne!(sent, 0);
+    sharpness::set(Sharpness::Off);
+    let changes = std::thread::spawn(sharpness::presented);
+    let since = std::time::Instant::now();
+    while !changes.is_finished() && since.elapsed() < CHANGES_AT_ONCE {
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+    unsafe { gate.Signal(1) }.expect("the card goes on");
+    changes.join().expect("changed");
+    while crate::host::finished() < sent {
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+    let [told, _] = reader.told();
+    is_near(&told, -1.0, "the image on its way when it changed");
+    let [told, _] = reader.slot_and_twin(samplers, RELIEF);
+    is_near(&told, 0.0, "the next one");
 }

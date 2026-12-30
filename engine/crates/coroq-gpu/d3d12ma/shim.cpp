@@ -50,7 +50,8 @@ extern "C" HRESULT coroq_d3d12ma_create(ID3D12Device* device, IDXGIAdapter* adap
         pool.HeapFlags = holds(i == 1) | D3D12MA_RECOMMENDED_HEAP_FLAGS;
         pool.BlockSize = blocks[i];
         if ((low & 1) && i != 1) pool.ResidencyPriority = D3D12_RESIDENCY_PRIORITY_LOW;
-        if ((low & 2) && i == 1) pool.ResidencyPriority = D3D12_RESIDENCY_PRIORITY_HIGH;
+        if ((low & 2) && i == 1)
+            pool.ResidencyPriority = (low & 4) ? (D3D12_RESIDENCY_PRIORITY)0xa0020000 : D3D12_RESIDENCY_PRIORITY_HIGH;
         hr = made->allocator->CreatePool(&pool, &made->pools[i]);
     }
     if (FAILED(hr)) {
@@ -178,7 +179,7 @@ static HRESULT place(Heaps* heaps, ID3D12Device* device, const D3D12_RESOURCE_DE
                 hr = heaps->allocator->AllocateMemory(&in, info, &piece);
                 if (SUCCEEDED(hr)) also |= 16;
                 if (grow == 0) *how = 1;
-            } else if (on_small) {
+            } else if (on_small || grow == 3) {
                 return E_OUTOFMEMORY;
             } else {
                 own = true;
@@ -187,7 +188,7 @@ static HRESULT place(Heaps* heaps, ID3D12Device* device, const D3D12_RESOURCE_DE
         }
     }
     if (own) {
-        if (grow == 2) return E_OUTOFMEMORY;
+        if (grow >= 2) return E_OUTOFMEMORY;
         D3D12MA::ALLOCATION_DESC mine = {};
         mine.HeapType = D3D12_HEAP_TYPE_DEFAULT;
         mine.ExtraHeapFlags = holds(target);

@@ -133,7 +133,7 @@ mod tests {
     #[test]
     fn the_scope_follows_the_folder_name_alone() {
         let a = super::scope_digest(std::path::Path::new("C:/one/blobs"));
-        assert_eq!(a, super::scope_digest(std::path::Path::new("D:/two/blobs")));
+        assert_eq!(a, super::scope_digest(std::path::Path::new("E:/two/blobs")));
         assert_ne!(a, super::scope_digest(std::path::Path::new("C:/one/blobs-pix")));
     }
 }

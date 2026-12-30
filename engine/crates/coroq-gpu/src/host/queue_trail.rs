@@ -10,6 +10,11 @@ use windows::core::Interface;
 
 use super::Host;
 use super::submit::STARTED;
+
+mod lately;
+pub(crate) mod sends;
+
+pub(super) use lately::{Awaited, awaits, said};
 use crate::submission::queue::host_queues::{COMPUTE, GRAPHICS};
 
 pub(crate) const TILE_NOTES: usize = 32;
@@ -30,8 +35,8 @@ pub(crate) fn on() -> bool {
             target: "coroq_gpu::host",
             on,
             "removal queue trail: a lost card's report gives the last tile mapping updates and, \
-             per queue, the last signal, the last wait and the fence values last read \
-             (COROQ_REMOVAL_QUEUE_TRAIL=0: off)"
+             per queue, the last signal, the last wait and the fence values last read, and what the \
+             graphics queue was last given (COROQ_REMOVAL_QUEUE_TRAIL=0: off)"
         );
         on
     })
@@ -203,6 +208,8 @@ struct Trail {
     tiles: Ring,
     signals: [Option<FenceNote>; QUEUES],
     waits: [Option<FenceNote>; QUEUES],
+    sent: [u64; QUEUES],
+    sends: sends::Sends,
 }
 
 impl Trail {
@@ -211,7 +218,19 @@ impl Trail {
             tiles: Ring::new(),
             signals: [None; QUEUES],
             waits: [None; QUEUES],
+            sent: [0; QUEUES],
+            sends: sends::Sends::new(),
         }
+    }
+
+    fn signalled(&mut self, queue: Queue, note: FenceNote) {
+        if queue.own_fence() == Some(note.fence) {
+            self.sent[queue as usize] = note.value;
+            if queue == Queue::Graphics {
+                self.sends.numbered(note.value);
+            }
+        }
+        self.signals[queue as usize] = Some(note);
     }
 }
 
@@ -223,7 +242,7 @@ fn trail() -> MutexGuard<'static, Trail> {
 
 static READS: [[AtomicU64; 3]; FENCES] = [const { [const { AtomicU64::new(0) }; 3] }; FENCES];
 
-fn queue_of(host: &Host, queue: &ID3D12CommandQueue) -> Queue {
+pub(super) fn queue_of(host: &Host, queue: &ID3D12CommandQueue) -> Queue {
     let raw = queue.as_raw() as usize;
     if raw == host.queues[GRAPHICS].as_raw() as usize {
         Queue::Graphics
@@ -288,7 +307,12 @@ pub(super) fn signal(queue: &ID3D12CommandQueue, fence: &ID3D12Fence, value: u64
         super::card_held::signalled(queue_of(host, queue), fence_of(host, fence), value);
     }
     let note = note(host, fence, value);
-    trail().signals[queue_of(host, queue) as usize] = Some(note);
+    lately::note(lately::Call::Signal, queue_of(host, queue), fence, &note);
+    trail().signalled(queue_of(host, queue), note);
+}
+
+pub(super) fn sent(queue: Queue, value: u64) -> bool {
+    on() && trail().sent[queue as usize] >= value
 }
 
 pub(super) fn wait(queue: &ID3D12CommandQueue, fence: &ID3D12Fence, value: u64) {
@@ -300,6 +324,7 @@ pub(super) fn wait(queue: &ID3D12CommandQueue, fence: &ID3D12Fence, value: u64) 
         super::card_held::told_to_wait(queue_of(host, queue), fence_of(host, fence), fence, value);
     }
     let note = note(host, fence, value);
+    lately::note(lately::Call::Wait, queue_of(host, queue), fence, &note);
     trail().waits[queue_of(host, queue) as usize] = Some(note);
 }
 
@@ -320,6 +345,22 @@ pub(super) fn seen(host: &Host, fence: &ID3D12Fence, done: u64) {
     read[0].store(done, Ordering::Relaxed);
     read[1].store(super::now_us().max(1), Ordering::Relaxed);
     read[2].store(STARTED.load(Ordering::Relaxed), Ordering::Relaxed);
+}
+
+pub(super) fn reached(queue: Queue) -> Option<String> {
+    let done = queue.done(super::made()?)?;
+    let sent = on().then(|| super::try_snapshot(&TRAIL, |trail| trail.sent[queue as usize])).flatten()?;
+    Some(format!("; {}: last number set {sent}, finished {done}", queue.name()))
+}
+
+pub(super) fn waited(fence: &ID3D12Fence, value: u64) -> String {
+    let name = super::made().map_or(Fence::Other, |host| fence_of(host, fence)).name();
+    format!("{name}, {value} waited for, {} reached", unsafe { fence.GetCompletedValue() })
+}
+
+pub(super) fn last_seen(fence: Fence) -> Option<u64> {
+    let [done, at, _] = &READS[fence as usize];
+    (at.load(Ordering::Relaxed) != 0).then(|| done.load(Ordering::Relaxed))
 }
 
 pub(crate) fn report() -> Option<String> {
@@ -390,6 +431,7 @@ fn say(
             );
         }
     }
+    text.push_str(&trail.sends.say(reads[Fence::Graphics as usize].map(|(done, ..)| done), now));
     text.push_str("; per queue, the last signal and the last wait given:");
     let mut any = false;
     for q in Queue::ALL {
@@ -451,4 +493,15 @@ fn say(
         }
     }
     text
+}
+
+#[test]
+fn the_card_has_a_work_once_its_queue_was_told_to_signal_the_works_own_fence() {
+    let note = |fence, value| FenceNote { at: 1, started: 1, fence, value };
+    let mut trail = Trail::new();
+    trail.signalled(Queue::Graphics, note(Fence::Graphics, 7));
+    trail.signalled(Queue::Graphics, note(Fence::Present, 900));
+    trail.signalled(Queue::Compute, note(Fence::Compute, 3));
+    assert_eq!(trail.sent[..3], [7, 3, 0]);
+    assert_eq!(trail.signals[0], Some(note(Fence::Present, 900)));
 }

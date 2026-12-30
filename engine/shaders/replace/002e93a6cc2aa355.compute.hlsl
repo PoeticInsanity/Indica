@@ -86,6 +86,7 @@ void comp_main()
         uint _312 = WaveReadLaneFirst(uint(asfloat(asuint(table_cbv(asuint(asfloat(_54.Load<uint>((_119 >> 2u) * 4 + 0))), 12u)).y)));
         uint _314 = (((_106 << 1u) & 2u) | (1u & _103)) + (2147483646u & _186);
         uint _316 = ((_306 & 2u) == 0u) ? _312 : 0u;
+        COROQ_GROUP32_TURN();
         heap_rwtex2d(min(asuint(asfloat(_54.Load<uint>((_176 >> 2u) * 4 + 0))), 999999u))[uint2(_270, _271)] = 0.0f.xxxx;
         uint _333 = min((((_112 + 4384u) >> 5u) << 2u), 2147483584u);
         uint _343 = 63u & _196;
@@ -3415,6 +3416,7 @@ void comp_main()
         bool _15428 = _15426 != 0u;
         uint _15434 = min(asuint(asfloat(_54.Load<uint>((_176 >> 2u) * 4 + 0))), 999999u);
         uint _15444 = min(asuint(asfloat(_54.Load<uint>((_165 >> 2u) * 4 + 0))), 999999u);
+        COROQ_GROUP32_TURN();
         heap_rwtex2d_float(_15434)[uint2(_270, _271)] = asfloat(_15428 ? 2u : 0u).x;
         uint _15460 = (asuint(asfloat(heap_srv_raw(_15444).Load<uint>(shifted(_15444, (min((_215 + 52u), 2147483584u) >> 2u) * 4 + 0)))) >> 16u) & 511u;
         bool _15465 = ((_15376 >> 21u) & 1u) != 0u;
@@ -4237,7 +4239,8 @@ void comp_main()
         }
         else
         {
-            _17513 = ((_17487 == _17485) && (((coroq_group32_differs(_17487)) ? 0u : 1u) != 0u)) ? 4294967295u : 0u;
+            bool _17487_differs = coroq_group32_differs(_17487);
+            _17513 = ((_17487 == _17485) && !_17487_differs) ? 4294967295u : 0u;
         }
         uint _17539;
         if (coroq_group32_differs(_17483))
@@ -4246,7 +4249,8 @@ void comp_main()
         }
         else
         {
-            _17539 = ((_17480 == _17483) && (((coroq_group32_differs(_17480)) ? 0u : 1u) != 0u)) ? 4294967295u : 0u;
+            bool _17480_differs = coroq_group32_differs(_17480);
+            _17539 = ((_17480 == _17483) && !_17480_differs) ? 4294967295u : 0u;
         }
         uint _17546 = coroq_group32_min_u((_17483 < _17480) ? _17483 : _17480);
         float _17548 = coroq_group32_sum(asfloat(_17484));
@@ -4267,6 +4271,7 @@ void comp_main()
         float _17607 = min(_17606, 0.0f);
         uint _17616 = uint(((_17605 & 2147483647u) > 2139095040u) ? min(_17607, 64.0f) : max(_17607, min(max(_17606, 0.0f), 64.0f)));
         heap_rwtex2d(min(asuint(asfloat(_54.Load<uint>((min((((_108 + 512u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0))), 999999u))[uint2(_270, _271)] = asfloat(_17616).xxxx;
+        COROQ_GROUP32_TURN();
         if (0u == ((_106 << 2u) + _103))
         {
             uint _17633 = min((((_108 + 384u) >> 5u) << 2u), 2147483584u);

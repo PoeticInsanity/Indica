@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use super::{
-    AsyncBlock, Attempt, HRESULT, Open, S_OK, SUBMIT, UPDATE_LIMIT, Update, failure, saved, xasync,
+    AsyncBlock, Attempt, HRESULT, Open, S_OK, SUBMIT, UPDATE_LIMIT, Update, failure, saved, shelf, xasync,
 };
 use std::panic::AssertUnwindSafe;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 use windows_sys::Win32::System::Threading::GetCurrentThreadId;
 
 type Work = Box<dyn FnOnce() + Send>;
+const QUEUED_MOST: usize = 64;
 static WRITER: OnceLock<Option<SyncSender<Work>>> = OnceLock::new();
 static WORKER: AtomicU32 = AtomicU32::new(0);
 static SENT: AtomicU64 = AtomicU64::new(0);
@@ -42,7 +43,7 @@ fn at_detach() {
 }
 
 pub(super) fn start() -> Option<SyncSender<Work>> {
-    let (send, receive) = mpsc::sync_channel::<Work>(2);
+    let (send, receive) = mpsc::sync_channel::<Work>(QUEUED_MOST);
     std::thread::Builder::new()
         .name("coroq-save".into())
         .spawn(move || {
@@ -53,6 +54,14 @@ pub(super) fn start() -> Option<SyncSender<Work>> {
         })
         .ok()?;
     Some(send)
+}
+
+pub(in crate::modules::storage::xgamesave) fn ready() -> bool {
+    enabled() && WRITER.get_or_init(start).is_some()
+}
+
+pub(in crate::modules::storage::xgamesave) fn aside(work: Work) -> bool {
+    WRITER.get().and_then(Option::as_ref).is_some_and(|writer| writer.try_send(work).is_ok())
 }
 
 fn on_worker() -> bool {
@@ -68,6 +77,10 @@ impl Drop for Written {
         let _gate = GATE.lock().unwrap_or_else(|e| e.into_inner());
         WRITTEN.notify_all();
     }
+}
+
+pub(in crate::modules::storage::xgamesave) fn pending() -> bool {
+    SENT.load(Ordering::Acquire) != DONE.load(Ordering::Acquire)
 }
 
 pub(in crate::modules::storage::xgamesave) fn drain() {
@@ -98,7 +111,7 @@ pub(in crate::modules::storage::xgamesave) fn drain_for(limit: Duration) -> u64 
 }
 
 pub(in crate::modules::storage::xgamesave) fn drain_on_exit(at: &'static str) {
-    if SENT.load(Ordering::Acquire) == DONE.load(Ordering::Acquire) {
+    if !pending() {
         return;
     }
     let started = Instant::now();
@@ -154,11 +167,14 @@ pub(super) fn schedule(
         _open: Open::on(&update.dir),
     };
     let started = failure::start();
+    let turn = shelf::turn();
+    shelf::sent(update);
     SENT.fetch_add(1, Ordering::AcqRel);
     let job = Box::new(move || {
         let _written = Written;
         let snapshot = snapshot;
         if status.cancelled() {
+            shelf::written(&snapshot.dir, &snapshot.name, false);
             return;
         }
         let hr = std::panic::catch_unwind(AssertUnwindSafe(|| match snapshot.submit(&mut attempt) {
@@ -169,15 +185,26 @@ pub(super) fn schedule(
             Err(error) => error.report(started),
         }))
         .unwrap_or(E_FAIL);
+        if hr < 0 {
+            shelf::written(&snapshot.dir, &snapshot.name, false);
+        }
         attempt.submitted();
         attempt.finish(hr, S_OK);
         status.finish(hr);
+        if hr >= 0 {
+            shelf::written(&snapshot.dir, &snapshot.name, true);
+        }
     });
-    if let Err(undelivered) = writer.send(job) {
+    let refused = writer.send(job);
+    drop(turn);
+    if let Err(undelivered) = refused {
         (undelivered.0)();
     }
     S_OK
 }
+
+#[cfg(test)]
+pub(in crate::modules::storage::xgamesave) static ALONE: Mutex<()> = Mutex::new(());
 
 #[cfg(test)]
 mod exit_wait_tests {
@@ -185,6 +212,7 @@ mod exit_wait_tests {
 
     #[test]
     fn an_update_sent_after_a_wait_is_waited_for_by_the_next_one() {
+        let _alone = ALONE.lock().unwrap_or_else(|e| e.into_inner());
         let long = Duration::from_secs(60);
         assert_eq!(drain_for(long), 0);
         for _ in 0..2 {

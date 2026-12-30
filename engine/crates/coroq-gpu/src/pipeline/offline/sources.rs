@@ -57,6 +57,20 @@ pub fn without(host: &str, left_out: Option<u64>) -> std::borrow::Cow<'_, str> {
     left_out.map_or(host.into(), |set| format!("{host}-without-{set:016x}").into())
 }
 
+const START: &str = "-start-";
+
+pub fn since(host: &str, start: Option<u64>) -> std::borrow::Cow<'_, str> {
+    start.map_or(host.into(), |start| format!("{host}{START}{start:016x}").into())
+}
+
+pub fn start_of(saved: &str) -> (std::borrow::Cow<'_, str>, Option<u64>) {
+    let found = saved.split_once(START).and_then(|(host, rest)| {
+        let (start, rest) = rest.split_at_checked(16)?;
+        Some((format!("{host}{rest}").into(), Some(u64::from_str_radix(start, 16).ok()?)))
+    });
+    found.unwrap_or((saved.into(), None))
+}
+
 pub fn completion(host: &str, stamp: &str, token: Token<'_>) -> String {
     format!("{host} {} {token}", stamp.trim_end())
 }

@@ -45,7 +45,7 @@ internal sealed partial class Shell {
         if (shot == "details-mods-menu") OpenMenu(named(T("more")),true,ModMenu(current,ModEntries(current)[0]));
         if (shot == "details-mods-removed") ScrollToShow(named(T("modsRestore")));
         if (shot == "mods-drop") DropOverlay(true);
-        if (shot == "details-mods-refused") Toast(T("modsNotAdded"),T("modsRefusal","camera.asi",T("modsAsi")),"error");
+        if (shot == "details-mods-refused") Toast(T("modsNotAdded"),T("modsRefusal","camera.asi",T("modsAsi","ScriptHook")),"error");
     }
     void SaveShot(string shot,bool drawn) {
         if (!drawn) {
@@ -88,7 +88,7 @@ internal sealed partial class Shell {
         bool chosen = step != "welcome" && (step != "game" || shot == "setup-game-added");
         if (chosen) { setupGame = current = prefs.library[0]; setupGame.lastPlayed = 0; prefs.library.RemoveRange(1,prefs.library.Count - 1); }
         else { prefs.library.Clear(); current = null; }
-        if (shot == "setup-game-error") { setupError = T("pcVersion"); setupPicked = @"D:\Games\Glass Meridian PC"; }
+        if (shot == "setup-game-error") { setupError = T("pcVersion"); setupPicked = @"C:\Games\Glass Meridian PC"; }
         setupStep = setupReached = SetupIndex(step);
         setupFolders = shot == "setup-folders";
         if (shot == "setup-shaders" || setupFolders) setupGame.shaders = "needed";

@@ -33,7 +33,7 @@ const BESIDES: &[&str] = &[
     "COROQ_LAUNCHER*",
     "COROQ_LIVE_FILE",
     "COROQ_LOG_DIR",
-    "COROQ_MFG_UNLOCKER",
+    "COROQ_MFG_UNLOCKER*",
     "COROQ_MIP_TIMING",
     "COROQ_NOTICES",
     "COROQ_NOTICE_FILE",
@@ -169,6 +169,7 @@ struct Around {
     game: PathBuf,
     variables: Vec<String>,
     cards: fn() -> Option<Vec<String>>,
+    pc: Option<String>,
 }
 
 pub(super) struct Asked {
@@ -189,6 +190,7 @@ impl Asked {
             game: coroq_base::Config::load().ok()?.game_dir?,
             variables: VARIABLES.get()?.clone()?,
             cards: offline::cards_present,
+            pc: coroq_hle::platform::processors::few_cores::this_pc(),
         };
         Self::of(from, around)
     }
@@ -243,10 +245,11 @@ fn state(from: &Sources, around: &Around) -> Option<Vec<String>> {
     lines.push(format!("besides {}", BESIDES.join(" ")));
     lines.extend(around.variables.iter().cloned());
     lines.push(format!("cards {}", (around.cards)()?.join(" ")));
+    lines.push(format!("pc {}", around.pc.as_ref()?));
     let engine = &around.engine;
     let beside_engine = engine.parent()?;
     lines.push(one_line(format!("engine {} {}", file_stamp(engine)?, engine.to_str()?))?);
-    for name in ["build.json", "engine-switches.txt"] {
+    for name in ["build.json", "engine-switches.txt", "shader-generation.txt"] {
         lines.push(single(&beside_engine.join(name))?);
     }
     let config = coroq_base::manifest::find_title_manifest(&around.game)?;

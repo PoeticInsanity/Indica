@@ -93,7 +93,7 @@ fn listed(slot: u8, entry: u32, kind: ResourceType, number: usize) -> UsedResour
 }
 
 fn stage(kind: HwStage, tables: &Tables, dice: &mut Dice, known: bool, plain: bool) -> (HostShader, Vec<UsedResource>, Known) {
-    let mut host = HostShader { stage: kind, dxil: b"a program of the test".to_vec(), ..shader(!dice.one_in(3)) };
+    let mut host = HostShader { stage: kind, dxil: b"a program of the test".to_vec(), ..empty_shader(!dice.one_in(3)) };
     let words = if plain { 0 } else { dice.below(5) };
     let mut words: Vec<(u8, RootType, u32)> = (0..words).map(|k| (WORDS, RootType::Constants, k)).collect();
     let (mut used, mut alone, mut together, mut register) = (Vec::new(), Vec::new(), Vec::new(), 0);
@@ -740,12 +740,25 @@ fn a_draw_is_given_the_same_by_constants_and_bytes_given_at_once() {
 }
 
 #[test]
+fn a_draw_is_given_the_same_from_the_sheet_of_its_program() {
+    if !is_the_child() {
+        return in_a_process_of_its_own(module_path!(), "a_draw_is_given_the_same_from_the_sheet_of_its_program", true);
+    }
+    let on_a_sheet = |way: Way| [way, Way { on_a_sheet: true, ..way }];
+    draws_are_given_the_same([on_a_sheet(NOW), on_a_sheet(PASS), on_a_sheet(Way { at_once: true, ..PASS })], true);
+    let [read, lacking] = [N::SheetsRead, N::SheetsLacking].map(counted_for_test);
+    println!("{read} programs bound from their sheet, {lacking} without one");
+    assert!(read > 5_000 && lacking == 0);
+}
+
+#[test]
 fn a_draw_is_given_the_same_by_ways_that_take_turns_in_its_list() {
     if !is_the_child() {
         return in_a_process_of_its_own(module_path!(), "a_draw_is_given_the_same_by_ways_that_take_turns_in_its_list", true);
     }
     let taken_in_turn = |way: Way| [NOW, Way { by_turns: true, ..way }];
-    draws_are_given_the_same([PASS, Way { at_once: true, ..NOW }, Way { at_once: true, ..PASS }].map(taken_in_turn), true);
+    let all = Way { at_once: true, on_a_sheet: true, ..PASS };
+    draws_are_given_the_same([PASS, Way { at_once: true, ..NOW }, all].map(taken_in_turn), true);
     let [passes, stages] = [N::Passes, N::StagesAtOnce].map(counted_for_test);
     println!("{passes} programs' lists made in one pass, {stages} stages given their constants and bytes in one loop");
     assert!(stages > 2_000 && (passes > 2_000) == reads_wanted());

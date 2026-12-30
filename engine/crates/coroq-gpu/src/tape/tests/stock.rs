@@ -109,6 +109,10 @@ impl Buffer {
         self.resource.memory as u64
     }
 
+    pub(super) fn object(&self) -> This {
+        self.object
+    }
+
     pub(super) fn written<T: Copy>(&self, values: &[T]) {
         let Resource { memory: ptr, len: size, .. } = self.resource;
         let lock = Lock { ptr, size, mode: WRITTEN_WHOLE, resource: Some(self.resource) };
@@ -189,7 +193,7 @@ impl Stock {
     pub(super) fn told(&self, frame: u64) {
         let start = self.arena as usize;
         match turn(frame) {
-            1 => assert_eq!(crate::raytracing::absent::sky_share(), 1.0, "no clock of the title here"),
+            1 => assert_eq!(crate::raytracing::absent::sky_share(crate::raytracing::absent::Sky::Slowly), 1.0, "no clock of the title here"),
             2 => {
                 call(device(), 24, [1, self.spare[2], self.spare[0], 0]);
             }

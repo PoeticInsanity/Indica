@@ -16,6 +16,51 @@ const ARENA: usize = 64 << 20;
 const PAGE: usize = 4 << 10;
 const BLOCKS: [usize; 5] = [GRAIN, 3 * GRAIN, 4 * GRAIN, 13 * GRAIN, 32 * GRAIN];
 
+fn engaged_by_sections() -> Option<u64> {
+    type Ask = unsafe extern "system" fn(u32, *mut c_void, u32, *mut u32) -> i32;
+    const PERFORMANCE: u32 = 2;
+    const SHARED_PAGES: usize = 336 / 8;
+    let ask = unsafe { crate::platform::proc_address("ntdll.dll", c"NtQuerySystemInformation") }?;
+    let ask = unsafe { std::mem::transmute::<*const c_void, Ask>(ask) };
+    let (mut told, mut len) = ([0u64; 128], 0);
+    let status = unsafe { ask(PERFORMANCE, told.as_mut_ptr().cast(), size_of_val(&told) as u32, &mut len) };
+    (status == 0 && len as usize >= (SHARED_PAGES + 1) * 8).then(|| told[SHARED_PAGES] * PAGE as u64)
+}
+
+pub(crate) fn opened_late(section: usize, len: usize) -> bool {
+    slabs::View::of(section, len).is_some_and(|view| view.opened(len as u64).is_ok())
+}
+
+fn kept_engaged(times: usize, each: usize, mut opened_and_closed: impl FnMut()) -> Option<usize> {
+    let mut kept = 0;
+    for _ in 0..times {
+        let before = engaged_by_sections()?;
+        opened_and_closed();
+        let given_back = (0..12).any(|_| {
+            std::thread::sleep(Duration::from_millis(50));
+            engaged_by_sections().is_some_and(|now| now < before + each as u64 / 2)
+        });
+        kept += usize::from(!given_back);
+    }
+    println!("{times} times {} MB opened and closed: kept {kept} times", each >> 20);
+    Some(kept)
+}
+
+pub(crate) fn nothing_stays_engaged(times: usize, each: usize, opened_and_closed: impl FnMut()) {
+    match kept_engaged(times, each, opened_and_closed) {
+        Some(kept) => assert!(kept * 2 < times, "{kept} of {times} stay engaged once everything is closed"),
+        None => println!("this Windows does not say what its sections hold"),
+    }
+}
+
+#[test]
+fn memory_that_stays_engaged_is_seen() {
+    const LONG: usize = 16 << 20;
+    let mut held = Vec::new();
+    let kept = kept_engaged(8, LONG, || held.push(slabs::Section::new(LONG).expect("a section")));
+    assert!(kept.is_none_or(|kept| kept * 2 >= 8), "{kept:?}");
+}
+
 pub(crate) fn an_arena_that_moves(len: usize, committed_ahead: bool) -> usize {
     if !committed_ahead {
         unsafe { std::env::set_var("COROQ_PAGER_WARM", "0") };

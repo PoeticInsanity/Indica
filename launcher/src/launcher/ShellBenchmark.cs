@@ -42,6 +42,7 @@ internal sealed partial class Shell {
         internal GpuClocks Clocks;
         internal BenchProgress Progress;
         internal BenchFrames Frames;
+        internal double? Flow;
         internal bool Reading;
         internal double? Rate;
         internal int Slow;
@@ -74,7 +75,7 @@ internal sealed partial class Shell {
         KeepRunNote(run.Folder,runNoteDraft);
         if (standard != null) {
             run.Standard = standard; run.Console = BenchStandard.Console;
-            if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Benchmark: standard " + standard + ", its own settings for this run, the player's untouched");
+            if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Benchmark: standard " + standard + ", its own settings for this run and the defaults for the rest, the player's untouched");
         }
         ShowRunning(g);
         Launch(g,true,run);
@@ -101,14 +102,14 @@ internal sealed partial class Shell {
             g.On(on,delegate { KeepPrepMark(g,run); });
             PrepareHook(run);
             var route = selectedRoute ?? Benchmark.Current;
-            string asked = (Environment.GetEnvironmentVariable(Benchmark.RouteVariable) ?? "").Trim();
             var plan = passes ?? Benchmark.WindowPlan(warm,runs,route,zone);
             Benchmark.SavePlan(run,plan,config,configs,route,z => ZoneName(route,z));
             int paths = Benchmark.WritePaths(run,plan,route);
+            string unknown = Benchmark.UnknownRoute();
+            if (unknown != null && Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Benchmark: " + unknown + "; the route " + route.Name + " is flown");
             if (Diagnostics.Enabled)
                 Diagnostics.LauncherLog(home,"Benchmark run: route " + route.Name + " (" + route.Zones.Length + " zones" + (route.Camera ? ", flown by the camera" : "") +
-                    (route.Commit != null ? ", bench " + route.Commit.Substring(0,7) : "") + ", " + paths + " camera path(s))" +
-                    (asked.Length > 0 && asked != route.Name ? "; " + Benchmark.RouteVariable + "=" + asked + " is not offered here" : ""));
+                    (route.Commit != null ? ", bench " + route.Commit.Substring(0,7) : "") + ", " + paths + " camera path(s))");
             g.On(on,delegate { WriteBenchSettings(g,run,pure,plan.Any(p => p.Warmup),graphics,plan,standard,route,zone); });
             return new BenchRun { Folder = run, Game = g.path, Pure = pure, Warm = plan.Any(p => p.Warmup), Plan = plan, Route = route, Rounds = Benchmark.Rounds(plan), Graphics = graphics,
                 Overlay = graphics != null ? Path.Combine(TitleHome(g),OverlayKey.FileName) : null };
@@ -139,6 +140,8 @@ internal sealed partial class Shell {
             {"upscaler_mode",gs.Upscaler == "off" ? null : gs.DlssMode}, {"frame_generation",gs.FrameGeneration},
             {"frame_multiplier",generating ? (object)gs.FrameMultiplier : null}, {"ray_tracing",gs.RayTracingMode ?? "default"}, {"reflex",paced},
             {"frame_rate_cap",gs.Cap}, {"pure",pure}, {"warmup_pass",warm}, {"gpu",gpu != null ? BenchFacts.Name(gpu.name) : null}, {"gpu_driver",gpu != null ? gpu.driver : null},
+            {"scaling_mode",gs.Upscaler == "off" ? gs.TitleChoice("scaling_mode",OutputShapes.TitleScales) ?? OutputShapes.TitleScaleFor(standard != null ? BenchStandard.Console : g.console ?? prefs.console ?? "series-x") : null},
+            {"middle_image",gs.SwitchWord(SwitchKeys.MiddleImage)}, {"dlss_rr",gs.RayReconstruction}, {"fsr_rr",gs.RayRegeneration}, {"dlss_preset",gs.DlssPreset}, {"texture_budget",gs.TextureBudget},
             {"shaders",g.shaders}, {"pipelines_total",g.pipelines}, {"pipelines_prepared",g.prepared}, {"pipelines_waiting",g.waiting} };
         if (zones.Count > 0 && zones.Count < route.Zones.Length) doc["zones"] = String.Join(",",zones.Select(z => z.ToString(CultureInfo.InvariantCulture)));
         if (selectedZone > 0 && zones.Count == 1 && zones[0] == selectedZone) doc["selected_zone"] = selectedZone;
@@ -146,7 +149,12 @@ internal sealed partial class Shell {
         if (gs.Field("render_scale") != null && gs.DlssMode == "custom") doc["render_scale"] = gs.Field("render_scale");
         if (gs.SwitchWord("dlss_nr") == "on" && Dlss5.Offered(gpu)) doc["neural_rendering"] = "on";
         if (latency != null) doc["latency"] = latency;
+        if (prefs.driverCacheEmptied) doc["driver_cache"] = "emptied";
+        var memory = prefs.For(g);
+        if (standard != null) BenchStandard.ApplyTo(memory,h);
+        doc["stream_budget"] = Tuning.Floored(memory.streamBudget,(string)doc["console"]); doc["card_budget"] = memory.cardBudget; doc["pipeline_workers"] = gs.PipelineWorkers;
         if (standard != null) doc["standard"] = standard;
+        if (standard != null && BenchStandard.FromDefaults()) doc["standard_rest"] = "defaults";
         Files.WriteAtomic(Path.Combine(run,Benchmark.SettingsFile),Files.Json.Serialize(doc));
     }
     void KeepBenchGenerator(GameEntry g,string run,DateTime since) {
@@ -161,6 +169,14 @@ internal sealed partial class Shell {
             if (generator == null || doc.Get("frame_generator") as string == generator) return;
             doc["frame_generator"] = generator;
             Files.WriteAtomic(file,Files.Json.Serialize(doc));
+        } catch (Exception e) { if (!(Diagnostics.Unavailable(e) || e is ArgumentException || e is InvalidOperationException)) throw; }
+    }
+    void KeepBenchState(GameEntry g,string run,DateTime since) {
+        try {
+            string caps = Path.Combine(TitleHome(g),"capabilities.json");
+            if (!File.Exists(caps) || File.GetLastWriteTimeUtc(caps) < since) return;
+            var root = FrameGen.Read(caps);
+            BenchState.Keep(run,doc => BenchState.After(doc,root));
         } catch (Exception e) { if (!(Diagnostics.Unavailable(e) || e is ArgumentException || e is InvalidOperationException)) throw; }
     }
     internal static bool BenchGenerated(string folder) {
@@ -181,12 +197,14 @@ internal sealed partial class Shell {
         foreach (var key in env.Keys.Cast<string>().Where(k => k.StartsWith("BENCHMARK_",StringComparison.OrdinalIgnoreCase) || k.StartsWith("VIRAGE_",StringComparison.OrdinalIgnoreCase)).ToList())
             env.Remove(key);
         env.Remove("COROQ_KEYS_FILE");
+        LostCard.LeaveForLater(command);
         var variables = BenchVariables(bench.Folder,bench.Plan,bench.Route,bench.Pure,bench.Graphics,bench.Game);
         foreach (var pair in variables) if (pair.Key != "COROQ_LOAD_DLLS") env[pair.Key] = pair.Value;
         if (bench.Graphics != null && String.IsNullOrEmpty(env["COROQ_SETTINGS"]) && bench.Overlay != null) env["COROQ_SETTINGS"] = bench.Overlay;
         var aside = Benchmark.HookOnly(env,variables["COROQ_LOAD_DLLS"]);
         if (Diagnostics.Enabled && (aside[0] > 0 || aside[1] > 0))
             Diagnostics.LauncherLog(home,"Benchmark run: " + aside[0] + " script hook(s) and " + aside[1] + " mod(s) set aside for this run (the settings are kept)");
+        try { BenchState.Keep(bench.Folder,doc => BenchState.Before(doc,Environment.GetEnvironmentVariables(),env)); } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; }
         bench.Timing = BenchHistory.Timing(BenchHistory.Load(Benchmark.Runs(home)));
         bench.StartNs = Benchmark.NowNs();
         try { Benchmark.SaveTime(bench.Folder,bench.StartNs,bench.Timing); } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; }
@@ -369,6 +387,7 @@ internal sealed partial class Shell {
                     new Benchmark.Ending { Kind = "exited" };
             if (!ended && ending != null) Benchmark.SaveEnding(run.Folder,ending);
             KeepBenchGenerator(g,run.Folder,run.Started);
+            KeepBenchState(g,run.Folder,run.Started);
             if (run.StartNs > 0) Benchmark.SaveTime(run.Folder,run.StartNs,run.Timing ?? new Benchmark.Timing(),Benchmark.NowNs());
             if (run.Rounds > 1) series = Benchmark.SaveSeries(run.Folder,ending);
             BenchMemory.LogPath = Path.Combine(home,"session.log");

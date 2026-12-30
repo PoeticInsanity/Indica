@@ -76,7 +76,7 @@ internal sealed partial class Shell {
     internal static GameEntry NextBackground(IEnumerable<GameEntry> library,ICollection<GameEntry> held,Func<string,bool> exists,out bool full,bool essentials = true) {
         string release = Product.Version;
         var list = library.ToList();
-        var g = essentials ? list.FirstOrDefault(x => x.autoPrepare && x.shaders != "ready" && x.preload && !x.prepPaused && !held.Contains(x) && !WarmRetry.Blocked(x,false,release) && exists(x.path)) : null;
+        var g = essentials ? list.FirstOrDefault(x => ((x.autoPrepare && x.shaders != "ready") || RenewedShaders.Left(x)) && x.preload && !x.prepPaused && !held.Contains(x) && !WarmRetry.Blocked(x,false,release) && exists(x.path)) : null;
         full = g == null;
         if (g == null) g = list.FirstOrDefault(x => CompleteDue(x) && !x.prepPaused && !held.Contains(x) && !WarmRetry.Blocked(x,true,release) && exists(x.path));
         return g;
@@ -92,6 +92,7 @@ internal sealed partial class Shell {
     const int EngineGuardSeconds = 10;
     internal const int AmdThreadCap = 8;
     internal static Func<IEnumerable<int>> EnginePidsProbe;
+    internal static Func<bool> EngineRunningProbe;
     void StartPrepGuard() {
         warmEngine = false; warmEngineAt = null;
         if (demo) return;
@@ -128,7 +129,7 @@ internal sealed partial class Shell {
     internal static int[] LiveWorkers(string mode,bool full,bool waited,int processors) {
         return new[]{ RunWorkers(mode,full,false,processors), RunWorkers(mode,full,waited,processors) };
     }
-    int WorkersFor(bool full,bool waited) { return RunWorkers(Precompile.Intensity(prefs.warmMode),full,waited,Environment.ProcessorCount); }
+    int WorkersFor(bool full,bool waited) { return RunWorkers(Precompile.Intensity(prefs.warmMode),full,waited,Processors); }
     UIElement WarmModeChoice() {
         return Segmented(T("warmMode"),new[]{T("warmModeGentle"),T("warmModeQuiet"),T("warmModeFast")},
             Math.Max(0,Array.IndexOf(Precompile.Intensities,Precompile.Intensity(prefs.warmMode))),
@@ -137,7 +138,7 @@ internal sealed partial class Shell {
     void IntensityChanged() {
         if (warmGame == null) return;
         string mode = Precompile.Intensity(prefs.warmMode);
-        var live = LiveWorkers(mode,warmFull,warmThenPlay == warmGame,Environment.ProcessorCount);
+        var live = LiveWorkers(mode,warmFull,warmThenPlay == warmGame,Processors);
         Precompile.SetWorkers(live[0],live[1]);
         Precompile.SetQuiet(Precompile.Discreet(mode));
         Precompile.SetClock(Precompile.FullClock(mode));
@@ -159,8 +160,14 @@ internal sealed partial class Shell {
         string essential = EssentialTime(), rest = FirstPrepTime();
         return new[]{essential,rest == null ? null : "+ " + rest};
     }
+    void KeepComplete() {
+        if (prefs.prepLevel == "complete") return;
+        prefs.prepLevel = "complete";
+        Guard(Persist);
+        ShadersLog("Preparation level: Complete, chosen by the player");
+    }
     internal void SetPrepLevel(bool complete) {
-        if (CompleteChosen == complete) { if (complete) WarmAll(true); return; }
+        if (CompleteChosen == complete) { if (complete) { KeepComplete(); WarmAll(true); } return; }
         prefs.prepLevel = complete ? "complete" : "essential";
         foreach (var g in prefs.library) { if (complete) RequestComplete(g); else g.fullWanted = false; }
         if (!complete && warmGame != null && warmFull && !warmSkip) {
@@ -179,38 +186,8 @@ internal sealed partial class Shell {
         Persist();
         if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Preparation level: Complete, the rest of " + asked + " game(s) asked");
     }
-    internal static void PrepLevelChecks(string home) {
-        UiContext();
-        var p = new Preferences { onboarded = true, language = "en" };
-        var shell = new Shell(home,p,true);
-        Demo.Fill(p);
-        Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("prepLevel: " + what); };
-        need(p.prepLevel == null && shell.CompleteChosen && p.library.Count > 1,"Complete by default");
-        shell.SetPrepLevel(false);
-        need(p.prepLevel == "essential" && !shell.CompleteChosen && p.library.All(g => !g.fullWanted),"Essential asks none");
-        shell.SetPrepLevel(true);
-        need(p.prepLevel == "complete" && shell.CompleteChosen && p.library.All(g => g.fullWanted),"Complete asks every game's rest");
-        foreach (string level in new[]{ null, "essential" }) {
-            string folder = Path.Combine(home,"level-" + (level ?? "default")); Directory.CreateDirectory(folder);
-            var q = new Preferences { onboarded = true, language = "en", prepLevel = level };
-            q.library.Add(new GameEntry { path = Path.Combine(folder,"before.exe"), shaders = "ready", essentialTotal = 5792, fullLeft = 96602, fullChecked = true });
-            var start = new Shell(folder,q,false);
-            bool asked = q.library.All(g => g.fullWanted);
-            need(q.prepLevel == level && start.CompleteChosen == (level == null) && asked == (level == null),"a library from before, " + (level ?? "no level chosen") + ": rest asked " + asked);
-        }
-        p.essentialRate = 0; p.prepRate = 0;
-        need(shell.LevelNotes().All(n => n == null),"no length before this PC measured its pace");
-        p.essentialRate = 4.6; p.prepRate = 30;
-        var notes = shell.LevelNotes();
-        need(notes[0] != null && notes[1] != null && notes[1].StartsWith("+ "),"both lengths once measured, Complete's after Essential's");
-        foreach (string code in Locale.Codes) {
-            var words = new Locale(code);
-            need(words.T("prepLevel").Length > 0 && (code == "en" || words.T("prepLevel") != new Locale("en").T("prepLevel")),"the words in " + code);
-        }
-        Console.WriteLine("prepLevel: Complete by default, a library from before asks every game's rest, Essential kept when chosen, lengths from this PC's pace only, the words in every language");
-    }
     internal void WarmAll(bool onlyComplete) {
-        if (!onlyComplete) foreach (var g in prefs.library.Where(x => x.shaders != "ready" && x != warmGame).ToList()) StartWarmup(g);
+        if (!onlyComplete) foreach (var g in prefs.library.Where(x => (x.shaders != "ready" || RenewedShaders.Left(x)) && x != warmGame).ToList()) StartWarmup(g);
         if (!CompleteChosen) return;
         foreach (var g in prefs.library) { g.prepPaused = false; RequestComplete(g); }
         Guard(Persist);
@@ -259,8 +236,8 @@ internal sealed partial class Shell {
     }
     bool ResumeBackground() {
         bool essentials = AutoPrepareAllowed;
-        var look = NextEmptied();
-        if (!(essentials || CompleteAllowed || look != null) || working || playing || RepairHolds || warmGame != null || warmQueue.Count > 0 || launchAfterWarm != null) return false;
+        var look = NextEmptied() ?? NextRenewed();
+        if (!(essentials || CompleteAllowed || look != null) || working || playing || RepairHolds || closeAfterPlay || warmGame != null || warmQueue.Count > 0 || launchAfterWarm != null) return false;
         if (BackgroundProbe == null && Hardware.Enabled && (detecting == null || !detecting.IsCompleted)) return false;
         if (afterEngines != null || afterEnding != null) return false;
         bool full = false;
@@ -268,13 +245,13 @@ internal sealed partial class Shell {
         if (g == null) return false;
         if (BackgroundProbe != null) {
             if (EngineRunningProbe != null && EngineRunningProbe()) return false;
-            TakeEmptied(look);
+            TakeLook(look);
             bgWarm = g; warmGame = g; warmFull = full; BackgroundProbe(g); return true;
         }
         if (WindowsRefused(false) || EngineBusy(() => ResumeBackground(),true)) return false;
-        TakeEmptied(look);
+        TakeLook(look);
         bgWarm = g;
-        if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Preparation in the background: " + g.Title + (full ? ", Complete (" + g.fullLeft + " left)" : g.prepared > 0 ? ", " + g.prepared + " of " + g.pipelines + " made before" : ""));
+        if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Preparation in the background: " + g.Title + (full ? ", Complete (" + g.fullLeft + " left)" : look == null && RenewedShaders.Left(g) ? ", " + g.renewed + " made again" : g.prepared > 0 ? ", " + g.prepared + " of " + g.pipelines + " made before" : ""));
         RunWarmup(g,full);
         return true;
     }
@@ -338,8 +315,9 @@ internal sealed partial class Shell {
         string console = warmOn = PrepConsole(g);
         warmGame = g; warmFull = full; warmScoped = false; warmValue = new WarmupProgress(); warmClock = new WarmClock(); warmStart = Now; warmSkip = false; warmChecking = true;
         warmHadRead = false; warmBefore = 0; warmYield = false; warmAborted = false; warmStopAt = null; warmPace = new PaceMeter(); warmShort = null;
+        warmTrial = default(ThreadPace.Trial);
         prepFailures.Remove(g);
-        bool look = emptiedLook == g; emptiedLook = null; emptied.Remove(g);
+        bool counts = renewedLook == g, look = counts || emptiedLook == g; emptiedLook = renewedLook = null; emptied.Remove(g); warmRenews = false;
         bool resumed = warmResumed == g;
         if (resumed) warmResumed = null;
         string failure = null, notice = null, kind = "success";
@@ -350,6 +328,7 @@ internal sealed partial class Shell {
             if (WarmSnapshot.Live) Guard(RefreshWarm); else RefreshWarm();
             warmShort = PrepShort();
             if (warmShort != null) throw warmShort;
+            if (!demo && Product.Enabled("COROQ_PREP_FOLDER")) Files.Probe(prefs.ActiveCache,"cacheUnwritable");
             if (!look) WarnLow();
             WarmRetry attempt = null;
             if (WarmRetry.Enabled && !look) {
@@ -365,12 +344,17 @@ internal sealed partial class Shell {
             string graphicsFile = demo ? null : GraphicsSettings.PathIn(titleHome);
             if (ReadsFirst(g,full)) {
                 warmReading = true; warmHadRead = true; warmRead = 0; warmChecking = false; warmStart = Now; RefreshWarm();
+                g.On(console,delegate { g.readCutAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds(); });
+                Guard(Persist);
                 int code;
                 try {
                     code = await ObserveWarm<int,int>(n => { warmRead = n; UpdateWarm(); },
                         read => Precompile.ReadShaders(game,effective,loc,night,hw,console,read,() => warmSkip,log,graphicsFile,home));
                 } finally { warmReading = false; }
-                Diagnostics.LauncherLog(home,"First launch: the game's shaders read (" + warmRead + " pipelines), engine exit code " + code + (warmSkip ? ", skipped" : ""));
+                bool cut = warmSkip && code != 0;
+                if (!cut) { g.On(console,delegate { g.readCutAt = 0; }); Guard(Persist); }
+                Diagnostics.LauncherLog(home,"First launch: the game's shaders read (" + warmRead + " pipelines), engine exit code " + code + (warmSkip ? ", skipped" : "")
+                    + (cut ? "; the next preparation reads them again, to the end" : ""));
                 if (CliReadEnded != null) CliReadEnded(code,warmRead,warmSkip,(Now - warmStart).TotalSeconds);
                 if (warmSkip) { Persist(); goto Done; }
                 if (code == 3) throw new Problem("warmupReadStopped",code.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -385,6 +369,7 @@ internal sealed partial class Shell {
             int? total = await Task.Run(() => Precompile.Check(game,effective,loc,night,hw,console,log,graphicsFile,m => found = m,scope,s => scoped = s));
             if (finish != null) finish.Checked(total);
             if (total.HasValue && Diagnostics.Enabled) Diagnostics.LauncherLog(home,PrepStateLog.Counted(g.Title,full,total.Value,scoped));
+            if (total.HasValue && total.Value >= ShaderPace.LeastMade && !look && !warmSkip) await TryThread();
             warmChecking = false;
             if (found != null) g.On(console,delegate { g.manifestTotal = found.Total; g.manifestBuildable = found.Buildable; g.manifestWaiting = found.Waiting; g.manifestRefused = found.Total == 0; });
             if (warmSkip) { Persist(); goto Done; }
@@ -398,7 +383,7 @@ internal sealed partial class Shell {
             if (scoped != null) g.essentialTotal = scoped.Total;
             if (full) {
                 if (total.Value == 0) {
-                    g.fullLeft = 0; g.fullChecked = true; notice = "completeDone";
+                    g.fullLeft = 0; g.fullChecked = true; notice = "completeDone"; RenewedShaders.Leave(g,0);
                     if (found != null) deferred = found.Waiting;
                     Persist(); goto Done;
                 }
@@ -406,15 +391,21 @@ internal sealed partial class Shell {
                 warmValue = new WarmupProgress { Total = total.Value }; warmStart = Now; warmClock = new WarmClock(); warmClock.Add(0,0); RefreshWarm();
                 bool waited = warmThenPlay == g;
                 int workers = WorkersFor(true,waited);
-                var made = await ObserveWarm<WarmupProgress,WarmupProgress>(ShowWarmProgress,
+                var runs = new PrepRestarts(true);
+                var made = await Prepared(g,runs,attempt,finish,
                     report => Precompile.Run(game,effective,loc,night,hw,console,total.Value,report,() => warmSkip,log,graphicsFile,!waited,null,workers,finish));
+                if (made == null) {
+                    ShadersLog("Preparation of " + g.Title + ": " + runs.Said + ", left there");
+                    throw GaveUp(runs,warmValue,total.Value);
+                }
                 double spent = (Now - warmStart).TotalSeconds;
-                LearnPace(true);
                 bool ended = Precompile.Whole(made);
+                LearnPace(true,ended);
+                NoteDriverFiles(g,made);
                 g.On(console,delegate {
                     g.prepLast = PrepLast.Of("complete",ended ? "done" : made.Skipped ? "paused" : "partial",total.Value,made,
                         made.Listed > 0 ? made.Listed - total.Value : g.essentialTotal,spent,console ?? prefs.console,DateTime.UtcNow);
-                    g.fullLeft = ended ? 0 : Math.Max(0,made.Total - made.Done);
+                    g.fullLeft = ended ? 0 : Math.Max(0,made.Total - made.Done); RenewedShaders.Leave(g,g.fullLeft);
                     g.fullChecked = !WarmSnapshot.Enabled || !made.Skipped;
                 });
                 notice = ended ? "completeDone" : null;
@@ -423,17 +414,31 @@ internal sealed partial class Shell {
                 goto Done;
             }
             Stamp(g,hw);
-            if (look && !Precompile.AlreadyPrepared(g,total.Value)) {
-                if (!TellEmptied(g,total.Value)) goto Done;
+            g.On(console,delegate { RenewedShaders.Note(g,scoped); });
+            if (counts) { EndLook(g,console,scoped,total.Value); goto Done; }
+            int others = RenewedShaders.Others(scoped,total.Value);
+            if (!look && scoped != null && scoped.Renewed > 0 && RenewedShaders.Only(g,scoped,total.Value)) {
+                if (g.shaders != "ready") Precompile.RecordAlreadyPrepared(g,scoped,others);
+                warmRenews = true;
+                warmValue = new WarmupProgress { Total = total.Value }; warmStart = Now; warmClock = new WarmClock(); warmClock.Add(0,0); Persist(); RefreshWarm();
+                bool behind = (Precompile.Intensity(prefs.warmMode) != "fast" || autoWarm == g || bgWarm == g) && warmThenPlay != g;
+                int hands = WorkersFor(false,warmThenPlay == g);
+                var runs = new PrepRestarts(false);
+                notice = EndRenewed(g,console,scoped,total.Value,runs,await Prepared(g,runs,attempt,null,
+                    report => Precompile.Run(game,effective,loc,night,hw,console,total.Value,report,() => warmSkip,log,graphicsFile,behind,scope,hands)));
+                goto Done;
+            }
+            if (look && !Precompile.AlreadyPrepared(g,others)) {
+                if (!TellEmptied(g,others)) goto Done;
                 WarnLow();
                 attempt = WarmRetry.Begin(g,false,true,Product.Version);
                 Persist();
             }
-            if (Precompile.AlreadyPrepared(g,total.Value)) {
+            if (Precompile.AlreadyPrepared(g,others)) {
                 bool recorded = Precompile.HasRecipes(cache,console);
-                if (Precompile.HasPreparedSet(recorded,found,scoped,total.Value)) {
-                    Precompile.RecordAlreadyPrepared(g,scoped,total.Value);
-                    if (WarmRetry.Enabled && total.Value == 0) g.prepCheckedWorldAt = Math.Max(g.prepCheckedWorldAt,checkedWorld);
+                if (Precompile.HasPreparedSet(recorded,found,scoped,others)) {
+                    Precompile.RecordAlreadyPrepared(g,scoped,others);
+                    if (WarmRetry.Enabled && others == 0) g.prepCheckedWorldAt = Math.Max(g.prepCheckedWorldAt,checkedWorld);
                     notice = g.PartlyPrepared ? "warmupPartial" : "warmupDone";
                 }
                 else {
@@ -447,28 +452,27 @@ internal sealed partial class Shell {
                 warmValue = new WarmupProgress { Total = total.Value }; warmStart = Now; warmClock = new WarmClock(); warmClock.Add(0,0); RefreshWarm();
                 bool quiet = (Precompile.Intensity(prefs.warmMode) != "fast" || autoWarm == g || bgWarm == g) && warmThenPlay != g;
                 int workers = WorkersFor(false,warmThenPlay == g);
-                int crashes = 0;
-                var result = await ObserveWarm<WarmupProgress,WarmupProgress>(ShowWarmProgress,
-                    report => Precompile.Twice(() => Precompile.Run(game,effective,loc,night,hw,console,total.Value,report,() => warmSkip,log,graphicsFile,quiet,scoped != null ? scope : null,workers),
-                    () => warmSkip,n => crashes = n,delegate {
-                        if (attempt != null) Dispatcher.Invoke(new Action(delegate { attempt.UseRetry(); Persist(); }));
-                    }));
-                if (crashes > 0) Diagnostics.LauncherLog(home,"Preparation of " + g.Title + ": the engine ended with an error " + (crashes == 1 ? "once, started again" : "twice, left partial")
+                var runs = new PrepRestarts(false);
+                var result = await Prepared(g,runs,attempt,null,
+                    report => Precompile.Run(game,effective,loc,night,hw,console,total.Value,report,() => warmSkip,log,graphicsFile,quiet,scoped != null ? scope : null,workers));
+                if (runs.Ended > 0) ShadersLog("Preparation of " + g.Title + ": " + runs.Said + (result == null ? ", left there" : ", the last run went on to its end")
                     + " (" + warmValue.Done + " of " + warmValue.Total + ")");
                 bool crashedTwice = result == null;
                 if (result == null) result = Precompile.Crashed(warmValue,total.Value);
                 double seconds = (Now - warmStart).TotalSeconds;
-                LearnPace(scoped == null);
                 bool whole = !crashedTwice && Precompile.Whole(result);
                 bool partly = !crashedTwice && !whole && Precompile.Partial(result);
+                LearnPace(scoped == null,whole || partly);
+                NoteDriverFiles(g,result);
                 int levelTotal = scoped != null ? scoped.Total : result.Listed;
                 g.prepLast = PrepLast.Of(scoped != null ? "essential" : "all",whole ? "done" : partly ? "partial" : result.Skipped ? "paused" : "stopped",
                     total.Value,result,levelTotal > 0 ? levelTotal - total.Value : preparedBefore,seconds,console ?? prefs.console,DateTime.UtcNow);
                 autoMade = result.Done;
+                RenewedShaders.Leave(g,whole || partly ? 0 : total.Value - result.Done);
                 if (crashedTwice) {
                     if (autoWarm != g) g.On(console,delegate { g.shaders = "needed"; g.prepPartial = false; g.waiting = 0; g.pipelines = warmBefore + total.Value; g.prepared = warmBefore + Math.Min(result.Done,total.Value); });
                     Persist();
-                    throw new Problem("warmupCrashedTwice",Grouped(Math.Min(result.Done,total.Value)),Grouped(total.Value));
+                    throw GaveUp(runs,warmValue,total.Value);
                 }
                 if (autoWarm == g && !whole && !partly) { Persist(); goto Done; }
                 g.On(console,delegate {
@@ -510,6 +514,7 @@ internal sealed partial class Shell {
         bool plays = !again && ReadsForPlay(g);
         if (plays && failure != null) { ShadersLog("Play now: the game's shaders were not read, it starts without them: " + failure); failure = null; }
         if (look && failure != null && g.ReadyOn(console)) { ShadersLog("What is left to prepare is not counted: " + failure); failure = null; }
+        bool stays = warmRenews; warmRenews = false;
         warmGame = null; warmChecking = false; warmFull = false;
         if (WarmSnapshot.Live && prepGuard != null) prepGuard.Stop();
         if (CliWarmEnded != null) { var ended = CliWarmEnded; CliWarmEnded = null; ended(g,failure); }
@@ -519,19 +524,20 @@ internal sealed partial class Shell {
         g.On(console,delegate {
             settled = g.shaders == "ready" && (g.autoPrepare || g.staleBy != null);
             if (settled) { g.autoPrepare = false; g.staleBy = null; }
-            reached = LevelReady(g,WarmRetry.Enabled && full); done = LevelReady(g,full);
+            bool left = !full && !look && RenewedShaders.Left(g);
+            reached = LevelReady(g,WarmRetry.Enabled && full) && !left; done = LevelReady(g,full) && !left;
             count = g.prepared + " of " + g.pipelines;
         });
         if (settled) Guard(Persist);
         bool background = bgWarm == g;
         bool forPlay = launchAfterWarm != null || closeAfterWarmup || warmYield;
-        if (look && warmSkip && (forPlay || warmEngine)) emptiedSeen.Remove(console);
+        if (look && warmSkip && (forPlay || warmEngine)) { emptiedSeen.Remove(console); renewedSeen.Remove(ReadKey(g)); }
         warmAgain = null;
         bool held = !again && !moved && !plays && HoldAfter(failure != null,warmSkip,forPlay,warmEngine,reached);
         if (held) bgHeld.Add(g);
         if (failure != null && !moved) prepFailures[g] = failure;
         bool goesOn = moved && failure == null && warmThenPlay == g;
-        bool own = !background && !full && failure == null && !LevelReady(g,false) && !g.prepPaused && !warmQueue.Contains(g) && !goesOn;
+        bool own = !background && !full && failure == null && (!LevelReady(g,false) || (autoWarm != g && RenewedShaders.Left(g))) && !g.prepPaused && !warmQueue.Contains(g) && !goesOn;
         if (own && closeAfterWarmup) { g.autoPrepare = true; Guard(Persist); }
         else if (own && (launchAfterWarm != null || warmYield || warmEngine)) {
             if (launchAfterWarm == null && !warmYield) warmResumed = g;
@@ -581,7 +587,7 @@ internal sealed partial class Shell {
             return;
         }
         bool yielded = warmYield && warmSkip;
-        bool fallback = full && failure != null && warmThenPlay == g && g.shaders == "ready";
+        bool fallback = (full || stays) && failure != null && warmThenPlay == g && g.shaders == "ready";
         bool follows = !full && failure == null && !warmSkip && !warmSoon && warmThenPlay == g && CompleteWaited(g);
         if (failure != null) {
             if (!fallback) warmThenPlay = null;
@@ -623,21 +629,22 @@ internal sealed partial class Shell {
     }
     void Stamp(GameEntry g,Hardware hw) {
         g.shaderBuild = BuildId == "unknown" ? null : BuildId;
-        g.shaderCache = CacheKey;
         var gpu = hw == null ? null : hw.Preferred;
+        g.shaderCache = ShaderKeys.Of(build,ShaderKeys.Maker(gpu) ?? CardMaker);
         g.shaderDriver = gpu == null ? null : gpu.driver;
         g.shaderPlace = EnginePlace;
-        Guard(delegate { CacheKeeper.Note(prefs.ActiveCache,CacheKey); });
+        Guard(delegate { CacheKeeper.Note(prefs.ActiveCache,g.shaderCache); });
     }
     internal static string EngineFolderProbe;
     static string EnginePlace { get { return Product.Enabled("COROQ_PREP_PER_FOLDER") ? GameShortcut.Key(EngineFolderProbe ?? Engine.Folder) : null; } }
-    string CacheKey { get { return build == null || String.IsNullOrEmpty(build.cache_digest) ? null : build.cache_digest; } }
+    string CardMaker { get { return ShaderKeys.Maker(hardware); } }
+    string CacheKey { get { return ShaderKeys.Of(build,CardMaker); } }
     void CacheTidy() {
         if (demo) return;
         string cache = prefs.ActiveCache;
         try {
             string before = CacheKeeper.Recorded(cache);
-            if (Directory.Exists(cache) && CacheKeeper.Note(cache,CacheKey) && Diagnostics.Enabled)
+            if (Directory.Exists(cache) && !ShaderKeys.In(build,before) && CacheKeeper.Note(cache,CacheKey) && Diagnostics.Enabled)
                 Diagnostics.LauncherLog(home,"Shader cache: made with the key " + (before ?? "of no record") + ", the engine's is " + CacheKey + "; the cache stays, the engine makes again in it what changed");
         } catch (Exception e) {
             if (!(e is IOException || e is UnauthorizedAccessException || e is Problem)) throw;
@@ -650,6 +657,7 @@ internal sealed partial class Shell {
         var places = StoreClean.Places.Of(prefs,home);
         Func<bool> busy = () => (EnginePidsProbe != null ? EnginePidsProbe() : Product.EnginePids()).Any();
         var worker = new System.Threading.Thread(() => {
+            PortableMode.Sweep();
             try { StoreClean.Run(places,busy,DateTime.UtcNow,line => { if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,line); }); }
             catch (Exception e) { if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Storage: not cleaned (" + e.GetType().Name + "): " + e.Message); }
         }) { IsBackground = true, Priority = System.Threading.ThreadPriority.Lowest };
@@ -682,9 +690,11 @@ internal sealed partial class Shell {
     static void Outdate(GameEntry g,string by) { g.shaders = "needed"; g.prepared = 0; g.fullChecked = false; g.prepPaused = false; g.staleBy = by; }
     bool OutdatedNow(GameEntry g,Gpu gpu,ref bool adopted) {
         if (g.shaders != "ready") return false;
-        bool engine = EngineOutdated(g.shaderCache,g.shaderBuild,CacheKey,BuildId);
-        if (!engine && g.shaderCache == null && CacheKey != null) { g.shaderCache = CacheKey; adopted = true; }
-        bool driver = g.shaderDriver != null && gpu != null && gpu.driver != null && g.shaderDriver != gpu.driver;
+        string key = ShaderKeys.Of(build,ShaderKeys.Maker(gpu) ?? CardMaker);
+        bool engine = !ShaderKeys.In(build,g.shaderCache) && EngineOutdated(g.shaderCache,g.shaderBuild,key,BuildId);
+        if (!engine && key != null && g.shaderCache != key && (g.shaderCache == null || g.shaderCache == build.cache_digest)) { g.shaderCache = key; adopted = true; }
+        bool otherCard = gpu != null && g.shaderCache != key && ShaderKeys.In(build,g.shaderCache);
+        bool driver = otherCard || g.shaderDriver != null && gpu != null && gpu.driver != null && g.shaderDriver != gpu.driver;
         string place = gpu != null && gpu.vendor == 0x10DE ? EnginePlace : null;
         if (!engine && !driver && place != null && g.shaderPlace == null) { g.shaderPlace = place; adopted = true; }
         bool moved = place != null && g.shaderPlace != null && g.shaderPlace != place;
@@ -709,7 +719,7 @@ internal sealed partial class Shell {
         int threads = ShaderThreads(WorkersFor(false,false));
         return locale.Listed(T("shadersAgainAuto"),ShaderTimeText(auto.Select(g => ShaderTimeFor(g,false,threads)).Aggregate((a,b) => a.Plus(b))));
     }
-    void ReportOutdated(List<GameEntry> games,bool driver,List<GameEntry> auto = null) {
+    void ReportOutdated(List<GameEntry> games,bool driver,List<GameEntry> auto = null,bool late = false) {
         var lines = new List<string>();
         if (auto != null && auto.Count > 0) lines.Add(ShadersAgain(auto));
         if (games.Count > 0) lines.Add(T("shadersAgainYou",games.Count));
@@ -717,7 +727,7 @@ internal sealed partial class Shell {
         var all = games.Concat(auto ?? new List<GameEntry>()).ToList();
         outdatedTitle = T(AllBy(all,WindowsCache.Cause) ? "cacheEmptiedTitle" : AllBy(all,"folder") ? "folderChangedTitle" : driver ? "driverUpdatedTitle" : "engineUpdatedTitle"); outdatedLine = String.Join("\n",lines);
         if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,outdatedTitle + ": " + String.Join(", ",lines));
-        if (updated && !driver) { updatedShaders = lines[0]; return; }
+        if (updated && !driver) { updatedShaders = lines[0]; if (!late) return; }
         Border notice = null;
         outdatedPrepare = games.Count == 0 ? null : Btn(T("warmUp"),delegate { PrepareAgain(games); if (notice != null) Dismiss(notice); },"Primary","\uE945");
         outdatedFollow = auto == null || auto.Count == 0 ? null : Btn(T("prepFollow"),delegate { OpenShaders(auto[0]); if (notice != null) Dismiss(notice); },"Button");
@@ -744,21 +754,6 @@ internal sealed partial class Shell {
     }
 }
 
-internal static class ThenPlayChecks {
-    internal static void Run() {
-        var table = new[]{
-            Tuple.Create(true,true,false,true),
-            Tuple.Create(true,false,false,false),
-            Tuple.Create(true,true,true,false),
-            Tuple.Create(true,false,true,false),
-            Tuple.Create(false,true,false,false) };
-        foreach (var row in table)
-            if (Shell.PlayAfterWarm(row.Item1,row.Item2,row.Item3) != row.Item4)
-                throw new InvalidOperationException("thenPlay: asked " + row.Item1 + ", ready " + row.Item2 + ", failed " + row.Item3);
-        Console.WriteLine("thenPlay: " + table.Length + " cases");
-    }
-}
-
 internal static class AfterSession {
     internal enum Step { Wait, Run, Played, GiveUp }
     internal static readonly TimeSpan Every = TimeSpan.FromSeconds(10);
@@ -767,22 +762,6 @@ internal static class AfterSession {
         if (playing) return Step.Played;
         if (engines != EngineState.Live) return Step.Run;
         return waited >= Longest ? Step.GiveUp : Step.Wait;
-    }
-}
-
-internal static class AfterSessionChecks {
-    internal static void Run() {
-        var cases = new[]{
-            Tuple.Create(EngineState.Live,false,TimeSpan.FromSeconds(10),AfterSession.Step.Wait,"a live engine: wait"),
-            Tuple.Create(EngineState.None,false,TimeSpan.FromMinutes(3),AfterSession.Step.Run,"no engine any more: run"),
-            Tuple.Create(EngineState.Ending,false,TimeSpan.FromMinutes(3),AfterSession.Step.Run,"an ending engine: run (the preparation waits for it)"),
-            Tuple.Create(EngineState.Live,true,TimeSpan.FromMinutes(3),AfterSession.Step.Played,"a game started meanwhile"),
-            Tuple.Create(EngineState.None,true,TimeSpan.FromMinutes(3),AfterSession.Step.Played,"a game started, its engine gone"),
-            Tuple.Create(EngineState.Live,false,TimeSpan.FromHours(12),AfterSession.Step.GiveUp,"12 h of a live engine: given up") };
-        foreach (var c in cases)
-            if (AfterSession.Next(c.Item1,c.Item2,c.Item3) != c.Item4)
-                throw new InvalidOperationException("afterSession: " + c.Item5 + ": " + AfterSession.Next(c.Item1,c.Item2,c.Item3));
-        Console.WriteLine("afterSession: " + cases.Length + " cases");
     }
 }
 }

@@ -1,5 +1,10 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
+//
+// Indica integration: selective Candy v1.5.1 port for IndicaFX guide inputs, frame-generation
+// detail and picture flow (source stand be98f993ba31daf14b76654d35b8aee0ebde0852; archive
+// SHA-256 82321c38155c4743efe7db6423adbe64db52c33305745cf5e59459c7e6652936). Indica changes
+// and tests are retained.
 
 use std::collections::VecDeque;
 use std::ffi::c_void;
@@ -18,43 +23,66 @@ use windows::Win32::Graphics::Direct3D12::{
 use windows::Win32::Graphics::Dxgi::Common::{DXGI_FORMAT, DXGI_FORMAT_R16G16B16A16_FLOAT};
 use windows::core::Interface;
 
+use crate::diag::long_present::{self, Part};
+use crate::diag::long_send;
+use crate::diag::present_times::Picture as Kind;
 use crate::presentation::asked_again::{self, Rest};
 use crate::presentation::display::Layout;
 use crate::overlay::bench::drain::{self, Work};
+use crate::overlay::latency;
 use crate::presentation::keep_alive::By;
+use crate::presentation::middle_image;
 use crate::presentation::reflex::apart;
 use crate::presentation::upscale::dlss::{Map, Params, succeeded};
-use crate::host::{Host, HostList, SwapChain, transition};
+use crate::host::{Host, HostList, SwapChain, one_at_a_time, transition};
 use crate::host::frame_time::Origin;
 use crate::host::own_queue::{Lane, Mark};
 use crate::host::queue_lock::graphics::Turn;
 use crate::device::object::This;
 use crate::presentation::framegen::absence::{self, GiveUp, Refused, Why, refused};
+use crate::presentation::framegen::losses;
 
-mod cadence;
+mod by_the_mouse;
+pub(super) mod cadence;
 mod camera;
-mod card_pace;
+pub(super) mod card_pace;
+pub(crate) mod detail;
+pub(super) mod depth_before;
+pub(super) mod edge_light;
 mod every_mode;
+mod fill;
+mod first_call;
 mod frame_hold;
 mod fsr_compute;
+mod kept;
 mod late;
+mod middle;
+mod middle_lens;
 mod motion_repair;
-mod pacer_timer;
+pub(super) mod pacer_timer;
 mod pairs;
 mod planes;
 mod replacement;
 #[cfg(test)]
 pub(crate) mod replayed;
+pub(super) mod still_light;
 mod tries;
+pub(super) mod uncovered;
 mod under_menu;
 
 pub(crate) use camera::Reset;
-use camera::Sample;
+use camera::{Motion, Sample};
 pub(crate) use camera::{M4, View, perspective, single};
 
+pub(crate) use by_the_mouse::{WithTheMouse, follows_the_mouse};
 pub(crate) use every_mode::stays as stays_at_a_change;
 pub(crate) use frame_hold::append_present_history;
 pub(crate) use fsr_compute::held_longer;
+pub(super) use kept::{kept_mb, second as kept_second};
+pub(crate) use middle::{
+    fewest_with_the_middle, follows_the_middle, generated_once_held, generated_with_the_middle, lacks_room_for_the_middle, present_middle,
+    scaled as scaled_to_the_middle, serves_the_middle,
+};
 pub(crate) use pairs::about_to_submit;
 pub(crate) use replacement::{make_for, make_for_apart};
 
@@ -65,8 +93,6 @@ const MOST_GENERATED: u32 = 7;
 pub const DYNAMIC: u32 = 255;
 
 const DEFAULT_REFRESH: u32 = 120;
-
-const DYNAMIC_HOLD: u32 = 30;
 
 const INPUT_REST: D3D12_RESOURCE_STATES = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
 
@@ -264,11 +290,37 @@ pub fn offered_by(generator: Generator) -> Result<u32, String> {
 }
 
 fn offer_now(generator: Generator, found: u32) -> u32 {
-    if generator == Generator::Dlss && crate::presentation::framegen::streamline::handed() {
-        crate::presentation::framegen::unlocker::route_most()
-    } else {
-        found
+    match generator {
+        Generator::Dlss if crate::presentation::framegen::streamline::handed() => {
+            crate::presentation::framegen::unlocker::route_most()
+        }
+        Generator::Dlss if NOT_LIFTED.load(Relaxed) => found.min(own_count()),
+        _ => found,
     }
+}
+
+static NOT_LIFTED: AtomicBool = AtomicBool::new(false);
+
+fn own_count() -> u32 {
+    NGX_MOST.load(Relaxed).max(1)
+}
+
+fn back_to_its_own_count(generator: Generator, each: u32, why: &str) -> bool {
+    static ON: std::sync::LazyLock<bool> =
+        std::sync::LazyLock::new(|| std::env::var("COROQ_MFG_UNLOCKER_BACK_TO_2X").map_or(true, |v| v.trim() != "0"));
+    let own = own_count();
+    let lifted = generator == Generator::Dlss && !crate::presentation::framegen::streamline::handed() && each > own;
+    if !lifted || !*ON || NOT_LIFTED.swap(true, Relaxed) {
+        return false;
+    }
+    tracing::error!(
+        "DLSS frame generation: {FAILURES_TO_GIVE_UP} generations of {each} pictures failed in a row, the last: {why}; \
+         {}x for the rest of the run, as if {} had not lifted the limit of the library in use \
+         (COROQ_MFG_UNLOCKER_BACK_TO_2X=0 turns DLSS frame generation off instead)",
+        own + 1,
+        crate::presentation::framegen::unlocker::name()
+    );
+    true
 }
 
 const NATIVE_AT_START: &str = "the upscaler was off at the start and frame generation was not asked for: frame \
@@ -303,6 +355,10 @@ fn chosen() -> Generator {
     chosen
 }
 
+pub fn by_itself() -> Generator {
+    chosen_of(0, can(Generator::Dlss), can(Generator::Fsr), false)
+}
+
 fn chosen_of(asked: u32, dlss: bool, fsr: bool, in_place: bool) -> Generator {
     match asked {
         1 if in_place && !dlss && fsr => Generator::Fsr,
@@ -335,9 +391,11 @@ pub fn offered() -> Result<(Generator, u32), String> {
 }
 
 pub fn ask(count: u32) -> u32 {
-    ASKED.store(if count == DYNAMIC { DYNAMIC } else { count.min(MOST_GENERATED) }, Relaxed);
+    let before = ASKED.swap(if count == DYNAMIC { DYNAMIC } else { count.min(MOST_GENERATED) }, Relaxed);
     if count == 0 {
         crate::presentation::framegen::automatic::let_go();
+    } else if before == 0 {
+        losses::turned_on();
     }
     wanted_of(asked()).1
 }
@@ -346,16 +404,53 @@ pub fn requested() -> bool {
     asked() != 0
 }
 
-pub fn starts_dlss_beyond(native: u32) -> bool {
-    starts_dlss_beyond_of(asked(), ASKED_GENERATOR.load(Relaxed), crate::presentation::framegen::xefg::asked(), native)
+pub fn requested_now() -> bool {
+    requested() && !crate::presentation::framegen::world_first::holding()
 }
 
-fn starts_dlss_beyond_of(asked: u32, generator: u32, xess: bool, native: u32) -> bool {
-    !xess && matches!(generator, 0 | 1) && (asked == DYNAMIC || asked > native)
+pub(crate) fn may_generate() -> bool {
+    requested() || !crate::presentation::upscale::dlss::native_at_start()
 }
 
 pub fn will_generate() -> bool {
     wanted_of(asked()).1 > 0 || awaited_of(asked(), prepared(), crate::presentation::upscale::dlss::start::expected())
+}
+
+pub(crate) fn will_generate_now() -> bool {
+    will_generate() && !crate::presentation::framegen::world_first::holding()
+}
+
+pub(crate) fn paused_by_the_settings() -> bool {
+    requested() && chosen() == Generator::Dlss && crate::presentation::framegen::streamline::settings_paused()
+}
+
+pub(crate) fn rests_under_the_settings() -> bool {
+    PASSED_THROUGH.load(Relaxed) && paused_by_the_settings()
+}
+
+pub(crate) fn held_off() -> bool {
+    requested() && crate::presentation::framegen::automatic::holding()
+}
+
+#[cfg(test)]
+pub(crate) fn presented_for_test() -> u64 {
+    PRESENTED.load(Relaxed)
+}
+
+#[cfg(test)]
+pub(crate) fn given_a_picture_for_test(size: [u32; 2], guides: impl FnOnce(D3D12_RESOURCE_STATES) -> [ID3D12Resource; 2]) {
+    static COPIES: OnceLock<Arc<InputCopies>> = OnceLock::new();
+    let copies = COPIES.get_or_init(|| copies_for_test(1, guides(INPUT_REST)));
+    let aspect = size[0] as f32 / size[1] as f32;
+    let camera = Camera { matrix: camera::IDENTITY, near: 0.1, far: 1000.0, fov_degrees: 1f32.to_degrees(), aspect };
+    *held(&SUBMITTED) = Some(Some(Inputs { camera: Some(camera), ..inputs_for_test(copies.clone(), size, 0) }));
+}
+
+#[cfg(test)]
+pub(crate) fn asked_for_test(generator: Generator, each: u32) {
+    let _ = OFFERED[generator.index()].set(Ok(each));
+    ask_generator(Some(generator.index() as u32 + 1));
+    ask(each);
 }
 
 fn awaited_of(asked: u32, prepared: bool, dlss_starts: bool) -> bool {
@@ -363,7 +458,7 @@ fn awaited_of(asked: u32, prepared: bool, dlss_starts: bool) -> bool {
 }
 
 pub fn dynamic() -> bool {
-    ASKED.load(Relaxed) == DYNAMIC
+    asked() == DYNAMIC
 }
 
 pub fn ngx_most() -> u32 {
@@ -387,6 +482,7 @@ pub fn ask_generator(which: Option<u32>) {
         },
         Relaxed,
     );
+    losses::picked(super::swap_maker::picked_now());
 }
 
 pub fn status() -> String {
@@ -401,6 +497,12 @@ pub fn status() -> String {
             crate::presentation::framegen::automatic::SUSPEND_UNDER_FPS,
             crate::presentation::framegen::automatic::REARM_FROM_FPS
         );
+    }
+    if crate::presentation::framegen::world_first::holding() {
+        return "Held until the world has been drawn for as long as COROQ_GENERATOR_WORLD_S says.".to_owned();
+    }
+    if crate::presentation::framegen::world_first::after_loading() {
+        return "Held after a loading screen, for as long as COROQ_GENERATOR_WORLD_S says.".to_owned();
     }
     use crate::presentation::upscale::dlss;
     if !prepared() && dlss::native_at_start() {
@@ -473,7 +575,11 @@ pub fn fsr_versions() -> Vec<String> {
 }
 
 fn asked() -> u32 {
-    ASKED.load(Relaxed)
+    if losses::paused() { 0 } else { ASKED.load(Relaxed) }
+}
+
+pub fn paused_after_losses() -> bool {
+    losses::paused() && ASKED.load(Relaxed) != 0
 }
 
 pub fn asked_each() -> u32 {
@@ -492,6 +598,27 @@ pub(crate) fn each_once_asked() -> u32 {
     offered().map_or(each, |(_, most)| each.min(most.max(1)))
 }
 
+pub fn given_each() -> u32 {
+    given_each_of(asked_now(), most_there())
+}
+
+fn given_each_of(asked: u32, most: Option<u32>) -> u32 {
+    asked_each_of(asked).min(most.unwrap_or(MOST_GENERATED))
+}
+
+fn most_there() -> Option<u32> {
+    use crate::presentation::{framegen::xefg, upscale::dlss};
+    if xefg::first().is_some() {
+        return xefg::offered();
+    }
+    let generator = chosen();
+    match OFFERED[generator.index()].get() {
+        Some(Ok(found)) if can(generator) => Some(offer_now(generator, *found)),
+        None if !dlss::native_at_start() => None,
+        _ => Some(0),
+    }
+}
+
 pub fn request() -> (&'static str, u32) {
     let provider = if super::xefg::asked() {
         "xess"
@@ -506,7 +633,8 @@ pub fn request() -> (&'static str, u32) {
 }
 
 fn asked_now() -> u32 {
-    if crate::presentation::framegen::automatic::holding() { 0 } else { asked() }
+    use crate::presentation::framegen::{automatic, world_first};
+    if automatic::holding() || world_first::holding() { 0 } else { asked() }
 }
 
 pub(crate) fn asked_for_streamline() -> (Generator, u32) {
@@ -525,7 +653,7 @@ pub(crate) fn fsr_asked() -> bool {
 }
 
 pub(crate) fn generated_by_swap_chain(each: u32) {
-    publish_generated(each);
+    publish_generated(Generator::Fsr, each);
     RUNNING.store(if each > 0 { Generator::Fsr.index() as u32 + 1 } else { 0 }, Relaxed);
 }
 
@@ -566,7 +694,7 @@ fn wanted_of(asked: u32) -> (Generator, u32, bool) {
         Some(Ok(found)) if can(generator) && asked == DYNAMIC => {
             let most = offer_now(generator, *found);
             let route = crate::presentation::framegen::streamline::handed();
-            let own = if route { 1 } else { NGX_MOST.load(Relaxed).max(1) };
+            let own = if route { 1 } else { own_count() };
             let unlocked = generator == Generator::Dlss && (route || crate::presentation::framegen::unlocker::lifts(own));
             (generator, if unlocked { own.min(most) } else { most }, true)
         }
@@ -585,8 +713,15 @@ pub fn generated_each() -> u32 {
     GENERATED_EACH.load(Relaxed)
 }
 
-fn publish_generated(each: u32) {
+pub(crate) fn fewer_than_chosen() -> Option<[u32; 2]> {
+    let (chosen, each) = (CEILING.load(Relaxed), generated_each());
+    let fewer = middle::follows_the_middle() && !DYNAMIC_RUNNING.load(Relaxed) && 0 < each && each < chosen;
+    fewer.then_some([each, chosen])
+}
+
+fn publish_generated(by: Generator, each: u32) {
     GENERATED_EACH.store(each, Relaxed);
+    losses::generates((each != 0).then_some(by));
     if each != 0 {
         RESERVED_EACH.store(each, Relaxed);
     }
@@ -622,6 +757,10 @@ fn set_to_generate_with(requested: bool, own: bool, passed_through: bool, set: u
     requested && set > 0 && !(own && passed_through)
 }
 
+pub(super) fn left_the_last_alone() -> Option<bool> {
+    (CEILING.load(Relaxed) != 0).then(|| PASSED_THROUGH.load(Relaxed))
+}
+
 fn confirmed_pacing() -> bool {
     static ON: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| {
         std::env::var("COROQ_FPS_CAP_CONFIRMED")
@@ -645,6 +784,7 @@ pub struct Applied {
     pub asked: u32,
     pub most: u32,
     pub set: u32,
+    pub fewer: bool,
     pub confirmed: Option<f32>,
 }
 
@@ -664,6 +804,7 @@ pub fn applied() -> Option<Applied> {
         asked,
         most,
         set: generated_each(),
+        fewer: fewer_than_chosen().is_some(),
         confirmed: if behind { crate::presentation::framegen::confirmed::generated_per_frame() } else { None },
     })
 }
@@ -673,12 +814,12 @@ fn running_of(value: u32) -> Option<Generator> {
 }
 
 pub(crate) fn through_xess(each: u32) {
-    publish_generated(each);
+    publish_generated(Generator::Xess, each);
     RUNNING.store(if each > 0 { Generator::Xess.index() as u32 + 1 } else { 0 }, Relaxed);
 }
 
 pub(crate) fn through_route(each: u32) {
-    publish_generated(each);
+    publish_generated(Generator::Dlss, each);
     RUNNING.store(if each > 0 { Generator::Dlss.index() as u32 + 1 } else { 0 }, Relaxed);
 }
 
@@ -733,18 +874,18 @@ pub fn prepare() -> Vec<String> {
                             .map_or_else(|| "nothing yet".to_owned(), |n| n.to_string())
                     ),
                     Generator::Dlss if crate::presentation::framegen::streamline::handed() => format!(
-                        "; through Streamline on an RTX 20 or 30 with MFG Unlocker {} (unofficial, experimental), up \
+                        "; through Streamline on an RTX 20 or 30 with {} (unofficial, experimental), up \
                          to {}x as Streamline says of the card (it said {}; COROQ_DLSS_ROUTE_MFG)",
-                        crate::presentation::framegen::unlocker::VERSION,
+                        crate::presentation::framegen::unlocker::name(),
                         crate::presentation::framegen::unlocker::route_ceiling() + 1,
                         crate::presentation::framegen::unlocker::route_said()
                             .map_or_else(|| "nothing yet".to_owned(), |n| n.to_string())
                     ),
-                    Generator::Dlss if crate::presentation::framegen::unlocker::lifts(NGX_MOST.load(Relaxed).max(1)) => format!(
-                        "; NGX's DLSSG.MultiFrameCountMax {}, lifted to {} by MFG Unlocker {} (unofficial)",
+                    Generator::Dlss if crate::presentation::framegen::unlocker::lifts(own_count()) => format!(
+                        "; NGX's DLSSG.MultiFrameCountMax {}, lifted to {} by {} (unofficial)",
                         NGX_MOST.load(Relaxed),
                         crate::presentation::framegen::unlocker::ceiling(),
-                        crate::presentation::framegen::unlocker::VERSION
+                        crate::presentation::framegen::unlocker::name()
                     ),
                     Generator::Dlss => format!("; NGX's DLSSG.MultiFrameCountMax {}", NGX_MOST.load(Relaxed)),
                     Generator::Fsr => format!("; versions {}", fsr_versions().join(", ")),
@@ -927,6 +1068,7 @@ pub(crate) struct InputCopies {
     vectors: ID3D12Resource,
     made_for: [(u64, u32, i32); 2],
     repair: OnceLock<Option<motion_repair::Scratch>>,
+    before: OnceLock<Option<depth_before::Scratch>>,
     read_by: Mutex<Option<(ID3D12Fence, u64)>>,
 }
 
@@ -944,7 +1086,7 @@ struct Inputs {
     vectors_jittered: bool,
     vectors_at_output: bool,
     camera: Option<Camera>,
-    warp_input: Option<crate::presentation::framewarp::input::Input>,
+    warp_input: Option<crate::presentation::framewarp::Read>,
     serial: u64,
     nr_epoch: u64,
 }
@@ -1031,7 +1173,7 @@ fn steady_interval_on() -> bool {
     })
 }
 
-fn steadied(running: Duration, step: Duration) -> Duration {
+pub(super) fn steadied(running: Duration, step: Duration) -> Duration {
     if steady_interval_on() { (running * 3 + step) / 4 } else { (running + step) / 2 }
 }
 
@@ -1200,6 +1342,7 @@ fn input_copies(epoch: u64, depth: &ID3D12Resource, vectors: &ID3D12Resource) ->
     let made = Arc::new(InputCopies {
         id: COPIES_MADE.fetch_add(1, Relaxed) + 1,
         repair: motion_repair::scratch_for(repair, &depth, &vectors),
+        before: OnceLock::new(),
         depth,
         vectors,
         made_for: [depth_key, vectors_key],
@@ -1223,7 +1366,7 @@ fn takes_inputs() -> bool {
         || crate::presentation::framegen::streamline::generates()
         || crate::presentation::framegen::xefg::generates()
         || crate::presentation::framegen::fsrswap::generates()
-        || crate::presentation::upscale::nr::epoch() != 0
+        || crate::presentation::upscale::nr::candy::guide_epoch() != 0
 }
 
 pub(crate) fn without_reconstruction(title_list: This) {
@@ -1279,7 +1422,7 @@ pub(crate) fn dispatched(list: &HostList, title_list: This, d: &Dispatched) {
     list.hold(Box::new(copies.clone()));
     COPIED.fetch_add(1, Relaxed);
     static SERIAL: AtomicU64 = AtomicU64::new(0);
-    let nr_epoch = crate::presentation::upscale::nr::epoch();
+    let nr_epoch = crate::presentation::upscale::nr::candy::guide_epoch();
     let serial = if nr_epoch == 0 { 0 } else { SERIAL.fetch_add(1, Relaxed) + 1 };
     let inputs = Inputs {
         copies,
@@ -1294,7 +1437,7 @@ pub(crate) fn dispatched(list: &HostList, title_list: This, d: &Dispatched) {
         vectors_jittered: d.vectors_jittered,
         vectors_at_output: d.vectors_at_output,
         camera: CAMERA_SOURCE.get().and_then(|read| read()),
-        warp_input: warp.then(crate::presentation::framewarp::input::sample),
+        warp_input: warp.then(|| crate::presentation::framewarp::Read::ByTheTitle(crate::presentation::framewarp::input::sample())),
         serial,
         nr_epoch,
     };
@@ -1340,7 +1483,7 @@ pub(crate) fn submitted(lists: &[This]) {
     for &list in lists {
         if let Some(i) = pending.iter().position(|(k, _)| *k == list as usize) {
             let (_, inputs) = pending.remove(i);
-            if crate::presentation::upscale::nr::epoch() != 0 {
+            if crate::presentation::upscale::nr::candy::guide_epoch() != 0 {
                 submit_inputs(&mut held(&SUBMITTED_FOR_NR), inputs.clone().filter(|i| i.nr_epoch != 0));
             }
             submit_inputs(&mut held(&SUBMITTED), inputs);
@@ -1349,6 +1492,7 @@ pub(crate) fn submitted(lists: &[This]) {
     PENDING_ANY.store(!pending.is_empty(), Relaxed);
 }
 
+#[derive(Clone)]
 pub(crate) struct Handed {
     pub depth: ID3D12Resource,
     pub vectors: ID3D12Resource,
@@ -1377,6 +1521,14 @@ pub(crate) struct Handed {
     pub given_fov: f32,
     pub repaired: bool,
     pub history_reset: Option<Reset>,
+    copies: Arc<InputCopies>,
+    of: Option<depth_before::Of>,
+}
+
+impl Handed {
+    pub(crate) fn depth_before(&self, list: &ID3D12GraphicsCommandList) -> Option<&ID3D12Resource> {
+        depth_before::record(list, &self.copies, self.of)
+    }
 }
 
 #[derive(Debug)]
@@ -1385,7 +1537,13 @@ pub(crate) enum NoFrame {
     Camera,
 }
 
-static HANDED_EARLIER: Mutex<Option<Sample>> = Mutex::new(None);
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum NotAgain {
+    Camera,
+    Motion,
+}
+
+static HANDED_EARLIER: Mutex<Option<(Sample, by_the_mouse::Eyes)>> = Mutex::new(None);
 
 pub(crate) fn handed(anew: bool) -> Result<Handed, NoFrame> {
     let inputs = take_submitted();
@@ -1407,7 +1565,7 @@ pub(crate) fn handed_repaired(anew: bool, list: &HostList) -> Result<Handed, NoF
 
 fn hand_over(
     inputs: Option<Inputs>,
-    earlier: &mut Option<Sample>,
+    earlier: &mut Option<(Sample, by_the_mouse::Eyes)>,
     anew: bool,
     repair: Option<&HostList>,
 ) -> Result<Handed, NoFrame> {
@@ -1419,13 +1577,16 @@ fn hand_over(
         *earlier = None;
         return Err(NoFrame::Camera);
     };
-    let previous = (*earlier).filter(|_| !anew);
+    let eyes = by_the_mouse::Eyes::of_the_title(view);
+    let view = eyes.known().unwrap_or(view);
+    let previous = (*earlier).filter(|(_, eyes)| !anew && eyes.known().is_some()).map(|(sample, _)| sample);
     let sample = Sample::new(&inputs, view, Instant::now()).timed(previous);
     let before = previous.map(|p| p.view);
+    let title_reset = inputs.reset || eyes.known().is_none();
     let (reset, repaired, history_reset) = match repair {
-        None => (inputs.reset, None, None),
+        None => (title_reset, None, None),
         Some(list) => {
-            let mut why = sample.reset(previous, inputs.reset, true);
+            let mut why = sample.reset(previous, title_reset, true);
             let repaired = match (why, before) {
                 (None | Some(Reset::FastTurn), Some(before)) => motion_repair::record(list, &inputs, view, before),
                 _ => None,
@@ -1440,7 +1601,7 @@ fn hand_over(
         *earlier = None;
         return Err(NoFrame::Camera);
     };
-    *earlier = Some(sample);
+    *earlier = Some((sample, eyes));
     let scale = |v: f32| if v == 0.0 { 1.0 } else { v };
     let fraction = |i: usize| scale(inputs.vectors_scale[i]) / inputs.vectors_size[i].max(1) as f32;
     Ok(Handed {
@@ -1450,6 +1611,8 @@ fn hand_over(
         vectors: repaired.unwrap_or_else(|| inputs.copies.vectors.clone()),
         state: INPUT_REST.0 as u32,
         keep: inputs.copies.clone(),
+        copies: inputs.copies.clone(),
+        of: depth_before::Of::new(&inputs, view, before.filter(|_| !motion.reset)),
         depth_size: inputs.render,
         vectors_size: inputs.vectors_size,
         view_to_clip: single(&view.to_clip),
@@ -1474,6 +1637,45 @@ fn hand_over(
     })
 }
 
+pub(crate) fn handed_again(title: Handed, guides: &crate::host::middle::Guides) -> Result<Handed, NotAgain> {
+    let mut earlier = held(&HANDED_EARLIER);
+    let (before, eyes) = (*earlier).ok_or(NotAgain::Camera)?;
+    let (here, motion) = eyes.half_way(&guides.camera).ok_or(NotAgain::Camera)?;
+    if eyes.turned() && !guides.leads_to_the_title {
+        return Err(NotAgain::Motion);
+    }
+    *earlier = Some((before.seen_from(here), by_the_mouse::Eyes::of(here, &crate::host::middle::TurnedByHand::Not)));
+    let given = middle::scaled(title.given_vectors_scale, guides);
+    let title = if middle_lens::is_another(&eyes.of_its_own(), &here) {
+        Handed {
+            view_to_clip: single(&here.to_clip),
+            clip_to_view: single(&here.from_clip),
+            fov: here.fov,
+            aspect: here.aspect,
+            given_fov: here.fov,
+            ..title
+        }
+    } else {
+        title
+    };
+    Ok(Handed {
+        depth: guides.depth.clone().unwrap_or(title.depth),
+        vectors: guides.vectors.clone().unwrap_or(title.vectors),
+        keep: Arc::new((title.keep, guides.vectors.clone(), guides.depth.clone())),
+        world_to_view: single(&here.from_world),
+        clip_to_earlier: motion.to_previous,
+        earlier_to_clip: motion.to_current,
+        vectors_scale: std::array::from_fn(|i| given[i] / title.vectors_size[i].max(1) as f32),
+        given_vectors_scale: given,
+        axes: here.axes(),
+        reset: false,
+        repaired: false,
+        history_reset: None,
+        of: None,
+        ..title
+    })
+}
+
 pub(crate) struct ForWarp {
     pub(crate) depth: ID3D12Resource,
     pub(crate) keep: Arc<dyn std::any::Any + Send + Sync>,
@@ -1484,12 +1686,14 @@ pub(crate) struct ForWarp {
     pub(crate) input: crate::presentation::framewarp::input::Input,
 }
 
+#[derive(Clone)]
 pub(crate) struct NrInputs {
     pub(crate) depth: ID3D12Resource,
     pub(crate) vectors: ID3D12Resource,
     pub(crate) render: [u32; 2],
     pub(crate) vectors_size: [u32; 2],
     pub(crate) vectors_scale: [f32; 2],
+    pub(crate) vectors_jittered: bool,
     pub(crate) reset: bool,
     pub(crate) depth_inverted: bool,
     pub(crate) serial: u64,
@@ -1504,6 +1708,7 @@ pub(crate) fn take_for_nr(epoch: u64) -> Option<NrInputs> {
         render: inputs.render,
         vectors_size: inputs.vectors_size,
         vectors_scale: inputs.vectors_scale,
+        vectors_jittered: inputs.vectors_jittered,
         reset: inputs.reset,
         depth_inverted: inputs.depth_inverted,
         serial: inputs.serial,
@@ -1514,7 +1719,7 @@ pub(crate) fn take_for_nr(epoch: u64) -> Option<NrInputs> {
 #[cfg(test)]
 fn copies_for_test(id: u64, [depth, vectors]: [ID3D12Resource; 2]) -> Arc<InputCopies> {
     let made_for = [&depth, &vectors].map(|texture| describe(texture).1);
-    Arc::new(InputCopies { id, depth, vectors, made_for, repair: OnceLock::new(), read_by: Mutex::new(None) })
+    Arc::new(InputCopies { id, depth, vectors, made_for, repair: OnceLock::new(), before: OnceLock::new(), read_by: Mutex::new(None) })
 }
 
 #[cfg(test)]
@@ -1534,8 +1739,16 @@ fn inputs_for_test(copies: Arc<InputCopies>, size: [u32; 2], serial: u64) -> Inp
         camera: None,
         warp_input: None,
         serial,
-        nr_epoch: crate::presentation::upscale::nr::epoch(),
+        nr_epoch: crate::presentation::upscale::nr::candy::guide_epoch(),
     }
+}
+
+#[cfg(test)]
+pub(crate) fn submit_for_warp(depth: ID3D12Resource, size: [u32; 2], camera: Camera, input: crate::presentation::framewarp::input::Input) {
+    let (planes, fov) = ([camera.near, camera.far], camera.fov_degrees.to_radians());
+    let of = inputs_for_test(copies_for_test(0, [depth.clone(), depth]), size, 0);
+    let warp_input = Some(crate::presentation::framewarp::Read::ByTheTitle(input));
+    *held(&SUBMITTED) = Some(Some(Inputs { planes, fov, camera: Some(camera), warp_input, ..of }));
 }
 
 #[cfg(test)]
@@ -1559,7 +1772,7 @@ pub(crate) fn release_nr_inputs() {
 pub(crate) fn take_for_warp() -> Result<ForWarp, NoFrame> {
     let inputs = take_submitted().ok_or(NoFrame::Inputs)?;
     let view = inputs.camera.as_ref().and_then(|camera| View::of(camera, &inputs)).ok_or(NoFrame::Camera)?;
-    let input = inputs.warp_input.ok_or(NoFrame::Camera)?;
+    let Some(crate::presentation::framewarp::Read::ByTheTitle(input)) = inputs.warp_input else { return Err(NoFrame::Camera) };
     Ok(ForWarp {
         depth: inputs.copies.depth.clone(),
         keep: inputs.copies.clone(),
@@ -1585,10 +1798,14 @@ struct OwnList {
 struct Uses {
     on_compute: AtomicBool,
     read_at: AtomicU64,
+    began: Mutex<Option<Instant>>,
+    middle: AtomicBool,
+    counted: AtomicBool,
 }
 
 struct Pictures {
     kept: ID3D12Resource,
+    small: OnceLock<Option<detail::Small>>,
     generated: Vec<ID3D12Resource>,
     uses: Arc<Uses>,
     over: Vec<(ID3D12Resource, DXGI_FORMAT)>,
@@ -1693,6 +1910,7 @@ fn make_ahead(made: Made) {
         let began = Instant::now();
         let feature = made_on_own_list(made);
         let ms = began.elapsed().as_secs_f64() * 1e3;
+        let feature = feature.and_then(first_call::called);
         let mut ahead = held(&AHEAD);
         if matches!(&*ahead, Some(Ahead::Cancelled)) {
             *ahead = None;
@@ -1794,6 +2012,14 @@ enum Marks {
     Apart(u64),
 }
 
+struct Beside {
+    ran: bool,
+    panel: Option<crate::overlay::Kept>,
+    shot: Option<crate::overlay::bench::shots::Shot>,
+    screenshot: Option<crate::presentation::screenshot::Shot>,
+    snapped: Option<crate::diag::shown_snaps::Snap>,
+}
+
 struct Waiting {
     at: Instant,
     shown: Shown,
@@ -1838,6 +2064,7 @@ type OursNamed = (
 struct GenerationNames {
     _ours: OursNamed,
     _title: Vec<Arc<crate::textures::resource::HostTexture>>,
+    _guides: [Option<ID3D12Resource>; 2],
 }
 
 impl GenerationNames {
@@ -1852,7 +2079,12 @@ impl GenerationNames {
                 .chain(over.iter().map(|plane| plane.0))
                 .cloned()
                 .collect(),
+            _guides: [None, None],
         }
+    }
+
+    fn with(self, guides: [Option<ID3D12Resource>; 2]) -> GenerationNames {
+        GenerationNames { _guides: guides, ..self }
     }
 }
 
@@ -1884,14 +2116,13 @@ struct Presenting {
     failures: u32,
     again: bool,
     refresh: Option<u32>,
-    dynamic_now: u32,
-    dynamic_next: u32,
-    dynamic_held: u32,
+    fill: fill::Fill,
     card: Option<card_pace::Card<'static>>,
     side: fsr_compute::Side,
     late: Lane,
     warps: Vec<(usize, Arc<crate::presentation::framewarp::Batch>)>,
     was_bare: bool,
+    middle: middle::Middle,
 }
 
 unsafe impl Send for Presenting {}
@@ -1937,45 +2168,43 @@ impl Presenting {
             failures: 0,
             again: false,
             refresh: refresh_of(swap_chain),
-            dynamic_now: 0,
-            dynamic_next: 0,
-            dynamic_held: 0,
+            fill: fill::Fill::default(),
             card: crate::host::swap_chain_queue().map(card_pace::Card::new),
             side: fsr_compute::Side::default(),
             late: Lane::new("DLSS frame generation", Origin::Generation),
             warps: Vec::new(),
             was_bare: false,
+            middle: middle::Middle::default(),
         })
     }
 
-    fn dynamic(&mut self, ceiling: u32) -> u32 {
-        let hz = self.refresh.unwrap_or(DEFAULT_REFRESH);
-        let limit = crate::submission::frame::displayed_cap();
-        let hz = f64::from(limit.map_or(hz, |cap| cap.refresh(hz)));
-        let title = 1.0 / self.interval.as_secs_f64().max(1e-3);
-        let fits = ((hz * 1.05 / title).floor() as u32).saturating_sub(1).clamp(1, ceiling.max(1));
-        if self.dynamic_now == 0 {
-            self.dynamic_now = fits;
-        } else if fits == self.dynamic_now {
-            self.dynamic_held = 0;
-        } else if fits == self.dynamic_next {
-            self.dynamic_held += 1;
-            if self.dynamic_held >= DYNAMIC_HOLD {
-                tracing::debug!(
-                    from = self.dynamic_now + 1,
-                    to = fits + 1,
-                    title_fps = format_args!("{title:.1}"),
-                    refresh = hz,
-                    "frame generation: dynamic multiplier changed"
-                );
-                self.dynamic_now = fits;
-                self.dynamic_held = 0;
-            }
-        } else {
-            self.dynamic_next = fits;
-            self.dynamic_held = 1;
+    fn dynamic(&mut self, ceiling: u32, between: Duration, after_one: bool) -> u32 {
+        use crate::submission::frame::{cap_beside_the_middle, displayed_cap};
+        if let Some(kept) = self.kept_without_the_middle(ceiling, after_one) {
+            return kept;
         }
-        self.dynamic_now.clamp(1, ceiling.max(1))
+        let hz = self.refresh.unwrap_or(DEFAULT_REFRESH);
+        let cap = if after_one { cap_beside_the_middle() } else { displayed_cap() };
+        let most = cap.filter(|_| after_one).map_or(ceiling, |cap| cap.most_generated(ceiling));
+        let fills = f64::from(cap.map_or(hz, |cap| cap.refresh(hz)));
+        self.fill.dynamic(between, most, fill::Shown { fills, holds: cap.map(|cap| cap.a_second()) })
+    }
+
+    fn as_chosen_or_fewer(&mut self, chosen: u32, between: Duration, after_one: bool) -> u32 {
+        let cap = crate::submission::frame::cap_beside_the_middle().filter(|_| chosen > 1 && fill::fewer_beside_the_middle());
+        if let Some(kept) = cap.and_then(|cap| self.kept_without_the_middle(cap.most_generated(chosen), after_one)) {
+            return kept;
+        }
+        let Some(cap) = cap.filter(|_| after_one) else {
+            self.fill = fill::Fill::default();
+            return chosen;
+        };
+        self.fill.beside_the_middle(between, chosen, cap.most_generated(chosen), cap.a_second())
+    }
+
+    fn kept_without_the_middle(&self, most: u32, after_one: bool) -> Option<u32> {
+        let missed = !after_one && middle_image::shown();
+        missed.then(|| self.fill.without_the_middle_once(most)).flatten()
     }
 
     fn run(&mut self, host: &Host, record: impl FnOnce(&ID3D12GraphicsCommandList)) -> Option<Turn> {
@@ -1988,6 +2217,7 @@ impl Presenting {
 
     fn run_as(&mut self, host: &Host, over_picture: bool, record: impl FnOnce(&ID3D12GraphicsCommandList)) -> Option<Turn> {
         let finished = self.let_go_run();
+        let recorded = long_present::inside(Part::OwnList);
         let index = match self.lists.iter().position(|l| l.sent <= finished) {
             Some(i) => i,
             None => {
@@ -2024,6 +2254,7 @@ impl Presenting {
                     crate::diag::gpu_markers::exit(l, marker);
                 }
                 own.list.Close()?;
+                drop(recorded);
                 if over_picture {
                     host.run_for_present_over_picture(&own.list, &self.fence, self.sent + 1)
                 } else {
@@ -2067,12 +2298,20 @@ impl Presenting {
 
     fn set_warp(&mut self, pictures: &Arc<Pictures>, batch: Option<crate::presentation::framewarp::Batch>) {
         let key = Arc::as_ptr(pictures) as usize;
-        self.warps.retain(|(k, _)| *k != key);
+        self.leave_warps(|of| of == key);
         if let Some(batch) = batch {
             self.warps.push((key, Arc::new(batch)));
         }
-        if self.warps.len() > 3 {
-            self.warps.remove(0);
+        if self.warps.len() > self.sets_there().max(3) {
+            let oldest = self.warps[0].0;
+            self.leave_warps(|of| of == oldest);
+        }
+    }
+
+    fn leave_warps(&mut self, left: impl Fn(usize) -> bool) {
+        let left: Vec<_> = self.warps.extract_if(.., |(of, _)| left(*of)).collect();
+        for (_, batch) in left {
+            self.retire(drain::boxed(Work::Generation, batch));
         }
     }
 
@@ -2097,6 +2336,46 @@ impl Presenting {
         probe: Option<frame_hold::Probe<'_>>,
         marks: Marks,
     ) -> bool {
+        let Some((turn, beside)) = self.write_back(host, pictures, written, shown, again) else { return false };
+        if let Some(card) = self.card.as_mut().filter(|_| turn.is_some()) {
+            card.shown_at = card.sent;
+        }
+        let kind = pictures.kind(shown);
+        let presented = if let Some(turn) = turn.filter(Turn::held) {
+            let presented = self.present(kind, again, probe, Some(turn), marks);
+            self.sent_beside(host, beside, shown, again);
+            presented
+        } else {
+            let ran = beside.ran;
+            self.sent_beside(host, beside, shown, again);
+            ran && self.present(kind, again, probe, None, marks)
+        };
+        if again { presented } else { Self::seen(pictures, shown, presented) }
+    }
+
+    fn seen(pictures: &Pictures, shown: Shown, presented: bool) -> bool {
+        if pictures.kind(shown) == Kind::Middle {
+            middle_image::answered(presented.then_some(()).ok_or(middle_image::Stopped::NotTakenByWindows));
+        }
+        if presented && matches!(shown, Shown::Kept) {
+            let began = *held(&pictures.uses.began);
+            latency::shown(began);
+            crate::diag::present_times::began(began);
+            if pictures.uses.counted.load(Relaxed) {
+                crate::overlay::perf::shown(Instant::now(), pictures.kind(shown) == Kind::Middle);
+            }
+        }
+        presented
+    }
+
+    fn write_back(
+        &mut self,
+        host: &Host,
+        pictures: &Arc<Pictures>,
+        written: u64,
+        shown: Shown,
+        again: bool,
+    ) -> Option<(Option<Turn>, Beside)> {
         let source = match shown {
             Shown::Kept => &pictures.kept,
             Shown::Generated(i) => &pictures.generated[i],
@@ -2105,22 +2384,24 @@ impl Presenting {
             let index = self.swap_chain.raw.GetCurrentBackBufferIndex();
             self.swap_chain.raw.GetBuffer::<ID3D12Resource>(index)
         };
-        let Ok(back) = back else { return false };
+        let back = back.ok()?;
         let (layout, format) = self.window;
         let size = layout.buffers;
         let (scene_space, interface_space) = crate::presentation::hdr::frame();
         let picture_format = DXGI_FORMAT(pictures.made_for.2);
-        let lit = crate::presentation::hdr::on()
-            && format == crate::presentation::hdr::FORMAT
-            && !(scene_space == crate::presentation::hdr::space::G2084_P2020
-                && picture_format == crate::presentation::hdr::FORMAT
-                && pictures.over.is_empty()
-                && crate::presentation::hdr::output_pq());
-        let whole = !lit && layout.copies([pictures.made_for.0, pictures.made_for.1]);
+        let hdr = crate::presentation::hdr::on() && format == crate::presentation::hdr::FORMAT;
+        let crate::presentation::planes::Laying { lit, copied: whole, filter } = crate::presentation::planes::laying(
+            hdr,
+            format,
+            (scene_space, picture_format),
+            pictures.over.is_empty(),
+            layout.copies([pictures.made_for.0, pictures.made_for.1]),
+        );
         let mut panel = None;
         let mut snapped = None;
         let mut shot = None;
-        let title = !again && matches!(shown, Shown::Kept);
+        let mut screenshot = None;
+        let [title, middle, generated] = [Kind::Title, Kind::Middle, Kind::Generated].map(|kind| !again && pictures.kind(shown) == kind);
         let warp = self.warp_for(pictures);
         let mut skipped = false;
         let own_queue = self.card.is_some();
@@ -2162,28 +2443,41 @@ impl Presenting {
                             viewed: *viewed,
                             space: interface_space.unwrap_or(crate::presentation::hdr::space::G22_P709),
                         });
-                        crate::presentation::planes::record_hdr(host, list, &back, &layout, format, &scene, interface.as_ref());
+                        crate::presentation::planes::record_hdr(host, list, &back, (&layout, format), &scene, interface.as_ref(), filter);
                     } else {
                         if !whole {
                             crate::presentation::planes::bars(host, list, &back, &layout);
-                            crate::presentation::planes::record(host, list, &back, &layout, format, source, picture_format, false);
+                            crate::presentation::planes::record_scene(host, list, &back, (&layout, format), (source, picture_format), filter);
                         }
                         for (plane, viewed) in &pictures.over {
                             crate::presentation::planes::record(host, list, &back, &layout, format, plane, *viewed, true);
                         }
                     }
                 }
-                if title && crate::overlay::bench::shots::due(size, format) {
+                if title && crate::overlay::bench::shots::due(size, format) || middle && crate::overlay::bench::shots::in_a_row(size, format) {
                     to(&mut state, D3D12_RESOURCE_STATE_COPY_SOURCE);
                     shot = crate::overlay::bench::shots::record(&host.device, list, &back, layout.picture);
+                } else if generated && crate::overlay::bench::shots::generated_in_a_row(size, format) {
+                    to(&mut state, D3D12_RESOURCE_STATE_COPY_SOURCE);
+                    shot = crate::overlay::bench::shots::record_generated(&host.device, list, &back, layout.picture);
+                }
+                if title && crate::presentation::screenshot::asked() {
+                    to(&mut state, D3D12_RESOURCE_STATE_COPY_SOURCE);
+                    screenshot = crate::presentation::screenshot::record(&host.device, list, &back, layout.picture);
                 }
                 if crate::overlay::shown() {
                     to(&mut state, D3D12_RESOURCE_STATE_COPY_DEST);
                     panel = crate::overlay::record(host, list, &back, format, size[0], size[1], own_queue);
                 }
-                if crate::diag::shown_snaps::due(title) {
+                let snaps = match (middle, generated) {
+                    (true, _) => crate::diag::shown_snaps::due_in_the_middle(),
+                    (_, true) => crate::diag::shown_snaps::due_when_generated(),
+                    _ => crate::diag::shown_snaps::due(title),
+                };
+                if snaps {
                     to(&mut state, D3D12_RESOURCE_STATE_COPY_SOURCE);
-                    snapped = crate::diag::shown_snaps::record(&host.device, list, &back);
+                    let snap = crate::diag::shown_snaps::record(&host.device, list, &back);
+                    snapped = if middle { snap.map(crate::diag::shown_snaps::Snap::of_the_middle) } else { snap };
                 }
                 to(&mut state, D3D12_RESOURCE_STATE_PRESENT);
             }
@@ -2197,67 +2491,81 @@ impl Presenting {
         if ran {
             pictures.left(false);
         }
-        if ran && let Some(card) = self.card.as_mut() {
-            card.shown_at = card.sent;
+        if ran && let Some(card) = &self.card {
             pictures.uses.read_at.store(card.sent, Relaxed);
         }
         if skipped {
             DROPPED.fetch_add(1, Relaxed);
-            return false;
+            if let Some(card) = self.card.as_mut().filter(|_| ran) {
+                card.shown_at = card.sent;
+            }
+            return None;
         }
         if ran {
             crate::host::wrote_buffer(self.card.is_some());
         }
-        let finish = |this: &mut Self| {
-            if let Some(panel) = panel {
-                this.retire(drain::boxed(Work::Panel, panel));
+        Some((turn, Beside { ran, panel, shot, screenshot, snapped }))
+    }
+
+    fn sent_beside(&mut self, host: &Host, beside: Beside, shown: Shown, again: bool) {
+        let Beside { ran, panel, shot, screenshot, snapped } = beside;
+        if let Some(panel) = panel {
+            self.retire(drain::boxed(Work::Panel, panel));
+        }
+        if let Some(shot) = shot {
+            if ran {
+                crate::overlay::bench::shots::sent(host, shot);
+            } else {
+                crate::overlay::bench::shots::not_sent(shot);
             }
-            if let Some(shot) = shot {
-                if ran {
-                    crate::overlay::bench::shots::sent(host, shot);
-                } else {
-                    crate::overlay::bench::shots::not_sent(shot);
-                }
+        }
+        if let Some(screenshot) = screenshot.filter(|_| ran) {
+            crate::presentation::screenshot::sent(host, screenshot);
+        }
+        if let Some(snap) = snapped {
+            if ran {
+                let by = match shown {
+                    _ if again => crate::presentation::keep_alive::By::KeepAlive,
+                    Shown::Generated(_) => crate::presentation::keep_alive::By::Generated,
+                    Shown::Kept => crate::presentation::keep_alive::By::Title,
+                };
+                crate::diag::shown_snaps::sent(host, snap, by);
+            } else {
+                crate::diag::shown_snaps::not_sent(snap);
             }
-            if let Some(snap) = snapped {
-                if ran {
-                    let by = match shown {
-                        _ if again => crate::presentation::keep_alive::By::KeepAlive,
-                        Shown::Generated(_) => crate::presentation::keep_alive::By::Generated,
-                        Shown::Kept => crate::presentation::keep_alive::By::Title,
-                    };
-                    crate::diag::shown_snaps::sent(host, snap, by);
-                } else {
-                    crate::diag::shown_snaps::not_sent(snap);
-                }
-            }
-        };
-        let generated = matches!(shown, Shown::Generated(_));
-        if let Some(turn) = turn.filter(Turn::held) {
-            let shown = self.present(generated, again, probe, Some(turn), marks);
-            finish(self);
-            shown
-        } else {
-            finish(self);
-            ran && self.present(generated, again, probe, None, marks)
         }
     }
 
-    fn present(&self, generated: bool, again: bool, probe: Option<frame_hold::Probe<'_>>, turn: Option<Turn>, marks: Marks) -> bool {
+    fn present(&self, kind: Kind, again: bool, probe: Option<frame_hold::Probe<'_>>, turn: Option<Turn>, marks: Marks) -> bool {
         if again {
             crate::presentation::framewarp::trace::shown("again");
+            let one = one_at_a_time::before(false, Some((&self.fence, self.sent)));
+            self.swap_chain.makes_room();
             let result = crate::host::queue_lock::serial_apart(self.card.is_some(), || unsafe {
                 crate::presentation::antilag::frame_type(false);
                 self.swap_chain.present()
             });
+            drop(one);
             drop(turn);
             crate::diag::dark_entry::presented(By::KeepAlive, result.0 == 0);
             return result.is_ok();
         }
+        let one = {
+            let _part = long_present::inside(Part::OneAtATime);
+            one_at_a_time::before(true, Some((&self.fence, self.sent)))
+        };
         let _zone = coroq_telemetry::zone!("frame generation: swap chain Present");
-        crate::diag::frame_file::presenting(self.swap_chain.raw.as_raw() as usize, generated);
-        crate::presentation::framewarp::trace::shown(if generated { "generated" } else { "title" });
-        if !generated {
+        let chain = self.swap_chain.raw.as_raw() as usize;
+        match kind {
+            Kind::Middle => crate::diag::frame_file::presenting_the_middle(chain),
+            _ => crate::diag::frame_file::presenting(chain, kind == Kind::Generated),
+        }
+        crate::presentation::framewarp::trace::shown(match kind {
+            Kind::Generated => "generated",
+            Kind::Middle => "middle",
+            Kind::Title => "title",
+        });
+        if kind == Kind::Title {
             crate::diag::teleport::observe_camera();
         }
         let called = crate::diag::present_times::stamp();
@@ -2269,9 +2577,11 @@ impl Presenting {
         };
         crate::presentation::reflex::present_call_begin(reflex_frame);
         apart::present(told, apart::Edge::Start);
+        self.swap_chain.makes_room();
         let result = crate::host::queue_lock::serial_apart(self.card.is_some(), || {
             let present = || {
-                crate::presentation::antilag::frame_type(generated);
+                let _part = long_present::inside(Part::Present);
+                crate::presentation::antilag::frame_type(kind != Kind::Title);
                 unsafe { self.swap_chain.present() }
             };
             match (probe, &self.card) {
@@ -2281,16 +2591,16 @@ impl Presenting {
         });
         apart::present(told, apart::Edge::End);
         crate::presentation::reflex::present_call_end(reflex_frame);
+        drop(one);
         drop(turn);
         if let Some(card) = &self.card {
             card.queue.goes_first();
         }
         let shown = crate::host::presented(result);
-        crate::diag::load_stall::presented(present_start, generated);
-        let picture = if generated { crate::diag::present_times::Picture::Generated } else { crate::diag::present_times::Picture::Title };
-        crate::diag::present_times::presented(&self.swap_chain.raw, picture, called);
+        crate::diag::load_stall::presented(present_start, kind != Kind::Title);
+        crate::diag::present_times::presented(&self.swap_chain.raw, kind, called);
         crate::host::shown_how(&self.swap_chain.raw);
-        let by = if generated { By::Generated } else { By::Title };
+        let by = if kind == Kind::Generated { By::Generated } else { By::Title };
         crate::diag::dark_entry::presented(by, shown);
         crate::presentation::keep_alive::shown(by);
         PRESENTED.fetch_add(1, Relaxed);
@@ -2507,7 +2817,10 @@ fn make_ngx(list: &ID3D12GraphicsCommandList, made: Made) -> Option<NgxFeature> 
     map.set_u32(c"DLSSG.DynamicResolution", u32::from(made.serves_every_mode()));
     crate::presentation::upscale::ngx_memory::give(&map, crate::memory::card_budget::features::Feature::FrameGeneration);
     let mut handle = std::ptr::null_mut();
-    let result = unsafe { (ngx.create)(list.as_raw(), NGX_FEATURE_FRAME_GENERATION, params, &mut handle) };
+    let result = {
+        let _long = long_send::inside(long_send::Call::Making, "", "", 0);
+        unsafe { (ngx.create)(list.as_raw(), NGX_FEATURE_FRAME_GENERATION, params, &mut handle) }
+    };
     if !succeeded(result) || handle.is_null() {
         unsafe { (ngx.destroy)(params) };
         if made.one_a_mode_instead(&format_args!("NGX did not make it, {result:#x}")) {
@@ -2541,6 +2854,7 @@ struct Evaluation<'a> {
     feature: &'a NgxFeature,
     pictures: &'a Pictures,
     inputs: &'a Inputs,
+    depth: &'a ID3D12Resource,
     vectors: &'a ID3D12Resource,
     view: &'a View,
     clip_to_earlier: [[f32; 4]; 4],
@@ -2553,6 +2867,11 @@ struct Evaluation<'a> {
 }
 
 fn evaluate(list: &ID3D12GraphicsCommandList, e: &Evaluation, index: u32) -> u32 {
+    let _held = crate::presentation::upscale::dlss::lock();
+    evaluate_in_turn(list, e, index)
+}
+
+fn evaluate_in_turn(list: &ID3D12GraphicsCommandList, e: &Evaluation, index: u32) -> u32 {
     let Some(ngx) = crate::presentation::upscale::dlss::ngx() else { return 0xBAD0_0000 };
     let map = Map { params: e.feature.params as *mut Params, layout: ngx.layout };
     let (inputs, view) = (e.inputs, e.view);
@@ -2562,10 +2881,9 @@ fn evaluate(list: &ID3D12GraphicsCommandList, e: &Evaluation, index: u32) -> u32
     let [right, up, forward, at] = view.axes();
     let (width, height) = (inputs.render[0].max(1) as f32, inputs.render[1].max(1) as f32);
     let scale = |v: f32| if v == 0.0 { 1.0 } else { v };
-    let _held = crate::presentation::upscale::dlss::lock();
     map.set_resource(c"DLSSG.Backbuffer", e.input.as_raw());
     map.set_resource(c"DLSSG.MVecs", e.vectors.as_raw());
-    map.set_resource(c"DLSSG.Depth", inputs.copies.depth.as_raw());
+    map.set_resource(c"DLSSG.Depth", e.depth.as_raw());
     map.set_resource(c"DLSSG.HUDLess", e.hudless.map_or(std::ptr::null_mut(), |t| t.as_raw()));
     map.set_resource(c"DLSSG.UI", std::ptr::null_mut());
     map.set_resource(c"DLSSG.UIAlpha", std::ptr::null_mut());
@@ -2628,6 +2946,8 @@ fn evaluate(list: &ID3D12GraphicsCommandList, e: &Evaluation, index: u32) -> u32
         map.set_u32(size[0], used[0]);
         map.set_u32(size[1], used[1]);
     }
+    let _part = long_present::inside(Part::ItsOwnCall);
+    let _long = long_send::inside(long_send::Call::Generator, "", "", 0);
     unsafe { (ngx.evaluate)(list.as_raw(), e.feature.handle as *const c_void, map.params, std::ptr::null()) }
 }
 
@@ -2672,6 +2992,18 @@ fn forget_inputs() {
     crate::presentation::framegen::hudless::forget();
 }
 
+fn none_is_generated() {
+    if replacement::enabled() {
+        replacement::cancel(&mut held(&AHEAD));
+    }
+    forget_inputs();
+    GENERATED_EACH.store(0, Relaxed);
+    losses::generates(None);
+    CEILING.store(0, Relaxed);
+    DYNAMIC_RUNNING.store(false, Relaxed);
+    RUNNING.store(0, Relaxed);
+}
+
 fn switch(
     presenting: &mut Option<Presenting>,
     host: &Host,
@@ -2693,6 +3025,7 @@ fn switch(
                 p.again = false;
                 p.anew = true;
                 p.earlier = None;
+                p.middle.lost();
                 STOPPED.store(true, Relaxed);
             }
             retire_stopped(presenting);
@@ -2701,14 +3034,7 @@ fn switch(
             p.wait();
             frame_hold::drained(&p, frame_hold::Drain::GenerationOff);
         }
-        if replacement::enabled() {
-            replacement::cancel(&mut held(&AHEAD));
-        }
-        forget_inputs();
-        GENERATED_EACH.store(0, Relaxed);
-        CEILING.store(0, Relaxed);
-        DYNAMIC_RUNNING.store(false, Relaxed);
-        RUNNING.store(0, Relaxed);
+        none_is_generated();
         tracing::info!("frame generation: off; the title's frames are presented as they are");
         return 0;
     }
@@ -2718,16 +3044,18 @@ fn switch(
         Some(p) => {
             p.anew = true;
             p.earlier = None;
+            p.middle.lost();
             p.failures = 0;
-            p.dynamic_now = 0;
+            p.fill = fill::Fill::default();
             p.refresh = refresh_of(swap_chain);
         }
         None => {
             forget_inputs();
-            let Some(made) = Presenting::new(host, swap_chain, window) else {
+            let Some(mut made) = Presenting::new(host, swap_chain, window) else {
                 give_up(generator, GiveUp::NoFence, format_args!("no fence"));
                 return 0;
             };
+            made.feature = kept::take_back(generator);
             *presenting = Some(made);
             static PACER: Once = Once::new();
             PACER.call_once(|| {
@@ -2735,7 +3063,7 @@ fn switch(
             });
         }
     }
-    publish_generated(wanted);
+    publish_generated(generator, wanted);
     CEILING.store(wanted, Relaxed);
     DYNAMIC_RUNNING.store(dynamic, Relaxed);
     RUNNING.store(generator.index() as u32 + 1, Relaxed);
@@ -2766,7 +3094,7 @@ fn left_as_it_is(generator: Generator, read_now: bool, title_menu: bool, setting
     if read_now {
         Some("readback")
     } else if title_menu {
-        Some("paused_menu")
+        Some(super::pause_of_the_title().0)
     } else if settings && generator == Generator::Dlss {
         Some("paused_settings")
     } else {
@@ -2818,10 +3146,11 @@ pub(crate) fn present(
         if STOPPED.load(Relaxed) {
             retire_stopped(&mut held(&PRESENTING));
         }
+        kept::shown_at((size[0], size[1], format.0));
         return false;
     }
     crate::presentation::reflex::flip_config::follow(host);
-    let mut presenting = held(&PRESENTING);
+    let mut presenting = long_present::locked(Part::Generator, &PRESENTING);
     let _zone = coroq_telemetry::zone!("frame generation: present");
     let ceiling = switch(&mut presenting, host, swap_chain, (window, format), target);
     if ceiling == 0 {
@@ -2833,8 +3162,10 @@ pub(crate) fn present(
     if p.swap_chain != *swap_chain {
         p.swap_chain = swap_chain.clone();
     }
+    let after_one = p.middle.title_comes(trace.around);
+    let sets = p.sets();
     match p.card.as_ref().map(|card| card.frame) {
-        Some(frame) => p.catch_up_card(host, frame),
+        Some(frame) => p.catch_up_card(host, middle::first_kept(frame, sets)),
         None if cadence::on() => {
             let frame = p.frame;
             p.catch_up_before(host, frame);
@@ -2850,6 +3181,7 @@ pub(crate) fn present(
         let step = if cadence::on() { cadence::clamp_step(p.step) } else { p.step.clamp(Duration::from_millis(4), Duration::from_millis(100)) };
         p.interval = steadied(p.interval, step);
     }
+    let between = middle::between(p.interval, after_one);
     let inputs = take_submitted();
     let hudless = crate::presentation::framegen::hudless::take(&shown.texture, over.is_empty(), size, format, generator.name());
     trace.note(|d| d.hudless = hudless.is_some());
@@ -2863,7 +3195,7 @@ pub(crate) fn present(
         if p.flushes_waiting() {
             p.catch_up(host);
         }
-        p.warps.clear();
+        p.leave_warps(|_| true);
         crate::presentation::framewarp::presenter_aside();
         false
     };
@@ -2960,6 +3292,7 @@ pub(crate) fn present(
                     p.retire(drain::boxed(Work::Replacement, old));
                 }
                 p.earlier = None;
+                crate::presentation::framegen::world_first::made(generator.name());
             }
             Err(under_way) => {
                 if let Some(rest) = refused_ahead(wanted, now) {
@@ -2975,7 +3308,8 @@ pub(crate) fn present(
             }
         }
     }
-    if generator == Generator::Dlss && crate::presentation::upscale::dlss::busy() {
+    let mut through = (generator == Generator::Dlss).then(crate::presentation::upscale::dlss::passes);
+    if matches!(through, Some(None)) {
         trace.note(|d| d.decision = "making_feature");
         return aside(p, &MAKING_AHEAD);
     }
@@ -2983,15 +3317,19 @@ pub(crate) fn present(
         trace.note(|d| d.decision = "resting");
         return aside(p, failed);
     }
-    if let Some(card) = p.card.as_mut() {
-        std::mem::swap(&mut p.pictures, &mut card.spare);
-        card.frame += 1;
+    if p.card.is_some() {
+        p.takes_turns(sets);
     } else if cadence::on() {
         std::mem::swap(&mut p.pictures, &mut p.spare);
         p.frame += 1;
     }
-    let each = if target.2 { p.dynamic(ceiling) } else { ceiling };
-    let Some(pictures) = p.pictures_for(size, format, ceiling as usize, over, trace) else {
+    let each = if target.2 { p.dynamic(ceiling, between, after_one) } else { p.as_chosen_or_fewer(ceiling, between, after_one) };
+    let began = crate::presentation::framegen::world_first::begins();
+    let made = {
+        let _part = long_present::inside(Part::Pictures);
+        p.pictures_for(size, format, ceiling as usize, over, trace)
+    };
+    let Some(pictures) = made else {
         trace.note(|d| d.decision = "no_textures");
         if asked_again::on() {
             p.rests("no textures for the generated frames", now);
@@ -3004,8 +3342,11 @@ pub(crate) fn present(
         }
         return aside(p, failed);
     };
+    pictures.uses.of_the_title(trace.around.one_after);
     let resized = sizes_changed(&mut p.input_sizes, [inputs.render, inputs.vectors_size, size]);
-    let anew = p.anew || inputs.reset || resized;
+    let eyes = by_the_mouse::Eyes::of_the_title(view);
+    let view = eyes.known().unwrap_or(view);
+    let anew = middle::begins_anew(trace.around, after_one) || p.anew || inputs.reset || resized || eyes.known().is_none();
     let anew = p.history.breaks(Sample::new(&inputs, view, now), anew) || anew;
     let Some(motion) = view.motion(p.earlier, anew) else {
         trace.note(|d| d.decision = "camera");
@@ -3024,7 +3365,7 @@ pub(crate) fn present(
         if p.flushes_waiting() {
             p.catch_up(host);
         }
-        p.warps.clear();
+        p.leave_warps(|_| true);
     }
     let was_bare = p.was_bare;
     let reset = motion.reset || warp_ready.is_some() != was_bare;
@@ -3033,10 +3374,10 @@ pub(crate) fn present(
     let mut warp_batch = None;
     let mut failure: Option<String> = None;
     let swap_chain = p.swap_chain.raw.as_raw();
-    let frame_ms = p.step.as_secs_f32() * 1000.0;
+    let frame_ms = middle::between(p.step, after_one).as_secs_f32() * 1000.0;
     let mut pair = None;
     let of = feature.as_ref().map(|feature| &feature.of);
-    let told = matches!(of, Some(Of::Ngx(_))) && crate::diag::generation_snaps::due();
+    let told = of.is_some() && crate::diag::generation_snaps::due();
     let mut given_and_made = None;
     let plain = warp_ready.is_none() && !told && !(hudless.is_some() && crate::diag::hudless_snaps::due());
     let earlier = p.earlier;
@@ -3099,6 +3440,7 @@ pub(crate) fn present(
                             feature: ngx,
                             pictures: &pictures,
                             inputs: &inputs,
+                            depth: &inputs.copies.depth,
                             vectors: corrected.as_ref().unwrap_or(&inputs.copies.vectors),
                             view: &view,
                             clip_to_earlier: motion.to_previous,
@@ -3116,12 +3458,19 @@ pub(crate) fn present(
                                 break;
                             }
                         }
+                        drop(through.take());
+                        // Not where the interface may be drawn into the picture: it would go along with the road.
+                        if failure.is_none() && !reset && hudless.is_none() && over.is_empty() {
+                            detail::record(list, &pictures, &inputs, evaluation.vectors, each);
+                        }
                     }
                     Of::Fsr(context) => {
                         let [right, up, forward, position] = view.axes();
+                        let seen_from = |before| depth_before::Of::new(&inputs, view, before).filter(|_| context.is_fsr3());
+                        let of = seen_from(earlier.filter(|_| !reset));
                         let frame = crate::presentation::framegen::fsrfg::Frame {
                             swap_chain,
-                            depth: &inputs.copies.depth,
+                            depth: depth_before::record(list, &inputs.copies, of).unwrap_or(&inputs.copies.depth),
                             vectors: &inputs.copies.vectors,
                             picture: given,
                             output: &pictures.generated[0],
@@ -3139,6 +3488,8 @@ pub(crate) fn present(
                             right,
                             forward,
                             hudless: hudless_given,
+                            interface_apart: !over.is_empty(),
+                            still: seen_from(Some(earlier.unwrap_or(view))).map(|of| (&inputs.copies.depth, of)),
                         };
                         if let Some(queue) = compute {
                             match context.prepare(list, &frame) {
@@ -3283,7 +3634,10 @@ pub(crate) fn present(
                 );
             }
             p.failures += 1;
-            if p.failures >= FAILURES_TO_GIVE_UP && feature.as_ref().is_some_and(|f| f.made_for.one_a_mode_instead(&why)) {
+            if p.failures >= FAILURES_TO_GIVE_UP
+                && (back_to_its_own_count(generator, each, &why)
+                    || feature.as_ref().is_some_and(|f| f.made_for.one_a_mode_instead(&why)))
+            {
                 p.failures = 0;
             } else if p.failures >= FAILURES_TO_GIVE_UP {
                 give_up(
@@ -3316,11 +3670,15 @@ pub(crate) fn present(
         return true;
     }
     trace.note(|d| d.decision = "generated");
+    crate::presentation::framegen::world_first::given_since(began, generator.name(), each, reset);
     p.failures = 0;
     p.resting = None;
-    p.anew = false;
-    p.earlier = Some(view);
+    p.anew = eyes.known().is_none();
+    p.earlier = eyes.known();
     RESETS.fetch_add(u64::from(reset), Relaxed);
+    if trace.around.one_after {
+        p.middle.goes_on_from(middle::GoesOn { inputs, hudless, eyes, made: wanted, each, most: ceiling as usize });
+    }
     if reset && reset_shows_kept() {
         trace.note(|d| d.decision = "reset_kept");
         if p.flushes_waiting() {
@@ -3334,8 +3692,7 @@ pub(crate) fn present(
     GENERATED[generator.index()].fetch_add(u64::from(each), Relaxed);
     GENERATED_EACH.store(each, Relaxed);
     PASSED_THROUGH.store(false, Relaxed);
-    let step = p.interval / (each + 1);
-    let step = crate::submission::frame::displayed_cap().map_or(step, |cap| cap.step(step));
+    let step = middle::step_of(between, each);
     crate::presentation::antilag::frame_rendered();
     if let Some(card) = p.card.as_mut() {
         card.reflex_frame = crate::presentation::reflex::present_handed_on(Some(&card.queue.queue));
@@ -3343,6 +3700,7 @@ pub(crate) fn present(
         p.again = true;
         drop(presenting);
         pacer_timer::wake();
+        crate::host::middle::given_to_the_generator();
         return true;
     }
     let written = p.sent;
@@ -3374,6 +3732,7 @@ pub(crate) fn present(
     p.again = true;
     drop(presenting);
     pacer_timer::wake();
+    crate::host::middle::given_to_the_generator();
     true
 }
 
@@ -3402,18 +3761,19 @@ fn retire_stopped(presenting: &mut Option<Presenting>) {
     if CEILING.load(Relaxed) != 0 || !presenting.as_ref().is_some_and(finished) {
         return;
     }
-    if let Some(p) = presenting.take() {
+    if let Some(mut p) = presenting.take() {
+        kept::keep(&mut p);
         frame_hold::drained(&p, frame_hold::Drain::GenerationOff);
     }
     STOPPED.store(false, Relaxed);
 }
 
-pub(crate) fn before_resize() {
+pub(crate) fn before_resize() -> bool {
     if epoch_inputs_on() {
         INPUT_EPOCH.fetch_add(1, AcqRel);
     }
     let mut presenting = held(&PRESENTING);
-    let Some(p) = presenting.as_mut() else { return };
+    let Some(p) = presenting.as_mut() else { return true };
     DROPPED.fetch_add(p.waiting.len() as u64, Relaxed);
     p.waiting.clear();
     if let Some(card) = p.card.as_mut() {
@@ -3423,9 +3783,11 @@ pub(crate) fn before_resize() {
     p.made = None;
     p.anew = true;
     p.earlier = None;
+    p.middle.lost();
     p.again = false;
     p.wait();
-    if !finished(p) {
+    let over = finished(p);
+    if !over {
         static SAID: AtomicBool = AtomicBool::new(false);
         if !SAID.swap(true, Relaxed) {
             tracing::warn!("frame generation: the window changes size while the card still reads its pictures (waited 2 s; said once)");
@@ -3435,6 +3797,30 @@ pub(crate) fn before_resize() {
     if STOPPED.load(Relaxed) {
         retire_stopped(&mut presenting);
     }
+    over
+}
+
+pub(crate) fn lets_go_of_the_chain() -> bool {
+    if held(&PRESENTING).is_none() {
+        return true;
+    }
+    before_resize();
+    held(&PRESENTING).is_none()
+}
+
+pub(crate) fn leaves_the_chain() -> bool {
+    before_resize();
+    let mut presenting = held(&PRESENTING);
+    if presenting.as_ref().is_some_and(|p| !finished(p)) {
+        return false;
+    }
+    if let Some(p) = presenting.take() {
+        frame_hold::drained(&p, frame_hold::Drain::Resize);
+        STOPPED.store(false, Relaxed);
+        none_is_generated();
+        tracing::info!("frame generation: leaves the swap chain, which is made again; it starts again on the next one");
+    }
+    true
 }
 
 pub(crate) fn show_again(host: &Host) -> crate::presentation::keep_alive::Showing {
@@ -3447,13 +3833,25 @@ pub(crate) fn show_again(host: &Host) -> crate::presentation::keep_alive::Showin
     if !p.waiting.is_empty() || p.card.as_ref().is_some_and(|card| !card.waiting.is_empty()) {
         return Showing::Busy;
     }
-    if p.show_as(host, Shown::Kept, true) { Showing::Shown } else { Showing::Failed }
+    if p.show_as(host, Shown::Kept, true) { Showing::Shown } else { crate::host::why_not_shown() }
 }
 
 pub(crate) fn line() {
     camera::breaks_line();
     motion_repair::line();
+    depth_before::line();
+    edge_light::line();
+    uncovered::line();
+    still_light::line();
     pacer_timer::line();
+    card_pace::copies_ahead::line();
+    middle::line();
+    mouse_line();
+}
+
+pub(crate) fn mouse_line() {
+    by_the_mouse::line();
+    middle_lens::line();
 }
 
 pub(crate) fn idle() -> bool {
@@ -3463,14 +3861,19 @@ pub(crate) fn idle() -> bool {
 fn pacer() {
     crate::host::frame_thread();
     let Some(host) = crate::host::host() else { return };
-    if let Some(queue) = crate::host::swap_chain_queue() {
-        card_pace::pacer(host, queue);
-        return;
-    }
     let timer = pacer_timer::PacerTimer::new();
     let event = unsafe { windows::Win32::System::Threading::CreateEventW(None, false, false, None) }.ok();
-    let mut presenting = held(&PRESENTING);
     loop {
+        match crate::host::swap_chain_queue() {
+            Some(queue) => card_pace::pacer(host, queue),
+            None => paces_by_the_clock(host, timer.as_ref(), event),
+        }
+    }
+}
+
+fn paces_by_the_clock(host: &Host, timer: Option<&pacer_timer::PacerTimer>, event: Option<windows::Win32::Foundation::HANDLE>) {
+    let mut presenting = held(&PRESENTING);
+    while crate::host::swap_chain_queue().is_none() {
         let now = Instant::now();
         let plan = presenting.as_mut().and_then(|p| p.plan(now));
         presenting = match plan {
@@ -3480,7 +3883,7 @@ fn pacer() {
                 card_pace::reached(&fence, value, event);
                 held(&PRESENTING)
             }
-            Some(Plan::At(at)) if at > now => pacer_timer::wait_until(timer.as_ref(), presenting, at),
+            Some(Plan::At(at)) if at > now => pacer_timer::wait_until(timer, presenting, at),
             Some(Plan::At(at)) => {
                 if let Some(p) = presenting.as_mut()
                     && let Some(w) = p.waiting.pop_front()
@@ -3618,7 +4021,7 @@ mod carry_tests {
 
 #[cfg(test)]
 mod start_tests {
-    use super::{DYNAMIC, Generator, awaited_of, starts_dlss_beyond_of, waits_of};
+    use super::{DYNAMIC, Generator, awaited_of, waits_of};
 
     #[test]
     fn generation_asked_for_counts_from_the_start_while_dlss_starts_beside_the_title() {
@@ -3636,18 +4039,6 @@ mod start_tests {
         assert!(!waits_of(true, None, (Generator::Dlss, 0, false)), "nothing is asked for");
         assert!(!waits_of(true, Some(Generator::Fsr), (Generator::Fsr, 1, false)), "FSR goes on");
         assert!(!waits_of(true, Some(Generator::Xess), dlss), "XeSS goes on");
-    }
-
-    #[test]
-    fn only_a_start_with_dlss_above_its_native_rate_counts() {
-        for generator in [0, 1] {
-            assert!(!starts_dlss_beyond_of(0, generator, false, 1));
-            assert!(!starts_dlss_beyond_of(1, generator, false, 1));
-            assert!(starts_dlss_beyond_of(2, generator, false, 1));
-            assert!(starts_dlss_beyond_of(DYNAMIC, generator, false, 1));
-            assert!(!starts_dlss_beyond_of(3, generator, true, 1));
-        }
-        assert!(!starts_dlss_beyond_of(3, 2, false, 1));
     }
 }
 
@@ -3675,7 +4066,13 @@ mod set_to_generate_tests {
 
 #[cfg(test)]
 mod asked_each_tests {
-    use super::{DYNAMIC, asked_each_of};
+    use super::fill::that_fit;
+    use super::{DYNAMIC, asked_each_of, given_each_of};
+
+    #[test]
+    fn dynamic_generates_fewer_for_each_image_when_one_more_is_drawn_between_two() {
+        assert_eq!([40.0, 80.0].map(|drawn| that_fit(240.0, drawn, 5)), [5, 2], "6x alone, 3x with the image in the middle");
+    }
 
     #[test]
     fn the_asked_count_is_steady_and_dynamic_counts_as_one() {
@@ -3683,5 +4080,16 @@ mod asked_each_tests {
         assert_eq!(asked_each_of(1), 1);
         assert_eq!(asked_each_of(3), 3);
         assert_eq!(asked_each_of(DYNAMIC), 1);
+    }
+
+    #[test]
+    fn the_count_given_is_the_one_asked_within_what_the_card_does() {
+        for asked in [0, 1, 3, DYNAMIC] {
+            assert_eq!(given_each_of(asked, None), asked_each_of(asked), "nothing has looked at the card yet: {asked}");
+            assert_eq!(given_each_of(asked, Some(0)), 0, "no generator: {asked}");
+        }
+        assert_eq!([1, 2, 3].map(|most| given_each_of(3, Some(most))), [1, 2, 3], "4x asked");
+        assert_eq!([1, 2, 3].map(|most| given_each_of(1, Some(most))), [1; 3], "2x asked");
+        assert_eq!(given_each_of(DYNAMIC, Some(3)), 1);
     }
 }

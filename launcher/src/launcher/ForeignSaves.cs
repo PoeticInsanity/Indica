@@ -132,12 +132,14 @@ internal static class ForeignSaves {
         return list;
     }
     internal static List<string> Apps() {
-        var apps = new List<string> { Product.Local, Product.Roaming };
+        var apps = new List<string> { Product.PcLocal, Product.PcRoaming };
         string user = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         if (!String.IsNullOrEmpty(user) && Product.ProfileDir == null) apps.Add(Path.Combine(user,"AppData","LocalLow"));
         return apps;
     }
+    internal static Func<IEnumerable<string>,List<string>> PlacesProbe;
     internal static List<string> Places(IEnumerable<string> games) {
+        if (PlacesProbe != null) return PlacesProbe(games);
         var places = new List<string>();
         foreach (var special in new[]{Environment.SpecialFolder.DesktopDirectory,Environment.SpecialFolder.MyDocuments}) {
             string path = Environment.GetFolderPath(special);
@@ -252,12 +254,18 @@ internal static class ForeignSaves {
         string holder = Path.GetDirectoryName(Path.GetDirectoryName(data)), here = KelvaroqImport.Repoint(data,Product.Local,Product.Roaming);
         return holder != null && String.Equals(Path.GetFileName(holder),"profiles",StringComparison.OrdinalIgnoreCase) && ours.Contains(here,Files.Names);
     }
-    internal static List<ForeignSource> Find(List<string> ours,string active,IEnumerable<string> games,string game = null) {
+    internal static List<string> Kept(IEnumerable<string> folders) { return folders.Where(x => !String.IsNullOrWhiteSpace(x) && x.Length <= 1024).Distinct(Files.Names).Take(32).ToList(); }
+    internal static List<ForeignSource> Find(List<string> ours,string active,IEnumerable<string> games,List<string> known,string game = null) {
+        return Sources(Candidates(Apps(),Places(games),known.Concat(Named(Product.PcRoaming))),ours,active,game);
+    }
+    internal static List<ForeignSource> Again(List<string> ours,string active,List<string> known,string game = null) { return Sources(known.Where(Looks),ours,active,game); }
+    static List<ForeignSource> Sources(IEnumerable<string> folders,List<string> ours,string active,string game) {
         var sources = new List<ForeignSource>();
-        foreach (var data in Candidates(Apps(),Places(games),Named(Product.Roaming))) {
+        var seen = new HashSet<string>(Files.Names);
+        foreach (var data in folders) {
             string full;
             try { full = Files.Full(data); } catch (Problem) { continue; }
-            if (ours.Any(o => Files.Within(full,o) || Files.Within(o,full)) || Taken(full,ours)) continue;
+            if (!seen.Add(full) || ours.Any(o => Files.Within(full,o) || Files.Within(o,full)) || Taken(full,ours)) continue;
             var source = Read(full,active,game);
             if (source != null && source.Slots > 0) sources.Add(source);
         }

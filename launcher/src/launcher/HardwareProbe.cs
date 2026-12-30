@@ -80,8 +80,9 @@ internal static class HardwareProbe {
         }
     }
 
-    internal static Dictionary<long,long> Luids() {
-        var found = new Dictionary<long,long>();
+    static long Model(int vendor,int device) { return ((long)(uint)vendor << 32) | (uint)device; }
+    internal static List<KeyValuePair<long,long>> Adapters() {
+        var found = new List<KeyValuePair<long,long>>();
         try {
             var factoryId = typeof(IDXGIFactory6).GUID;
             object factoryObject;
@@ -93,14 +94,63 @@ internal static class HardwareProbe {
                 if (factory.EnumAdapterByGpuPreference(i,HighPerformance,ref adapterId,out adapterObject) != 0 || adapterObject == null) break;
                 AdapterDesc1 desc;
                 if (((IDXGIAdapter3)adapterObject).GetDesc1(out desc) != 0 || (desc.Flags & SoftwareFlag) != 0) continue;
-                long key = ((long)desc.VendorId << 32) | desc.DeviceId;
-                if (!found.ContainsKey(key)) found[key] = ((long)desc.LuidHigh << 32) | desc.LuidLow;
+                found.Add(new KeyValuePair<long,long>(Model((int)desc.VendorId,(int)desc.DeviceId),((long)desc.LuidHigh << 32) | desc.LuidLow));
             }
         } catch (Exception e) {
             if (!(e is DllNotFoundException || e is EntryPointNotFoundException || e is COMException || e is InvalidCastException)) throw;
         }
         return found;
     }
+    internal static Dictionary<long,long> Luids() { return Luids(Adapters(),LeftOut); }
+    internal static Dictionary<long,long> Luids(IEnumerable<KeyValuePair<long,long>> adapters,Func<long,bool> drawn) {
+        var found = new Dictionary<long,long>();
+        foreach (var a in adapters) if (!found.ContainsKey(a.Key) && !drawn(a.Value)) found[a.Key] = a.Value;
+        return found;
+    }
+    internal static Gpu[] Cards(Gpu[] gpus,Func<IEnumerable<KeyValuePair<long,long>>> adapters,Func<long,bool> drawn) {
+        if (gpus == null || gpus.Length < 2) return gpus;
+        var left = gpus.ToList();
+        foreach (var model in adapters().GroupBy(a => a.Key,a => drawn(a.Value)).Where(m => m.Contains(true))) {
+            int real = Math.Max(1,model.Count(virtualOne => !virtualOne));
+            foreach (var extra in left.Where(g => g.device.HasValue && Model(g.vendor,g.device.Value) == model.Key).Skip(real).ToList()) left.Remove(extra);
+        }
+        return left.Count == gpus.Length ? gpus : left.ToArray();
+    }
+
+    [StructLayout(LayoutKind.Sequential)] struct OpenFromLuid { public uint LuidLow; public int LuidHigh; public uint Adapter; }
+    [StructLayout(LayoutKind.Sequential)] struct QueryInfo { public uint Adapter; public int Type; public IntPtr Data; public uint Size; }
+    [StructLayout(LayoutKind.Sequential)] struct CloseInfo { public uint Adapter; }
+    [DllImport("gdi32.dll")] static extern int D3DKMTOpenAdapterFromLuid(ref OpenFromLuid open);
+    [DllImport("gdi32.dll")] static extern int D3DKMTQueryAdapterInfo(ref QueryInfo query);
+    [DllImport("gdi32.dll")] static extern int D3DKMTCloseAdapter(ref CloseInfo close);
+    internal const int AdapterType = 15, Wddm27Caps = 70;
+    const int IndirectDisplay = 1 << 6;
+    internal const string VirtualScreens = "COROQ_VIRTUAL_SCREENS";
+    internal static int? AdapterInfo(long luid,int what) {
+        try {
+            var open = new OpenFromLuid { LuidLow = (uint)(luid & 0xFFFFFFFF), LuidHigh = (int)(luid >> 32) };
+            if (D3DKMTOpenAdapterFromLuid(ref open) != 0) return null;
+            IntPtr data = Marshal.AllocHGlobal(16);
+            try {
+                Marshal.WriteInt64(data,0,0); Marshal.WriteInt64(data,8,0);
+                var query = new QueryInfo { Adapter = open.Adapter, Type = what, Data = data, Size = 4 };
+                return D3DKMTQueryAdapterInfo(ref query) != 0 ? null : (int?)Marshal.ReadInt32(data);
+            } finally {
+                Marshal.FreeHGlobal(data);
+                var close = new CloseInfo { Adapter = open.Adapter };
+                D3DKMTCloseAdapter(ref close);
+            }
+        } catch (Exception e) {
+            if (e is DllNotFoundException || e is EntryPointNotFoundException) return null;
+            throw;
+        }
+    }
+    internal static bool VirtualScreen(long luid) {
+        int? type = AdapterInfo(luid,AdapterType);
+        return type.HasValue && (type.Value & IndirectDisplay) != 0;
+    }
+    internal static bool LeftOut(long luid) { return Told(Environment.GetEnvironmentVariable(VirtualScreens)) && VirtualScreen(luid); }
+    internal static bool Told(string value) { return value != null && value.Trim() == "1"; }
 
     internal static int? PciDevice(string pnp) {
         int at = (pnp ?? "").IndexOf("DEV_",StringComparison.OrdinalIgnoreCase), device;
@@ -250,7 +300,8 @@ internal static class RebarProbe {
         string output = null;
         try {
             string self;
-            using (var me = Process.GetCurrentProcess()) self = me.MainModule.FileName;
+            if (LocalBenchmark.Active) self = Path.Combine(Product.Base,"coroq-desktop.exe");
+            else using (var me = Process.GetCurrentProcess()) self = me.MainModule.FileName;
             var start = new ProcessStartInfo(self,"--rebar-probe") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true,
                 StandardOutputEncoding = new UTF8Encoding(false) };
             start.EnvironmentVariables["VK_LOADER_LAYERS_DISABLE"] = "~implicit~";

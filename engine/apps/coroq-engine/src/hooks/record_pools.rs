@@ -4,6 +4,8 @@ use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering}
 
 use coroq_game::hooks::{GuestFunction, RecordFull, RecordPools};
 
+use super::frame_pages::more::{self, More};
+
 const R3_EXTRA_BYTES: u64 = 4 * 1024 * 1024;
 const R4_EXTRA_BYTES: u64 = 4 * 1024 * 1024;
 const SLAB_HEADROOM_BYTES: u64 = 1024 * 1024;
@@ -34,6 +36,7 @@ struct At {
     base: usize,
     cfg: PoolConfig,
     larger: bool,
+    pages: Option<More>,
 }
 
 static AT: OnceLock<At> = OnceLock::new();
@@ -156,6 +159,11 @@ fn larger_code_known(blake3_hex: &str, base: usize) -> bool {
 
 extern "system" fn hook_gpu_slabs_init() -> u64 {
     let t = at();
+    let turns = |pages, stock| unsafe { more::takes_turns(t.base, pages, stock) };
+    unsafe { more::made((t.base + t.rp.page_count) as *mut u32, t.pages, || slabs_made(t), turns) }
+}
+
+fn slabs_made(t: &At) -> u64 {
     let orig: extern "system" fn() -> u64 =
         unsafe { std::mem::transmute(ORIG_GPU_SLABS_INIT.load(Ordering::Acquire)) };
     let r3_ptr = (t.base + t.rp.r3_slab_size) as *mut u64;
@@ -220,6 +228,9 @@ pub(crate) fn grow_record48(cfg_ptr: usize) {
             );
         }
         RECORD48_COUNT.store(new_n.max(old_n), Ordering::Release);
+    }
+    if cfg_ptr != 0 {
+        super::small_constants::grow(t.base, cfg_ptr);
     }
 }
 
@@ -360,7 +371,7 @@ pub fn install(blake3_hex: &str, base: usize) {
                      {MAX_RECORD_COUNT} records: the tree batches keep a smaller pool"
                 );
             }
-            let _ = AT.set(At { rp, base, cfg, larger });
+            let _ = AT.set(At { rp, base, cfg, larger, pages: more::wanted(base) });
             tracing::info!(
                 "poolfix: record48 + 32-byte GPU pool expansion installed ({placed}/{} hooks{})",
                 detours.len(),
@@ -441,6 +452,7 @@ mod tests {
             .and_then(|h| h.record_pools)
             .expect("record_pools table");
         assert_eq!(at((BLOCK_SIZES_READ.0, &BLOCK_SIZES_READ.1), 4), rp.r3_slab_size as i64);
+        assert_eq!(at((more::COUNT_READ.0, &more::COUNT_READ.1), 2), rp.page_count as i64);
         assert_eq!(COUNT_READ.1[7] as usize, rp.record48_count_offset);
         assert!(rp.frameheap_layout_init.rva < COUNT_READ.0 && COUNT_READ.0 < BLOCK_A_TEST.0);
     }
@@ -467,6 +479,8 @@ mod tests {
         let Some(path) = coroq_base::names::cached_image(std::path::Path::new(&local), "series-x", &LARGER_IMAGE[..16]) else { return };
         let Ok(image) = std::fs::read(&path) else { return };
         for (rva, bytes) in [
+            (more::COUNT_READ.0, &more::COUNT_READ.1[..]),
+            (more::ENOUGH_READ.0, &more::ENOUGH_READ.1[..]),
             (BLOCK_SIZES_READ.0, &BLOCK_SIZES_READ.1[..]),
             (COUNT_READ.0, &COUNT_READ.1[..]),
             (BLOCK_A_TEST.0, &BLOCK_A_TEST.1[..]),

@@ -7,6 +7,8 @@ use std::sync::{Arc, Mutex, OnceLock, Weak};
 
 use windows::Win32::Graphics::Direct3D12::*;
 
+use crate::diag::long_send;
+
 mod due;
 pub(crate) mod oom;
 
@@ -32,6 +34,7 @@ struct PooledAllocator {
     kind: usize,
     state: Mutex<State>,
     resets: AtomicU32,
+    taken_back: AtomicU32,
 }
 
 unsafe impl Send for PooledAllocator {}
@@ -63,6 +66,17 @@ pub(crate) struct Lease {
 
 static NEXT_LEASE: AtomicU64 = AtomicU64::new(1);
 
+pub(crate) struct Memory {
+    of: Arc<PooledAllocator>,
+    taken_back: u32,
+}
+
+impl Memory {
+    pub(crate) fn is_as_recorded(&self) -> bool {
+        self.of.taken_back.load(Relaxed) == self.taken_back
+    }
+}
+
 fn end_recording(state: &mut State, id: u64) {
     if state.recording == Some(id) {
         state.recording = None;
@@ -78,6 +92,10 @@ impl Lease {
         if self.recording.swap(false, Relaxed) {
             end_recording(&mut lock_state(&self.pooled), self.id);
         }
+    }
+
+    pub(crate) fn memory(&self) -> Memory {
+        Memory { of: Arc::clone(&self.pooled), taken_back: self.pooled.taken_back.load(Relaxed) }
     }
 
     pub(crate) fn closer(&self) -> impl FnOnce() + Send + 'static {
@@ -244,7 +262,11 @@ fn reset(pooled: &PooledAllocator) {
             crate::host::fail(format_args!("a command allocator is reset while it waits for its reset elsewhere"));
         }
     }
-    if let Err(e) = oom::again_on_oom(|| unsafe { pooled.allocator.Reset() }) {
+    pooled.taken_back.fetch_add(1, Relaxed);
+    let call = long_send::inside(long_send::Call::Reset, "", "", 0);
+    let done = oom::again_on_oom(|| unsafe { pooled.allocator.Reset() });
+    drop(call);
+    if let Err(e) = done {
         crate::host::fail_hr(e.code(), format_args!("a command allocator did not reset ({e})"));
     }
     let kind = pooled.kind;
@@ -264,7 +286,7 @@ fn park(pooled: Arc<PooledAllocator>, home: Option<Arc<Home>>) {
             return stock[kind].push(pooled);
         }
         drop(stock);
-        if !crate::host::arc::commands::keep() {
+        if !crate::host::arc::commands::keep() && !crate::host::compute_queue::behind::asked() {
             BY_KIND[kind][OVER].fetch_add(1, Relaxed);
             return;
         }
@@ -412,7 +434,8 @@ fn take(kind: usize, taker: Taker<'_>) -> windows::core::Result<Arc<PooledAlloca
                 oom::again_on_oom(|| unsafe { device.CreateCommandAllocator(LIST_TYPES[kind]) })?;
             BY_KIND[kind][LIVE].fetch_add(1, Relaxed);
             BY_KIND[kind][MADE_EVER].fetch_add(1, Relaxed);
-            Arc::new(PooledAllocator { allocator, kind, state: Mutex::default(), resets: AtomicU32::new(0) })
+            let [resets, taken_back] = [AtomicU32::new(0), AtomicU32::new(0)];
+            Arc::new(PooledAllocator { allocator, kind, state: Mutex::default(), resets, taken_back })
         }
     };
     let mut state = lock_state(&pooled);
@@ -665,6 +688,23 @@ mod arc_tests {
              {one_stock}: {alive} allocators"
         );
         alive
+    }
+
+    #[test]
+    fn a_list_is_as_recorded_until_its_memory_is_taken_back() {
+        const NAME: &str = "a_list_is_as_recorded_until_its_memory_is_taken_back";
+        if !is_the_child() {
+            return in_a_process_of_its_own(module_path!(), NAME, true);
+        }
+        crate::host::install_warp();
+        let lease = |frame: u64| lease_with_at(DIRECT, frame, |_| Ok(())).expect("a lease").0;
+        let first = lease(1);
+        let memory = first.memory();
+        drop(first);
+        assert!(memory.is_as_recorded(), "still this thread's until the image ends");
+        drop(lease(2));
+        reset_due();
+        assert!(!memory.is_as_recorded());
     }
 
     #[test]

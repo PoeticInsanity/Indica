@@ -60,7 +60,7 @@ fn arithmetic(name: &str) -> bool {
     )
 }
 
-fn handle_maker(name: &str) -> bool {
+pub(super) fn handle_maker(name: &str) -> bool {
     matches!(name, "createHandleFromHeap" | "createHandleFromBinding" | "annotateHandle")
 }
 

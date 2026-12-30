@@ -102,6 +102,12 @@ internal sealed partial class Shell {
             string sub = Path.Combine(junction,"cache");
             FolderCheck(FolderPath.Resolve(sub,junction) == Path.Combine(target,"cache"),"profile alias");
             RefusesFolder(() => FolderPath.Root(sub),"folderLink");
+            FolderPath.NoTags = true;
+            try {
+                FolderCheck(FolderPath.Root(Path.Combine(target,"cache")) == Path.Combine(target,"cache"),"a folder of a drive in FAT32 or exFAT");
+                RefusesFolder(() => FolderPath.Root(Path.Combine(file,"cache")),"folderFile");
+                RefusesFolder(() => FolderPath.Root(sub),"folderAccess");
+            } finally { FolderPath.NoTags = false; }
             RefusesFolder(() => StorageChoice.Select(loaded,home,junction,true),"folderLink",Path.Combine(junction,"Indica-cache"));
             FolderCheck(!Directory.EnumerateFileSystemEntries(target).Any(),"refusal wrote through link");
             p.cache = sub;

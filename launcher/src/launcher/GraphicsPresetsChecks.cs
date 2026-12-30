@@ -172,11 +172,11 @@ internal static class GraphicsPresetsChecks {
             {"texture_detail",0}, {"draw_distance",100}, {"crowd_density",100}, {"traffic_density",100},
             {"title_settings.frame_rate","60"}, {"title_settings.resolution","2560x1440"}, {"title_settings.global_illumination_quality","high"},
             {"title_settings.bvh_quality","ultra"}, {"title_settings.rt_lod_light_shadows","on"}, {"title_settings.rt_dynamic_shadows","on"},
-            {"title_settings.reflection_quality","high"}, {"title_settings.mirror_quality","high"}, {"title_settings.shadow_alpha_shadow_quality","high"},
+            {"title_settings.reflection_rays","high"}, {"title_settings.mirror_quality","high"}, {"title_settings.shadow_alpha_shadow_quality","high"},
             {"title_settings.directional_shadow_quality","high"}, {"title_settings.local_shadow_quality","high"}, {"title_settings.shadow_soft_shadows","high"},
-            {"title_settings.directional_screen_space_shadow_quality","2"}, {"title_settings.motion_blur",null}, {"title_settings.motion_blur_limit",null},
-            {"title_settings.motion_blur_scale","1.5"}, {"title_settings.texture_streaming_quality","high"}, {"title_settings.ped_max_texture_quality","ultra"},
-            {"title_settings.ped_prop_max_texture_quality","ultra"}, {"title_settings.weapon_max_texture_quality","high"}, {"title_settings.max_tex_upgrades_per_frame","20"},
+            {"title_settings.sun_screen_shadows","high"}, {"title_settings.motion_blur",null}, {"title_settings.motion_blur_limit",null},
+            {"title_settings.motion_blur_scale","1.5"}, {"title_settings.texture_streaming_quality","high"}, {"title_settings.people_texture_quality","ultra"},
+            {"title_settings.ped_prop_max_texture_quality","ultra"}, {"title_settings.weapon_texture_quality","medium"}, {"title_settings.max_tex_upgrades_per_frame","20"},
         };
         Expect(ps5proNative,expectedPs5ProNative,"upstream PS5 Pro profile at native 1440p with no display override");
         Need(ps5proNative.Switch == "COROQ_PRESET_PS5PRONATIVE" && ps5proNative.Console == "series-x","PS5 Pro console and switch");
@@ -188,7 +188,7 @@ internal static class GraphicsPresetsChecks {
             && native.TextureDetail == 0 && native.DrawDistance == 100 && native.CrowdDensity == 100 && native.TrafficDensity == 100
             && Equals(native.Field("frame_generation_auto"),false) && native.RayTracingMode == "dxr" && native.Resolution == "2560x1440" && native.MenuFrameRate == "60",
             "PS5 Pro resolves its card placeholders and writes the upstream profile (" + native.Upscaler + " " + native.DlssMode + " " + native.FrameGeneration + ")");
-        Need(native.TitleSettings["bvh_quality"] as string == "ultra" && native.TitleSettings["reflection_quality"] as string == "high"
+        Need(native.TitleSettings["bvh_quality"] as string == "ultra" && native.TitleSettings["reflection_rays"] as string == "high"
             && native.TitleSettings["global_illumination_quality"] as string == "high" && native.TitleSettings["shadow_alpha_shadow_quality"] as string == "high",
             "PS5 Pro title rows");
         Need(native.DisplayNumber("width") == null && native.DisplayNumber("height") == null && native.DisplayValue("shape") == null,"PS5 Pro leaves the display as it is");
@@ -200,19 +200,24 @@ internal static class GraphicsPresetsChecks {
             {"anisotropic_filtering","16"}, {"texture_detail",0}, {"draw_distance",100}, {"crowd_density",100}, {"traffic_density",100},
             {"display.mode","borderless"}, {"display.width",2560}, {"display.height",1440},
             {"title_settings.async_compute_enabled","on"}, {"title_settings.bvh_quality","high"}, {"title_settings.desired_fps","60"},
-            {"title_settings.directional_shadow_quality","high"}, {"title_settings.frame_rate","60"}, {"title_settings.global_illumination_quality","ultra"},
-            {"title_settings.graphics_quality_preset","3"}, {"title_settings.grass_lod","4"}, {"title_settings.hair_gpu_memory_budget","ultra"},
-            {"title_settings.lighting_quality","medium"}, {"title_settings.local_shadow_quality","medium"}, {"title_settings.map_msaa","on"},
-            {"title_settings.ped_max_texture_quality","ultra"}, {"title_settings.ped_prop_max_texture_quality","ultra"}, {"title_settings.pom_quality","ultra"},
-            {"title_settings.reflection_quality","medium"}, {"title_settings.resolution","2560x1440"},
+            {"title_settings.directional_shadow_quality","ultra"}, {"title_settings.frame_rate","60"}, {"title_settings.global_illumination_quality","ultra"},
+            {"title_settings.graphics_quality_preset","3"}, {"title_settings.grass_distance","100%"}, {"title_settings.hair_gpu_memory_budget","ultra"},
+            {"title_settings.lighting_quality","medium"}, {"title_settings.local_shadow_quality","ultra"}, {"title_settings.map_msaa","on"},
+            {"title_settings.people_texture_quality","ultra"}, {"title_settings.ped_prop_max_texture_quality","ultra"}, {"title_settings.surface_relief","medium"},
+            {"title_settings.reflection_rays","medium"}, {"title_settings.resolution","2560x1440"},
             {"title_settings.rt_directional_shadows","medium"}, {"title_settings.rt_dynamic_shadows","on"}, {"title_settings.rt_local_shadows","medium"},
-            {"title_settings.rt_lod_light_shadows","on"}, {"title_settings.shadow_alpha_shadow_quality","high"}, {"title_settings.shadow_long_shadows","on"},
-            {"title_settings.shadow_soft_shadows","medium"}, {"title_settings.sharpen_intensity","2"}, {"title_settings.ssro_sample_count","8"},
-            {"title_settings.subsurface_scatter_quality","high"}, {"title_settings.texture_quality","ultra"}, {"title_settings.texture_streaming_quality","medium"},
-            {"title_settings.timecycle_quality","high"}, {"title_settings.transfer_queues_enabled","on"}, {"title_settings.vehicle_max_texture_quality","high"},
-            {"title_settings.volumetrics_lighting_quality","ultra"}, {"title_settings.volumetrics_quality","ultra"},
-            {"title_settings.volumetrics_raymarch_resolution_unclamped","on"}, {"title_settings.water_lighting_quality","medium"},
-            {"title_settings.water_quality","ultra"}, {"title_settings.water_reflection_ssr","on"},
+            {"title_settings.rt_lod_light_shadows","on"}, {"title_settings.shadow_alpha_shadow_quality","high"}, {"title_settings.long_shadows","off"},
+            {"title_settings.shadow_soft_shadows","medium"}, {"title_settings.sharpen_intensity","2"},
+            {"title_settings.skin_scattering","high"}, {"title_settings.texture_quality","ultra"}, {"title_settings.texture_streaming_quality","medium"},
+            {"title_settings.timecycle_quality","high"}, {"title_settings.transfer_queues","on"}, {"title_settings.vehicle_texture_quality","ultra"},
+            {"title_settings.volumetrics_lighting_quality","ultra"},
+            {"title_settings.volumetrics_raymarch_resolution_unclamped","on"}, {"title_settings.water_lighting","medium"},
+            {"title_settings.water_screen_reflections","on"},
+            {"title_settings.screen_occlusion","high"},
+            {"title_settings.volumetrics_raymarch_quality","ultra"},
+            {"title_settings.water_simulation_quality","ultra"},
+            {"title_settings.water_surface_wave_sim_quality","ultra"},
+            {"title_settings.water_tessellation_quality","ultra"},
         };
         Expect(ultra,expectedUltra,"approved corrected 1440p profile");
         var quality = With("quality",pc);
@@ -222,8 +227,9 @@ internal static class GraphicsPresetsChecks {
         Need(Equals(quality.Held("dlss_rr"),true) && quality.Held("rr_reflections") as string == "raw" && quality.Held("rt_tuning") as string == "raw"
             && quality.Held("rr_raw_shadows") as string == "both" && quality.Held("full_reflections") as string == "on"
             && quality.Held("anisotropic_filtering") as string == "16","Ultra raw RR settings and 16x anisotropy");
-        Need(quality.TitleSettings["reflection_quality"] as string == "medium" && quality.TitleSettings["bvh_quality"] as string == "high"
-            && quality.TitleSettings["directional_shadow_quality"] as string == "high" && quality.TitleSettings["shadow_alpha_shadow_quality"] as string == "high"
+        Need(quality.TitleSettings["reflection_rays"] as string == "medium" && quality.TitleSettings["bvh_quality"] as string == "high"
+            && quality.TitleSettings["directional_shadow_quality"] as string == "ultra" && quality.TitleSettings["local_shadow_quality"] as string == "ultra"
+            && quality.TitleSettings["shadow_alpha_shadow_quality"] as string == "high"
             && quality.Resolution == "2560x1440","Ultra corrected title rows");
         Need(quality.DisplayNumber("width") == 2560 && quality.DisplayNumber("height") == 1440 && quality.DisplayValue("mode") as string == "borderless",
             "Ultra 1440p borderless display");
@@ -236,11 +242,11 @@ internal static class GraphicsPresetsChecks {
             {"display.mode","borderless"}, {"display.shape","32:9"}, {"display.wide_ui","edges"}, {"display.width",5120}, {"display.height",1440},
             {"title_settings.frame_rate","60"}, {"title_settings.resolution","2560x1440"}, {"title_settings.global_illumination_quality","high"},
             {"title_settings.bvh_quality","ultra"}, {"title_settings.rt_lod_light_shadows","on"}, {"title_settings.rt_dynamic_shadows","on"},
-            {"title_settings.reflection_quality","high"}, {"title_settings.mirror_quality","high"}, {"title_settings.shadow_alpha_shadow_quality","high"},
+            {"title_settings.reflection_rays","high"}, {"title_settings.mirror_quality","high"}, {"title_settings.shadow_alpha_shadow_quality","high"},
             {"title_settings.directional_shadow_quality","high"}, {"title_settings.local_shadow_quality","high"}, {"title_settings.shadow_soft_shadows","high"},
-            {"title_settings.directional_screen_space_shadow_quality","2"}, {"title_settings.motion_blur",null}, {"title_settings.motion_blur_limit",null},
-            {"title_settings.motion_blur_scale","1.5"}, {"title_settings.texture_streaming_quality","high"}, {"title_settings.ped_max_texture_quality","ultra"},
-            {"title_settings.ped_prop_max_texture_quality","ultra"}, {"title_settings.weapon_max_texture_quality","high"}, {"title_settings.max_tex_upgrades_per_frame","20"},
+            {"title_settings.sun_screen_shadows","high"}, {"title_settings.motion_blur",null}, {"title_settings.motion_blur_limit",null},
+            {"title_settings.motion_blur_scale","1.5"}, {"title_settings.texture_streaming_quality","high"}, {"title_settings.people_texture_quality","ultra"},
+            {"title_settings.ped_prop_max_texture_quality","ultra"}, {"title_settings.weapon_texture_quality","medium"}, {"title_settings.max_tex_upgrades_per_frame","20"},
         };
         Expect(ultrawide,expectedWide,"PS5 Pro base + DLSS Quality + raw rays + 5120x1440 32:9");
         Need(!ultrawide.Settings.ContainsKey("render_scale"),"Ultrawide drops the 99% render scale of the PS5 Pro preset");
@@ -265,9 +271,10 @@ internal static class GraphicsPresetsChecks {
             && top.DisplayNumber("width") == 5120 && top.DisplayNumber("height") == 1440 && OutputShapes.ShapeOf(top) == "32:9"
             && top.DisplayValue("wide_ui") as string == "edges" && top.DisplayValue("mode") as string == "borderless",
             "Ultrawide Max DLSS Quality, fixed 2x, full textures, 5120x1440 32:9 borderless edges");
-        Need(top.TitleSettings["reflection_quality"] as string == "medium" && top.TitleSettings["lighting_quality"] as string == "medium"
-            && top.TitleSettings["shadow_alpha_shadow_quality"] as string == "high" && top.TitleSettings["directional_shadow_quality"] as string == "high"
-            && top.TitleSettings["water_quality"] as string == "ultra" && top.Resolution == "2560x1440",
+        Need(top.TitleSettings["reflection_rays"] as string == "medium" && top.TitleSettings["lighting_quality"] as string == "medium"
+            && top.TitleSettings["shadow_alpha_shadow_quality"] as string == "high" && top.TitleSettings["directional_shadow_quality"] as string == "ultra"
+            && top.TitleSettings["local_shadow_quality"] as string == "ultra"
+            && top.TitleSettings["water_lighting"] as string == "medium" && top.Resolution == "2560x1440",
             "Ultrawide Max corrected Ultra title rows and 2560x1440 title resolution");
     }
 
@@ -336,7 +343,7 @@ internal static class GraphicsPresetsChecks {
             Need(Is(g,pc,"ps5pro"),what + " back: Ultrawide (" + Rows(State(g,pc)) + ")");
         };
         custom("the crowd at 50",1,delegate { g.CrowdDensity = 50; },delegate { g.CrowdDensity = 100; });
-        custom("the reflections the game's own",1,delegate { g.SetTitleChoice("reflection_quality",null); },delegate { g.SetTitleChoice("reflection_quality","high"); });
+        custom("the reflections the game's own",1,delegate { g.SetTitleChoice("reflection_rays",null); },delegate { g.SetTitleChoice("reflection_rays","high"); });
         custom("a mode of the player's and its size, a row each",2,delegate { g.DlssMode = "custom"; g.RenderScale = 60; },delegate { g.DlssMode = "quality"; g.RenderScale = null; });
         custom("three rows",3,delegate { g.CrowdDensity = 50; g.TextureDetail = 2; g.SetTitleChoice("directional_shadow_quality","ultra"); },
             delegate { g.CrowdDensity = 100; g.TextureDetail = 0; g.SetTitleChoice("directional_shadow_quality","high"); });
@@ -368,14 +375,15 @@ internal static class GraphicsPresetsChecks {
         var pc = At(Pcs[0].Item2,3840,2160);
         var g = GraphicsSettings.Defaults();
         g.Upscaler = "fsr"; g.DlssMode = "dlaa"; g.DrawDistance = 200; g.CrowdDensity = 50; g.TextureDetail = 2; g.Reflex = "off";
-        g.SetTitleChoice("directional_shadow_quality","ultra"); g.SetTitleChoice("reflection_quality","low");
+        g.SetTitleChoice("directional_shadow_quality","ultra"); g.SetTitleChoice("reflection_rays","low");
         GraphicsPresets.Write(Of("quality"),g,pc);
         Need(g.Upscaler == "dlss" && g.DlssMode == "quality" && g.FrameGeneration == "2x" && g.Reflex == "boost" && g.TextureDetail == 0
             && g.DrawDistance == 100 && g.CrowdDensity == 100 && g.TrafficDensity == 100,"Ultra sets its exact approved values instead of keeping higher ones");
-        Need(g.TitleChoice("directional_shadow_quality",new[]{"low","medium","high","ultra"}) == "high"
-            && g.TitleChoice("reflection_quality",new[]{"low","medium","high","ultra"}) == "medium"
+        Need(g.TitleChoice("directional_shadow_quality",new[]{"low","medium","high","ultra"}) == "ultra"
+            && g.TitleChoice("local_shadow_quality",new[]{"low","medium","high","ultra"}) == "ultra"
+            && g.TitleChoice("reflection_rays",new[]{"low","medium","high","ultra"}) == "medium"
             && g.TitleChoice("shadow_alpha_shadow_quality",new[]{"low","medium","high","ultra"}) == "high"
-            && g.TitleChoice("water_quality",new[]{"low","medium","high","ultra"}) == "ultra","Ultra title rows are exact");
+            && g.TitleChoice("water_lighting",new[]{"low","medium","high","ultra"}) == "medium","Ultra title rows are exact");
         Need(Is(g,pc,"quality"),"Ultra in use (" + Rows(State(g,pc)) + ")");
 
         var small = At(Pcs[1].Item2,1920,1080);
@@ -394,7 +402,7 @@ internal static class GraphicsPresetsChecks {
             && g.DisplayNumber("width") == 5120 && g.DisplayNumber("height") == 1440 && OutputShapes.ShapeOf(g) == "32:9","Ultrawide set");
         Need(g.DlssMode == "quality" && GraphicsPresets.Then(Of("quality"),g,pc).DlssMode == "quality","Ultra is told as it would be written, what Ultrawide had set given back first");
         var then = GraphicsPresets.Then(Of("quality"),g,pc);
-        Need(then.TitleChoice("reflection_quality",new[]{"low","medium","high","ultra"}) == "medium" && then.DisplayNumber("width") == 2560
+        Need(then.TitleChoice("reflection_rays",new[]{"low","medium","high","ultra"}) == "medium" && then.DisplayNumber("width") == 2560
             && then.DisplayNumber("height") == 1440,"Ultra's own rows are told after Ultrawide's");
         g.DlssMode = "dlaa";
         GraphicsPresets.Write(Of("balanced"),g,pc);
@@ -451,11 +459,11 @@ internal static class GraphicsPresetsChecks {
         GraphicsPresets.Keep(mine,g);
         var state = GraphicsPresets.State(g,list,pc);
         Need(!state.Custom && state.Preset.Name == "Evening" && state.Recorded,"saved: in use (" + Rows(state) + ")");
-        var other = With("ps5pro",pc); other.SetTitleChoice("gamma","12"); other.SetTitleChoice("water_simulation_quality","low"); other.SetAudio("volume",80); other.VramLimit = 6144;
+        var other = With("ps5pro",pc); other.SetTitleChoice("gamma","12"); other.SetTitleChoice("mirror_quality","low"); other.SetAudio("volume",80); other.VramLimit = 6144;
         GraphicsPresets.Write(mine,other,pc);
         state = GraphicsPresets.State(other,list,pc);
         Need(!state.Custom && state.Preset.Name == "Evening" && other.CrowdDensity == 50 && other.Resolution == "1280x720" && other.MenuFrameRate == "40","picked elsewhere: its values (" + Rows(state) + ")");
-        Need(other.Held("title_settings.water_simulation_quality") == null,"a row it does not name goes back to its default");
+        Need(other.Held("title_settings.mirror_quality") == null,"a row it does not name goes back to its default");
         Need(other.VramLimit == 6144,"the memory limit stays");
         Need(other.Held("title_settings.gamma") as string == "12","the brightness of this screen stays (" + other.Held("title_settings.gamma") + ")");
         other.SetTitleChoice("gamma","16"); other.SetField("display",new Dictionary<string,object> { {"hdr","on"} });
@@ -575,7 +583,7 @@ internal static class GraphicsPresetsChecks {
             var pc = At(on.Item2,on.Item3,on.Item4);
             var list = GraphicsPresets.List(new[]{ new Presets.Preset { Name = "Eyes", Settings = new Dictionary<string,object> { {"first_person",true}, {"audio",new Dictionary<string,object> { {"volume",40}, {"device","another"} }} } } },pc);
             var player = With("quality",pc);
-            player.CrowdDensity = 50; player.Resolution = "2560x1440"; player.MenuFrameRate = "40"; player.SetTitleChoice("water_quality","low"); player.SetTitleChoice("gamma","20"); player.VramLimit = 6144;
+            player.CrowdDensity = 50; player.Resolution = "2560x1440"; player.MenuFrameRate = "40"; player.SetTitleChoice("water_simulation_quality","low"); player.SetTitleChoice("gamma","20"); player.VramLimit = 6144;
             var counted = GraphicsPresets.State(player,list,pc);
             Need(counted.Custom && !Listed(player,list,pc).Any(p => p.Id == GraphicsPresets.Custom),name + ": Custom, nothing kept before a pick");
             foreach (var one in list) foreach (var other in list) {
@@ -705,7 +713,7 @@ internal sealed partial class Shell {
                         ? new Display { Device = "display", Name = "32:9", Width = 5120, Height = 1440, NativeWidth = 5120, NativeHeight = 1440, Primary = true }
                         : new Display { Device = "display", Name = "16:9", Width = 1920, Height = 1080, NativeWidth = 1920, NativeHeight = 1080, Primary = true } };
                     setupShell.Step(SetupIndex("look"));
-                    var choices = LogicalAll<RadioButton>(setupShell.stage).ToList();
+                    var choices = LogicalAll<RadioButton>(setupShell.stage).Where(r => !(r.Content is string && ((string)r.Content == setupShell.T("pictureLookConsole") || (string)r.Content == setupShell.T("pictureLookPc")))).ToList();
                     need(choices.Count == 6,code + (wide ? " 32:9" : " 16:9") + ": six setup look choices (" + choices.Count + ")");
                     var seen = new List<string>();
                     foreach (var radio in choices) {
@@ -758,7 +766,7 @@ internal sealed partial class Shell {
                     code + ": an onboarded profile's setup look explains that only new games get the choice (" + String.Join(" | ",onboardedTexts.Where(t => t.Length > 40)) + ")");
                 need(onboardedText.Length > 0 && !onboardedText.Contains("{") && onboardedText != onboardedShell.T("setupLookText") && onboardedText != onboardedShell.T("setupLookPlayed"),
                     code + ": the onboarded setup look copy differs from first-run copy and keeps placeholders clean (" + onboardedText + ")");
-                need(LogicalAll<RadioButton>(onboardedShell.stage).Count() == GraphicsPresets.First.Length,code + ": an onboarded profile sees the same six setup look choices");
+                need(LogicalAll<RadioButton>(onboardedShell.stage).Count(r => !(r.Content is string && ((string)r.Content == onboardedShell.T("pictureLookConsole") || (string)r.Content == onboardedShell.T("pictureLookPc")))) == GraphicsPresets.First.Length,code + ": an onboarded profile sees the same six setup look choices");
                 onboardedShell.ChooseFirstPreset(GraphicsPresets.Ps5ProNative);
                 onboardedShell.SettingsSaved.GetAwaiter().GetResult();
                 need(onboardedShell.prefs.firstPreset == GraphicsPresets.Ps5ProNative && Preferences.Load(onboardedHome).firstPreset == GraphicsPresets.Ps5ProNative,

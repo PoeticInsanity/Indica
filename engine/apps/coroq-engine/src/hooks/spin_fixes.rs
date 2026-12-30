@@ -1,4 +1,5 @@
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering};
+use std::time::Duration;
 
 use coroq_game::hooks::SpinFixes;
 use coroq_hle::modules::input::gameinput::truekeys;
@@ -420,25 +421,84 @@ extern "system" fn frameheap_alloc_hook(
     };
 
     let heap = (heap_idx as u32) as usize;
-    let (delta, heap_base, state_slot) = unsafe {
-        let bias = *((FRAMEHEAP_BIAS.load(Ordering::Relaxed) + heap * 4) as *const u32) as u64;
-        let heap_base = *((FRAMEHEAP_BASE.load(Ordering::Relaxed) + heap * 8) as *const u64);
-        let buf_base = *((FRAMEHEAP_BUFFERS.load(Ordering::Relaxed)
-            + heap * FRAMEHEAP_BUFFER_STRIDE.load(Ordering::Relaxed))
-            as *const u64);
-        let state_slot = &*((FRAMEHEAP_STATE.load(Ordering::Relaxed) + heap * 8)
-            as *const std::sync::atomic::AtomicU64);
-        (
-            bias.wrapping_add(heap_base).wrapping_sub(buf_base),
-            heap_base,
-            state_slot,
-        )
-    };
-
-    match frameheap_bump_cas(state_slot, size as u32, (is_reverse as u8) != 0, delta, lcm) {
-        Some(offset) => (offset as u64).wrapping_add(heap_base),
+    let from_the_top = (is_reverse as u8) != 0;
+    let once_set_up = || frameheap_figures_once_set_up(heap, from_the_top);
+    match unsafe { frameheap_place(&FrameheapAt::installed(), size as u32, from_the_top, lcm, heap, once_set_up) } {
+        Some(place) => place,
         None => frameheap_fallback(size, is_reverse, class_idx, caller_align, heap_idx),
     }
+}
+
+#[cold]
+#[inline(never)]
+fn frameheap_figures_once_set_up(heap: usize, from_the_top: bool) -> FrameheapFigures {
+    unsafe { FrameheapAt::installed().figures_once_set_up(heap, from_the_top, coroq_loader::FRAME_POOL_WAIT) }
+}
+
+struct FrameheapAt {
+    bias: usize,
+    base: usize,
+    buffers: usize,
+    buffer_stride: usize,
+    state: usize,
+}
+
+struct FrameheapFigures {
+    bias: u64,
+    heap_base: u64,
+    buf_base: u64,
+}
+
+impl FrameheapAt {
+    #[inline(always)]
+    fn installed() -> Self {
+        Self {
+            bias: FRAMEHEAP_BIAS.load(Ordering::Relaxed),
+            base: FRAMEHEAP_BASE.load(Ordering::Relaxed),
+            buffers: FRAMEHEAP_BUFFERS.load(Ordering::Relaxed),
+            buffer_stride: FRAMEHEAP_BUFFER_STRIDE.load(Ordering::Relaxed),
+            state: FRAMEHEAP_STATE.load(Ordering::Relaxed),
+        }
+    }
+
+    #[inline(always)]
+    unsafe fn figures(&self, heap: usize) -> FrameheapFigures {
+        unsafe {
+            let buf_base = (*((self.buffers + heap * self.buffer_stride) as *const AtomicU64)).load(Ordering::Acquire);
+            let heap_base = (*((self.base + heap * 8) as *const AtomicU64)).load(Ordering::Acquire);
+            let bias = (*((self.bias + heap * 4) as *const AtomicU32)).load(Ordering::Relaxed) as u64;
+            FrameheapFigures { bias, heap_base, buf_base }
+        }
+    }
+
+    unsafe fn figures_once_set_up(&self, heap: usize, from_the_top: bool, most: Duration) -> FrameheapFigures {
+        let figures = unsafe { self.figures(heap) };
+        if figures.heap_base != 0 && figures.buf_base != 0 {
+            return figures;
+        }
+        let places = [self.state + heap * 8, self.base + heap * 8, self.buffers + heap * self.buffer_stride];
+        coroq_loader::wait_for_frame_pool(heap, from_the_top, places, most);
+        unsafe { self.figures(heap) }
+    }
+}
+
+#[inline(always)]
+unsafe fn frameheap_place(
+    at: &FrameheapAt,
+    size: u32,
+    from_the_top: bool,
+    lcm: u64,
+    heap: usize,
+    once_set_up: impl FnOnce() -> FrameheapFigures,
+) -> Option<u64> {
+    let FrameheapFigures { mut bias, mut heap_base, mut buf_base } = unsafe { at.figures(heap) };
+    if heap_base & buf_base == 0 {
+        FrameheapFigures { bias, heap_base, buf_base } = once_set_up();
+    }
+    let delta = bias.wrapping_add(heap_base).wrapping_sub(buf_base);
+    let state_slot = unsafe { &*((at.state + heap * 8) as *const AtomicU64) };
+    let offset = frameheap_bump_cas(state_slot, size, from_the_top, delta, lcm)?;
+    Some((offset as u64).wrapping_add(heap_base))
 }
 
 pub(crate) fn install(hash: &str, base: usize) {
@@ -724,6 +784,144 @@ mod tests {
         assert_eq!(off, 0x100);
         assert_eq!(slot.load(Ordering::Relaxed) as u32, 0x140);
         assert_eq!(frameheap_bump_cas(&slot, 8192, false, 0, 0x100), None);
+    }
+
+    const FRAMEHEAP: u64 = 0x2_0000_0000;
+    const FRAMEHEAP_TOP: u32 = 0x4000;
+    const FRAMEHEAP_SOON: Duration = Duration::from_millis(30);
+
+    #[derive(Default)]
+    struct Frameheap {
+        bias: [AtomicU32; 6],
+        base: [AtomicU64; 6],
+        buffers: [[AtomicU64; 3]; 6],
+        state: [AtomicU64; 6],
+    }
+
+    impl Frameheap {
+        fn at(&self) -> FrameheapAt {
+            FrameheapAt {
+                bias: self.bias.as_ptr() as usize,
+                base: self.base.as_ptr() as usize,
+                buffers: self.buffers.as_ptr() as usize,
+                buffer_stride: size_of::<[AtomicU64; 3]>(),
+                state: self.state.as_ptr() as usize,
+            }
+        }
+
+        fn cursor(&self, heap: usize, bottom: u32) {
+            self.state[heap].store(u64::from(FRAMEHEAP_TOP) << 32 | u64::from(bottom), Ordering::Release);
+        }
+
+        fn bases(&self, heap: usize, bias: u32, buffer: u64) {
+            let first = FRAMEHEAP + u64::from(bias);
+            self.base[heap].store(first + buffer, Ordering::Release);
+            self.bias[heap].store(bias, Ordering::Release);
+            self.buffers[heap][0].store(first, Ordering::Release);
+        }
+
+        fn ask(&self, heap: usize, from_the_top: bool, stride: u64, most: Duration) -> Option<u64> {
+            let (at, lcm) = (self.at(), frameheap_lcm_exact(stride, 1).unwrap());
+            let once_set_up = || unsafe { at.figures_once_set_up(heap, from_the_top, most) };
+            unsafe { frameheap_place(&at, 0x100, from_the_top, lcm, heap, once_set_up) }
+        }
+    }
+
+    fn frameheap_place_by_trying(from_the_top: bool, stride: u64, bottom: u32, shift: u64) -> Option<u64> {
+        let aligned = |place: &u32| (shift + u64::from(*place)).is_multiple_of(stride);
+        let last = FRAMEHEAP_TOP - 0x100;
+        let place = if from_the_top {
+            (bottom..=last & !0x7f).rev().find(aligned)
+        } else {
+            (bottom..=last).find(aligned)
+        };
+        place.map(u64::from)
+    }
+
+    #[test]
+    fn the_places_of_a_frame_pool_are_those_found_by_trying() {
+        for (heap, bias, buffer) in [(0, 0, 0u64), (1, 0x80, 0x8000), (3, 0x90, 0x1_0010), (5, 0x100, 0)] {
+            for stride in [16, 48] {
+                for bottom in [0, 0x35, 0x3e00, 0x3f01] {
+                    for from_the_top in [false, true] {
+                        let pools = Frameheap::default();
+                        pools.cursor(heap, bottom);
+                        pools.bases(heap, bias, buffer);
+                        let base = FRAMEHEAP + u64::from(bias) + buffer;
+                        let place = frameheap_place_by_trying(from_the_top, stride, bottom, u64::from(bias) + buffer);
+                        let got = pools.ask(heap, from_the_top, stride, Duration::ZERO);
+                        assert_eq!(got, place.map(|place| base + place), "{heap} {stride} {bottom:#x} {from_the_top}");
+                        let left = pools.state[heap].load(Ordering::Acquire);
+                        let expected = match place {
+                            None => (bottom, FRAMEHEAP_TOP),
+                            Some(place) if from_the_top => (bottom, place as u32),
+                            Some(place) => (place as u32 + 0x100, FRAMEHEAP_TOP),
+                        };
+                        assert_eq!((left as u32, (left >> 32) as u32), expected);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn bases_with_no_bit_in_common_are_not_taken_for_missing_ones() {
+        let pools = Frameheap::default();
+        pools.cursor(2, 0);
+        pools.base[2].store(0x1_0000_0000, Ordering::Release);
+        pools.buffers[2][0].store(0xffff_0000, Ordering::Release);
+        let started = std::time::Instant::now();
+        assert_eq!(pools.ask(2, false, 16, Duration::from_secs(20)), Some(0x1_0000_0000));
+        assert!(started.elapsed() < Duration::from_secs(5));
+    }
+
+    #[test]
+    fn a_base_that_comes_after_the_cursor_is_waited_for() {
+        for (heap, from_the_top) in [(1, true), (4, false)] {
+            let pools = Frameheap::default();
+            pools.cursor(heap, 0);
+            let got = std::thread::scope(|threads| {
+                threads.spawn(|| {
+                    std::thread::sleep(FRAMEHEAP_SOON);
+                    pools.bases(heap, 0x90, 0);
+                });
+                pools.ask(heap, from_the_top, 48, Duration::from_secs(20))
+            });
+            let place = frameheap_place_by_trying(from_the_top, 48, 0, 0x90).unwrap();
+            assert_eq!(got, Some(FRAMEHEAP + 0x90 + place));
+        }
+    }
+
+    #[test]
+    fn the_first_pool_waits_for_the_base_its_first_flip_writes() {
+        let pools = Frameheap::default();
+        pools.buffers[0][0].store(FRAMEHEAP, Ordering::Release);
+        pools.cursor(0, 0);
+        let got = std::thread::scope(|threads| {
+            threads.spawn(|| {
+                std::thread::sleep(FRAMEHEAP_SOON);
+                pools.base[0].store(FRAMEHEAP, Ordering::Release);
+            });
+            pools.ask(0, false, 16, Duration::from_secs(20))
+        });
+        assert_eq!(got, Some(FRAMEHEAP));
+    }
+
+    #[test]
+    fn a_pool_never_set_up_is_waited_for_once_and_answered_as_before() {
+        let pools = Frameheap::default();
+        let most = Duration::from_millis(40);
+        let timed = |most: Duration| {
+            let started = std::time::Instant::now();
+            (pools.ask(5, true, 16, most), started.elapsed())
+        };
+        let (got, waited) = timed(most);
+        assert_eq!(got, None);
+        assert!(waited >= most);
+        pools.cursor(5, 0);
+        let (got, waited) = timed(Duration::from_secs(20));
+        assert_eq!(got, Some(u64::from(FRAMEHEAP_TOP - 0x100)));
+        assert!(waited < Duration::from_secs(5));
     }
 
     #[test]

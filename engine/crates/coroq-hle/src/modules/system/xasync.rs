@@ -11,6 +11,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, LazyLock, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
+use crate::modules::storage::waits;
 use crate::modules::system::xgameruntime::{Guid, HRESULT, Interface, Methods, Object, S_OK, add_ref, missing};
 
 pub const PROVIDER: Guid = Guid {
@@ -1522,6 +1523,7 @@ pub fn XAsyncGetStatus(block: *mut AsyncBlock, wait: bool) -> HRESULT {
         call
     };
     if let Some(call) = call {
+        let _asked = waits::Asked::wanted("XAsyncGetStatus, asked to wait");
         let state = lock_unpoisoned(&call.state);
         drop(call.finished.wait_while(state, |s| !s.done));
     }

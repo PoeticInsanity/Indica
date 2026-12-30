@@ -1,6 +1,8 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use std::sync::atomic::Ordering::Relaxed;
+
 use windows::Win32::Foundation::{HANDLE, RECT};
 use windows::Win32::Graphics::Direct3D::D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST;
 use windows::Win32::Graphics::Dxgi::Common::*;
@@ -9,6 +11,8 @@ use windows::core::s;
 use super::super::*;
 use super::choice::Way;
 use super::{CUTS, Counts, Mark, Twins, clock, proof, taken};
+use crate::diag::card_time::named::TURNED;
+use crate::host::middle::Word;
 use crate::host::{compile, root_param_constants, root_signature_from_params, transition};
 
 const CHILD: &str = "COROQ_TEST_DEPTH_FIRST_CHILD";
@@ -83,6 +87,7 @@ struct Scene {
     depth: ID3D12Resource,
     indices: ID3D12Resource,
     records: ID3D12Resource,
+    left_out: Word,
     signature: &'static ID3D12CommandSignature,
 }
 
@@ -95,8 +100,10 @@ enum Step {
     ThereAndBack,
     Targets(bool),
     Coarse(u32),
+    LeftOut(bool),
     Section,
     Raw,
+    Named,
 }
 
 fn committed(device: &ID3D12Device, heap: D3D12_HEAP_TYPE, desc: &D3D12_RESOURCE_DESC, state: D3D12_RESOURCE_STATES) -> ID3D12Resource {
@@ -227,6 +234,7 @@ impl Scene {
             depth: texture(&device, DEPTHS, D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL, DEPTH),
             indices: filled(&device, &[0, 1, 2, 3, 4, 5]),
             records: filled(&device, &[6, 1, 0, 0]),
+            left_out: Word::two_for_test(filled(&device, &[0, 0, 1, 0]))[1],
             signature,
             root,
             device,
@@ -264,7 +272,7 @@ impl Scene {
     }
 
     fn record(&self, l: &Recording<ID3D12GraphicsCommandList>, marked: Marked, story: &[Step]) {
-        let (mut bound, mut stencil) = (None, 3);
+        let (mut bound, mut stencil, mut named) = (None, 3, false);
         for step in story {
             match *step {
                 Step::From => {
@@ -314,14 +322,20 @@ impl Scene {
                     l.targets(self.set(coloured));
                 }
                 Step::Coarse(rate) => l.shading_rate(rate),
+                Step::LeftOut(true) => l.leaves_out(self.left_out, 0),
+                Step::LeftOut(false) => l.leaves_out_to_here(),
                 Step::Section => drop(l.native_section()),
                 Step::Raw => {
                     let _own: &ID3D12GraphicsCommandList = l;
                 }
+                Step::Named => l.names_pass(std::mem::replace(&mut named, true), Some(b"a pass\0")),
             }
         }
         if story.iter().any(|step| matches!(step, Step::Barrier)) {
             l.transition(&self.colours[2], READ, DRAWN);
+        }
+        if named {
+            l.names_pass(true, None);
         }
     }
 
@@ -455,7 +469,7 @@ fn leaves_whose_depth_goes_first_make_the_same_picture_to_the_byte() {
     const BOTH: &[Kind] = &[First, Second];
     const HALF: u32 = DRAWS / 2;
     const WITHOUT: &[&str] = &["a draw without twins"];
-    let stories: [(&str, Counts, Vec<Step>); 19] = [
+    let stories: [(&str, Counts, Vec<Step>); 21] = [
         ("one run to the end", drawn(1, 0, DRAWS, &[]), vec![From, Leaves(0, DRAWS, BOTH)]),
         ("a barrier in the middle", drawn(1, 0, HALF, &["a barrier"]), vec![From, Leaves(0, HALF, BOTH), Barrier]),
         (
@@ -473,10 +487,20 @@ fn leaves_whose_depth_goes_first_make_the_same_picture_to_the_byte() {
         ("nothing drawn in the first run", drawn(2, 1, HALF, &["another run"]), vec![From, From, Leaves(0, HALF, BOTH)]),
         ("the first pipeline has no twins", drawn(1, 1, 0, WITHOUT), vec![From, Leaves(0, 3, &[Alone]), Leaves(3, HALF, BOTH)]),
         ("a coarse rate", drawn(1, 0, HALF, &["another call"]), vec![From, Leaves(0, HALF, BOTH), Coarse(5), Leaves(HALF, 9, BOTH), Coarse(0)]),
+        (
+            "draws left out at the end",
+            drawn(1, 0, HALF, &["another call"]),
+            vec![From, Leaves(0, HALF, BOTH), LeftOut(true), Leaves(HALF, 9, BOTH), LeftOut(false), Barrier],
+        ),
         ("the same targets again", drawn(1, 0, HALF, &["other targets"]), vec![From, Leaves(0, HALF, BOTH), Targets(true), Leaves(HALF, HALF, BOTH)]),
         ("other targets before the first draw", drawn(1, 0, HALF, &[]), vec![From, Targets(false), Targets(true), Leaves(0, HALF, BOTH)]),
         ("a section of the layer's own", drawn(1, 0, HALF, &[]), vec![From, Leaves(0, HALF, BOTH), Section, Leaves(HALF, HALF, BOTH)]),
         ("the list itself is asked for", drawn(1, 0, HALF, &[]), vec![From, Leaves(0, HALF, BOTH), Raw, Leaves(HALF, HALF, BOTH)]),
+        (
+            "passes named on the way",
+            drawn(1, 0, DRAWS, &[]),
+            vec![Named, From, Named, Leaves(0, HALF, BOTH), Named, Leaves(HALF, HALF, BOTH), Named],
+        ),
         ("a list without a mark", Counts::default(), Vec::new()),
         ("one run, followed", drawn(1, 0, DRAWS, &[]), vec![Followed(0, DRAWS, BOTH)]),
         (
@@ -509,9 +533,12 @@ fn leaves_whose_depth_goes_first_make_the_same_picture_to_the_byte() {
         assert!(story.is_empty() || today.iter().zip(&empty).all(|(a, b)| a != b), "{what}: an empty picture");
         let none = Counts::default();
         for (marked, counts) in [(Marked::Title, none), (Marked::Proves, none), (Marked::Twice, counts)] {
+            TURNED.iter().for_each(|turned| turned.store(0, Relaxed));
             let (made, seen) = scene.picture(marked, &story);
             looks += usize::from(proof::read());
             assert_eq!(seen, counts, "{what}: {marked:?}");
+            let names = story.iter().filter(|step| matches!(step, Named)).count() as u64;
+            assert_eq!(TURNED.each_ref().map(|turned| turned.load(Relaxed)), [names; 2], "{what}: names begun and ended, {marked:?}");
             for (part, (made, today)) in ["colour", "colour", "colour", "depth", "stencil"].iter().zip(made.iter().zip(&today)) {
                 assert!(made == today, "{what}: another {part}, {marked:?}");
             }

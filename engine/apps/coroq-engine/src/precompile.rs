@@ -2,10 +2,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 mod first_builds;
+mod held;
 mod kept_answer;
 mod progress;
 pub(super) mod place;
 pub(super) mod quiet;
+mod room;
 mod shipped;
 mod workers;
 
@@ -20,6 +22,7 @@ use coroq_hle::modules::graphics::d3d12x::manifest::{self, BuildId, Manifest};
 use coroq_hle::modules::graphics::d3d12x::offline::{self, Built, Counts, ManifestFile, Plan, Role, Taken, Told};
 use coroq_hle::modules::graphics::d3d12x;
 pub(super) use kept_answer::note_variables;
+use held::Held;
 use progress::{Phase, Progress};
 
 const RELAUNCHED: &str = "COROQ_PRECOMPILE_RELAUNCHED";
@@ -274,6 +277,7 @@ pub(super) fn lower(threads: Option<usize>, background: bool) -> bool {
         quiet::share(worker.workers);
         offline::shared_between(worker.workers);
         offline::set_maximum(worker.all);
+        offline::keep_for_the_pc(worker.kept_mb);
     }
     let threads = threads.or_else(|| std::env::var("COROQ_PRECOMPILE_THREADS").ok().and_then(|v| v.trim().parse().ok()));
     if let Some(n) = threads.filter(|&n| n > 0) {
@@ -453,8 +457,10 @@ fn precompile(
         if total == 0 {
             plan.finish()?;
         }
+        plan.settle()?;
         let manifest = named.is_some().then(|| counts.filter(|_| chosen.refused.is_none()).unwrap_or_default());
-        let answer = shipped::count_lines(total, plan.essential().map(|e| (e.scope, e.total)), apart, manifest);
+        let level = plan.essential().map(|e| (e.scope, e.total));
+        let answer = shipped::count_lines(total, level, apart, manifest, plan.renewed());
         println!("{answer}");
         if total == 0
             && let Some(mut asked) = asked
@@ -472,9 +478,17 @@ fn precompile(
         let mut out = io::stdout().lock();
         writeln!(out, "{}", shipped::scope_line(e.scope, total, e.total))?;
     }
+    let mut said_finalizing = false;
     let mut report = |done, failed| -> io::Result<()> {
         let mut out = io::stdout().lock();
         writeln!(out, "precompile {done} {total} {failed}")?;
+        // The buildable jobs are done; workers may still drain driver background work and the
+        // parent still has to merge their shards and write the final receipt. Tell an attached
+        // launcher that the process is finalizing instead of complete while it stays alive.
+        if worker.is_none() && !said_finalizing && total > 0 && done >= total && failed == 0 {
+            said_finalizing = true;
+            writeln!(out, "precompile-finalizing")?;
+        }
         out.flush()
     };
     report(0, 0)?;
@@ -526,10 +540,12 @@ fn precompile(
                 d3d12x::shader_replace::open().map_err(anyhow::Error::msg)?;
             }
             let (mut last, mut said) = (Instant::now(), Instant::now());
+            let mut held = Held::default();
             let built = plan.build(&STOP, |told| {
                 let (done, failed) = match told {
                     Told::Counts(done, failed) => (done, failed),
-                    Told::Leaves(built) => leave(worker, built, total, &mut report, progress),
+                    Told::Leaves(built) => leave(worker, built, total, &mut report, progress, false),
+                    Told::Stuck(built) => leave(worker, built, total, &mut report, progress, true),
                 };
                 if done == total || last.elapsed() >= Duration::from_millis(200) {
                     let at_work = plan.at_work();
@@ -537,6 +553,9 @@ fn precompile(
                     progress.time_left(Some(plan.time_left()));
                     progress.counts(done, total, failed);
                     report(done, failed)?;
+                    if worker.is_none() {
+                        held.look((done < total).then_some(at_work))?;
+                    }
                     if worker.is_some() && (done == total || said.elapsed() >= Duration::from_secs(2)) {
                         workers::say_at_work(&at_work)?;
                         said = Instant::now();
@@ -545,6 +564,7 @@ fn precompile(
                 }
                 Ok(())
             })?;
+            held.over()?;
             if total > 0
                 && !STOP.load(Ordering::Acquire)
                 && let Some(said) = offline::drain_driver_work(&STOP)
@@ -597,6 +617,9 @@ fn precompile(
     };
     if copy.is_none() && !cancelled && failed == 0 {
         plan.finish()?;
+    }
+    if copy.is_none() {
+        plan.settle()?;
     }
     if copy.is_none() && !cancelled {
         first_builds::run(&STOP);
@@ -656,6 +679,7 @@ fn leave(
     total: usize,
     report: &mut impl FnMut(usize, usize) -> io::Result<()>,
     progress: &mut Progress,
+    stuck: bool,
 ) -> ! {
     if let Some(w) = worker {
         built.done += w.keys.len().saturating_sub(total);
@@ -663,11 +687,14 @@ fn leave(
     } else {
         let failed = built.failed.saturating_sub(built.waiting_for_containers());
         progress.counts(built.done, total, failed);
-        let _ = progress.phase(Phase::Cancelled);
+        let _ = progress.phase(if stuck { Phase::Failed } else { Phase::Cancelled });
         let _ = report(built.done, failed);
-        tracing::info!(target: PRECOMPILE, "precompile: summary: {built}; cancelled");
+        tracing::info!(target: PRECOMPILE, "precompile: summary: {built}; {}", if stuck { "stuck" } else { "cancelled" });
     }
     coroq_base::logging::flush();
+    if stuck {
+        offline::end_now(if worker.is_some() { 0 } else { offline::STUCK_EXIT });
+    }
     std::process::exit(0)
 }
 

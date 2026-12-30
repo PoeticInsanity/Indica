@@ -15,7 +15,7 @@ internal sealed partial class Shell {
     sealed class FaceCase {
         internal string Shot, Label, Status, Tone;
         internal PlayLook Look;
-        internal bool Pane, Now, Bare;
+        internal bool Pane, Now, Bare, Wide;
         internal FaceCase(string shot,PlayLook look,string label = null,string status = null,string tone = null) { Shot = shot; Look = look; Label = label; Status = status; Tone = tone; }
     }
     static readonly FaceCase[] FaceCases = {
@@ -28,6 +28,8 @@ internal sealed partial class Shell {
         new FaceCase("game-reading",PlayLook.Work) { Pane = true, Now = true },
         new FaceCase("game-preparing",PlayLook.Flame,"play","readyToPlay","Ok") { Pane = true },
         new FaceCase("game-preparing-then-play",PlayLook.Work) { Pane = true, Now = true },
+        new FaceCase("game-preparing-last",PlayLook.Work) { Pane = true, Now = true, Wide = true },
+        new FaceCase("game-preparing-held",PlayLook.Work) { Pane = true, Now = true },
         new FaceCase("game-finalizing",PlayLook.Flame,"play","readyToPlay","Ok") { Pane = true },
         new FaceCase("game-handover",PlayLook.Live,"phaseStarting") { Pane = true, Bare = true },
         new FaceCase("game-paused",PlayLook.Held,"resume") { Pane = true, Now = true },
@@ -92,7 +94,8 @@ internal sealed partial class Shell {
                     need(NearRect(place.Value,name),"the title moves from " + place + " to " + name);
                     var first = box(now ?? (FrameworkElement)splits[0]);
                     need(first.Left >= name.Right + 9.5 && Math.Abs(first.Bottom - box(splits[0]).Bottom) < 1,"the buttons beside the title: " + first + " after " + name);
-                    need(lang != "en" || now == null || Math.Abs(splits[0].ActualWidth - 230) < 1,"Play takes " + splits[0].ActualWidth + " px");
+                    need(lang != "en" || now == null || c.Wide || Math.Abs(splits[0].ActualWidth - 230) < 1,"Play takes " + splits[0].ActualWidth + " px");
+                    need(!c.Wide || face.Sub == shell.Cap(shell.T("shadersLeft",shell.T("shaderUnderMinute"))),"not the last minute: " + face.Sub);
                     foreach (string untrue in Untrue(shell,shell.current,face)) need(false,untrue);
                     need(Tidy(face.Label) && Tidy(face.Sub),"words " + face.Label + " / " + face.Sub);
                     need(face.Status != face.Sub && face.Status != face.Label && face.Sub != face.Label,"the same thing twice: " + face.Label + " / " + face.Sub + " / " + face.Status);
@@ -294,8 +297,53 @@ internal sealed partial class Shell {
             need(starts == 0 && shell.overlay.Children.Count == 0,"Escape starts nothing");
             ask(); Below<Button>(shell.TopLayer.Face).First(b => b != shell.TopLayer.Enter()).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); Pump(() => starts > 0,8000);
             need(starts == 1 && shell.overlay.Children.Count == 0,"the second button starts the game, once");
-        } finally { LaunchProbe = null; EngineRunningProbe = null; EnginePidsProbe = null; NoWindowsNotice = quiet; Motion.Still = still; }
-        Console.WriteLine("playUpdate: Escape on the question asked at Play starts nothing");
+            MissingFilesAsked(root,home,title,() => starts,need);
+        } finally { LaunchProbe = null; CommitRowProbe = null; EngineRunningProbe = null; EnginePidsProbe = null; NoWindowsNotice = quiet; Motion.Still = still; }
+        Console.WriteLine("playUpdate: Escape on the question asked at Play starts nothing; game files missing are named at Play, which goes on if asked; another version starts at once");
+    }
+    static void MissingFilesAsked(string root,string home,string title,Func<int> starts,Action<bool,string> need) {
+        CommitRowProbe = () => null;
+        Action<Action<Shell,GameEntry>> game = act => {
+            var p = new Preferences { onboarded = true, language = "en", data = Path.Combine(root,"data"), cache = Path.Combine(root,"cache") };
+            var shell = new Shell(home,p,false) { view = PageSizes[0] };
+            var g = shell.AddGame(Path.Combine(title,"title.exe")); g.shaders = "ready"; g.preload = false;
+            shell.Go("details",g);
+            act(shell,g);
+        };
+        Action<Shell,GameEntry,string> plays = (shell,g,what) => {
+            int before = starts();
+            shell.Launch(g); Pump(() => starts() > before,8000);
+            need(starts() == before + 1 && shell.overlay.Children.Count == 0,what);
+        };
+        Action<Shell,GameEntry,string> asked = (shell,g,missing) => {
+            int before = starts();
+            shell.Launch(g); shell.Lay();
+            var said = LogicalTexts(shell.overlay);
+            need(starts() == before && shell.overlay.Children.Count == 1 && said.Contains(shell.T("checkGameFiles")) && said.Any(t => t != null && t.Contains(missing)) && said.Contains(shell.T("adviceGameFiles")),
+                missing + ": named before the start, with what to do: " + String.Join(" | ",said));
+            var ways = Below<Button>(shell.TopLayer.Face).Select(NameOf).Where(n => n.Length > 0).ToList();
+            need(ways.SequenceEqual(new[]{ shell.T("cancel"),shell.T("playAnyway"),shell.T("diagOpenLocation") }),"its three ways out: " + String.Join(" / ",ways));
+        };
+        game((shell,g) => {
+            asked(shell,g,GameFolder.Needed[0]);
+            int before = starts();
+            shell.CloseTop(); Pump(() => starts() > before,400);
+            need(starts() == before && shell.overlay.Children.Count == 0,"Escape on the missing files starts nothing");
+        });
+        foreach (string name in GameFolder.Needed) File.WriteAllText(Path.Combine(title,name),"stand-in");
+        game((shell,g) => {
+            asked(shell,g,GameFolder.Ttpf);
+            int before = starts();
+            Below<Button>(shell.TopLayer.Face).Single(b => NameOf(b) == shell.T("playAnyway")).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); Pump(() => starts() > before,8000);
+            need(starts() == before + 1 && shell.overlay.Children.Count == 0,"Play anyway starts the game, once");
+            plays(shell,g,"and it is not asked again");
+        });
+        string data = Path.Combine(title,GameFolder.Ttpf);
+        Directory.CreateDirectory(Path.GetDirectoryName(data));
+        foreach (long length in new[]{ GameFolder.TtpfBytes + 1, GameFolder.TtpfBytes }) {
+            using (var file = File.Create(data)) file.SetLength(length);
+            game((shell,g) => plays(shell,g,"nothing asked with the file there, " + length + " bytes"));
+        }
     }
 }
 }

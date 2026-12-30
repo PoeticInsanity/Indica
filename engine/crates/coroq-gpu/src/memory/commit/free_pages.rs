@@ -258,7 +258,7 @@ mod tests {
             return in_a_process_of_its_own(module_path!(), name, false);
         }
         let held = vec![1u8; 64 << 20];
-        leave_ram_unless(Some(r"D:\pagefile.sys".to_owned()), "this test asks for it", "no switch");
+        leave_ram_unless(Some(r"C:\pagefile.sys".to_owned()), "this test asks for it", "no switch");
         assert!(LEFT.lock().unwrap().is_none() && in_ram_mb() >= 64, "{} MB are there", in_ram_mb());
         leave_ram_unless(None, "this test asks for it", "no switch");
         assert!(LEFT.lock().unwrap().is_some() && in_ram_mb() < 32, "{} MB are there", in_ram_mb());

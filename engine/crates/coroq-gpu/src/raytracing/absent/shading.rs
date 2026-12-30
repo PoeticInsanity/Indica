@@ -46,7 +46,7 @@ static FIRST: [u64; 1024] = {
     first
 };
 
-static PROGRAMS: [u64; 1000] = [
+pub(super) static PROGRAMS: [u64; 1000] = [
     0x002f8eb4802deb36, 0x008f3e09ac72b1e0, 0x009411de14bdaf7c, 0x015832d72477fb26, 0x015ccbad26579e10,
     0x019bbbc14964fa81, 0x01a0989ded2608aa, 0x01cceb8d45b52bf8, 0x024fc71d30ecf62b, 0x029e551efc53f959,
     0x02a4ed10c682ac3a, 0x02af016b81284952, 0x02f7c70b1180ad08, 0x031a0cdf7eea05e4, 0x03c593f1296c249a,

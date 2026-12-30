@@ -47,10 +47,17 @@ if ($env:FIXTURE_MODE -eq 'late') {
     [IO.File]::WriteAllText($env:COROQ_PRECOMPILE_PROGRESS,'{""phase"":""done""}')
     Wait-ForStep 'counter'
 }
+if ($env:FIXTURE_MODE -eq 'mute') { exit 1 }
+if ($env:FIXTURE_MODE -eq 'told') { [Console]::Error.WriteLine('error[prepare.pipeline-failed]: 12 of 1000 pipelines could not be cached.'); exit 1 }
+if ($env:FIXTURE_MODE -eq 'error') { [Console]::WriteLine('precompile 1000 1000 40'); exit 4 }
+if ($env:FIXTURE_MODE -eq 'hung') {
+    [Console]::WriteLine('precompile 300 1000 0')
+    [Console]::Error.WriteLine('precompile: the host device was removed (HRESULT 0x887a0006 hung): the jobs left go to a copy of this process, on a new device')
+    exit 1
+}
 if ($env:FIXTURE_MODE -eq 'short') { [Console]::WriteLine('precompile 999 1000 0'); exit 0 }
 [Console]::WriteLine('precompile 1000 1000 0')
 if ($env:FIXTURE_MODE -eq 'late' -or $env:FIXTURE_MODE -eq 'pause') { Wait-ForStep 'exit' }
-if ($env:FIXTURE_MODE -eq 'error') { exit 4 }
 [Console]::Error.WriteLine('precompile: summary: 1000 jobs, 943 made, 57 failed (shader container missing from created-shaders.bin: 57)')
 exit 0
 ");
@@ -81,7 +88,7 @@ exit 0
             g.shaders = "ready"; g.fullWanted = true; g.fullChecked = true; g.fullLeft = 1000;
         } else FinishNeed(CompleteDue(g) && !g.fullChecked && g.fullLeft == 0,"reopen needs a count");
         bool resume = mode == "resume", pause = mode == "pause", late = mode == "late";
-        bool error = mode == "error" || mode == "short";
+        bool error = mode == "error" || mode == "short" || mode == "hung" || mode == "mute" || mode == "told";
         int starts = 0, releases = 0, counts = 0, processes = 0;
         string failure = null;
         BackgroundProbe = x => starts++;
@@ -121,12 +128,17 @@ exit 0
         }
         FinishWait(() => releases != 0 || starts > 1,"handoff");
         shell.SettingsSaved.GetAwaiter().GetResult();
-        FinishNeed(starts == 1 && counts == 1 && processes == (resume ? 0 : 1) && releases == 1
+        FinishNeed(starts == 1 && counts == 1 && processes == (resume ? 0 : error ? 2 : 1) && releases == 1
             && shell.warmGame == null && shell.bgWarm == null && !shell.warmFull,"single handoff");
         FinishNeed((failure != null) == error && CompleteDue(g) == (pause || error)
             && shell.bgHeld.Contains(g) == (pause || error) && !shell.ResumeBackground(),"outcome " + mode);
         FinishNeed(g.shaders == "ready" && (error ? g.fullLeft == 1000 && g.prepLast == null
             : g.fullLeft == 0 && g.fullChecked == !pause && (resume || g.prepLast.end == (pause ? "paused" : "done"))),"stored state " + mode);
+        if (error) {
+            string given = shell.T("warmupGaveUp",mode == "error" ? "960" : mode == "short" ? "999" : mode == "told" ? "0" : "300","1,000"),
+                expected = mode == "mute" ? shell.T("warmupBlocked") : mode == "hung" ? shell.T("stopCardHung") + ". " + given : given;
+            FinishNeed(failure == expected && failure.Contains("antivirus") == (mode == "mute"),"the real cause, " + mode + ": " + failure);
+        }
         var stored = Preferences.Load(profile);
         FinishNeed(stored.data == p.data && stored.cache == p.cache,"storage paths persisted " + mode);
         if (resume) FinishNeed(!WarmRetry.Blocked(g,true,Product.Version)
@@ -152,8 +164,8 @@ exit 0
             FinishNeed(lines.Any(s => s.Contains("  warn   Complete pass ")) == error,"a pass that ends well logged as a warning, or one that fails as a mere fact: " + mode);
             if (late) FinishNeed(lines.Any(s => s.Contains("deferred=57")) && lines.Last().Contains("due=False"),"deferred work");
             if (resume) FinishNeed(lines.First().Contains("pending=False") && lines.Last().Contains("due=False"),"a clean pause leaves no failed pass behind it");
-            if (error) FinishNeed(lines.Last().Contains("failed=True") && lines.Any(s => s.Contains(mode == "short"
-                ? "code=0 count=999/1000" : "code=4 count=1000/1000")),"failed pass");
+            if (error) FinishNeed(lines.Last().Contains("failed=True") && lines.Any(s => s.Contains(mode == "short" ? "code=0 count=999/1000"
+                : mode == "hung" ? "code=1 count=300/1000" : mode == "mute" || mode == "told" ? "code=1 count=0/1000" : "code=4 count=1000/1000")),"failed pass");
         }
         if (shell.prepGuard != null) shell.prepGuard.Stop();
         shell.Close();
@@ -210,6 +222,9 @@ exit 0
             CheckFinishPass(Path.Combine(home,"resume"),path,"resume","1",paused);
             CheckFinishPass(Path.Combine(home,"error"),path,"error","1");
             CheckFinishPass(Path.Combine(home,"short"),path,"short","1");
+            CheckFinishPass(Path.Combine(home,"hung"),path,"hung","1");
+            CheckFinishPass(Path.Combine(home,"mute"),path,"mute","1");
+            CheckFinishPass(Path.Combine(home,"told"),path,"told","1");
         } finally {
             for (int i = 0; i < keys.Length; i++) Environment.SetEnvironmentVariable(keys[i],previous[i]);
             NoWindowsNotice = quiet;

@@ -9,6 +9,7 @@ use coroq_hle::diag::turns::Turns;
 use super::check_title_code;
 
 mod ahead;
+pub(super) use ahead::wanted as ahead_wanted;
 
 const SIMULATION: u32 = 0x2ec6_dc84;
 const JOBS_PER_WORKER: u32 = 8;

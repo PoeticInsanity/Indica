@@ -9,7 +9,9 @@ using System.Windows.Controls;
 
 namespace Coroq {
 internal sealed partial class Shell {
-    internal static readonly string[] FootExtras = {"Sprint","Walk","SteadyAim","SensitivityDown","SensitivityUp","FreeCursor","FirstPerson"};
+    internal static readonly string[] FootExtras = {GameMenu.FocusExtra,"Sprint","Walk","SteadyAim","SensitivityDown","SensitivityUp","FreeCursor","FirstPerson",Dlss5Key};
+    internal const string Dlss5Key = "Dlss5";
+    string Dlss5Held { get { var s = SwitchKeys.Find("dlss_nr"); return SwitchShown(s) ? SwitchLock(s,M) : M("bind.Dlss5.why"); } }
     internal static readonly string[] SteerExtras = {"MouseSteer"};
     internal static readonly string[] SprintModes = {"tap","holda","click","hold"};
     internal static readonly double[] WalkScales = {0.2,0.3,0.4,0.5,0.6,0.7,0.8};

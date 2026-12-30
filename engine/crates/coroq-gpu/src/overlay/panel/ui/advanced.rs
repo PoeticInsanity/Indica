@@ -24,6 +24,7 @@ const DETAILS: f32 = NAME + BAR[0] + FIGURE + UNIT + 20.0;
 const APART: f32 = 16.0;
 const ROW_GAP: f32 = 12.0;
 const TICK: [f32; 2] = [1.5, 14.0];
+const EXTRA_GAP: f32 = 10.0;
 
 pub(super) fn draw(pen: &mut Pen, i: &Inputs) -> ([f32; 2], Option<GraphAt>) {
     let s = pen.s;
@@ -32,26 +33,35 @@ pub(super) fn draw(pen: &mut Pen, i: &Inputs) -> ([f32; 2], Option<GraphAt>) {
     if let Some(run) = &i.run {
         top = run.header(pen, left, (WIDTH - SIDE) * s, top);
     }
-    let two_rates = second_of(&rate, i.words()).is_some();
-    let under = top + (UNDER + if two_rates { LOWER } else { 0.0 }) * s;
-    let (hero_right, mut y) = hero(pen, i, &rate, left, [top, under]);
+    let latency = facts::latency(i.sample).filter(|_| i.shows(0));
+    let lower = [second_of(&rate, i.words()).is_some(), latency.is_some()].map(|line| if line { LOWER } else { 0.0 });
+    let under = top + (UNDER + lower[0]) * s;
+    let last = under + lower[1] * s;
+    let alone = i.run.is_none() && i.notes().is_empty() && (1..7).all(|section| !i.shows(section));
+    let (hero_right, mut y) = hero(pen, i, &rate, left, [top, under], alone);
+    if let Some((name, ms)) = latency {
+        let base = pen.base(Style::Label, last, LINE);
+        pair(pen, left, base, name, &ms, &i.words().units.ms, pen.inks.ink);
+        y = last + LINE * s;
+    }
     let column = left + (FIRST + COLUMN_GAP) * s;
     let mut graph = None;
     let mut wide = i.shows(1) || i.run.is_some();
     if i.shows(1) {
-        let height = GRAPH[1] + if two_rates && i.shows(0) { LOWER } else { 0.0 };
+        let height = GRAPH[1] + if i.shows(0) { lower[0] + lower[1] } else { 0.0 };
         let rect = Rect::new(column.round(), top.round(), (GRAPH[0] * s).round(), (height * s).round());
         let guides = if i.fast { [SIXTY, FAST] } else { [THIRTY, SIXTY] };
         graph = Some(GraphAt { rect, guides: guides.to_vec(), bare: pen.bare });
         y = y.max(rect.bottom());
     }
-    if i.shows(0) && stats(pen, i, &rate, column, under) {
+    if i.shows(0) && stats(pen, i, &rate, column, last) {
         wide = true;
-        y = y.max(under + LINE * s);
+        y = y.max(last + LINE * s);
     }
     let mut gap = 22.0 * s;
-    if let Some(note) = i.note() {
-        y = pen.note(&note, left, y + 18.0 * s, (WIDTH - 2.0 * SIDE) * s);
+    let notes = i.notes();
+    if !notes.is_empty() {
+        y = pen.notes(&notes, left, y + 18.0 * s, (WIDTH - 2.0 * SIDE) * s);
         (gap, wide) = (16.0 * s, true);
     }
     let rows = rows(pen, i, left, y + gap);
@@ -62,8 +72,13 @@ pub(super) fn draw(pen: &mut Pen, i: &Inputs) -> ([f32; 2], Option<GraphAt>) {
         let steps = facts::path(i.sample);
         if !steps.is_empty() {
             y = path(pen, &steps, left, y + gap);
-            wide = true;
+            (gap, wide) = (ROW_GAP * s, true);
         }
+    }
+    let steps = i.shows(5);
+    if let Some((name, said)) = facts::extra_frames(i.sample, steps).filter(|_| steps || !alone && rate.flow_above().is_some()) {
+        y = extra(pen, name, said.as_deref(), left, y + gap);
+        wide = true;
     }
     if i.shows(6) {
         let release = std::env::var("COROQ_RELEASE").ok();
@@ -76,7 +91,7 @@ pub(super) fn draw(pen: &mut Pen, i: &Inputs) -> ([f32; 2], Option<GraphAt>) {
     ([width, y + BOTTOM * s], graph)
 }
 
-fn hero(pen: &mut Pen, i: &Inputs, rate: &Rate, left: f32, [top, under]: [f32; 2]) -> (f32, f32) {
+fn hero(pen: &mut Pen, i: &Inputs, rate: &Rate, left: f32, [top, under]: [f32; 2], alone: bool) -> (f32, f32) {
     let s = pen.s;
     let w = i.words();
     let Some(number) = rate.hero.map(whole) else { return (left, top + HERO * s) };
@@ -85,18 +100,23 @@ fn hero(pen: &mut Pen, i: &Inputs, rate: &Rate, left: f32, [top, under]: [f32; 2
     let base = pen.base(Style::HeroWide, top, HERO);
     let x = figures::hero(pen.out, pen.font, style, left, base, &number, color) + 10.0 * s;
     let unit = pen.base(figures::UNIT, top + (HERO - 13.0) * s, 12.0);
-    let right = figures::caps(pen.out, pen.font, x, unit, &w.fps, ink(pen.inks.muted, 1.0));
+    let mut right = figures::caps(pen.out, pen.font, x, unit, &w.fps, ink(pen.inks.muted, 1.0));
+    let column = left + (FIRST + COLUMN_GAP - LEAST_GAP) * s;
+    let second = pen.second_of(rate, w, Style::SecondWide, column - left);
+    if let Some(kind) = pen.flow_above(rate, w, f32::INFINITY).filter(|_| alone) {
+        right = pen.text(Style::Label, right + WORD_GAP * s, unit, &kind, pen.inks.muted);
+    }
     let mut y = top + HERO * s;
-    if let Some((number, word)) = second_of(rate, w) {
+    if let Some((number, word)) = second {
         let base = (top + 94.0 * s).round();
         let x = figures::hero(pen.out, pen.font, Style::SecondWide, left, base, &number, color) + 7.0 * s;
-        pen.text(Style::Label, x, base, &word, pen.inks.muted);
+        right = right.max(pen.text(Style::Label, x, base, &word, pen.inks.muted));
         y = base + 4.0 * s;
     }
     let base = pen.base(Style::Label, under, LINE);
     let mut x = left;
-    if let Some(limit) = rate.limit {
-        x = pair(pen, x, base, &w.limit, &limit.to_string(), "", pen.inks.ink) + 16.0 * s;
+    if let Some((word, limit)) = rate.limit.and_then(|limit| limit.limit(w)) {
+        x = pair(pen, x, base, word, &limit.to_string(), "", pen.inks.ink) + 16.0 * s;
         y = under + LINE * s;
     }
     if let Some(ms) = rate.frame_ms.filter(|_| i.shows(0)) {
@@ -224,7 +244,8 @@ fn rows_said<'a>(pen: &Pen, i: &'a Inputs, uses: &'a [(String, u64)]) -> Vec<Row
             memory_row(pen, w, &w.vram, room, uses.iter().map(|(name, bytes)| (name.as_str(), size(*bytes))).collect())
         }));
         rows.extend(facts::pc_memory(st).map(|room| {
-            memory_row(pen, w, &w.ram, room, st.private.map(|bytes| ("Indica", size(bytes))).into_iter().collect())
+            let own = st.own_ram.map(|bytes| (w.own_ram.as_str(), format!("{} {}", size(bytes), w.memory_unit)));
+            memory_row(pen, w, &w.ram, room, own.into_iter().collect())
         }));
     }
     rows
@@ -282,7 +303,7 @@ fn details_fitting(pen: &Pen, details: &[(&str, String)], room: f32) -> (usize, 
 }
 
 const LOOSE: Spacing = Spacing { arrow: 18.0, gap: 6.0 };
-const TIGHT: Spacing = Spacing { arrow: 14.0, gap: 4.0 };
+const TIGHT: Spacing = Spacing { arrow: 14.0, gap: 3.5 };
 const WIDEST: f32 = 44.0;
 
 #[derive(Clone, Copy)]
@@ -295,6 +316,7 @@ struct Said<'a> {
     value: &'a str,
     name: &'a str,
     cost: Option<&'a str>,
+    paused: bool,
 }
 
 impl Said<'_> {
@@ -313,24 +335,27 @@ impl Spacing {
 }
 
 fn path_said<'a>(pen: &Pen, steps: &'a [Step], room: f32) -> (Vec<Said<'a>>, Spacing) {
-    let said = |short: bool, costs: bool| -> Vec<Said<'a>> {
+    let said = |short: bool, costs: bool, paused: bool| -> Vec<Said<'a>> {
         steps
             .iter()
+            .filter(|step| paused || !step.paused)
             .map(|step| Said {
                 value: step.short.as_deref().filter(|_| short).unwrap_or(&step.value),
                 name: &step.name,
                 cost: step.cost.as_deref().filter(|_| costs),
+                paused: step.paused,
             })
             .collect()
     };
-    for (short, costs, spacing) in [(false, true, LOOSE), (true, true, LOOSE), (true, true, TIGHT), (false, false, LOOSE)] {
-        let shown = said(short, costs);
+    let with_costs = |paused| [(false, true, paused, LOOSE), (true, true, paused, LOOSE), (true, true, paused, TIGHT)];
+    for (short, costs, paused, spacing) in with_costs(true).into_iter().chain(with_costs(false)).chain([(false, false, false, LOOSE)]) {
+        let shown = said(short, costs, paused);
         let fitted = spacing.fitted(pen, &shown, room);
         if fitted.gap >= spacing.gap {
             return (shown, fitted);
         }
     }
-    let shown = said(true, false);
+    let shown = said(true, false, false);
     let fitted = TIGHT.fitted(pen, &shown, room);
     (shown, fitted)
 }
@@ -347,13 +372,24 @@ fn path(pen: &mut Pen, steps: &[Step], left: f32, top: f32) -> f32 {
             arrow(pen, (x + gap * s).round(), top + 4.0 * s, length);
             x += (2.0 * gap + length) * s;
         }
-        let mut above = pen.text(Style::Step, x, value, step.value, pen.inks.ink);
+        let mut above = pen.text(Style::Step, x, value, step.value, if step.paused { pen.inks.faint } else { pen.inks.ink });
         if let Some(cost) = step.cost {
             above = pen.text(Style::Fine, above + WORD_GAP * s, value, cost, pen.inks.muted);
         }
         x = above.max(pen.text(Style::Fine, x, name, step.name, pen.inks.faint));
     }
     top + 33.0 * s
+}
+
+fn extra(pen: &mut Pen, name: &str, said: Option<&str>, left: f32, top: f32) -> f32 {
+    let s = pen.s;
+    if let Some(said) = said {
+        let base = pen.base(Style::Label, top, LINE);
+        let x = pen.text(Style::Label, left, base, name, pen.inks.muted) + EXTRA_GAP * s;
+        let said = figures::fit(pen.font, Style::Label, said, (WIDTH - SIDE) * s - x);
+        pen.text(Style::Label, x, base, &said, pen.inks.ink);
+    }
+    top + LINE * s
 }
 
 fn arrow(pen: &mut Pen, x: f32, y: f32, length: f32) {
@@ -391,10 +427,61 @@ mod tests {
             let steps = facts::path(i.sample);
             let (said, spacing) = path_said(pen, &steps, WIDTH - 2.0 * SIDE);
             assert!(spacing.gap >= TIGHT.gap, "{code} {state:?}: {}", spacing.gap);
-            if state == State::Generation {
-                assert_eq!(said.iter().filter(|step| step.cost.is_some()).count(), 2, "{code}");
+            let costs = said.iter().filter(|step| step.cost.is_some()).count();
+            let flows = said.iter().filter(|step| step.name == i.words().extra.name).count();
+            match state {
+                State::Generation => assert_eq!(costs, 2, "{code}"),
+                State::Extra | State::ExtraKept => assert_eq!((said.len(), flows), (5, 1), "{code} {state:?}"),
+                State::ExtraGenerated | State::ExtraWide => assert_eq!((said.len(), flows, costs), (6, 1, 1), "{code} {state:?}"),
+                State::ExtraAside => assert_eq!(said.len() - flows, 6, "{code}: only the step at rest gives way"),
+                _ => {}
             }
         });
+    }
+
+    #[test]
+    fn the_path_does_not_move_when_the_extra_frames_pause() {
+        use super::super::super::extra::Extra;
+        each_language(|pen, code, state, i| {
+            if !matches!(state, State::Extra | State::ExtraGenerated | State::ExtraWide) {
+                return;
+            }
+            let places = |extra: Extra| {
+                let steps = facts::path(&Sample { extra: Some(extra), ..i.sample.clone() });
+                let (said, spacing) = path_said(pen, &steps, WIDTH - 2.0 * SIDE);
+                (said.iter().map(|step| step.width(pen)).collect::<Vec<_>>(), spacing.gap)
+            };
+            assert_eq!(places(Extra::Kept("a reason".to_owned())), places(Extra::Drawn), "{code} {state:?}");
+        });
+    }
+
+    #[test]
+    fn every_reason_the_extra_frames_do_not_run_is_said_whole() {
+        use super::super::super::{extra::first_sentence, words};
+        const CONTRACT: &str = include_str!("../../../../../coroq-hle/src/settings/graphics_contract.json");
+        let (_, rules) = CONTRACT.split_once("\"middle_image\": [").unwrap();
+        let whys = rules.lines().skip(1).map_while(|rule| rule.split_once("\"why\": \"")?.1.split('"').next());
+        let apart: Vec<&str> = whys.collect();
+        assert!(apart.contains(&"fg.why.frame_warp"), "{apart:?}");
+        let named = |key: &&str| ["menu.sw.middle_image.state.", "menu.sw.middle_image.why."].iter().any(|of| key.starts_with(of));
+        let keys: std::collections::BTreeSet<&str> =
+            words::LOCALES[0].1.split('"').filter(named).chain(apart).chain(["menu.when.launch"]).collect();
+        assert!(keys.len() > 20, "{keys:?}");
+        let mut cut = Vec::new();
+        each_language(|pen, code, state, i| {
+            if state != State::ExtraKept {
+                return;
+            }
+            let room = WIDTH - 2.0 * SIDE - EXTRA_GAP - pen.width(Style::Label, &i.words().extra.name);
+            for key in &keys {
+                let said = words::text(code, key);
+                let taken = pen.width(Style::Label, first_sentence(&said));
+                if taken <= 0.0 || taken > room {
+                    cut.push(format!("{code} {key}: {taken} of {room}"));
+                }
+            }
+        });
+        assert!(cut.is_empty(), "{cut:#?}");
     }
 
     #[test]
@@ -444,6 +531,23 @@ mod tests {
                 assert_eq!(fitting, row.details.len(), "{code} {state:?} {}", row.name);
             }
         });
+    }
+
+    #[test]
+    fn the_ram_line_says_how_much_of_it_coroq_uses() {
+        let mut said = Vec::new();
+        each_language(|pen, code, state, i| {
+            let (w, uses) = (i.words(), facts::memory_uses(i.sample));
+            let rows = rows_said(pen, i, &uses);
+            let details = &rows.iter().find(|row| row.name == w.ram).unwrap().details;
+            assert!(matches!(&details[..], [(name, value)] if name.len() > "Coroq".len() && value.ends_with(&w.memory_unit)), "{code}");
+            if state == State::Generation {
+                said.push((code.to_owned(), format!("{} {}", details[0].0, details[0].1)));
+            }
+        });
+        for (code, line) in [("en", "Coroq RAM usage 11.8 GB"), ("fr", "RAM utilis\u{e9}e par Coroq 11,8 Go")] {
+            assert_eq!(said.iter().find(|(name, _)| name == code).unwrap().1, line);
+        }
     }
 
     #[test]

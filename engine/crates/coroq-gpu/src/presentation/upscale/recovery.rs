@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use std::sync::OnceLock;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use windows::Win32::Graphics::Direct3D12::{
     ID3D12Device, ID3D12GraphicsCommandList, ID3D12Resource,
 };
 
-use super::{dlss, ffx, fsr};
+use super::{ahead, dlss, ffx, fsr};
 use crate::device::object::This;
 
 mod pass;
@@ -21,6 +21,11 @@ fn enabled_by(value: Option<&str>) -> bool {
 }
 
 static PASS: OnceLock<pass::Pass> = OnceLock::new();
+static SHOWN_WITHOUT: AtomicBool = AtomicBool::new(false);
+
+pub(crate) fn one_was_shown_without() -> bool {
+    SHOWN_WITHOUT.swap(false, Ordering::Relaxed)
+}
 
 fn pass_of(device: &ID3D12Device) -> Option<&'static pass::Pass> {
     if PASS.get().is_none()
@@ -44,6 +49,7 @@ pub(super) struct Recovery {
     recovered: OnceLock<()>,
     unavailable: OnceLock<()>,
     meanwhile: OnceLock<()>,
+    without: AtomicU32,
 }
 
 impl Recovery {
@@ -68,6 +74,10 @@ impl Recovery {
             attempt(desc, false)
         };
         if result == ffx::OK {
+            let images = if restart { self.without.swap(0, Ordering::Relaxed) } else { 0 };
+            if images > 0 {
+                tracing::info!(images, "upscaler: {provider} is back, after the images shown without it while a part was made");
+            }
             return result;
         }
 
@@ -96,7 +106,7 @@ impl Recovery {
     pub(super) fn meanwhile(&self, desc: *const u8, maker: &str, seen: bool) -> bool {
         let made = self.native(desc);
         if made {
-            self.restart.store(true, Ordering::Release);
+            self.went_without(seen);
         }
         if made && seen {
             self.meanwhile.get_or_init(|| {
@@ -104,6 +114,12 @@ impl Recovery {
             });
         }
         made
+    }
+
+    fn went_without(&self, seen: bool) {
+        self.without.fetch_add(1, Ordering::Relaxed);
+        SHOWN_WITHOUT.fetch_or(seen, Ordering::Relaxed);
+        self.restart.store(true, Ordering::Release);
     }
 
     pub(super) fn native(&self, desc: *const u8) -> bool {
@@ -154,8 +170,13 @@ impl Recovery {
         frame: &fsr::DispatchUpscale,
     ) -> Option<pass::Held> {
         let pass = (*self.pass.get_or_init(|| pass_of(device)))?;
-        pass.record(device, list, source, target, frame.render, frame.upscale)
+        let jitter = drawn_off_by(frame.jitter, ahead::goes_on_in_play());
+        pass.record(device, list, (source, target), frame.render, frame.upscale, jitter)
     }
+}
+
+fn drawn_off_by(jitter: [f32; 2], told: bool) -> [f32; 2] {
+    jitter.map(|side| if told && side.is_finite() { side } else { 0.0 })
 }
 
 fn compatible(color: ffx::Resource, output: ffx::Resource) -> bool {
@@ -167,4 +188,28 @@ fn compatible(color: ffx::Resource, output: ffx::Resource) -> bool {
             ffx::STATE_COMPUTE_READ | ffx::STATE_PIXEL_COMPUTE_READ
         )
         && output.state == ffx::STATE_UNORDERED_ACCESS
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_jitter_that_is_no_number_moves_nothing() {
+        assert_eq!(drawn_off_by([0.25, -0.375], true), [0.25, -0.375]);
+        assert_eq!(drawn_off_by([f32::NAN, -0.375], true), [0.0, -0.375]);
+        assert_eq!(drawn_off_by([0.25, f32::INFINITY], true), [0.25, 0.0]);
+        assert_eq!(drawn_off_by([0.25, -0.375], false), [0.0; 2]);
+    }
+
+    #[test]
+    fn only_an_image_the_player_sees_is_told_as_shown_without() {
+        let recovery = Recovery::default();
+        recovery.went_without(false);
+        assert!(!one_was_shown_without() && recovery.restart.load(Ordering::Relaxed));
+        recovery.went_without(true);
+        recovery.went_without(false);
+        assert!(one_was_shown_without() && !one_was_shown_without(), "once");
+        assert_eq!(recovery.without.load(Ordering::Relaxed), 3);
+    }
 }

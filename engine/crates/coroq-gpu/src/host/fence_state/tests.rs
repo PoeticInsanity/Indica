@@ -44,7 +44,7 @@ fn ends() -> usize {
     ENDS.lock().unwrap_or_else(|e| e.into_inner()).len()
 }
 
-fn until(what: &str, done: impl Fn() -> bool) {
+pub(in crate::host) fn until(what: &str, done: impl Fn() -> bool) {
     let since = Instant::now();
     while !done() {
         assert!(since.elapsed() < Duration::from_secs(30), "{what}");
@@ -57,7 +57,7 @@ fn given_back(object: This) {
     assert_eq!(release(object), 0);
 }
 
-fn a_list_open() -> This {
+pub(in crate::host) fn a_list_open() -> This {
     let iid = &PAGEABLE_IIDS[1];
     let (mut allocator, mut opened) = (NOTHING, NOTHING);
     assert_eq!(list::create_allocator(NOTHING, 0, iid, &mut allocator), 0);
@@ -70,12 +70,18 @@ fn a_list_is_sent(host: &Host) {
     sent(host, a_list_open());
 }
 
-fn sent(host: &Host, opened: This) {
-    let close = unsafe { std::mem::transmute::<*const (), extern "system" fn(This) -> i32>((*opened).table().add(9).read()) };
-    assert_eq!(close(opened), 0);
-    let (lists, order) = list::detach(&[opened]);
+pub(in crate::host) fn sent(host: &Host, opened: This) {
+    sent_together(host, &[opened]);
+}
+
+pub(in crate::host) fn sent_together(host: &Host, opened: &[This]) {
+    for &opened in opened {
+        let close = unsafe { std::mem::transmute::<*const (), extern "system" fn(This) -> i32>((*opened).table().add(9).read()) };
+        assert_eq!(close(opened), 0);
+    }
+    let (lists, order) = list::detach(opened);
     host.execute_late(lists, order, GRAPHICS, [0; 2]);
-    given_back(opened);
+    opened.iter().copied().for_each(given_back);
 }
 
 struct Kept(Arc<AtomicU32>);
@@ -164,19 +170,10 @@ fn a_loss_declared_for_a_test_ends_the_run_and_leaves_the_card_alone() {
     assert_eq!(sent, reached, "nothing of the title's is left on the card");
 }
 
-#[test]
-fn a_loss_the_stall_watch_finds_names_the_work_the_card_was_at() {
-    if !is_the_child() {
-        let name = "a_loss_the_stall_watch_finds_names_the_work_the_card_was_at";
-        return in_a_process_of_its_own(module_path!(), name, true);
-    }
+const COPIES: usize = 200;
+
+fn a_long_list_is_sent(host: &Host) {
     const BYTES: u64 = 64 << 20;
-    const COPIES: usize = 200;
-    const SAID: &str = "no frame begun, as the stall watch says it";
-    unsafe { std::env::set_var("COROQ_D3D12_DRED", "1") };
-    crate::host::install_warp();
-    crate::host::on_failure(the_run_ends);
-    let host = crate::host::host().expect("the software card");
     let pool = crate::memory::host_pools::Pool::Diagnostics;
     let [from, to] = std::array::from_fn(|_| host.uav_buffer(pool, BYTES).expect("a buffer"));
     let opened = a_list_open();
@@ -187,6 +184,21 @@ fn a_loss_the_stall_watch_finds_names_the_work_the_card_was_at() {
         }
     });
     sent(host, opened);
+    std::mem::forget([from, to]);
+}
+
+#[test]
+fn a_loss_the_stall_watch_finds_names_the_work_the_card_was_at() {
+    if !is_the_child() {
+        let name = "a_loss_the_stall_watch_finds_names_the_work_the_card_was_at";
+        return in_a_process_of_its_own(module_path!(), name, true);
+    }
+    const SAID: &str = "no frame begun, as the stall watch says it";
+    unsafe { std::env::set_var("COROQ_D3D12_DRED", "1") };
+    crate::host::install_warp();
+    crate::host::on_failure(the_run_ends);
+    let host = crate::host::host().expect("the software card");
+    a_long_list_is_sent(host);
     std::thread::sleep(Duration::from_millis(100));
     let (taken, held) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
@@ -208,6 +220,31 @@ fn a_loss_the_stall_watch_finds_names_the_work_the_card_was_at() {
     for n in COPIES - 6..COPIES {
         assert!(text.contains(&format!("list 0 of 1, of its {COPIES}: copy {n}")), "copy {n}: {text}");
     }
+}
+
+#[test]
+fn what_the_card_was_at_when_it_was_lost_is_never_said_done() {
+    if !is_the_child() {
+        return in_a_process_of_its_own(module_path!(), "what_the_card_was_at_when_it_was_lost_is_never_said_done", true);
+    }
+    crate::host::install_warp();
+    crate::host::on_failure(the_run_ends);
+    let host = crate::host::host().expect("the software card");
+    let before = crate::host::started();
+    a_list_is_sent(host);
+    until("a short list is done", || crate::host::done_on_card() > before);
+    let short = crate::host::done_on_card();
+    a_long_list_is_sent(host);
+    until("the long list is sent", || crate::host::started() > short);
+    std::thread::sleep(Duration::from_millis(100));
+    let fence = host.signalled[GRAPHICS].load(Ordering::Acquire);
+    assert_eq!(crate::host::done_on_card(), short, "the card is at the long one");
+    assert_eq!(host.reach(&host.fences[GRAPHICS], fence), Reach::Running);
+    SINCE.set(Instant::now()).expect("once");
+    assert!(crate::host::remove_device_for_test());
+    told("a card lost in the middle of a submission");
+    assert_eq!(host.reach(&host.fences[GRAPHICS], fence), Reach::Lost);
+    assert_eq!(crate::host::done_on_card(), short, "what the card read may not be written again");
 }
 
 const WRITERS: usize = 8;

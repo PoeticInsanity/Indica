@@ -1,13 +1,16 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex, Weak};
+
 #[cfg(feature = "diagnostics")]
 use windows::Win32::Graphics::Direct3D12::D3D12_QUERY_TYPE_TIMESTAMP;
 
 use super::HostList;
 #[cfg(feature = "diagnostics")]
 use super::STAMPS;
-use crate::host::{dred_on, mesh_trail};
+use crate::host::{dred_on, fence_state, mesh_trail};
 
 type MarkerNote = (String, Option<(u64, u64)>);
 
@@ -42,6 +45,22 @@ impl MarkerNotes {
         self.entries.clear();
         self.meshes.clear();
     }
+}
+
+static BY_LIST: Mutex<BTreeMap<usize, Weak<Mutex<MarkerNotes>>>> = Mutex::new(BTreeMap::new());
+
+pub(super) fn notes_for(list: usize) -> Arc<Mutex<MarkerNotes>> {
+    let notes = Arc::default();
+    if dred_on() {
+        let mut lists = BY_LIST.lock().unwrap_or_else(|e| e.into_inner());
+        lists.retain(|_, notes| notes.strong_count() > 0);
+        lists.insert(list, Arc::downgrade(&notes));
+    }
+    notes
+}
+
+pub(in crate::host) fn notes_of(list: usize) -> Option<Arc<Mutex<MarkerNotes>>> {
+    fence_state::within(&BY_LIST, fence_state::LINE_WAIT)?.get(&list)?.upgrade()
 }
 
 impl HostList {

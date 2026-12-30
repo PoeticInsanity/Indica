@@ -100,6 +100,24 @@ pub(super) fn with_pages(end: usize, pages: &[std::ops::Range<usize>]) -> usize 
     base
 }
 
+pub(super) fn with_code(code: &[(usize, usize)], data: &[usize]) -> Option<usize> {
+    let image = kept()?;
+    let page = |rva: usize| rva & !0xFFF..(rva & !0xFFF) + 0x1000;
+    let of_code = code.iter().flat_map(|&(rva, len)| [page(rva), page(rva + len - 1)]);
+    let pages: Vec<_> = of_code.chain(data.iter().copied().map(page)).collect();
+    let base = with_pages(pages.iter().map(|page| page.end).max()?, &pages);
+    for &(rva, len) in code {
+        write(base + rva, image.at(rva, len)?);
+    }
+    Some(base)
+}
+
+pub(super) fn jump(at: usize, to: usize) {
+    let mut code = [0x48, 0xB8, 0, 0, 0, 0, 0, 0, 0, 0, 0xFF, 0xE0];
+    code[2..10].copy_from_slice(&to.to_le_bytes());
+    write(at, &code);
+}
+
 pub(super) struct Roomy {
     start: *mut u8,
     len: usize,

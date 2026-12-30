@@ -77,16 +77,78 @@ internal sealed partial class Shell {
             need(held("rt_directional_shadows","ultra","low") && held("rt_directional_shadows","low",null) && held("rt_directional_shadows",null,null),code + ": a level the engine holds lower, said");
             need(held("tree_tessellation_enabled","on","off") && held("tree_tessellation_enabled","off",null),code + ": an option the engine keeps off, said");
             need(held("rt_local_shadows","ultra","low") && held("rt_local_shadows","medium","low") && held("rt_local_shadows","low",null) && held("rt_local_shadows",null,null),code + ": never above the game's own, said");
+            Func<string,bool> asyncOff = word => {
+                shell.demoGraphics.SetTitleChoice(AsyncCompute,word);
+                return shell.RowSaid(AsyncCompute).Contains(GameMenu.Format(shell.M("menu.held_at"),shell.ChoiceWords("off")));
+            };
+            var capabilities = shell.demoCapabilities;
+            shell.demoCapabilities = new Dictionary<string,object>(capabilities ?? new Dictionary<string,object>()) { {"async_compute",new Dictionary<string,object> { {"held_off",true} }} };
+            need(asyncOff("on") && !asyncOff("off"),code + ": asynchronous compute the engine keeps off, said");
+            shell.demoCapabilities["async_compute"] = new Dictionary<string,object> { {"held_off",false} };
+            need(!asyncOff("on"),code + ": asynchronous compute in use, nothing said");
+            shell.demoCapabilities["auto_in_use"] = new Dictionary<string,object> { {"zlib_cache_mb","768"}, {"recording_threads","8"}, {"rt_compact_prebuilt","off"} };
+            Func<string,string,string,bool> here = (id,word,value) => {
+                shell.demoGraphics.SetSwitch(id,word);
+                bool told = shell.RowSaid(id).Contains(shell.T("autoHere",value));
+                shell.demoGraphics.SetSwitch(id,"auto");
+                return told;
+            };
+            string cacheHere = GameMenu.Format(shell.M("menu.sw.mb"),"768");
+            need(here("zlib_cache_mb","auto",cacheHere) && here("recording_threads","auto","8") && here("rt_compact_prebuilt","auto",shell.M("off")),code + ": what Auto gives on this PC, said");
+            need(!here("zlib_cache_mb","512",cacheHere) && !shell.RowSaid("copy_heap_mib").Any(t => t.StartsWith(shell.T("autoHere",""),StringComparison.Ordinal)),code + ": a value the player chose, or one the engine did not tell: nothing said");
+            shell.demoCapabilities = capabilities;
             string lifted = MenuMap.Held["rt_directional_shadows"]["unless"], before = Environment.GetEnvironmentVariable(lifted);
             try {
                 Environment.SetEnvironmentVariable(lifted,"1");
                 need(held("rt_directional_shadows","ultra",null),code + ": lifted by its variable, nothing said");
             } finally { Environment.SetEnvironmentVariable(lifted,before); }
         }
-        Console.WriteLine("settingsPage: the help starts on the first row, follows the pointer, gives each mode's size, what a level sets, what a fold holds, the rates measured; " + texts
+        SettingsRateLabelChecks(home);
+        Console.WriteLine("settingsPage: the help starts on the first row, follows the pointer, gives each mode's size, what a level sets, what a fold holds, the rates measured with rendered/base and displayed/generated labels; " + texts
             + " rows read in " + Locale.Codes.Length + " languages, a held one says why and one the engine holds lower says where");
     }
+    static void SettingsRateLabelChecks(string home) {
+        Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("settingsPage, rates: " + what); };
+        foreach (string code in Locale.Codes) {
+            var l = new Locale(code);
+            foreach (string key in new[]{"settingsMeasuredRendered","settingsMeasuredDisplayed"}) {
+                string value = l.T(key,"1 FPS");
+                need(l.Strings.ContainsKey(key) && value.Contains("1 FPS") && !value.Contains("{") && !value.Contains("}") && !value.Contains("?"),code + ": " + key + " = " + value);
+            }
+            var shell = SettingsWindow(home,code);
+            try {
+                shell.demoGraphics.Upscaler = "dlss"; shell.demoGraphics.DlssMode = "quality"; shell.demoGraphics.FrameGeneration = "2x";
+                shell.RowsShown("graphics"); shell.PickSetting("upscaler_mode");
+                var texts = LogicalAll<TextBlock>(shell.pane.Help).Select(PerfTextOf).ToList();
+                string rendered = shell.T("settingsMeasuredRendered",shell.T("perfFps",shell.RateWords(59.6)));
+                string displayed = shell.T("settingsMeasuredDisplayed",shell.T("perfFps",shell.RateWords(118.3)));
+                need(texts.Contains(shell.T("settingsMeasured")) && texts.Contains(rendered) && texts.Contains(displayed),
+                    code + ": rendered/base and displayed/generated FPS are both named: " + String.Join(" | ",texts));
+                shell.demoGraphics.FrameGeneration = "off";
+                shell.RowsShown("graphics"); shell.PickSetting("upscaler_mode");
+                texts = LogicalAll<TextBlock>(shell.pane.Help).Select(PerfTextOf).ToList();
+                need(texts.Contains(rendered) && !texts.Contains(displayed),"without generation only the rendered/base rate is shown: " + String.Join(" | ",texts));
+            } finally { shell.Close(); }
+        }
+        var narrow = SettingsWindow(home,"en");
+        try {
+            narrow.view = new Size(960,620);
+            narrow.demoGraphics.Upscaler = "dlss"; narrow.demoGraphics.DlssMode = "quality"; narrow.demoGraphics.FrameGeneration = "2x";
+            narrow.RowsShown("graphics");
+            need(narrow.pane.Narrow,"the narrow settings layout is exercised");
+            narrow.PickSetting("upscaler_mode");
+            var texts = LogicalAll<TextBlock>(narrow.pane.Help).Select(PerfTextOf).ToList();
+            string rendered = narrow.T("settingsMeasuredRendered",narrow.T("perfFps",narrow.RateWords(59.6)));
+            string displayed = narrow.T("settingsMeasuredDisplayed",narrow.T("perfFps",narrow.RateWords(118.3)));
+            need(texts.Contains(narrow.T("settingsMeasured")) && texts.Contains(rendered) && texts.Contains(displayed),
+                "narrow help keeps both rendered/base and displayed/generated FPS lines: " + String.Join(" | ",texts));
+        } finally { narrow.Close(); }
+    }
 
+    static readonly Dictionary<string,string[]> ReflectionsAsked = new Dictionary<string,string[]> {
+        {"en",new[]{"reflections","reflection"}}, {"fr",new[]{"reflets","réflexions"}}, {"es",new[]{"reflejos","reflexiones"}}, {"de",new[]{"Spiegelungen","Reflexionen"}}, {"it",new[]{"riflessi","riflesso"}},
+        {"pt-BR",new[]{"reflexos","reflexões"}}, {"ru",new[]{"отражения","отражение"}}, {"pl",new[]{"odbicia","refleksy"}}, {"zh-CN",new[]{"反射","倒影"}}
+    };
     internal static void SettingsFindChecks(string home) {
         UiContext();
         Motion.Still = true;
@@ -118,6 +180,11 @@ internal sealed partial class Shell {
             need(shell.SearchFor("vram_limit_mb").Contains("vram_limit_mb") && shell.SearchFor("COROQ_TREE_DISTANCE").Contains("tree_distance"),code + ": by the name in the file and by the variable");
             foreach (var words in new[]{ new[]{"panel.limit","vram_limit_mb"}, new[]{"panel.sharpen","upscaler_sharpening"}, new[]{"draw_distance","draw_distance"}, new[]{"crowd_density","crowd_density"}, new[]{"traffic_density","traffic_density"} })
                 need(shell.FoundSettings(GameMenu.Text(code,"search." + words[0]),shell.pane.Now).Any(hit => hit.Key.Id == words[1]),code + ": " + words[1] + " by its search words");
+            foreach (string asked in ReflectionsAsked[code].Concat(new[]{"RR"})) {
+                var hits = shell.SearchFor(asked);
+                foreach (string id in asked == "RR" ? new[]{"dlss_rr"} : new[]{"dlss_rr","full_reflections"})
+                    need(hits.IndexOf(id) >= 0 && hits.IndexOf(id) < 10,code + ": \"" + asked + "\" leads to " + id + " (" + String.Join(", ",hits) + ")");
+            }
             need(shell.SearchFor("qzxqzx").Count == 0 && LogicalTexts(shell.pane.List).Contains(shell.T("search.none")),code + ": nothing found is said");
             need(shell.pane.Pages.Children.OfType<RadioButton>().All(p => p.IsChecked != true),code + ": no page marked while results show");
             shell.settingsSearch.Text = "";
@@ -402,11 +469,103 @@ internal sealed partial class Shell {
         Console.WriteLine("settingsPage: still rows: " + clicks + " choices in the quick settings and in the graphics, none moves the row it is made on");
     }
 
+    static string FocusCallers() {
+        return String.Join(" < ",new System.Diagnostics.StackTrace(2,false).GetFrames().Select(f => f.GetMethod())
+            .Where(m => m.DeclaringType != null && m.DeclaringType.Namespace == "Coroq").Select(m => m.Name).Take(6));
+    }
+    static void KeyTrail(Shell shell,Queue<string> trail) {
+        Action<string> note = said => { trail.Enqueue(said); while (trail.Count > 16) trail.Dequeue(); };
+        Func<object,string> name = e => e is DependencyObject ? e.GetType().Name + " " + NameOf((DependencyObject)e) : "nothing";
+        shell.AddHandler(Keyboard.PreviewKeyDownEvent,new KeyEventHandler((s,e) => note(e.Key + " at " + name(Keyboard.FocusedElement) + ", modifiers " + Keyboard.Modifiers + ", window active " + shell.IsActive + ", taken " + e.Handled)),true);
+        shell.AddHandler(Keyboard.GotKeyboardFocusEvent,new KeyboardFocusChangedEventHandler((s,e) => note("focus on " + name(e.NewFocus) + ", by " + FocusCallers())),true);
+        shell.AddHandler(Keyboard.LostKeyboardFocusEvent,new KeyboardFocusChangedEventHandler((s,e) => { if (e.NewFocus == null) note("focus on nothing, by " + FocusCallers()); }),true);
+        shell.Activated += delegate { note("window active"); };
+        shell.Deactivated += delegate { note("window left, by " + FocusCallers()); };
+    }
+    internal static void SettingsPlaceKeptChecks(string home) {
+        UiContext();
+        bool still = Motion.Still;
+        Motion.Still = true;
+        Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("settingsKeys, place kept: " + what); };
+        Func<string> at = () => { var e = Keyboard.FocusedElement as DependencyObject; return e == null ? "nothing" : e.GetType().Name + " " + NameOf(e); };
+        var shell = KitWindow(home,"en");
+        int kept = 0, chosen = 0, behind = 0, whole = 0;
+        var lost = new List<string>();
+        Action<bool,string> place = (ok,what) => { if (!ok) lost.Add(what); };
+        Func<List<string>,string> firstOf = ids => ids.FirstOrDefault(id => shell.pane.Rows.ContainsKey(id) && (FieldOf(shell.pane.Rows[id].View.Host) != null || shell.pane.Rows[id].View.Host.Focusable));
+        try {
+            shell.hardware = Hardware.Sample(); shell.demoGraphics = GraphicsSettings.Defaults();
+            shell.current = shell.prefs.library[0]; shell.detailsTab = "settings"; shell.settingFolds.Clear();
+            foreach (string page in new[]{MenuMap.Quick,"graphics"}) {
+                shell.demoGraphics.Upscaler = "dlss"; shell.settingPage = page; shell.page = "details"; shell.RenderPage(false); Settle();
+                var part = shell.pane.Parts.FirstOrDefault(p => p.Models.Any(m => m.Id == "upscaler_mode"));
+                need(part != null,page + ": the upscaler's mode is shown");
+                foreach (string id in part.Models.Select(m => m.Id).SkipWhile(m => m != "upscaler_mode").Skip(1).ToList()) {
+                    ShownRow row;
+                    if (!shell.pane.Rows.TryGetValue(id,out row) || !FocusStop(row.View.Host)) continue;
+                    Settle();
+                    shell.demoGraphics.Upscaler = "off"; shell.RefreshSettings(); Settle();
+                    need(!shell.pane.Rows.ContainsKey("upscaler_mode"),page + ": without an upscaler its mode goes");
+                    if (shell.pane.Rows.TryGetValue(id,out row)) {
+                        place(row.View.Host.IsKeyboardFocusWithin,page + ": " + id + " keeps the focus when a row above it goes, not " + at());
+                        kept++;
+                    }
+                    shell.demoGraphics.Upscaler = "dlss"; shell.RefreshSettings(); Settle();
+                    if (row != null) place(shell.pane.Rows[id].View.Host.IsKeyboardFocusWithin,page + ": " + id + " keeps it when the row comes back, not " + at());
+                }
+                FocusStop(shell.pane.Rows["upscaler_mode"].View.Host); Settle();
+                var following = part.Models.Select(m => m.Id).SkipWhile(m => m != "upscaler_mode").Skip(1).ToList();
+                shell.demoGraphics.Upscaler = "off"; shell.RefreshSettings(); Settle();
+                string next = firstOf(following);
+                place(shell.pane.Rows.Any(r => (next == null || r.Key == next) && r.Value.View.Host.IsKeyboardFocusWithin),page + ": the row in focus goes: the next one (" + next + ") has it, not " + at());
+                var groups = shell.pane.Parts.Where(p => p.Open && p.Frame.IsVisible && p.Rows.Children.OfType<FrameworkElement>().Any(h => FieldOf(h) != null)).ToList();
+                foreach (bool last in groups.Count > 1 ? new[]{false,true} : new bool[0]) {
+                    var group = last ? groups.Last() : groups.First();
+                    need(group.Rows.Children.OfType<FrameworkElement>().Any(FocusStop),page + ": a row to hold in the " + (last ? "last" : "first") + " group"); Settle(); whole++;
+                    var order = shell.StopsFromHeld();
+                    foreach (string id in group.Models.Select(m => m.Id)) shell.pane.Rows.Remove(id);
+                    group.Rows.Children.Clear(); shell.KeepPlace(order); Settle();
+                    place(shell.pane.Rows.Values.Any(r => r.View.Host.IsKeyboardFocusWithin) || shell.pane.Parts.Any(p => p.Head != null && p.Head.IsKeyboardFocusWithin),
+                        page + ": a whole group goes, the " + (last ? "last" : "first") + ": a row of another one has it, not " + at());
+                    shell.RefreshSettings(); Settle();
+                }
+                foreach (string id in new[]{"upscaler","upscaler_mode",next}.Where(i => i != null)) {
+                    shell.demoGraphics.Upscaler = "dlss"; shell.RefreshSettings(); Settle();
+                    need(shell.pane.Rows.ContainsKey(id) && FocusStop(shell.pane.Rows[id].View.Host),page + ": " + id + " takes the focus"); Settle();
+                    var front = new Window { Width = 200, Height = 100, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = 20, Top = 20 };
+                    front.Show(); front.Activate();
+                    PumpUntil(() => front.IsActive && !shell.IsActive,5000,"another window in front");
+                    foreach (string upscaler in new[]{"off","dlss","off"}) { shell.demoGraphics.Upscaler = upscaler; shell.RefreshSettings(); Settle(); }
+                    need(front.IsActive && !shell.IsActive && !shell.IsKeyboardFocusWithin,page + ": a change made while another window is in front never takes the keyboard from it");
+                    front.Close(); shell.Activate();
+                    PumpUntil(() => shell.IsActive,5000,"the launcher in front again"); Settle();
+                    string back = id == "upscaler_mode" ? next : id;
+                    place(shell.pane.Rows.Any(r => (back == null || r.Key == back) && r.Value.View.Host.IsKeyboardFocusWithin),page + ": changed behind another window, " + id + " held: " + back + " has the focus on the way back, not " + at());
+                    behind++;
+                }
+                shell.demoGraphics.Upscaler = "dlss"; shell.RefreshSettings(); Settle();
+                foreach (string id in shell.pane.Rows.Keys.ToList()) {
+                    ShownRow row;
+                    if (!shell.pane.Rows.TryGetValue(id,out row) || !row.Now.Free || row.Now.Pick == null || !FocusStop(row.View.Host)) continue;
+                    int other = Enumerable.Range(0,row.Now.Labels.Length).Where(i => i != row.Now.At && WhyNot(row.Now.Off,i) == null).DefaultIfEmpty(-1).First();
+                    if (other < 0) continue;
+                    string label = row.Now.Labels[other];
+                    Settle(); shell.ChooseDrawn(row,other); Settle();
+                    place(shell.pane.Rows.ContainsKey(id) && shell.pane.Rows[id].View.Host.IsKeyboardFocusWithin,page + ": " + id + " set to " + label + " keeps the focus, not " + at());
+                    chosen++;
+                }
+            }
+            need(kept > 1 && whole == 2,"rows under the upscaler's mode (" + kept + "), and whole groups taken out (" + whole + ")");
+            need(lost.Count == 0,lost.Count + " places lost\n  " + String.Join("\n  ",lost));
+        } finally { Motion.Still = still; shell.Close(); }
+        Console.WriteLine("settingsKeys: " + kept + " rows keep the focus when one above them goes and comes back, " + chosen + " when they are set, " + behind + " when the change comes behind another window");
+    }
     internal static void SettingsKeyChecks(string home) {
         UiContext();
         bool still = Motion.Still;
         Motion.Still = true;
-        Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("settingsPage, keyboard: " + what); };
+        var trail = new Queue<string>();
+        Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("settingsPage, keyboard: " + what + "\n  " + String.Join("\n  ",trail)); };
         Func<string> at = () => { var e = Keyboard.FocusedElement as DependencyObject; return e == null ? "nothing" : e.GetType().Name + " " + NameOf(e); };
         var shell = KitWindow(home,"en");
         try {
@@ -414,6 +573,7 @@ internal sealed partial class Shell {
             shell.current = shell.prefs.library[0]; shell.detailsTab = "settings"; shell.settingPage = "graphics"; shell.settingFolds.Clear();
             shell.page = "details"; shell.RenderPage(false); Settle();
             Func<string> row = () => { var held = shell.pane.Rows.Values.FirstOrDefault(r => r.View.Host.IsKeyboardFocusWithin); return held == null ? null : held.Id; };
+            KeyTrail(shell,trail);
             FocusStop(shell.pane.Rows["upscaler"].View.Host); Settle();
             need(row() == "upscaler","the first row takes the focus, not " + at());
             PressKey(shell,Key.Down);

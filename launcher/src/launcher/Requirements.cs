@@ -24,8 +24,7 @@ internal sealed class HardwareCheck {
 internal static class Requirements {
     internal const int MinimumBuild = 19044;
     internal const int Windows11Build = 22000;
-    internal const int RecommendedBuild = 22621;
-    internal const int UploadHeapBuild = 26100;
+    internal const int UploadHeapBuild = 26080;
     internal const int DriverAgeDays = 365;
     internal const string MfgMinimum = "572.16";
     internal const string MfgDriverSwitch = "COROQ_MFG_DRIVER";
@@ -214,7 +213,6 @@ internal static class Requirements {
         else {
             string value = l.T("windowsValue",product,build.ToString(CultureInfo.InvariantCulture));
             if (build < MinimumBuild) system = Row(list,"windows","\uE770",l.T("checkWindows"),value,CheckState.Fail,l.T("adviceWindowsOld"));
-            else if (build < RecommendedBuild) system = Row(list,"windows","\uE770",l.T("checkWindows"),value,CheckState.Warn,l.T("adviceWindows"));
             else system = Row(list,"windows","\uE770",l.T("checkWindows"),value,CheckState.Ok);
         }
         Mark(system,BrandMarks.OsBrand(product,BrandMarks.OnLinux),system.Value);

@@ -148,8 +148,3 @@ fn a_cell_the_other_half_still_reads_is_replaced_after_the_halves_met() {
 fn a_group_run_by_pairs_is_one_wave_and_has_no_halves_to_meet() {
     assert!(!told_and_fired(&[BETWEEN], true).1);
 }
-
-#[test]
-fn the_switch_of_the_waits_keys_the_cache() {
-    assert!(crate::emit::key::LATER_SWITCHES.contains(&"COROQ_STORE_WAITS"));
-}

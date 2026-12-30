@@ -170,6 +170,7 @@ pub(super) mod code {
     pub(in crate::tape::tests) const END: u32 = 0xBF81_0000;
     pub(in crate::tape::tests) const HALF: u32 = 240;
     pub(in crate::tape::tests) const ONE: u32 = 242;
+    pub(in crate::tape::tests) const MINUS_TWO: u32 = 245;
     pub(in crate::tape::tests) const MINUS_ONE: u32 = 193;
     pub(in crate::tape::tests) const M0: u32 = 124;
     pub(in crate::tape::tests) const ROOM_FOR_THEM: u32 = 0xBF90_0009;
@@ -264,12 +265,28 @@ pub(super) mod code {
         vop2(1, to, elsewhere, there)
     }
 
+    pub(in crate::tape::tests) fn v_to_float(to: u32, from: u32) -> Vec<u32> {
+        vop1(6, to, v(from))
+    }
+
     pub(in crate::tape::tests) fn v_to_integer(to: u32, from: u32) -> Vec<u32> {
         vop1(7, to, v(from))
     }
 
+    pub(in crate::tape::tests) fn v_to_half(to: u32, from: u32) -> Vec<u32> {
+        vop1(0xa, to, v(from))
+    }
+
+    pub(in crate::tape::tests) fn v_from_half(to: u32, from: u32) -> Vec<u32> {
+        vop1(0xb, to, v(from))
+    }
+
     pub(in crate::tape::tests) fn v_add(to: u32, a: u32, b: u32) -> Vec<u32> {
         vop2(3, to, a, b)
+    }
+
+    pub(in crate::tape::tests) fn v_less(to: u32, a: u32, b: u32) -> Vec<u32> {
+        vop2(4, to, a, b)
     }
 
     pub(in crate::tape::tests) fn v_mul(to: u32, a: u32, b: u32) -> Vec<u32> {
@@ -292,12 +309,24 @@ pub(super) mod code {
         vop2(0x1a, to, number(by), from)
     }
 
+    pub(in crate::tape::tests) fn v_shift_right(to: u32, from: u32, by: u32) -> Vec<u32> {
+        vop2(0x16, to, number(by), from)
+    }
+
+    pub(in crate::tape::tests) fn v_times(to: u32, by: f32, from: u32) -> Vec<u32> {
+        [vop2(8, to, LITERAL, from), vec![by.to_bits()]].concat()
+    }
+
     pub(in crate::tape::tests) fn buffer_load4(to: u32, view: u32, index: u32) -> Vec<u32> {
         vec![0xE038_2000, 128 << 24 | view >> 2 << 16 | to << 8 | index]
     }
 
     pub(in crate::tape::tests) fn buffer_store4(from: u32, view: u32, index: u32) -> Vec<u32> {
         vec![0xE078_2000, 128 << 24 | view >> 2 << 16 | from << 8 | index]
+    }
+
+    pub(in crate::tape::tests) fn buffer_atomic_add(from: u32, view: u32, index: u32) -> Vec<u32> {
+        vec![0xE0C8_2000, 128 << 24 | view >> 2 << 16 | from << 8 | index]
     }
 
     pub(in crate::tape::tests) fn image_load(to: u32, view: u32, at: u32) -> Vec<u32> {

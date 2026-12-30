@@ -158,6 +158,7 @@ extern "win64" fn real_clock_moves(clock: *mut u8, seconds: f32, scale: f32, bou
     let own: extern "win64" fn(*mut u8, f32, f32, u32) = unsafe { std::mem::transmute(OWN_MOVE.load(Relaxed)) };
     own(clock, seconds, scale, bounded);
     let step = f32::from_bits(unsafe { AtomicU32::from_ptr(clock.add(CLOCK_STEP).cast()) }.load(Relaxed));
+    coroq_hle::title_clock_moved(step);
     let floors = FLOORS_AT.load(Relaxed);
     if floors != 0 {
         hold_floors(floors, step);

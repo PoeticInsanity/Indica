@@ -6,18 +6,20 @@ pub mod badge;
 pub mod advisor;
 pub(crate) mod bench;
 pub(crate) mod curtain;
-pub use curtain::{prep_override, set_prep_fullscreen};
+pub use curtain::{opaque as hides_the_world, prep_override, set_prep_fullscreen};
 pub(crate) mod design;
 mod figures;
 pub mod gauge;
 pub(crate) mod glass;
 mod kit;
+pub(crate) mod latency;
 pub mod limiter;
 pub(crate) mod live;
 mod memory;
 pub mod menu;
 pub mod notice;
 pub(crate) mod panel;
+pub use panel::extra::{ExtraImage, Named, set_extra_image};
 pub mod perf;
 pub(crate) mod presents;
 #[cfg(feature = "overlay-shot")]
@@ -98,6 +100,16 @@ pub fn set_simple_top_center(enabled: bool) {
     SIMPLE_TOP_CENTER.store(enabled, Ordering::Relaxed);
 }
 
+static SIMPLE_RATE: AtomicBool = AtomicBool::new(false);
+
+pub fn set_simple_rate(alone: bool) {
+    SIMPLE_RATE.store(alone, Ordering::Relaxed);
+}
+
+fn rate_alone() -> bool {
+    !bench_runs() && SIMPLE_RATE.load(Ordering::Relaxed)
+}
+
 static LARGE_RENDERED: AtomicBool = AtomicBool::new(false);
 
 pub fn panel_stands_low() -> bool {
@@ -107,6 +119,14 @@ pub fn panel_stands_low() -> bool {
 
 pub fn set_large_figure(rendered: bool) {
     LARGE_RENDERED.store(rendered, Ordering::Relaxed);
+}
+
+static FLOW_SHOWN: AtomicBool = AtomicBool::new(false);
+
+pub fn set_flow_shown(shown: bool) {
+    if FLOW_SHOWN.swap(shown, Ordering::Relaxed) != shown {
+        bench::lay_again();
+    }
 }
 
 static BENCH_PLACE: AtomicUsize = AtomicUsize::new(0);
@@ -185,6 +205,12 @@ pub fn show_menu(sheet: menu::Sheet) {
     set_shown(Place::Middle, true);
 }
 
+#[cfg(test)]
+pub(crate) fn opens_the_menu_undrawn() {
+    *SHEET.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    set_shown(Place::Middle, true);
+}
+
 pub fn hide() {
     set_shown(Place::Middle, false);
 }
@@ -199,6 +225,14 @@ pub(crate) fn hide_corner() {
 
 pub(crate) fn corner_shown() -> bool {
     SHOWN[Place::Corner as usize].load(Ordering::Acquire)
+}
+
+fn panel_tells() -> bool {
+    corner_shown() && tells_more_than_the_rate(perf::advanced(), rate_alone())
+}
+
+fn tells_more_than_the_rate(advanced: bool, rate_alone: bool) -> bool {
+    advanced || !rate_alone
 }
 
 pub(crate) fn shown() -> bool {

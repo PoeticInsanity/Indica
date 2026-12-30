@@ -90,11 +90,17 @@ fn a_run_begins_with_its_heap_locked() {
 
     a_run_begins();
     coroq_base::last_state::set(&["the state of\nthe engine\n"]);
-    std::thread::spawn(|| {
+    binds::named_by(|pipeline, out| write!(out, "the game's {pipeline:#x}"));
+    binds::around(0x7100, 0x30, || ());
+    binds::telling_the_driver(|| ());
+    let stream = std::thread::Builder::new().name("coroq-stream-2".into());
+    let held = stream.spawn(|| {
+        binds::around(0x7110, 0x21, || ());
         let held = unsafe { HeapLock(GetProcessHeap()) } != 0;
         HELD.store(if held { 1 } else { 2 }, Ordering::Release);
         unsafe { Sleep(u32::MAX) };
     });
+    held.expect("a thread");
     let held = loop {
         match HELD.load(Ordering::Acquire) {
             0 => std::hint::spin_loop(),
@@ -124,7 +130,7 @@ fn raise_heap_corruption() -> ! {
     }
     super::heap_checks::begin();
     a_run_begins_with_its_heap_locked();
-    unsafe { RaiseException(HEAP_CORRUPTION as u32, 1, 0, std::ptr::null()) };
+    binds::around(0x7110, 0x31, || unsafe { RaiseException(HEAP_CORRUPTION as u32, 1, 0, std::ptr::null()) });
     unreachable!("heap corruption continued");
 }
 
@@ -184,6 +190,16 @@ fn in_order(text: &str, parts: &[&str]) {
 }
 
 #[test]
+fn a_heap_corruption_is_reported_once_with_whoever_ends_the_process_named() {
+    if is_the_child() {
+        super::super::ended_by::install();
+        raise_heap_corruption();
+    }
+    let told = told_by_this_test(&[(CHILD, "1".as_ref()), ("COROQ_END_NAMED", "1".as_ref())]);
+    assert_eq!((told.child.code, told.reports.len()), (Some(HEAP_CORRUPTION), 1), "{}", told.child.stderr);
+}
+
+#[test]
 fn heap_corruption_crash_is_reported_without_the_heap() {
     if is_the_child() {
         raise_heap_corruption();
@@ -218,6 +234,12 @@ fn heap_corruption_crash_is_reported_without_the_heap() {
             "\nbacktrace:\n  #0  ",
             &format!("{}+0x", this_program()),
             "\nengine state: as the engine left it:\n  the state of\n  the engine\n",
+            "\npipelines bound, in microseconds from this thread's last one; the damage was found at ",
+            ":\n  this thread: 0x7110 on the list 0x31, from 0.0 on, not over\n  thread ",
+            " \"coroq-stream-2\": the same one on the list 0x21, from -",
+            " \"coroq-stream-2\", its last one by then: 0x7110 on the list 0x21, from -",
+            "\n  the driver was told what its background threads may do, times: 1, the last from -",
+            "\n  0x7110 is the game's 0x7110\n",
             "\nWritten as the damage was found, without the heap: ",
         ],
     );

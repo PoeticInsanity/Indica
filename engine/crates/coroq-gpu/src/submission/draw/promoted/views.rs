@@ -8,7 +8,6 @@ use coroq_shader::ResourceType;
 use crate::device::object::This;
 use crate::diag::refresh_asks::{Ask, Who};
 use crate::host::HostList;
-use crate::pipeline::host::BundlePlan;
 use crate::submission::descriptor::View;
 use crate::submission::descriptor::host::promoted::{Place, RAW_BUFFER, TYPED_BUFFER, UAV_SHAPE, view_shape};
 use crate::submission::descriptor::stage::{self, Taken};
@@ -17,6 +16,7 @@ use crate::submission::tablefill::{self, N};
 #[cfg(feature = "diagnostics")]
 use super::super::memo::{Asker, resolved_check};
 use super::super::readable::{Readiness, readable, readable_again, still_ready};
+use super::super::sheet::Bundle;
 use super::super::{Root, State, census};
 use super::roots::ConstantSource;
 use super::sources::{PromotedNull, hold_fed};
@@ -31,6 +31,21 @@ fn array_views() -> bool {
             "promoted table views: a 2D view bound where a 2D array is declared {} (COROQ_ARRAY_VIEWS{})",
             if on { "is made again as an array of one slice" } else { "binds a null view" },
             if on { "=0: a null view" } else { "" }
+        );
+        on
+    })
+}
+
+pub(super) fn long_constants() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = switch_on("COROQ_LONG_CONSTANTS");
+        tracing::info!(
+            on,
+            "promoted views: constants of 16 KB or more, whatever their size, are {} where a program reads them as a \
+             buffer (COROQ_LONG_CONSTANTS{})",
+            if on { "shown as a buffer" } else { "left as constants" },
+            if on { "=0: left as constants" } else { "" }
         );
         on
     })
@@ -772,12 +787,8 @@ impl State {
         let handle = table.wrapping_add(u64::from(entry) * 32);
         let Some(r) = crate::submission::descriptor::staged_record(handle) else {
             return match crate::submission::descriptor::view(handle) {
-                Some(View::Constant(address, size)) if raw_srv => {
-                    self.constant_raw_view(list, ctx, into, (address, size), encoded_shape, steady_out, made)
-                }
-                Some(View::Constant(..)) => {
-                    note_shape_mismatch(uav, base_shape, 0);
-                    self.promoted_null(ctx, into, encoded_shape, kind, PromotedNull::Described, steady_out, made)
+                Some(View::Constant(address, size)) => {
+                    self.constants_shown(list, ctx, into, (address, size), (encoded_shape, kind), steady_out, made)
                 }
                 _ => self.promoted_null(ctx, into, encoded_shape, kind, PromotedNull::Described, steady_out, made),
             };
@@ -829,6 +840,12 @@ impl State {
         let Some(view) = crate::submission::descriptor::view(handle) else {
             return self.promoted_null(ctx, into, encoded_shape, kind, PromotedNull::Missed, steady_out, made);
         };
+        if let View::Constant(address, size) = view
+            && long_constants()
+        {
+            tablefill::add(N::LongConstants, 1);
+            return self.constants_shown(list, ctx, into, (address, size), (encoded_shape, kind), steady_out, made);
+        }
         let mip = crate::submission::descriptor::stage::fallback_mip_stamp(&view);
         let actual = self.record_shape(&r, &view);
         let fit = fit(base_shape, actual, uav, raw);
@@ -1100,9 +1117,30 @@ impl State {
                 shadow.refresh(list, address, refresh_len, Ask::sized(Who::TableSrv, refresh_len));
             }
             self.raw_by_register(ctx.host, slot, &shadow.buffer, shadow.direct_lease(), offset - bias, refresh_len + bias);
-            Some(if shadow.uploaded() { Readiness::Object } else { Readiness::Read })
+            list.follows_a_read(shadow);
+            let ready = if shadow.uploaded() { Readiness::Object } else { Readiness::Read };
+            (!crate::host::middle::asks_each_time(shadow.is_filled_once())).then_some(ready)
         };
         Some((bias as u32, steady))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn constants_shown(
+        &mut self,
+        list: &HostList,
+        ctx: ViewCtx,
+        into: Target,
+        constants: (u64, u32),
+        (encoded_shape, kind): (u8, ResourceType),
+        steady_out: &mut bool,
+        made: &mut Made,
+    ) -> Option<(u32, u32)> {
+        let (uav, shape) = (kind == ResourceType::Uav, encoded_shape & 0x3F);
+        if shape == RAW_BUFFER && !uav {
+            return self.constant_raw_view(list, ctx, into, constants, encoded_shape, steady_out, made);
+        }
+        note_shape_mismatch(uav, if uav { shape | UAV_SHAPE } else { encoded_shape & 0x7F }, 0);
+        self.promoted_null(ctx, into, encoded_shape, kind, PromotedNull::Described, steady_out, made)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -1175,10 +1213,7 @@ impl State {
             return Some(first);
         }
         let batch = if n > BUNDLE_SLOTS_AT_ONCE / 2 { n } else { BUNDLE_SLOTS_AT_ONCE };
-        let (first, taken) = match ctx.host.dynamic(batch) {
-            Some(first) => (first, batch),
-            None => (ctx.host.dynamic(n)?, n),
-        };
+        let (first, taken) = ctx.host.dynamic_run(batch, n)?;
         self.dynamic.push(crate::submission::descriptor::DynamicRun::new(ctx.heap_key, ctx.host, first, taken));
         self.hold_bundle_tail(ctx.heap_key, first + n..first + taken);
         Some(first)
@@ -1224,12 +1259,12 @@ impl State {
         &self,
         compute: bool,
         heap: &crate::submission::descriptor::Heap,
-        bundle: &BundlePlan,
+        bundle: Bundle<'_>,
         records: &'a mut [std::mem::MaybeUninit<[u32; 8]>; BUNDLE_RECORDS],
     ) -> Option<&'a [[u32; 8]]> {
         let records = records.get_mut(..bundle.entries.len())?;
         let roots = self.roots_ref(compute);
-        for (record, &(_, _, slot, entry, _)) in records.iter_mut().zip(&bundle.entries) {
+        for (record, &(_, _, slot, entry, _)) in records.iter_mut().zip(bundle.entries) {
             let &Root::Table(table) = roots.get(usize::from(slot))? else { return None };
             heap.index(table)?;
             let in_heap = u32::try_from(heap.end().saturating_sub(table) / 32).unwrap_or(u32::MAX);
@@ -1263,7 +1298,7 @@ impl State {
         list: &HostList,
         ctx: ViewCtx,
         compute: bool,
-        bundle: &BundlePlan,
+        bundle: Bundle<'_>,
         kind: ResourceType,
         shifts_out: &mut u32,
         steady_out: &mut bool,

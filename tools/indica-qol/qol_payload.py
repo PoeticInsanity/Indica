@@ -4,12 +4,12 @@
 """Pinned Indica 0.3.1 QoL add-on payload cache, manifest and release-tree helper.
 
 The third-party QoL payloads are NOT committed as binaries. Their official
-archives live in an external pinned cache (default
-``D:\\VodkaMod\\payload-cache\\indica-0.3.1-qol`` or ``$INDICA_QOL_CACHE``) together
-with an extracted ``qol/`` tree and a copy of ``qol-manifest.json``. Every
-archive and every extracted file is pinned by size and SHA-256 in
-``tools/indica-qol/qol-manifest.json``. Build scripts fail closed when the cache
-is missing, incomplete or does not match the pins.
+archives live in an external pinned cache (``$INDICA_QOL_CACHE``, or by default
+a sibling ``payload-cache/indica-0.3.1-qol`` folder under the repository's
+parent or grandparent directory) together with an extracted ``qol/`` tree and a
+copy of ``qol-manifest.json``. Every archive and every extracted file is pinned
+by size and SHA-256 in ``tools/indica-qol/qol-manifest.json``. Build scripts fail
+closed when the cache is missing, incomplete or does not match the pins.
 
 Layout of the released ``qol/`` folder (installed to ``{app}\\qol`` and seeded
 by the launcher to ``%LOCALAPPDATA%\\Indica\\qol\\live``)::
@@ -20,6 +20,7 @@ by the launcher to ``%LOCALAPPDATA%\\Indica\\qol\\live``)::
     qol/live/ViceHook.ini
     qol/live/Kerosene.asi
     qol/live/Kerosene/...
+    qol/live/Kerosene/themes/{indica-purple-haze.ini,indica-logo.png,indica-purple-haze-credits.txt}
     qol/live/FairRaces.asi
     qol/live/FairRaces.ini
     qol/live/vi_radio.asi
@@ -27,6 +28,7 @@ by the launcher to ``%LOCALAPPDATA%\\Indica\\qol\\live``)::
     qol/licenses/ViceHook/{LICENSE,NOTICE.md,LOADER.md}
     qol/licenses/FairRaces/{LICENSE,README.md}
     qol/licenses/Kerosene/{Kerosene-LICENSE.txt,SDL3-LICENSE.txt,THIRD-PARTY.txt,ViceHook-LICENSE.txt,ViceHook-NOTICE.md}
+    qol/licenses/Indica-Purple-Haze/CREDITS.txt
     qol/licenses/Spotify/{LICENSE,README.md}
 
 Nothing here executes any payload or touches user data, saves, settings or
@@ -104,9 +106,24 @@ REQUIRED_LICENSES = (
     "licenses/Kerosene/THIRD-PARTY.txt",
     "licenses/Kerosene/ViceHook-LICENSE.txt",
     "licenses/Kerosene/ViceHook-NOTICE.md",
+    "licenses/Indica-Purple-Haze/CREDITS.txt",
     "licenses/Spotify/LICENSE",
     "licenses/Spotify/README.md",
 )
+INDICA_THEME_DIR = HERE / "indica-purple-haze"
+INDICA_THEME_FILES = (
+    ("live/Kerosene/themes/indica-purple-haze.ini", "indica-purple-haze.ini"),
+    ("live/Kerosene/themes/indica-logo.png", "indica-logo.png"),
+    ("live/Kerosene/themes/indica-purple-haze-credits.txt", "indica-purple-haze-credits.txt"),
+    ("licenses/Indica-Purple-Haze/CREDITS.txt", "indica-purple-haze-credits.txt"),
+)
+REQUIRED_THEME = tuple(path for path, _ in INDICA_THEME_FILES)
+INDICA_THEME_PINS = {
+    "live/Kerosene/themes/indica-purple-haze.ini": (2753, "5365cc4379a1a0e798683ff2ee6572dc2a9401521ace6ad2a554ebafce21c609"),
+    "live/Kerosene/themes/indica-logo.png": (56998, "e846a0eecc0078c395d2835f101261d319647d150cca4d8e55437a6abec12ba7"),
+    "live/Kerosene/themes/indica-purple-haze-credits.txt": (2032, "bd16b4f9eac739167caa44656e182ffa1830439d8b5ec050bc3c4f72a9efe076"),
+    "licenses/Indica-Purple-Haze/CREDITS.txt": (2032, "bd16b4f9eac739167caa44656e182ffa1830439d8b5ec050bc3c4f72a9efe076"),
+}
 SEED_PATHS = (
     "live/ViceHook.ini",
     "live/Kerosene/settings.ini",
@@ -148,16 +165,11 @@ DOWNLOAD_ONLY_PINS = {
     },
 }
 PARKED_ADDON_IDS = ("garage_homestead_addon",)
-INTERNAL_WORDING_MARKERS = (
-    "reviewer-approved",
-    "option (a)",
-    "a1/lead",
-    "phase 0",
-    "manual-test",
-    "plan's",
-    "user manual-test",
-    "approved phase 0",
-    "end-of-cycle pgo",
+PUBLIC_WORDING_MARKERS = (
+    "placeholder",
+    "todo",
+    "tbd",
+    "internal draft",
 )
 
 
@@ -260,24 +272,24 @@ def load_manifest(path: Path | None = None) -> dict:
     return manifest
 
 
-def _reject_internal_wording(value, path: str = "") -> None:
+def _reject_draft_wording(value, path: str = "") -> None:
     if isinstance(value, dict):
         for key, item in value.items():
-            _reject_internal_wording(item, f"{path}/{key}")
+            _reject_draft_wording(item, f"{path}/{key}")
     elif isinstance(value, list):
         for index, item in enumerate(value):
-            _reject_internal_wording(item, f"{path}[{index}]")
+            _reject_draft_wording(item, f"{path}[{index}]")
     elif isinstance(value, str):
         lower = value.lower()
-        for marker in INTERNAL_WORDING_MARKERS:
+        for marker in PUBLIC_WORDING_MARKERS:
             if marker in lower:
-                raise QolError(f"shipped QoL manifest contains internal process wording at {path}: {marker!r}")
+                raise QolError(f"shipped QoL manifest contains draft wording at {path}: {marker!r}")
 
 
 def validate_manifest(manifest: dict) -> None:
     if not isinstance(manifest, dict):
         raise QolError("QoL manifest must be a JSON object")
-    _reject_internal_wording(manifest)
+    _reject_draft_wording(manifest)
     if manifest.get("schema") != MANIFEST_SCHEMA or manifest.get("kind") != MANIFEST_KIND:
         raise QolError("QoL manifest has the wrong schema/kind")
     if manifest.get("product") != "indica":
@@ -389,6 +401,44 @@ def validate_manifest(manifest: dict) -> None:
             raise QolError(f"QoL manifest seed is not listed in files: {path}")
         if hashes[path] != expected_hash:
             raise QolError(f"QoL manifest seed hash does not match files entry: {path}")
+
+    for required in REQUIRED_THEME:
+        if required not in hashes:
+            raise QolError(f"QoL manifest is missing required Indica theme file: {required}")
+    rows_by_path = {row["path"]: row for row in files}
+    for path, (size, digest) in INDICA_THEME_PINS.items():
+        row = rows_by_path.get(path)
+        if row is None or row["size"] != size or row["sha256"] != digest:
+            raise QolError(f"QoL manifest Indica theme pin mismatch: {path}")
+    theme = manifest.get("indica_theme")
+    if not isinstance(theme, dict):
+        raise QolError("QoL manifest indica_theme metadata is missing")
+    expected_theme = {
+        "id": "indica-purple-haze",
+        "name": "Indica Purple Haze",
+        "author": "Indica contributors",
+        "license": "GPL-3.0-or-later",
+        "kerosene_theme_base": "Vice Violet",
+        "kerosene_compatibility": "0.14.1-alpha",
+        "selection": "manual: Kerosene menu > Settings > Appearance > Theme > Indica Purple Haze",
+        "auto_selected": False,
+        "overwrites_user_files": False,
+        "seed_policy": "copy_if_absent",
+        "files": list(REQUIRED_THEME),
+    }
+    for key, value in expected_theme.items():
+        if theme.get(key) != value:
+            raise QolError(f"QoL manifest indica_theme {key} must be {value!r}")
+    notice = theme.get("notice")
+    required_notice = (
+        "Indica Purple Haze", "Kerosene", "ACDevkit", "MIT",
+        "stock KEROSENE logo", "kerosene.gg", "version", "No affiliation", "endorsement",
+    )
+    if not isinstance(notice, str) or any(term not in notice for term in required_notice):
+        raise QolError(
+            "QoL manifest indica_theme notice must credit Indica Purple Haze and Kerosene "
+            "(MIT, ACDevkit), retain the stock KEROSENE logo/site/version, and disclaim affiliation/endorsement"
+        )
 
     excluded = manifest.get("excluded")
     if not isinstance(excluded, list) or not excluded:
@@ -627,6 +677,14 @@ def selected_files(cache: Path, manifest: dict) -> dict[str, bytes]:
         add("live/vi_radio.asi", archive.read("vi_radio.asi"))
     add("licenses/Spotify/LICENSE", paths["spotify_license"].read_bytes())
     add("licenses/Spotify/README.md", paths["spotify_readme"].read_bytes())
+    for qol_path, source_name in INDICA_THEME_FILES:
+        source = INDICA_THEME_DIR / source_name
+        if not source.is_file() or source.is_symlink():
+            raise QolError(f"pinned Indica theme source is missing: {source_name}")
+        data = source.read_bytes()
+        if (len(data), sha256_bytes(data)) != INDICA_THEME_PINS[qol_path]:
+            raise QolError(f"pinned Indica theme source does not match its pin: {source_name}")
+        add(qol_path, data)
     for seed in manifest["seed_files"]:
         path = seed["path"]
         if any(existing.lower() == path.lower() for existing in files):
@@ -886,7 +944,7 @@ def main(argv: list[str] | None = None) -> int:
 
     def add_cache_command(name: str, help_text: str):
         p = sub.add_parser(name, help=help_text)
-        p.add_argument("--cache", type=Path, default=None, help="payload cache root (default: $INDICA_QOL_CACHE or D:\\VodkaMod\\payload-cache\\indica-0.3.1-qol)")
+        p.add_argument("--cache", type=Path, default=None, help="payload cache root (default: $INDICA_QOL_CACHE or sibling payload-cache/indica-0.3.1-qol)")
         return p
 
     sub.add_parser("default-cache", help="print the resolved default cache path")

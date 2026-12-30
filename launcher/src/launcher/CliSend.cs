@@ -10,6 +10,8 @@ internal static class CliSend {
         if (r.Agent) AgentGate.Bounds = AgentPolicy.Of(prefs);
         GameEntry g = r.Resume != null ? AgentGate.Resumed(r,home,prefs) : CliInfo.Game(prefs,r.Game);
         if (g == null) return Cli.Fail(Cli.NoGame,"not_found","no such game in the library: " + (r.Game ?? r.Resume) + " (see \"list\")","missing.game");
+        string unknown = Benchmark.UnknownRoute();
+        if (unknown != null) return Cli.Fail(Cli.Usage,"not_found",unknown,"usage.unknown-route");
         int code; string reason, error;
         var plan = AgentGate.Preplan(r,home,prefs,g,r.Agent,out code,out reason,out error);
         if (plan == null) return Cli.Fail(code,reason,error);

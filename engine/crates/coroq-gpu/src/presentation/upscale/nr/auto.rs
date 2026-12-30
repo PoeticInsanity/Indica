@@ -177,7 +177,12 @@ pub(super) struct Automatic {
     since: Instant,
     presents: u32,
     evaluated: u32,
+    middles: u32,
     screen: Option<(Instant, Option<Duration>)>,
+}
+
+fn with_the_middle(alone: f32, middle: f32, middles: f32) -> f32 {
+    alone + middle * middles
 }
 
 impl Automatic {
@@ -188,6 +193,7 @@ impl Automatic {
             since: Instant::now(),
             presents: 0,
             evaluated: 0,
+            middles: 0,
             screen: None,
         }
     }
@@ -213,19 +219,20 @@ impl Automatic {
         );
     }
 
-    pub(super) fn presented(&mut self, evaluated: bool, running: Option<f32>, fits: impl FnOnce(f32) -> bool) {
+    pub(super) fn presented(&mut self, [evaluated, middles]: [u32; 2], running: Option<f32>, fits: impl FnOnce(f32) -> bool) {
         self.presents += 1;
-        self.evaluated += u32::from(evaluated);
+        self.evaluated += evaluated;
+        self.middles += middles;
         let round = recent::rounds();
         if round == self.round {
             return;
         }
         self.round = round;
         let took = std::mem::replace(&mut self.since, Instant::now()).elapsed();
-        let (presents, evaluated) = (std::mem::take(&mut self.presents), std::mem::take(&mut self.evaluated));
+        let [presents, evaluated, middles] = [&mut self.presents, &mut self.evaluated, &mut self.middles].map(std::mem::take);
         let whole = evaluated * 10 >= presents * 9
             && crate::diag::capture::world_drawn_for().is_some_and(|world| world >= took);
-        let figures = if whole { self.figures(took / presents) } else { None };
+        let figures = if whole { self.figures(took / presents, middles as f32 / presents as f32) } else { None };
         let from = self.machine.at;
         let step = self.machine.round(took.as_secs_f32().min(1.0), running, figures, fits);
         if let (Some(to), Some(f)) = (step, figures) {
@@ -242,7 +249,7 @@ impl Automatic {
         }
     }
 
-    fn figures(&mut self, frame: Duration) -> Option<Figures> {
+    fn figures(&mut self, frame: Duration, middles: f32) -> Option<Figures> {
         let card = recent::mean().filter(|card| card.neural > 0.0)?;
         let screen = match self.screen {
             Some((read, interval)) if read.elapsed() < SCREEN_READ_EVERY => interval,
@@ -253,8 +260,8 @@ impl Automatic {
         let ms = |time: Duration| time.as_secs_f32() * 1000.0;
         (!wanted.is_zero()).then(|| Figures {
             frame_ms: ms(frame),
-            load_ms: card.load,
-            own_ms: card.neural,
+            load_ms: with_the_middle(card.load, recent::again().unwrap_or_default(), middles),
+            own_ms: with_the_middle(card.neural, card.neural, middles),
             wanted_ms: ms(wanted),
         })
     }
@@ -284,6 +291,22 @@ mod tests {
             }
         }
         steps
+    }
+
+    #[test]
+    fn the_image_in_the_middle_and_its_own_pass_count_with_the_title_s_image() {
+        let (title, own, middle) = (14.0, 4.0, 9.0);
+        assert_eq!([0.0, 1.0].map(|middles| with_the_middle(title, middle, middles)), [14.0, 23.0]);
+        let of = |middles: f32| {
+            Some(Figures {
+                frame_ms: 24.0,
+                load_ms: with_the_middle(title, middle, middles),
+                own_ms: with_the_middle(own, own, middles),
+                wanted_ms: 16.7,
+            })
+        };
+        assert_eq!(run(&mut Machine::new(1.0), 60.0, of(0.0)), [], "the card is not what makes it late");
+        assert!(!run(&mut Machine::new(1.0), 60.0, of(1.0)).is_empty(), "with both images it is, and a smaller size helps");
     }
 
     #[test]

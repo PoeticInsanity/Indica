@@ -58,6 +58,7 @@ internal sealed partial class Shell : Window {
     FontFamily TextFace { get { return Theme.Text; } }
     FontFamily Mono { get { return Theme.Mono; } }
 
+    internal static bool UndrawnForTests;
     internal Shell(string folder, Preferences preferences, bool preview) {
         home = folder; prefs = preferences; SetFolds();
         demo = preview; build = Product.Build(); locale = new Locale(prefs.language);
@@ -79,6 +80,7 @@ internal sealed partial class Shell : Window {
             updated = previous != null;
             if (previous != null) Guard(delegate { ProgramIcons.DrawAgain(Product.Base); });
         }
+        if (!demo && CliRun == null) Loaded += delegate { Guard(SayDriverCache); Guard(SayChanged); };
         if (!demo) {
             Guard(CacheTidy);
             Guard(delegate { DriverCacheNewKey(DriverCache.Folder); });
@@ -103,7 +105,7 @@ internal sealed partial class Shell : Window {
             DetectHardware();
         };
         FieldMenu.Speak(name => T(name),WithCtrl);
-        LoadStyles();
+        if (!UndrawnForTests) LoadStyles();
         using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("indica.ico"))
             if (stream != null) { var icon = BitmapFrame.Create(stream,BitmapCreateOptions.None,BitmapCacheOption.OnLoad); icon.Freeze(); Icon = icon; }
         if (!demo) ShareLanguage();
@@ -162,10 +164,10 @@ internal sealed partial class Shell : Window {
         SystemEvents.UserPreferenceChanged += ThemeChanged;
         Closed += delegate { SystemEvents.UserPreferenceChanged -= ThemeChanged; if (sharedWatch != null) sharedWatch.Dispose(); PresenceStop(); };
         Activated += delegate { SettleFocus(); SayPlay(); };
-        if (!demo && CliRun == null) Activated += delegate { Guard(RefreshPageFileNotice); LookForEmptied(); LookForTrueKeys(); };
+        if (!demo && CliRun == null) Activated += delegate { Guard(RefreshPageFileNotice); LookForEmptied(); LookForTrueKeys(); LookForChoices(); };
         if (!demo && CliRun == null) Loaded += delegate { Guard(ShowRequested); };
         if (!demo) { WatchShared(); SayHolderEvery(); Activated += delegate { SharedChanged(); }; if (CliRun == null) Loaded += delegate { StartPad(); Guard(CheckEngineFolder); Guard(PresenceStart); if (!startsGame) { Guard(delegate { ShowWhatsNew(true); }); TourWhenReady(); } }; }
-        Draw();
+        if (!UndrawnForTests) Draw();
     }
 
     FileSystemWatcher sharedWatch;
@@ -256,15 +258,18 @@ internal sealed partial class Shell : Window {
         }
         if (graphics == sharedSeen && key == keySeen) {
             if (SettingsShown && !Locked && bindAction < 0
-                && (AntiLagReporting && AntiLagSample(EngineCapabilities()) != antiLagSeen || neuralHeld != null && NeuralWhyNot(EngineCapabilities()) != neuralHeld)) RefreshSection();
+                && (AntiLagReporting && AntiLagSample(EngineCapabilities()) != antiLagSeen || neuralHeld != null && NeuralWhyNot(EngineCapabilities()) != neuralHeld
+                    || ColorFilterTurned() || FlowTurned())) RefreshSection();
             return;
         }
-        bool image = graphics != sharedSeen;
+        bool image = graphics != sharedSeen, flow = FlowAsked(key) != FlowAsked(keySeen);
+        if (flow) flowHome = null;
         SettingsChangedOutside();
         sharedSeen = graphics; keySeen = key;
         if (image && Adopted(LanguageAt(SettingsHome))) return;
-        bool said = SettingsShown || page == "settings" && section == "general" || image && page == "details" && detailsTab == "overview";
+        bool said = SettingsShown || page == "settings" && section == "general" || (image || flow) && page == "details" && detailsTab == "overview";
         if (!Locked && bindAction < 0 && said) RefreshSection();
+        else if (flow && page == "details" && detailsTab == "performance") PerfDraw();
     }
     bool Adopted(string language) {
         if (language == null || language == prefs.language) return false;
@@ -300,35 +305,56 @@ internal sealed partial class Shell : Window {
         if (sharedTimer != null && (LanguagePicked(SettingsHome) || playing && playGame != null && LanguagePicked(TitleFolder(playGame)))) { ReadSharedSoon(); return; }
         sharedSeen = Snapshot(GraphicsSettings.PathIn(SettingsHome)); playedSeen = PlayedText;
     }
+    void KeepChanged(string what) {
+        if (prefs.changedOnce == null) prefs.changedOnce = new List<string>();
+        if (!prefs.changedOnce.Contains(what)) prefs.changedOnce.Add(what);
+    }
+    void SayChanged() {
+        if (prefs.changedOnce == null || toastHost == null || pal == null || demo || CliRun != null) return;
+        var words = new Dictionary<string,string[]> { {"fg_auto",new[]{M("menu.fg_auto"),M("off")}}, {"ray_tracing",new[]{M("menu.rt"),M("off")}}, {"skip_intro",new[]{M("menu.sw.skip_intro"),M("on")}} };
+        var said = prefs.changedOnce.Where(words.ContainsKey).Select(what => T("pair",words[what][0],words[what][1])).ToList();
+        prefs.changedOnce = null; Guard(Persist);
+        if (said.Count > 0) Toast(T("changedOnce"),T("changedOnceBody",locale.Series(said)),"info",null,true);
+    }
     void FgAutoResetOnce() {
         bool changed;
         int reset = FgAutoReset.Run(home,prefs,out changed);
+        if (reset > 0) KeepChanged("fg_auto");
         if (!changed) return;
         Persist();
         if (Diagnostics.Enabled)
             Diagnostics.LauncherLog(home,"Frame generation's automatic mode: off in " + reset + " settings file(s), once"
                 + (prefs.fgAutoPending != null ? "; " + prefs.fgAutoPending.Count + " to try again at the next start" : ""));
     }
+    static readonly Version IntroDefaultBack = new Version(1,3,0);
     void IntroOnce() {
-        if (prefs.introReset) return;
+        if (prefs.introReset && prefs.introPending == null) return;
+        var todo = prefs.introReset ? prefs.introPending
+            : Release.Number("v" + prefs.lastVersion) < IntroDefaultBack ? AllSettingsHomes().ToList() : new List<string>();
         int files = 0;
+        var busy = new List<string>();
         try {
-            foreach (string where in AllSettingsHomes().ToList()) {
-                var g = GraphicsSettings.Load(where);
-                if (g.ReadOnly || g.Field(SwitchKeys.Intro) as string != "off") continue;
-                g.SetField(SwitchKeys.Intro,null);
-                g.Save(where,"launcher");
-                files++;
+            foreach (string where in todo) {
+                try {
+                    var g = GraphicsSettings.Load(where);
+                    if (g.ReadOnly || g.Field(SwitchKeys.Intro) as string != "off") continue;
+                    g.SetField(SwitchKeys.Intro,null);
+                    g.Save(where,"launcher");
+                    files++;
+                } catch (Exception e) {
+                    if (!Diagnostics.Unavailable(e)) throw;
+                    busy.Add(where);
+                }
             }
-        } catch (Exception e) {
-            if (!Diagnostics.Unavailable(e)) throw;
-            return;
         } finally { SharedWritten(); }
-        prefs.introReset = true;
+        if (prefs.introReset && busy.Count == todo.Count) return;
+        prefs.introReset = true; prefs.introPending = busy.Count > 0 ? busy : null;
+        if (files > 0) KeepChanged("skip_intro");
         Persist();
-        if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Intro movies: skipped again in " + files + " settings file(s) where Off came from the default, once (1.3.0)");
+        if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Intro movies: skipped again in " + files + " settings file(s) where Off came from the default, once for each (1.3.0)"
+            + (busy.Count > 0 ? "; " + busy.Count + " to try again at the next start" : ""));
     }
-    void KeyWritten() { if (!demo) keySeen = Snapshot(OverlayKey.PathIn(SettingsHome)); }
+    void KeyWritten() { flowHome = null; if (!demo) keySeen = Snapshot(OverlayKey.PathIn(SettingsHome)); }
 
     internal static bool SystemDark() {
         return Convert.ToInt32(Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize","AppsUseLightTheme",1) ?? 1) == 0;
@@ -474,14 +500,15 @@ internal sealed partial class Shell : Window {
         track.Child = row;
         return track;
     }
-    UIElement Segmented(string name,string[] labels,int selected,Action<int> changed,bool enabled = true,string[] notes = null,bool wrap = true,string[] off = null) {
+    UIElement Segmented(string name,string[] labels,int selected,Action<int> changed,bool enabled = true,string[] notes = null,bool wrap = true,string[] off = null,Action<int> again = null) {
         var row = new SegmentRow { Wraps = wrap };
         string group = "seg" + Guid.NewGuid().ToString("N");
         var left = Rect.Empty;
         for (int i = 0; i < labels.Length; i++) {
             int index = i;
             string note = notes != null && i < notes.Length ? notes[i] : null;
-            var option = new RadioButton { Style = S("Segment"), Content = note != null ? (object)Noted(labels[i],note) : labels[i], GroupName = group, IsChecked = i == selected };
+            var option = new PickButton { Style = S("Segment"), Content = note != null ? (object)Noted(labels[i],note) : labels[i], GroupName = group, IsChecked = i == selected };
+            if (again != null) option.Again = delegate { Guard(delegate { again(index); }); };
             if (note != null) AutomationProperties.SetName(option,labels[i] + ", " + note);
             if (i != selected) Unavailable(option,off,i);
             option.Unchecked += delegate { left = Marks.Place(option,"Face",root); };
@@ -562,7 +589,8 @@ internal sealed partial class Shell : Window {
         int off;
         try { off = ArcRt.Run(home,prefs,gpu,AllSettingsHomes().ToList(),out changed); } finally { SharedWritten(); }
         if (!changed && off == 0) return false;
-        if (changed) Persist();
+        if (off > 0) { KeepChanged("ray_tracing"); SayChanged(); }
+        if (changed || off > 0) Persist();
         if (Diagnostics.Enabled)
             Diagnostics.LauncherLog(home,"Intel Arc: ray tracing off in " + off + " settings file(s) where it came from the default, once"
                 + (changed ? "" : "; a file to try again at the next start"));
@@ -658,6 +686,7 @@ internal sealed partial class Shell : Window {
     }
     void Draw() {
         drawOwed = false;
+        if (page == "achievements") page = "library";
         CloseTour(false);
         navigation.Clear(); checksSeen.Clear();
         LoadStyles();
@@ -846,7 +875,7 @@ internal sealed partial class Shell : Window {
         if (CopyIssue(g) != null) return T("copyUnrecognized");
         if (!under && !s.Running && EngineProblemNow() != null) return T("railRepair");
         switch (s.Phase) {
-            case ShaderPhase.Ready: case ShaderPhase.World: case ShaderPhase.Rest: case ShaderPhase.Unavailable: return null;
+            case ShaderPhase.Ready: case ShaderPhase.Renewed: case ShaderPhase.World: case ShaderPhase.Rest: case ShaderPhase.Unavailable: return null;
             case ShaderPhase.Preparing: tone = "Accent"; break;
             case ShaderPhase.Queued: tone = "Faint"; break;
             case ShaderPhase.Stalled: case ShaderPhase.Stopped: tone = "Danger"; break;
@@ -863,6 +892,7 @@ internal sealed partial class Shell : Window {
     void UpdateStatus() { foreach (var line in railLines) RailSay(line); UpdateShaderLeaf(); }
     internal static string ChannelOf(string version) { return IndicaUpdate.DefaultChannel(version); }
     void Go(string next,GameEntry game = null) {
+        if (next == "achievements") return;
         Guard(FlushSlide);
         if (page == "setup" && next != "setup") LeaveSetup();
         if (next != page) { settingsQuery = ""; searchGroups = null; newsShown = null; }
@@ -902,9 +932,12 @@ internal sealed partial class Shell : Window {
     }
     readonly List<Tuple<string,Border,string>> coverHosts = new List<Tuple<string,Border,string>>();
     void OpenTab(GameEntry g,string tab) {
+        string[] tabs = TabsForGame(g);
+        int to = Array.IndexOf(tabs,tab);
+        if (to < 0) return;
         Guard(FlushSlide);
         bool same = page == "details" && current == g;
-        int from = Array.IndexOf(GameTabs,detailsTab), to = Array.IndexOf(GameTabs,tab);
+        int from = Array.IndexOf(tabs,detailsTab);
         detailsTab = tab;
         if (!same) { Go("details",g); return; }
         var head = detailsHead; var strip = detailsSwitch; var body = tabBody;
@@ -912,8 +945,9 @@ internal sealed partial class Shell : Window {
     }
     Action<FrameworkElement> Resumed() {
         var head = detailsHead; var strip = detailsSwitch;
-        int at = Array.IndexOf(GameTabs,detailsTab);
-        if (page != "details" || head == null || stage.Child == null || !head.Whole.IsDescendantOf(stage.Child) || head.Picture.ActualHeight == head.Whole.ActualHeight) return null;
+        if (current == null) return null;
+        int at = Array.IndexOf(TabsForGame(current),detailsTab);
+        if (at < 0 || page != "details" || head == null || stage.Child == null || !head.Whole.IsDescendantOf(stage.Child) || head.Picture.ActualHeight == head.Whole.ActualHeight) return null;
         return content => TurnTab(content,head,strip,null,at,at);
     }
     Action pageFit;
@@ -923,6 +957,7 @@ internal sealed partial class Shell : Window {
         coverHosts.Clear(); tintSlots.Clear();
         pageScroll = null; LeaveSettings();
         FrameworkElement content;
+        if (page == "achievements") page = "library";
         if (page == "details" && (current == null || !prefs.library.Contains(current))) page = "library";
         try {
             switch (page) {
@@ -934,7 +969,7 @@ internal sealed partial class Shell : Window {
                 case "help": content = HelpPage(); break;
                 default: content = LibraryPage(); break;
             }
-            if (FailProbe != null && FailProbe("page:" + page)) throw new InvalidOperationException("self-test: the page " + page + " fails");
+            if (FailProbe != null) FailProbe("page:" + page);
         } catch (Exception ex) { content = PageFailed("page " + page,ex); }
         if (show != null) show(content); else stage.Child = content;
         if (railSetup != (page == "setup")) RefreshRail();
@@ -1086,6 +1121,8 @@ internal sealed partial class Shell : Window {
         if (!Directory.Exists(folder)) throw new Problem("folderMissing");
         Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),"explorer.exe"),"\"" + folder + "\"") { UseShellExecute = false });
     }
+    internal static Action<ProcessStartInfo> LaunchProbe;
+    internal static Action<string> CopyProbe, OpenProbe;
     void Open(string url) {
         if (OpenProbe != null) { OpenProbe(url); return; }
         if (!demo) Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
@@ -1112,8 +1149,10 @@ internal sealed partial class Shell : Window {
         }
         if (WindowsRefused(true) || EngineBusy(() => Launch(g,playNow,run))) return;
         Guard(delegate { CheckUnfinished(false); });
+        if (FilesGate(g,playNow,run)) return;
         if (CommitGate(g,playNow,run)) return;
         if (NvGate(g,playNow,run)) return;
+        if (LossGate(g,playNow,run)) return;
         if (!playNow && PlayGate(g)) return;
         if (detecting != null && !detecting.IsCompleted && !hardwareWaited) { WaitForHardware(() => Launch(g,playNow,run)); return; }
         if (playNow && ReadThenPlay(g,run)) return;
@@ -1133,6 +1172,7 @@ internal sealed partial class Shell : Window {
         if (run != null) try { Benchmark.RecordConsole(run.Folder,launchConsole); } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; }
         if (plan.AutoPrepare) { g.autoPrepare = true; Guard(Persist); }
         bool mfgOn = plan.MfgOn, mfgForced = plan.MfgForced, routeOn = plan.RouteOn, routeForced = plan.RouteForced, fsr4On = plan.Fsr4On;
+        bool releaseForced = plan.ReleaseForced;
         MfgFallback routeMark = plan.RouteMark;
         bench = run;
         ApplyBench(command);
@@ -1196,16 +1236,17 @@ internal sealed partial class Shell : Window {
                     };
                     child.BeginOutputReadLine();
                     error = child.StandardError.ReadToEnd(); child.WaitForExit();
+                    if (journal.EnginePid > 0) enginePid = journal.EnginePid;
                     new EngineErrors().Flush(home,error);
                     StartRefusal.Of(journal,Product.EngineIn(Engine.Folder));
-                    if (run == null) Stability.Read(home,child.Id,started,error);
+                    if (run == null) Stability.Read(home,enginePid,started,error);
                     if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Session exit code " + child.ExitCode);
                     return child.ExitCode;
                 }
             },(copy,e) => {
                 missed[copy] = e;
                 if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Saves: the copy " + copy + " was not made: " + e.GetType().Name + ": " + e.Message);
-            });
+            },() => EngineRuns());
             sessionError = error;
             apart = SettingsApart.TakeBack(home,prefs.ActiveData);
             var lasted = DateTime.UtcNow - started;
@@ -1214,7 +1255,7 @@ internal sealed partial class Shell : Window {
             if (restartAsked && end == SessionEnd.Kind.Ended) end = SessionEnd.Kind.Restart;
             restartAsked = false;
             if (end == SessionEnd.Kind.BenchStopped) stoppedByPlayer = true;
-            if (end == SessionEnd.Kind.Crashed) { crash = new Crash { Game = g, Code = ExitStatus, Detail = error.Trim(), Duration = lasted, Pid = enginePid, Started = started }; crash.NoteMods(modsLoaded); }
+            if (end == SessionEnd.Kind.Crashed) { crash = new Crash { Game = g, Code = ExitStatus, Detail = error.Trim(), Duration = lasted, Pid = enginePid, Started = started, GenerationOff = Crash.GeneratesNothing(titleHome) }; crash.NoteMods(modsLoaded); }
             if (crash != null) crash.LookForFault();
         }),null,delegate {
             bool again = end == SessionEnd.Kind.Restart;
@@ -1234,7 +1275,9 @@ internal sealed partial class Shell : Window {
             if (outdated.Count > 0) { Persist(); RenderPage(false); RefreshRail(); Guard(delegate { PrepareOutdated(outdated,true); }); }
             if (journal != null && journal.WorldAt > 0) { g.On(launchConsole,delegate { g.worldAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds(); }); Guard(Persist); }
             JournalStopped(journal,ExitStatus,sessionError,end == SessionEnd.Kind.Restart ? "journalEnd_restart" : SessionEndedBy());
+            Guard(delegate { NoteDriverWork(g,launchConsole,journal); });
             sessionChild = null;
+            if (crash == null && run == null && !releaseForced) Guard(delegate { MfgReleaseEnded(null,g,titleHome,journal,started); });
             if (end == SessionEnd.Kind.Restart) {
                 if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Session: restart asked in game (exit " + SessionEnd.RestartCode + "), " + g.Title + " starts again"
                     + (outdated.Count > 0 ? "; a new graphics driver outdated its shaders" : ""));
@@ -1248,6 +1291,7 @@ internal sealed partial class Shell : Window {
                 Diagnostics.LauncherLog(home,"Session: restart asked in game " + SessionEnd.QuickMost + " times within " + (int)SessionEnd.Quick.TotalSeconds + " s each: not started again");
             if (CliRun == null) Guard(delegate { StartAutoWarm(g); });
             Guard(delegate { GoOnPreparing(); });
+            if (ClosesAfterPlay(crash != null,autoWarm != null)) Close();
             if (FinishBench(g)) crash = null;
             sessionFolder = null;
             if (crash != null) {
@@ -1255,8 +1299,7 @@ internal sealed partial class Shell : Window {
                 CrashLog.Complete(crash,command.EnvironmentVariables["COROQ_DATA_DIR"] ?? prefs.ActiveData);
                 crash.NoteAntiLag(journal);
                 if (crash.Frozen && run != null) crash.BenchTeleport = Crash.AtTeleport(Benchmark.Events(run.Folder));
-                MfgFallBack(crash,titleHome,mfgOn,mfgForced,journal,started);
-                RouteFallBack(crash,titleHome,routeOn,routeForced,journal,started);
+                GenerationFallBack(crash,titleHome,mfgOn,mfgForced,routeOn,routeForced,releaseForced,journal,started);
                 Fsr4FallBack(crash,titleHome,fsr4On,journal,started);
                 lastCrash = crash; RenderPage(false); if (CliRun == null) ShowReport(crash);
             } else if (run == null && CliRun == null) Guard(delegate { SayDamage(g,command.EnvironmentVariables["COROQ_DATA_DIR"] ?? prefs.ActiveData,enginePid,started); });
@@ -1327,7 +1370,7 @@ internal sealed partial class Shell : Window {
             if (g.shaders == "ready" && Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Shaders prepared before the game of " + g.Title + ": " + result.Done + " of " + result.Total);
             CountPreload(g,state,result);
             if (result.Failed > 0 && Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Shader preload left " + result.Failed + " of " + result.Total + " pipelines failed");
-            Stamp(g,hardware);
+            if (!RenewedDue(g)) Stamp(g,hardware);
         } catch (IOException) {} catch (UnauthorizedAccessException) {}
     }
     internal static void CountPreload(GameEntry g,string state,WarmupProgress result) {

@@ -1,8 +1,10 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+mod card;
 mod context;
 mod lease;
+mod notes;
 mod profile;
 mod progress;
 mod stand;
@@ -243,6 +245,7 @@ pub(crate) fn start() {
         COARSE_CLOCK_MS.store(read_clock_ms(), Relaxed);
         lease::start(true);
         let _ = stalls_log();
+        notes::start();
         let mut progress = progress::Progress::from_env();
         let _ = std::thread::Builder::new().name("coroq-stall".into()).spawn(move || {
             let mut frame = crate::submission::frame::current();
@@ -250,22 +253,39 @@ pub(crate) fn start() {
             let mut made = crate::pipeline::splash_counts().0;
             let mut quiet = read_clock_ms();
             let mut looks = stand::Looks::new(quiet, stand::away_counts());
+            let mut card = card::Card::from_env(quiet);
+            let mut images = crate::host::stuck::Watch::new();
             let mut profile_progress = profile::start(made);
             let mut said = 0;
             loop {
                 std::thread::sleep(std::time::Duration::from_millis(100));
                 let clock = read_clock_ms();
                 COARSE_CLOCK_MS.store(clock, Relaxed);
+                #[cfg(test)]
+                tests::LOOKS.fetch_add(1, Relaxed);
                 crate::host::tick();
                 lease::tell_pending();
                 if let Some(ms) = looks.away(clock) {
                     stand.anew(clock);
+                    card.awake(clock);
+                    images.awake(clock);
                     (quiet, said) = (clock, 0);
                     tracing::warn!(
                         "stall watch: nothing of the game ran for {ms} ms, as on a PC that sleeps; that time does not count as a stall \
                          (COROQ_STALL_AWAY=0: it does)"
                     );
                 }
+                match card.look(clock, slot_notes()) {
+                    Some(card::Turn::Stands(ms)) => {
+                        if !crate::host::card_stands(ms) {
+                            card.not_yet(clock);
+                        }
+                    }
+                    Some(card::Turn::GoesOn(ms)) => crate::host::card_goes_on(ms),
+                    None => {}
+                }
+                images.look(clock);
+                super::long_send::look();
                 let now = crate::submission::frame::current();
                 let now_made = crate::pipeline::splash_counts().0;
                 super::dark_entry::poll();
@@ -289,8 +309,10 @@ pub(crate) fn start() {
                         let back = describe(format!(
                             "stall watch: frames resumed (frame {now}) after {stood} ms{detail}"
                         ));
-                        keep_in_stalls_log(&back, std::iter::empty());
-                        tracing::warn!("{back}");
+                        notes::later(move || {
+                            tracing::warn!("{back}");
+                            keep_in_stalls_log(&back, std::iter::empty());
+                        });
                     }
                     (frame, said) = (now, 0);
                     continue;
@@ -322,7 +344,7 @@ pub(crate) fn start() {
                     let why = describe(format!(
                         "no frame begun and no pipeline made for {still} s (frame {frame}); the run is hung and ends{detail}"
                     ));
-                    let text = say(&why);
+                    let text = say_now(&why);
                     report(still, &text);
                 }
             }
@@ -347,6 +369,37 @@ pub(crate) fn set_stack_walker(walk: fn() -> String) {
     let _ = STACK_WALKER.set(walk);
 }
 
+pub type StacksRead = Box<dyn FnOnce() -> Vec<(u32, String)> + Send>;
+
+static STACK_OF_ONE: std::sync::OnceLock<(fn(u32) -> String, fn(&[u32]) -> StacksRead)> = std::sync::OnceLock::new();
+
+pub fn stack_of_one(walk: fn(u32) -> String, together: fn(&[u32]) -> StacksRead) {
+    let _ = STACK_OF_ONE.set((walk, together));
+}
+
+pub(crate) fn stack_of(thread: u32) -> String {
+    STACK_OF_ONE.get().map_or_else(String::new, |(walk, _)| walk(thread))
+}
+
+pub(crate) fn stacks_of(threads: &[u32]) -> Option<StacksRead> {
+    STACK_OF_ONE.get().map(|(_, together)| together(threads))
+}
+
+pub(crate) fn others_at(thread: u32) -> String {
+    const SAID: usize = 6;
+    let taken = (TAKEN.load(Relaxed) as usize).min(WAIT_SLOT_COUNT);
+    let now = read_clock_ms();
+    let at = |slot: &WaitSlot| {
+        let (id, doing) = (slot.thread.load(Relaxed), Doing::from(slot.what.load(Relaxed)));
+        let ms = now.saturating_sub(slot.since.load(Relaxed));
+        (id != thread && !matches!(doing, Doing::Nothing | Doing::Idle)).then_some((ms, id, doing))
+    };
+    let mut all: Vec<_> = WAIT_SLOTS[..taken].iter().filter_map(at).collect();
+    all.sort_by_key(|&(ms, ..)| std::cmp::Reverse(ms));
+    let said = |&(ms, id, doing): &(u64, u32, Doing)| format!("{id} \"{}\" {doing:?} for {ms} ms", query_thread_name(id));
+    all.iter().take(SAID).map(said).collect::<Vec<_>>().join(", ")
+}
+
 fn print_all_stacks(why: &str) {
     let Some(&walk) = STACK_WALKER.get() else {
         return;
@@ -356,8 +409,8 @@ fn print_all_stacks(why: &str) {
         .name("coroq-stall-stacks".into())
         .spawn(move || {
             let stacks = walk();
-            keep_in_stalls_log(&head, stacks.lines());
             tracing::warn!("{head}\n{}", stacks.trim_end());
+            keep_in_stalls_log(&head, stacks.lines());
         });
 }
 
@@ -397,7 +450,7 @@ fn keep_in_stalls_log<'a>(head: &str, lines: impl Iterator<Item = &'a str>) {
     }
 }
 
-pub(super) fn query_thread_name(thread: u32) -> String {
+pub(crate) fn query_thread_name(thread: u32) -> String {
     use windows_sys::Win32::Foundation::CloseHandle;
     use windows_sys::Win32::System::Threading::{GetThreadDescription, OpenThread, THREAD_QUERY_LIMITED_INFORMATION};
     unsafe {
@@ -421,67 +474,131 @@ pub(super) fn query_thread_name(thread: u32) -> String {
     }
 }
 
-pub(crate) fn say(why: &str) -> String {
-    let now = read_clock_ms();
-    let taken = (TAKEN.load(Relaxed) as usize).min(WAIT_SLOT_COUNT);
-    let mut lines = Vec::new();
-    let mut idle = 0;
-    for s in &WAIT_SLOTS[..taken] {
-        let what = Doing::from(s.what.load(Relaxed));
-        match what {
-            Doing::Nothing => continue,
-            Doing::Idle => {
-                idle += 1;
-                continue;
+struct Waits {
+    thread: u32,
+    what: Doing,
+    arg: u64,
+    ms: u64,
+}
+
+struct Seen {
+    head: String,
+    waits: Vec<Waits>,
+    idle: usize,
+    queues: Vec<String>,
+    held: [bool; 2],
+    takers: [(u32, u64); 2],
+    spans: String,
+    at_ms: u64,
+}
+
+impl Seen {
+    fn now(why: &str) -> Seen {
+        let now = read_clock_ms();
+        let taken = (TAKEN.load(Relaxed) as usize).min(WAIT_SLOT_COUNT);
+        let mut waits = Vec::new();
+        let mut idle = 0;
+        for s in &WAIT_SLOTS[..taken] {
+            match Doing::from(s.what.load(Relaxed)) {
+                Doing::Nothing => {}
+                Doing::Idle => idle += 1,
+                what => waits.push(Waits {
+                    thread: s.thread.load(Relaxed),
+                    what,
+                    arg: s.arg.load(Relaxed),
+                    ms: now.saturating_sub(s.since.load(Relaxed)),
+                }),
             }
-            _ => {}
         }
-        let thread = s.thread.load(Relaxed);
-        let arg = s.arg.load(Relaxed);
-        let at = format!("at {arg:#x}");
-        lines.push(format!(
-            "thread {thread} \"{}\": {what:?} {at} for {} ms",
-            query_thread_name(thread),
-            now.saturating_sub(s.since.load(Relaxed))
-        ));
+        let mut queues = crate::submission::queue::held_report();
+        queues.extend(crate::memory::pager::refusals_said());
+        let (guards, journal, spans) = crate::memory::watch::locks_state();
+        let setting = if context::on() { format!("{}; ", context::describe(now)) } else { String::new() };
+        let head = format!(
+            "stall: {why}; {setting}probing_driver_cache={}; {}",
+            crate::pipeline::driver_cache::is_probing(),
+            crate::host::submitting_now()
+        );
+        let taker = |of: &[AtomicU64; 2]| (of[0].load(Relaxed) as u32, now.saturating_sub(of[1].load(Relaxed)));
+        let takers = LOCK_LAST_TAKER.each_ref().map(taker);
+        Seen { head, waits, idle, queues, held: [guards, journal], takers, spans, at_ms: now }
     }
-    let mut queues = crate::submission::queue::held_report();
-    queues.extend(crate::memory::pager::refusals_said());
-    let locks = crate::memory::watch::locks_state();
-    let taker = |w: usize| {
-        let (t, at) = (LOCK_LAST_TAKER[w][0].load(Relaxed), LOCK_LAST_TAKER[w][1].load(Relaxed));
-        format!("last taken by thread {t} \"{}\" {} ms ago", query_thread_name(t as u32), now.saturating_sub(at))
-    };
-    let setting = if context::on() {
-        format!("{}; ", context::describe(now))
-    } else {
-        String::new()
-    };
-    let head = format!(
-        "stall: {why}; {setting}probing_driver_cache={}; {}; {} threads of ours noted a wait ({idle} more idle); guards' lock {} ({}), journal's {} ({}); {}",
-        crate::pipeline::driver_cache::is_probing(),
-        crate::host::submitting_now(),
-        lines.len(),
-        if locks.0 { "held" } else { "free" },
-        taker(0),
-        if locks.1 { "held" } else { "free" },
-        taker(1),
-        locks.2
-    );
-    keep_in_stalls_log(&head, lines.iter().chain(&queues).map(String::as_str));
-    tracing::warn!("{head}");
-    for line in lines.iter().chain(&queues) {
-        tracing::warn!("  stall: {line}");
+
+    fn text(&self, name: impl Fn(u32) -> String) -> (String, Vec<String>) {
+        let lock = |which: usize| {
+            let (state, (thread, ms)) = (if self.held[which] { "held" } else { "free" }, self.takers[which]);
+            format!("{state} (last taken by thread {thread} \"{}\" {ms} ms ago)", name(thread))
+        };
+        let head = format!(
+            "{}; {} threads of ours noted a wait ({} more idle); guards' lock {}, journal's {}; {}",
+            self.head,
+            self.waits.len(),
+            self.idle,
+            lock(0),
+            lock(1),
+            self.spans
+        );
+        let waits = self.waits.iter().map(|w| {
+            format!("thread {} \"{}\": {:?} at {:#x} for {} ms", w.thread, name(w.thread), w.what, w.arg, w.ms)
+        });
+        let lines = waits.chain(self.queues.iter().cloned()).collect();
+        (head, lines)
     }
-    let mut text = head;
-    for line in lines.iter().chain(&queues) {
+
+    fn told(&self) -> String {
+        let (head, lines) = self.text(query_thread_name);
+        let named_ms = read_clock_ms();
+        tracing::warn!("{head}");
+        for line in &lines {
+            tracing::warn!("  stall: {line}");
+        }
+        let text = whole(&head, &lines);
+        keep_last(&text);
+        keep_in_stalls_log(&head, lines.iter().map(String::as_str));
+        let (named, kept) = (named_ms.saturating_sub(self.at_ms), read_clock_ms().saturating_sub(named_ms));
+        if named + kept >= LATE_NOTES_MS {
+            tracing::warn!(
+                "stall watch: its own notes took long: {named} ms to name the threads, {kept} ms to write stalls.log, \
+                 so the game may not be all that stood on this PC"
+            );
+        }
+        text
+    }
+}
+
+const LATE_NOTES_MS: u64 = 1000;
+
+fn whole(head: &str, lines: &[String]) -> String {
+    let mut text = head.to_owned();
+    for line in lines {
         text.push_str("\n  ");
         text.push_str(line);
     }
-    if let Ok(mut last) = LAST.try_lock() {
-        last.clone_from(&text);
-    }
     text
+}
+
+fn keep_last(text: &str) {
+    if let Ok(mut last) = LAST.try_lock() {
+        text.clone_into(&mut last);
+    }
+}
+
+fn nameless(seen: &Seen) -> String {
+    let (head, lines) = seen.text(|_| String::new());
+    whole(&head, &lines)
+}
+
+fn say(why: &str) {
+    let seen = Seen::now(why);
+    keep_last(&nameless(&seen));
+    notes::later(move || _ = seen.told());
+}
+
+fn say_now(why: &str) -> String {
+    let seen = Seen::now(why);
+    let plain = nameless(&seen);
+    keep_last(&plain);
+    notes::within(notes::HUNG_WAITS, move || seen.told()).unwrap_or(plain)
 }
 
 #[cfg(test)]

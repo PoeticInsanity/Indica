@@ -53,7 +53,7 @@ internal sealed partial class Shell {
             Environment.SetEnvironmentVariable(NvHeap.Switch,null);
             File.Delete(switches);
             need(NvHeap.Enabled,"on by default");
-            var games = new List<GameEntry> { new GameEntry { path = @"D:\A\Game.exe" } };
+            var games = new List<GameEntry> { new GameEntry { path = @"C:\A\Game.exe" } };
             NvProfile.Heap = One;
             string fingerprintOne = Shell.NvFingerprint(games);
             need(Shell.NvArguments("apply",games) == "apply --exe \"Game.exe\" --elevate","1 GiB: the tool's line as before");

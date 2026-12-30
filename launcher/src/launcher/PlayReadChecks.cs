@@ -78,6 +78,9 @@ internal sealed partial class Shell {
                 var s = shell.ShadersOf(g);
                 need(s.Step == ShaderStep.Reading && s.ThenPlay && s.Offers(ShaderAct.PlayNow) && s.Offers(ShaderAct.Pause),"first: the pane while the shaders are read");
                 need(s.UntilPlay.Known && s.UntilPlay.High < shell.ShaderTimeFor(g,false,"fast").High,"first: the time until the game is the whole preparation's");
+                p.prepLevel = null;
+                need(Math.Round(shell.ShadersOf(g).UntilPlay.High) == Math.Round(s.UntilPlay.High),"first, Complete by default: the time until the game counts the rest");
+                p.prepLevel = "essential";
                 need(shell.FaceOf(g).Sub == shell.T("playStartsIn",shell.ShaderTimeBrief(s.UntilPlay)),"first: the button says " + shell.FaceOf(g).Sub);
             });
             started("first",true,1);

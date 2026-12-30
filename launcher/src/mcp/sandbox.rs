@@ -4,6 +4,8 @@ use serde_json::Value;
 
 pub const MOST_IMAGE: u64 = 16 << 20;
 pub const MOST_PAGE_LINES: usize = 5000;
+pub const MOST_PATH: usize = 1024;
+pub const MOST_NAME: usize = 128;
 
 fn digits(s: &str, n: usize) -> bool {
     s.len() == n && s.bytes().all(|b| b.is_ascii_digit())
@@ -73,10 +75,22 @@ pub fn save_id(s: &str) -> bool {
     named(s, "save:")
 }
 pub fn mod_name(s: &str) -> bool {
-    !s.is_empty()
-        && s.len() <= 80
-        && s.as_bytes()[0].is_ascii_alphanumeric()
-        && s.bytes().all(|b| b.is_ascii_alphanumeric() || b" ._()+-".contains(&b))
+    !s.starts_with(['-', ' ', '.'])
+        && (1..=MOST_NAME).contains(&s.chars().count())
+        && !s.chars().any(|c| c.is_control() || "\\/:*?\"<>|;".contains(c))
+}
+pub const ROOTS: &[&str] = &["%LOCALAPPDATA%", "%APPDATA%", "%USERPROFILE%"];
+pub fn local_path(s: &str) -> bool {
+    let drive = s.as_bytes().first().is_some_and(|b| b.is_ascii_alphabetic()) && s.as_bytes().get(1) == Some(&b':');
+    let root = ROOTS.iter().find(|r| s.get(..r.len()).is_some_and(|h| h.eq_ignore_ascii_case(r))).map(|r| r.len());
+    let Some(rest) = root.or(drive.then_some(2)).and_then(|n| s.get(n..)) else { return false };
+    let parts: Vec<&str> = rest.split(['\\', '/']).collect();
+    s.chars().count() <= MOST_PATH
+        && parts.len() >= 2
+        && parts[0].is_empty()
+        && parts[1..].iter().any(|p| !p.is_empty())
+        && !rest.chars().any(|c| c.is_control() || "*?\"<>|:".contains(c))
+        && !parts.iter().any(|p| p.ends_with('.') || p.ends_with(' '))
 }
 pub fn version(s: &str) -> bool {
     let (core, pre) = s.split_once('-').map_or((s, None), |(c, p)| (c, Some(p)));
@@ -153,10 +167,25 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_mods_path_names_a_place_of_this_pc() {
+        for good in ["C:\\Mods\\a.dll", "d:/mods/ScriptHook 1.2/x.asi", "%USERPROFILE%\\Downloads\\mod", "%localappdata%\\Coroq\\mods\\a.dll", "C:\\Été\\100% (v2).asi", "C:\\a\\"] {
+            assert!(local_path(good), "{good}");
+        }
+        for bad in [
+            "", "a.dll", "C:", "C:\\", "C:a.dll", "\\\\server\\share\\a.dll", "//server/a.dll", "\\\\?\\C:\\a.dll", "\\\\.\\pipe\\x", "C:\\a\\..\\b.dll", "C:\\.\\b.dll", "C:\\a.dll:stream", "C:\\a*.dll",
+            "C:\\a?.dll", "C:\\a.dll.", "C:\\a.dll ", "C:\\a\n.dll", "%TEMP%\\a.dll", "%USERPROFILE%", "%USERPROFILE%a\\b.dll", "--replace", "1:\\a.dll", "é:\\a.dll", "file:///C:/a.dll",
+        ] {
+            assert!(!local_path(bad), "{bad}");
+        }
+        assert!(local_path(&format!("C:\\{}", "a".repeat(MOST_PATH - 3))) && !local_path(&format!("C:\\{}", "a".repeat(MOST_PATH - 2))));
+    }
+
+    #[test]
     fn the_new_ids_follow_their_patterns() {
         assert!(crash_id("crash:20261209-120000.txt") && crash_id(&format!("crash:a{}", "b".repeat(79))));
         assert!(!crash_id("crash:") && !crash_id("crash:.x") && !crash_id("crash:a/b") && !crash_id(&format!("crash:a{}", "b".repeat(80))));
         assert!(save_id("save:auto_1") && !save_id("crash:auto") && !save_id("save:a b"));
+        assert!(mod_name("Lumière d’été.asi") && mod_name("[x] a&b's.dll") && !mod_name("--all") && !mod_name("a;b.dll") && !mod_name("a\nb") && !mod_name(&"a".repeat(MOST_NAME + 1)));
         assert!(mod_name("Better Light (v2)+") && !mod_name(" a") && !mod_name("a/b") && !mod_name("a\\b") && !mod_name(""));
         assert!(version("1.2.7") && version("1.2.7-test.46") && version("10.20.30-beta.1"));
         assert!(!version("v1.2.7") && !version("1.2") && !version("1.2.7-") && !version("1.2.7-Test.4") && !version("1.2.7-test") && !version("1.2.7-test.4.6"));

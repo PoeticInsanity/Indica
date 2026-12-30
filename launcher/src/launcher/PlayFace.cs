@@ -207,7 +207,7 @@ internal sealed partial class Shell {
             default: return "zap";
         }
     }
-    MenuEntry ActEntry(GameEntry g,ShaderAct act,string off) { return new MenuEntry(ActIcon(act),ShaderActWord(act),delegate { DoShaders(g,act); }) { Line = ShaderActNote(act), Off = off }; }
+    MenuEntry ActEntry(GameEntry g,ShaderAct act,string off) { return new MenuEntry(ActIcon(act),ShaderActWord(act),delegate { DoShaders(g,act); }) { Line = ShaderActNote(act,g), Off = off }; }
     void ToTray() { if (demo) return; TrayStart(); Hide(); }
     void AskStop(GameEntry g,BenchRun run) {
         if (g == null) return;

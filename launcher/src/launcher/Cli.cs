@@ -24,7 +24,7 @@ internal static partial class Cli {
     static readonly Dictionary<string,string[]> Subs = new Dictionary<string,string[]> {
         {"settings",new[]{"catalogue","get","validate","apply","restore","set","reset"}}, {"profile",new[]{"list","show","save","delete"}},
         {"results",new[]{"list","show","compare","frames","csv"}}, {"sessions",new[]{"list","show"}}, {"shots",new[]{"list","get","pair"}},
-        {"crash",new[]{"list","show"}}, {"saves",new[]{"list","snapshot","restore"}}, {"mods",new[]{"list","enable","disable"}}, {"shaders",new[]{"status","clear"}},
+        {"crash",new[]{"list","show"}}, {"saves",new[]{"list","snapshot","restore"}}, {"mods",new[]{"list","check","add","enable","disable","status"}}, {"shaders",new[]{"status","clear"}},
         {"controls",new[]{"export","import"}} };
     internal static readonly string[] Reasons = {
         "agent_disabled","agent_unavailable",
@@ -43,6 +43,7 @@ internal static partial class Cli {
         internal bool PrepEssential;
         internal List<string> Words = new List<string>();
         internal int[] Zones;
+        internal bool AllZones;
         internal string[] Values;
         internal int ReferenceRuns = CliBench.ReferenceRuns;
         internal string Origin = "cli";
@@ -66,7 +67,7 @@ internal static partial class Cli {
         internal int? Seed, MaxGames;
         internal int Repeat = 1;
         internal bool DryRun, AllowIncompletePrep;
-        internal bool Apply, Watch, Quiet;
+        internal bool Apply, Watch, Quiet, Replace;
         internal int Count, Interval = 1, Tail = 200;
         internal string LogSource, Format;
         internal bool Matrixed { get { return Sets.Count > 0 || Matrix != null || MatrixFile != null || Resume != null; } }
@@ -145,9 +146,13 @@ internal static partial class Cli {
                 case "--zones":
                     r.Zones = ParseZones(value,out error);
                     if (error != null) return null;
+                    r.AllZones = r.Zones == null;
                     i++; break;
                 case "--sweep":
-                    if (value == null || GameMenu.Find(value) == null) { error = "--sweep: a setting's key (see \"coroq-cli settings\")" + (value != null ? ", not " + value : ""); return null; }
+                    if (value == null || GameMenu.Swept(value) == null) {
+                        error = "--sweep: " + (CliSettings.Find(value) != null ? value + " is not a setting a sweep varies (change it with \"settings set\", then measure)"
+                            : "a setting's key (see \"coroq-cli settings\")" + (value != null ? ", not " + value : "")); return null;
+                    }
                     r.Sweep = value; i++; break;
                 case "--values":
                     if (String.IsNullOrWhiteSpace(value)) { error = "--values: the setting's values, separated by commas"; return null; }
@@ -227,6 +232,7 @@ internal static partial class Cli {
                     if (value != "default" && value != "all" && value != "off") { error = "--shots: default, all or off"; return null; }
                     r.Shots = value; i++; break;
                 case "--dry-run": r.DryRun = true; break;
+                case "--replace": r.Replace = true; break;
                 case "--resume":
                     if (String.IsNullOrWhiteSpace(value)) { error = "--resume: a sweep's id (sweep:<folder>)"; return null; }
                     r.Resume = value; i++; break;
@@ -353,18 +359,19 @@ internal static partial class Cli {
         if (levelSaid && r.Command != "prepare") return r.Command + " takes no level (warmup prepares every shader)";
         if (r.Profile != null && r.Command != "launch" && r.Command != "bench" && !(r.Command == "settings" && r.Sub == "apply")) return "--profile: launch, bench and settings apply only";
         if (r.Agent && r.Profile != null && (r.Profile.IndexOfAny(new[]{'\\','/',':'}) >= 0 || r.Profile.EndsWith(".json",StringComparison.OrdinalIgnoreCase))) return "--profile: an agent gives a profile's name, never a file";
-        if (r.Zones != null && r.Command != "bench") return "--zones: bench only";
+        if ((r.Zones != null || r.AllZones) && r.Command != "bench") return "--zones: bench only";
         if (r.PrepEssential && r.Command != "bench") return "--prep-essential: bench only";
         if (r.Warm && (r.Command != "bench" || r.Sweep != null || r.Matrixed)) return "--warm: bench without --sweep or a matrix only";
         if (r.Sweep != null && r.Command != "bench") return "--sweep: bench only";
         if ((r.Values != null || runsSaid) && r.Sweep == null) return (r.Values != null ? "--values" : "--reference-runs") + ": with --sweep only";
         if (r.Values != null) {
-            var s = GameMenu.Find(r.Sweep);
+            var s = GameMenu.Swept(r.Sweep);
             var wrong = r.Values.FirstOrDefault(v => v != "default" && !s.Choices.Contains(v));
             if (wrong != null) return "--values: " + wrong + " is not a value of " + s.Key + " (" + String.Join(", ",s.Choices) + ", or default)";
         }
         bool matrixWords = r.Matrix != null || r.MatrixFile != null || r.Strategy != "oat" || r.Order != "interleaved" || r.Seed.HasValue || r.MaxGames.HasValue
-            || r.Throwaway != "auto" || r.Repeat != 1 || r.Shots != "default" || r.DryRun || r.Resume != null || r.AllowIncompletePrep;
+            || r.Throwaway != "auto" || r.Repeat != 1 || r.Shots != "default" || r.DryRun && !(r.Command == "mods" && r.Sub == "add") || r.Resume != null || r.AllowIncompletePrep;
+        if (r.Replace && !(r.Command == "mods" && r.Sub == "add")) return "--replace: mods add only";
         if (r.Sets.Count > 0 && r.Command != "bench" && r.Command != "profile" && r.Command != "vram" && !(r.Command == "settings" && r.Sub == "set")) return "--set: bench, profile save, settings set and vram only";
         if (matrixWords && r.Command != "bench") return "--matrix, --strategy, --order, --seed, --max-games, --throwaway, --repeat, --shots, --dry-run, --resume: bench only";
         if (r.Command == "bench" && r.Sweep != null && r.Matrixed) return "--sweep and a matrix (--set, --matrix, --resume): one or the other";
@@ -451,10 +458,13 @@ internal static partial class Cli {
             "      Les plantages (cause, module fautif) et la fin des journaux, chemins masqués.",
             "  coroq-cli saves list <jeu> | snapshot <jeu> | restore <jeu> <id>",
             "      Les instantanés des sauvegardes ; restore garde d'abord un instantané des sauvegardes actuelles.",
-            "  coroq-cli mods list | enable <nom> | disable <nom>",
+            "  coroq-cli mods list | status | enable <nom> | disable <nom>",
+            "  coroq-cli mods check <chemin> | add <chemin> [--dry-run] [--replace]",
+            "      Les mods : leur liste, ce que la dernière partie a chargé ou refusé, et pourquoi ; check lit un fichier ou un dossier",
+            "      sans le lancer ; add le met à sa place (le joueur confirme), --dry-run dit seulement ce qui serait fait.",
             "  coroq-cli shaders status [<jeu>] | clear <jeu>",
             "  coroq-cli controls export | import -",
-            "      Les mods, le cache des shaders et les touches (import depuis l'entrée standard, sauvegarde d'abord).",
+            "      Le cache des shaders et les touches (import depuis l'entrée standard, sauvegarde d'abord).",
             "  coroq-cli version [--json]",
             "      La version, le canal et le moteur.",
             "  coroq-cli open data|logs|captures|saves|shaders",
@@ -536,10 +546,13 @@ internal static partial class Cli {
             "      The crashes (cause, faulting module) and the end of the logs, paths masked.",
             "  coroq-cli saves list <game> | snapshot <game> | restore <game> <id>",
             "      The saves' snapshots; restore keeps a snapshot of the current saves first.",
-            "  coroq-cli mods list | enable <name> | disable <name>",
+            "  coroq-cli mods list | status | enable <name> | disable <name>",
+            "  coroq-cli mods check <path> | add <path> [--dry-run] [--replace]",
+            "      The mods: their list, what the last game loaded or refused, and why; check reads a file or a folder without",
+            "      running it; add puts it in its place (the player confirms), --dry-run only says what it would do.",
             "  coroq-cli shaders status [<game>] | clear <game>",
             "  coroq-cli controls export | import -",
-            "      The mods, the shader cache and the keys (import from the standard input, a backup first).",
+            "      The shader cache and the keys (import from the standard input, a backup first).",
             "  coroq-cli version [--json]",
             "      The version, the channel and the engine.",
             "  coroq-cli open data|logs|captures|saves|shaders",

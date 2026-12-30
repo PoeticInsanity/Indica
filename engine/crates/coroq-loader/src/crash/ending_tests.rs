@@ -97,3 +97,89 @@ fn a_dump_that_waits_for_a_thread_it_stopped_does_not_hold_the_run() {
     let report = &told.reports[0];
     assert!(report.contains("\n  read at 0x10: ") && report.contains("\nlast log lines "), "{report}");
 }
+
+fn a_child_loses_a_return() {
+    use coroq_base::last_state;
+
+    if std::env::var_os(CHILD).is_none() {
+        return;
+    }
+    end_without_a_window();
+    coroq_base::logging::init_session().unwrap();
+    crate::report::install();
+    super::report_crashes();
+    last_state::set(&["the state before"]);
+    std::thread::spawn(|| {
+        loop {
+            last_state::set(&["the state a second later"]);
+            if let Some(state) = last_state::read_here(&mut [0; last_state::TEXT_BYTES]).filter(|state| state.contains("last")) {
+                eprintln!("the watcher reads: {}", state.replace('\n', "; "));
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    });
+    let hook = std::thread::Builder::new().name("the title's".into()).spawn(crate::after::leaves_what_it_never_entered);
+    let _ = hook.unwrap().join();
+    unreachable!("the process went on");
+}
+
+#[test]
+fn a_hook_that_lost_its_return_says_so_before_it_stops_the_process() {
+    a_child_loses_a_return();
+    let line = "a call the engine follows to its end lost its return address; the process stops (thread the title's, id ";
+    for (asked, says) in [("1", true), ("0", false)] {
+        let told = told_by_this_test(&[(CHILD, "1".as_ref()), ("COROQ_ABORT_NAMED", asked.as_ref())]);
+        let (stderr, log) = (&told.child.stderr, &told.log);
+        assert_eq!(told.child.code, Some(0xC000_0409_u32 as i32), "{stderr}\n{log}");
+        assert_eq!([log, stderr].map(|text| text.contains(line)), [says; 2], "{asked}\n{stderr}\n{log}");
+        let read = stderr.lines().find(|text| text.starts_with("the watcher reads: "));
+        assert_eq!(read.is_some_and(|text| text.contains(&format!("last words: {line}"))), says, "{stderr}");
+    }
+}
+
+const ENDS: &str = "COROQ_TEST_ENDS_THE_PROCESS_WITH";
+const EXITS: &str = "COROQ_TEST_EXITS_THE_PROCESS";
+
+fn a_child_is_ended_by_a_call_to_windows() {
+    use windows_sys::Win32::System::Threading::{ExitProcess, GetCurrentProcess, TerminateProcess};
+
+    let Some(code) = std::env::var(ENDS).ok().and_then(|code| code.parse::<u32>().ok()) else { return };
+    coroq_base::logging::init_session().unwrap();
+    crate::report::install();
+    super::report_crashes();
+    let exits = std::env::var_os(EXITS).is_some();
+    let _ = std::thread::Builder::new().name("a library's".into()).spawn(move || match exits {
+        true => unsafe { ExitProcess(code) },
+        false => unsafe { TerminateProcess(GetCurrentProcess(), code) },
+    });
+    std::thread::sleep(Duration::from_secs(30));
+}
+
+#[test]
+fn whoever_ends_the_process_is_named_before_it_goes() {
+    a_child_is_ended_by_a_call_to_windows();
+    const FAST_FAIL: u32 = 0xC000_0409;
+    let ends = [(FAST_FAIL, "1"), (FAST_FAIL, "0"), (7, "1"), (7, "0")].map(|(code, asked)| (code, asked, false));
+    let exits = [(CODE, "1"), (FAST_FAIL, "1")].map(|(code, asked)| (code, asked, true));
+    for (code, asked, exits) in ends.into_iter().chain(exits) {
+        let named = asked == "1";
+        let mut variables = vec![(ENDS, code.to_string()), ("COROQ_END_NAMED", asked.to_owned())];
+        variables.extend(exits.then(|| (EXITS, "1".to_owned())));
+        let variables: Vec<_> = variables.iter().map(|(name, value)| (*name, value.as_ref())).collect();
+        let began = Instant::now();
+        let told = told_by_this_test(&variables);
+        assert!(began.elapsed() < Duration::from_secs(20), "{code:#x} {asked} {exits}: {:?}", began.elapsed());
+        let (stderr, log) = (&told.child.stderr, &told.log);
+        let reported = named && code == FAST_FAIL && !exits;
+        let ends = if reported { crate::report::Cause::Crash.exit_code() } else { code };
+        assert_eq!(told.child.code, Some(ends as i32), "{code:#x} {asked}\n{stderr}\n{log}");
+        assert_eq!(told.reports.len(), usize::from(reported), "{code:#x} {asked}\n{log}");
+        assert_eq!(log.contains(&format!(" ends the process with code {code:#010X} on thread ")), named, "{log}");
+        if let [report] = &told.reports[..] {
+            let summary = report.lines().find(|line| line.starts_with("summary: ")).unwrap_or_default();
+            let program = std::env::current_exe().unwrap().file_name().unwrap().to_string_lossy().into_owned();
+            assert!(summary.starts_with(&format!("summary: The game was ended at once by {program}+0x")), "{summary}");
+            assert!(report.contains("0xC0000409") && report.contains("a library's"), "{report}");
+        }
+    }
+}

@@ -313,6 +313,7 @@ pub(super) fn presented() {
 pub(super) fn report() {
     super::pad_effects::report();
     super::pad_feel::report();
+    super::speaker::report();
     super::fresh::line();
     super::late::line();
     let packets: Vec<u64> =

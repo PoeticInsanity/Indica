@@ -12,12 +12,14 @@ use windows_sys::Win32::System::Memory::{PAGE_READWRITE, VirtualProtect};
 
 use super::program;
 use super::sheet::{Feature, Features, Offer, Sheet};
+use crate::submission::indirect::GROUPS_PER_PART;
 
 type Table = ID3D12Device10_Vtbl;
 
 const TIGHT_ALIGNMENT: D3D12_FEATURE = D3D12_FEATURE(54);
 const OPTIONS22: D3D12_FEATURE = D3D12_FEATURE(65);
 const BYTE_OFFSET_VIEWS: usize = 1;
+const MOST_GROUPS: usize = 2;
 const HIGHEST_MODEL: i32 = 0x69;
 const LOWEST_MODEL: i32 = 0x60;
 const RAY_TRACING: i32 = 10;
@@ -301,9 +303,12 @@ unsafe fn reduce(offer: &Offer, feature: D3D12_FEATURE, data: *mut c_void, size:
             let Some(tier) = (unsafe { at::<i32>(data, size) }) else { return };
             *tier = 0;
         }
-        OPTIONS22 if !offer.features.has(Feature::ByteOffsets) => {
-            let Some(o) = (unsafe { at::<[i32; BYTE_OFFSET_VIEWS + 1]>(data, size) }) else { return };
-            o[BYTE_OFFSET_VIEWS] = 0;
+        OPTIONS22 => {
+            let Some(o) = (unsafe { at::<[u32; MOST_GROUPS + 1]>(data, size) }) else { return };
+            if !offer.features.has(Feature::ByteOffsets) {
+                o[BYTE_OFFSET_VIEWS] = 0;
+            }
+            o[MOST_GROUPS] = o[MOST_GROUPS].min(GROUPS_PER_PART);
         }
         _ => {}
     }
@@ -409,7 +414,7 @@ unsafe fn stream_why(offer: &Offer, desc: *const D3D12_PIPELINE_STATE_STREAM_DES
     })
 }
 
-fn is_program(kind: D3D12_PIPELINE_STATE_SUBOBJECT_TYPE) -> bool {
+pub(crate) fn is_program(kind: D3D12_PIPELINE_STATE_SUBOBJECT_TYPE) -> bool {
     matches!(
         kind,
         D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_VS

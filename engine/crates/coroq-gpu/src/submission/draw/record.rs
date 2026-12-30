@@ -15,11 +15,15 @@ use crate::device::object::This;
 use crate::diag::hair_trace::{Call, Dispatch};
 use crate::diag::refresh_asks::{Ask, Who};
 use crate::host::HostList;
+use crate::host::middle::Fills;
+use crate::host::middle::by_lamp::{self, Place};
 use crate::pipeline::host::{HostPipeline, Named};
+use crate::raytracing::rested;
 
 #[cfg(feature = "diagnostics")]
 use super::listing::dropped;
 use super::memo::Asker;
+use super::rested::Rest;
 use super::{DROPPED, RECTANGLES, State, drops};
 
 fn backed_view_size(size: u32, left: u64) -> u32 {
@@ -110,10 +114,10 @@ impl State {
         }
         self.quad_unhide(list);
         let (p, hide) = self.quad_pipeline(p);
-        let p = &*p;
-        if !self.bind(list, p, false) {
+        if !self.bind(list, &p, false) {
             return drops::because(drops::Why::Reads);
         }
+        let p = &*p;
         if !mesh {
             self.title_topology_back(list);
         }
@@ -123,6 +127,14 @@ impl State {
         if hide {
             self.quad_hide(list);
         }
+        self.targets_ready(list);
+        bound(self, p);
+        #[cfg(feature = "diagnostics")]
+        self.targets_drawn(list);
+        true
+    }
+
+    pub(super) fn targets_ready(&mut self, list: &HostList) {
         self.targets_used(list);
         if crate::presentation::upscale::first_picture::watching() {
             crate::presentation::upscale::first_picture::draws(self.viewports.first(), || self.target_size());
@@ -131,15 +143,14 @@ impl State {
             crate::diag::arc_rect::draw(target, &self.viewports, &self.scissors);
         }
         list.list.shading_rate(self.rate_of_draw());
-        bound(self, p);
-        #[cfg(feature = "diagnostics")]
-        {
-            use std::hash::{Hash, Hasher};
-            let mut key = std::collections::hash_map::DefaultHasher::new();
-            (&self.target_handles, self.depth_handle).hash(&mut key);
-            crate::submission::barriers::drawn(list, key.finish());
-        }
-        true
+    }
+
+    #[cfg(feature = "diagnostics")]
+    pub(super) fn targets_drawn(&self, list: &HostList) {
+        use std::hash::{Hash, Hasher};
+        let mut key = std::collections::hash_map::DefaultHasher::new();
+        (&self.target_handles, self.depth_handle).hash(&mut key);
+        crate::submission::barriers::drawn(list, key.finish());
     }
 
     fn bind_input_buffers(&mut self, list: &HostList, slots: u32, indexed: bool) -> bool {
@@ -284,6 +295,9 @@ impl State {
     }
 
     pub(crate) fn dispatch(&mut self, list: &HostList, x: u32, y: u32, z: u32, threads: bool) {
+        if !threads && self.joins_the_run_unbound(list, [x, y, z]) {
+            return;
+        }
         let call = if threads { Call::Threads } else { Call::Groups };
         let mut hair = Dispatch::begin(list, self.pipeline as This, call, [x, y, z]);
         if crate::pipeline::is_skipped(self.pipeline as This) {
@@ -330,22 +344,39 @@ impl State {
         if crate::presentation::upscale::raw_shadows::armed() && self.raw_chains.skip_pipeline(p) {
             return;
         }
+        self.counts_for_launches(p);
+        let rest = if rested::asked() { self.at_rest(list, p, None) } else { None };
+        let (p, [x, y, z]) = match &rest {
+            Some(Rest::LeftOut) => return,
+            Some(Rest::With(ours)) => (ours, [x, y, z]),
+            Some(Rest::Over(ours, groups)) => (ours, *groups),
+            Some(Rest::FirstGroupOnly) => (p, [1; 3]),
+            None => (p, [x, y, z]),
+        };
+        let of_a_run = if threads || rest.is_some() { None } else { self.launched_in_a_run(list, p, [x, y, z]) };
+        let p = of_a_run.as_ref().unwrap_or(p);
         let named = p.dispatch.named;
         if named.is(Named::HAIR_RESOLVE) {
             self.note_hair_tables(p);
         }
-        if !hair.bind(|| self.bind(list, p, true))
-            || (self.kept_for_reconstruction(list, p) && !self.bind(list, p, true))
-        {
+        let bound = hair.bind(|| self.bind(list, p, true))
+            && (!self.kept_for_reconstruction(list, p) || self.bind(list, p, true));
+        self.launch_runs.bound(bound && of_a_run.is_some());
+        if !bound {
             DROPPED.fetch_add(1, Ordering::Relaxed);
             drops::because(drops::Why::Reads);
             self.note_dropped("dispatch");
             super::indirect::left_unbound(p);
+            if let [stage] = p.stages.as_slice() {
+                self.lamps_stay_lit(list, &stage.shader.hash);
+            }
             return;
         }
+        self.pieces_go_as_far(list, p);
         if let Some(stage) = p.stages.first() {
             if named.is(Named::WATCHED) {
                 crate::diag::pass_watch::note_dispatch(&stage.shader.hash);
+                self.note_sky(list, &stage.shader.hash);
             }
             if named.is(Named::EXPOSURE) {
                 crate::host::arc::exposure::before_dispatch(list, &stage.shader.hash);
@@ -377,9 +408,13 @@ impl State {
         let op = crate::diag::capture::current_op_line();
         #[cfg(feature = "diagnostics")]
         let recorded = self.record_pass_inputs(list, true, || format!("dispatch {x}x{y}x{z}"));
-        if let Some(barrier) = super::indirect::window_cull_before(named) {
+        if let Some(barrier) = super::indirect::window_cull_before(named)
+            && !super::indirect::joins_window_culls(list)
+        {
             list.list7.global_barrier(barrier);
         }
+        let of_a_lamp = self.launched_for_the_lamps(list, p);
+        let once = of_a_lamp.or_else(|| crate::host::middle::once(list, p.stages.first(), || self.unordered_textures(true)));
         match group_base {
             Some((param, dword)) if x > crate::submission::indirect::GROUPS_PER_PART => {
                 for (base, count) in direct_dispatch_parts(x) {
@@ -390,12 +425,19 @@ impl State {
                 self.sent.forget(true, param);
             }
             _ => {
-                crate::host::arc::overlap::dispatch(list, [x, y, z]);
+                self.reaches(list, p, &[]);
+                if of_a_run.is_none() {
+                    crate::host::arc::overlap::dispatch(list, [x, y, z]);
+                } else if !self.goes_on_with_the_run(list, p) {
+                    list.list.dispatch_groups(x, y, z);
+                    self.launch_runs.begins(list);
+                }
                 if let [stage] = p.stages.as_slice() {
                     self.limit_diffuse(list, stage, [x, y, z]);
                 }
             }
         }
+        drop(once);
         if named.is(Named::ARC_ORDER)
             && let Some(barrier) = crate::host::arc::after_dispatch()
         {
@@ -403,14 +445,21 @@ impl State {
         }
         if let Some(barrier) = super::indirect::window_cull_order(named) {
             list.list7.global_barrier(barrier);
+            list.list7.ends_launch();
         }
-        if named.is(Named::RAYLESS_LIGHT)
-            && let Some(word) = crate::raytracing::absent::uniform_light()
-        {
-            self.rayless_light(list, word);
+        if named.is(Named::RAYLESS_LIGHT) {
+            crate::raytracing::absent::told::ran();
+            if let Some(stands) = crate::raytracing::absent::light_in_place() {
+                self.rayless_light(list, stands);
+            }
         }
         if let [stage] = p.stages.as_slice() {
+            crate::raytracing::absent::told::launched(&stage.shader.hash);
             self.light_records(list, &stage.shader.hash);
+            self.carries_over(list, &stage.shader.hash, None);
+            self.beer_follows(list, &stage.shader.hash, false);
+            self.bins_follow(list, &stage.shader.hash);
+            self.depth_map_made(&stage.shader.hash);
         }
         hair.recorded();
         #[cfg(feature = "diagnostics")]
@@ -446,11 +495,13 @@ impl State {
         let mut inputs = None;
         let mut waits = false;
         let mut emulated = None;
-        let ready = self.prepare_raster_with(list, false, true, |state, p| {
-            inputs = state.mesh_inputs(p, x, &list.markers);
-            waits = crate::host::mesh_order::waits(p);
-            emulated = p.emulated;
-        });
+        let mut listed = self.told_from_lists(list, x);
+        let ready = listed.is_some()
+            || self.prepare_raster_with(list, false, true, |state, p| {
+                inputs = state.mesh_inputs(p, x, &list.markers);
+                waits = crate::host::mesh_order::waits(p);
+                emulated = p.emulated;
+            });
         let ran = ready
             && match mesh_list(list) {
                 Some(mesh) => {
@@ -470,9 +521,13 @@ impl State {
                     if waits {
                         crate::host::mesh_order::wait(list);
                     }
-                    match emulated {
-                        Some(corners) => self.draw_groups(list, corners, x),
-                        None => mesh.dispatch(list, x),
+                    {
+                        let _once = self.drawn_once(list, &[]);
+                        match (listed.take(), emulated) {
+                            (Some(drawn), _) => self.draws_a_list(list, drawn),
+                            (None, Some(corners)) => self.draw_groups(list, corners, x),
+                            (None, None) => mesh.dispatch(list, x),
+                        }
                     }
                     #[cfg(feature = "diagnostics")]
                     crate::diag::pass_recorder::record_execution_outputs(list, recorded);
@@ -481,6 +536,7 @@ impl State {
                     #[cfg(feature = "diagnostics")]
                     self.note_views(list, false, None);
                     super::count_drawn();
+                    self.beer_follows_a_draw(list, false);
                     true
                 }
                 None => false,
@@ -543,7 +599,10 @@ impl State {
             #[cfg(feature = "diagnostics")]
             let recorded =
                 self.record_pass_inputs(list, false, || format!("draw {count}x{instances} from {from} instance {first_instance}"));
-            list.list.draw(count, instances, from, first_instance);
+            {
+                let _once = self.drawn_once(list, &[]);
+                list.list.draw(count, instances, from, first_instance);
+            }
             #[cfg(feature = "diagnostics")]
             crate::diag::pass_recorder::record_execution_outputs(list, recorded);
             #[cfg(feature = "diagnostics")]
@@ -551,6 +610,7 @@ impl State {
             #[cfg(feature = "diagnostics")]
             self.note_views(list, false, None);
             super::count_drawn();
+            self.beer_follows_a_draw(list, false);
         }
         self.queried_after(list, ran, vertices, instances, first, 0, first_instance, false);
         if !ran {
@@ -593,6 +653,24 @@ impl State {
             ),
             _ => "not drawn".to_owned(),
         });
+    }
+
+    pub(super) fn drawn_once<'a>(&self, list: &'a HostList, arguments: &[Place]) -> Option<crate::host::middle::Once<'a>> {
+        if !list.is_noted() {
+            return None;
+        }
+        let p = crate::pipeline::host_pipeline(self.pipeline as This)?;
+        let depth = (self.depth != 0 && self.depth_state == super::DEPTH_WRITE).then_some(self.depth);
+        let map = depth.filter(|_| by_lamp::asked());
+        if let Some(once) = map.and_then(|map| self.drawn_for_a_lamp(list, &p, map, arguments)) {
+            return Some(once);
+        }
+        let fills = || {
+            let targets = self.targets.iter().map(|&texture| (texture, Fills::Target));
+            let stored = self.unordered_textures(false).into_iter().map(|texture| (texture, Fills::Stored));
+            targets.chain(depth.map(|texture| (texture, Fills::Depth))).chain(stored)
+        };
+        crate::host::middle::drawn_once(list, &p.stages, self.targets_key | u64::from(depth.is_some()), fills)
     }
 
     fn has_rect_stage(&self) -> bool {
@@ -701,7 +779,10 @@ impl State {
             let recorded = self.record_pass_inputs(list, false, || {
                 format!("indexed {indices}x{instances} from {first} base {base} instance {first_instance}")
             });
-            list.list.draw_indexed(indices, instances, first, base, first_instance);
+            {
+                let _once = self.drawn_once(list, &[]);
+                list.list.draw_indexed(indices, instances, first, base, first_instance);
+            }
             #[cfg(feature = "diagnostics")]
             crate::diag::pass_recorder::record_execution_outputs(list, recorded);
             #[cfg(feature = "diagnostics")]
@@ -709,6 +790,7 @@ impl State {
             #[cfg(feature = "diagnostics")]
             self.note_views(list, false, None);
             super::count_drawn();
+            self.beer_follows_a_draw(list, false);
         }
         self.queried_after(list, ran, indices, instances, first, base, first_instance, true);
         if !ran {

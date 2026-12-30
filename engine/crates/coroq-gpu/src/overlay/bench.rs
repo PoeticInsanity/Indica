@@ -20,6 +20,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use super::panel::draw::DrawList;
+use coroq_telemetry::frame_file::Picture;
 pub(in crate::overlay) use run::Phase;
 pub(in crate::overlay) use run::Place;
 pub(in crate::overlay) use run::Results;
@@ -53,7 +54,7 @@ pub(crate) fn enabled() -> bool {
 static STARTED: OnceLock<()> = OnceLock::new();
 static FEEDING: AtomicBool = AtomicBool::new(false);
 static ACTIVE: AtomicBool = AtomicBool::new(false);
-static INCOMING: Mutex<Vec<(i64, usize, bool)>> = Mutex::new(Vec::new());
+static INCOMING: Mutex<Vec<(i64, usize, Picture)>> = Mutex::new(Vec::new());
 static HZ: AtomicI64 = AtomicI64::new(0);
 static FLIGHT_NS: AtomicI64 = AtomicI64::new(0);
 
@@ -112,12 +113,12 @@ pub(crate) fn frame() {
     });
 }
 
-pub(crate) fn presented(ticks: i64, swap_chain: usize, generated: bool, hz: i64) {
+pub(crate) fn presented(ticks: i64, swap_chain: usize, picture: Picture, hz: i64) {
     if !FEEDING.load(Ordering::Relaxed) {
         return;
     }
     HZ.store(hz, Ordering::Relaxed);
-    INCOMING.lock().unwrap_or_else(|e| e.into_inner()).push((ticks, swap_chain, generated));
+    INCOMING.lock().unwrap_or_else(|e| e.into_inner()).push((ticks, swap_chain, picture));
 }
 
 pub(in crate::overlay) fn look() -> Option<Arc<Look>> {
@@ -126,6 +127,10 @@ pub(in crate::overlay) fn look() -> Option<Arc<Look>> {
 
 pub(in crate::overlay) fn revision() -> u64 {
     REVISION.load(Ordering::Acquire)
+}
+
+pub(super) fn lay_again() {
+    REVISION.fetch_add(1, Ordering::Release);
 }
 
 pub(in crate::overlay) fn apart() -> bool {
@@ -166,6 +171,7 @@ pub(in crate::overlay) struct Said {
     pub left: String,
     pub fps: String,
     pub rendered: String,
+    pub flow: [String; 2],
     pub low: String,
     pub saved: String,
     pub incomplete: String,
@@ -192,6 +198,7 @@ pub(in crate::overlay) fn said_with(t: impl Fn(&str) -> String) -> Said {
         left: t("bench.left"),
         fps: t("panel.fps_unit"),
         rendered: t("bench.rendered"),
+        flow: ["menu.sw.middle_image", "panel.extra.part"].map(&t),
         low: t("panel.adv.pacing.1"),
         saved: t("bench.saved"),
         incomplete: t("bench.incomplete"),
@@ -388,7 +395,7 @@ fn watch() {
         }
         let incoming = std::mem::take(&mut *INCOMING.lock().unwrap_or_else(|e| e.into_inner()));
         let hz = HZ.load(Ordering::Relaxed);
-        for (ticks, swap_chain, generated) in incoming {
+        for (ticks, swap_chain, picture) in incoming {
             let chain = match chains.iter().position(|&c| c == swap_chain) {
                 Some(i) => i,
                 None => {
@@ -396,7 +403,7 @@ fn watch() {
                     chains.len() - 1
                 }
             } as u32;
-            frames.push(Frame { ticks, chain, generated });
+            frames.push(Frame { ticks, chain, picture });
             newest = newest.max(run::to_ns(ticks, hz));
         }
         if results.is_none() && (run.flown() || run.finished.is_some() || run.failed) {
@@ -405,18 +412,9 @@ fn watch() {
             let ended = run.finished.is_some() || run.failed || waited >= Duration::from_secs(3);
             if ended && (newest >= end || waited >= Duration::from_millis(1500)) {
                 let r = run::compute_series(&run, &frames, hz);
-                match (&r.overall, r.mean(), r.slowest()) {
-                    (Some(o), Some(mean), slowest) => tracing::info!(
-                        complete = r.complete,
-                        series = ?r.series,
-                        "benchmark overlay: results: {mean:.2} fps ({}), p95 {:.2} ms, p99 {:.2} ms, {} frames; slowest zone {:?}",
-                        if r.series.is_some() { "mean of the runs" } else { "mean of the zones" },
-                        o.p95,
-                        o.p99,
-                        o.samples,
-                        slowest
-                    ),
-                    _ => tracing::info!(complete = r.complete, frames = frames.len(), "benchmark overlay: no results (no frame in the flights)"),
+                match r.said() {
+                    Some(said) => tracing::info!(complete = r.complete, series = ?r.series, "benchmark overlay: results: {said}"),
+                    None => tracing::info!(complete = r.complete, frames = frames.len(), "benchmark overlay: no results (no frame in the flights)"),
                 }
                 results = Some(r);
                 if let Some(watch) = &mut drain {

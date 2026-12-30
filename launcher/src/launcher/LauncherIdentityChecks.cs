@@ -115,7 +115,7 @@ internal sealed partial class Shell {
         var previousSetter = LauncherIdentity.Setter;
         try {
             LauncherIdentity.Setter = id => { tried.Add(id); return 0; };
-            foreach (string[] real in new[]{ new string[0], new[]{"--minimized"}, new[]{"--tray"}, new[]{"--cli","list"}, new[]{"--play",@"D:\Games\Grand Theft Auto VI\GTAVI.exe"},
+            foreach (string[] real in new[]{ new string[0], new[]{"--minimized"}, new[]{"--tray"}, new[]{"--cli","list"}, new[]{"--play",@"C:\Games\Grand Theft Auto VI\GTAVI.exe"},
                 new[]{"--reopen","library","1234","0"}, new[]{"--after-agent","library","1234"}, new[]{"--apply-update","x","1","y"} }) {
                 tried.Clear();
                 need(LauncherIdentity.IsRealRun(real),"real run: " + String.Join(" ",real));
@@ -140,7 +140,7 @@ internal sealed partial class Shell {
         // Game shortcuts, their icon cache and Steam keep coroq-desktop.exe --play and the VI icon; none carries the launcher AUMID.
         string identityDir = Directory.CreateDirectory(Path.Combine(root,"launcher-identity-shortcuts")).FullName;
         string program = Path.Combine(identityDir,"coroq-desktop.exe"); File.WriteAllText(program,"launcher");
-        string gamePath = @"D:\Games\Grand Theft Auto VI\GTAVI.exe", cache = Path.Combine(identityDir,"shortcuts");
+        string gamePath = @"C:\Games\Grand Theft Auto VI\GTAVI.exe", cache = Path.Combine(identityDir,"shortcuts");
         string gameIcon = GameShortcut.EmbeddedIcon(cache,GameShortcut.Key(gamePath));
         byte[] gameIconBytes = File.Exists(gameIcon) ? File.ReadAllBytes(gameIcon) : new byte[0];
         need(gameIcon == Path.Combine(cache,GameShortcut.Key(gamePath) + ".ico") && gameIconBytes.Length == 76630 && gameIconBytes.SequenceEqual(game) && IdentityHex(gameIconBytes) == IdentityGameSha,
@@ -172,7 +172,8 @@ internal sealed partial class Shell {
             string desktop = IdentitySource(tree,"launcher/scripts/build_desktop.py");
             IdentityHas(need,"build_desktop.py",desktop,"icon = art / (\"indica.ico\" if (art / \"indica.ico\").exists() else \"coroq.ico\")");
             IdentityHas(need,"build_desktop.py",desktop,"\"/win32icon:\" + str(icon)");
-            IdentityHas(need,"build_desktop.py",desktop,"resources = locales + [src / \"controls.xaml\", icon, game_icon]");
+            IdentityHas(need,"build_desktop.py",desktop,"resources = locales + [src / \"controls.xaml\", icon, game_icon, sound]");
+            IdentityHas(need,"build_desktop.py",desktop,"ACHIEVEMENT_SOUND_RESOURCE = \"indica-achievement-unlock.mp3\"");
             IdentityHas(need,"build_desktop.py",desktop,"game_icon = art / \"game.ico\"");
             string setup = IdentitySource(tree,"launcher/scripts/build_setup.py");
             IdentityHas(need,"build_setup.py",setup,"icon = art / (\"indica.ico\" if (art / \"indica.ico\").exists() else \"coroq.ico\")");

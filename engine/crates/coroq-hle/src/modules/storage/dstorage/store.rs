@@ -14,6 +14,8 @@ use std::sync::atomic::{
 };
 use std::sync::{Arc, Condvar, Mutex, OnceLock, RwLock};
 
+use coroq_base::disk_stands::{self, Place};
+
 use super::scratch::{RETAIN_CAP, Scratch};
 use super::{OPT_BCPACK, OPT_MEMORY_SOURCE, OPT_ZLIB, Request};
 
@@ -457,6 +459,7 @@ fn keep_index(index: &std::fs::File, end: u64, keep: Range<u64>) -> std::io::Res
 }
 
 fn read_all_at(file: &std::fs::File, out: &mut [u8], at: u64) -> std::io::Result<()> {
+    disk_stands::here(Place::Reads);
     super::read_exact_at(file, out, at).map_err(|(_, hr)| {
         if hr == super::E_HANDLE_EOF {
             std::io::ErrorKind::UnexpectedEof.into()
@@ -467,6 +470,7 @@ fn read_all_at(file: &std::fs::File, out: &mut [u8], at: u64) -> std::io::Result
 }
 
 fn write_all_at(file: &std::fs::File, mut bytes: &[u8], mut at: u64) -> std::io::Result<()> {
+    disk_stands::here(Place::Store);
     while !bytes.is_empty() {
         match file.seek_write(bytes, at)? {
             0 => return Err(std::io::ErrorKind::WriteZero.into()),

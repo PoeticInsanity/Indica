@@ -53,6 +53,7 @@ static TITLE_AT: AtomicU64 = AtomicU64::new(0);
 static LIGHT: AtomicBool = AtomicBool::new(false);
 static STRETCH: AtomicU64 = AtomicU64::new(0);
 static STRETCHES: AtomicU64 = AtomicU64::new(0);
+static STARTED: AtomicBool = AtomicBool::new(false);
 
 pub(crate) fn frame(draws: u64) {
     LIGHT.store(draws < LIGHT_DRAWS, Relaxed);
@@ -62,11 +63,28 @@ pub(crate) fn light() -> bool {
     LIGHT.load(Relaxed)
 }
 
+#[cfg(test)]
+static OFF: AtomicBool = AtomicBool::new(false);
+
+#[cfg(test)]
+pub(crate) fn off_for_test() {
+    OFF.store(true, Relaxed);
+}
+
+#[cfg(test)]
+pub(crate) fn by_hand_for_test() {
+    STARTED.store(true, Relaxed);
+    frame(0);
+}
+
 pub(crate) fn wanted() -> bool {
+    #[cfg(test)]
+    if OFF.load(Relaxed) {
+        return false;
+    }
     if !light() || crate::presentation::splash::showing() {
         return false;
     }
-    static STARTED: AtomicBool = AtomicBool::new(false);
     if !STARTED.swap(true, Relaxed) {
         let spawned = std::thread::Builder::new().name("coroq-keep-alive".into()).spawn(run);
         if let Err(e) = spawned {

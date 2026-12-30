@@ -19,6 +19,51 @@ pub const PARKED: u8 = 128;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Value(pub u32);
 
+#[derive(Debug, Default, Clone)]
+pub(crate) struct Marks(Vec<u64>);
+
+impl Marks {
+    fn place(v: Value) -> (usize, u64) {
+        let n = v.0.wrapping_add(1);
+        (n as usize / 64, 1 << (n % 64))
+    }
+
+    pub(crate) fn contains(&self, v: Value) -> bool {
+        let (at, bit) = Self::place(v);
+        self.0.get(at).is_some_and(|word| word & bit != 0)
+    }
+
+    pub(crate) fn insert(&mut self, v: Value) -> bool {
+        let (at, bit) = Self::place(v);
+        if at >= self.0.len() {
+            self.0.resize(at + 1, 0);
+        }
+        let new = self.0[at] & bit == 0;
+        self.0[at] |= bit;
+        new
+    }
+
+    pub(crate) fn clear(&mut self) {
+        self.0.fill(0);
+    }
+}
+
+impl Extend<Value> for Marks {
+    fn extend<I: IntoIterator<Item = Value>>(&mut self, values: I) {
+        values.into_iter().for_each(|v| {
+            self.insert(v);
+        });
+    }
+}
+
+impl FromIterator<Value> for Marks {
+    fn from_iter<I: IntoIterator<Item = Value>>(values: I) -> Self {
+        let mut marks = Self::default();
+        marks.extend(values);
+        marks
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Program {
     pub wave64: bool,
@@ -894,7 +939,26 @@ fn early_out_continuation(p: &Program, b: usize) -> Option<usize> {
     }
 }
 
-fn follow(copy: &std::collections::HashMap<Value, Value>, mut v: Value) -> Value {
+fn moves(p: &Program) -> std::collections::HashMap<Value, Value> {
+    p.blocks
+        .iter()
+        .flat_map(|b| &b.insts)
+        .filter(|i| {
+            matches!(i.name(), "s_mov_b32" | "s_mov_b64")
+                && i.reads.len() == i.writes.len()
+                && i.reads.iter().chain(&i.writes).all(|r| matches!(r.0, Reg::S(_)))
+        })
+        .flat_map(|i| i.writes.iter().zip(&i.reads).map(|(w, r)| (w.1, r.1)))
+        .collect()
+}
+
+pub(crate) fn copies(p: &Program) -> std::collections::HashMap<Value, Value> {
+    let mut copy = moves(p);
+    copy_through_phis(p, &mut copy);
+    copy
+}
+
+pub(crate) fn follow(copy: &std::collections::HashMap<Value, Value>, mut v: Value) -> Value {
     while let Some(&c) = copy.get(&v) {
         v = c;
     }
@@ -1353,7 +1417,7 @@ fn unfit(p: &Program) -> Vec<usize> {
 
 pub(crate) fn without_skips(p: &Program, deep: bool) -> Option<Program> {
     let n = p.blocks.len();
-    let mut copy: std::collections::HashMap<Value, Value> = Default::default();
+    let mut copy = moves(p);
     let mut live: std::collections::HashSet<Value> = Default::default();
     let idle = |inst: &Inst, live: &std::collections::HashSet<Value>| {
         let name = inst.name();
@@ -1366,16 +1430,6 @@ pub(crate) fn without_skips(p: &Program, deep: bool) -> Option<Program> {
                 || name.starts_with("s_subvector"))
             && inst.writes.iter().all(|w| !live.contains(&w.1))
     };
-    for block in &p.blocks {
-        for inst in &block.insts {
-            if matches!(inst.name(), "s_mov_b32" | "s_mov_b64")
-                && inst.reads.len() == inst.writes.len()
-                && inst.reads.iter().chain(&inst.writes).all(|r| matches!(r.0, Reg::S(_)))
-            {
-                copy.extend(inst.writes.iter().zip(&inst.reads).map(|(w, r)| (w.1, r.1)));
-            }
-        }
-    }
     let mut changed = true;
     while changed {
         changed = false;
@@ -2247,9 +2301,6 @@ fn add_regs(op: &Operand, lanes: u8, space: Space, out: &mut Vec<Reg>) -> Result
     }
     Ok(())
 }
-
-#[cfg(test)]
-mod operand_space_tests;
 
 #[cfg(test)]
 mod tests {

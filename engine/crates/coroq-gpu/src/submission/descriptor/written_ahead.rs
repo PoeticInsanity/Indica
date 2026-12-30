@@ -133,18 +133,18 @@ pub(super) fn left_to_the_submission() {
     LEFT.fetch_add(1, Relaxed);
 }
 
-struct Tally([AtomicU64; 4]);
+pub(super) struct Tally([AtomicU64; 4]);
 
 static AHEAD: Tally = Tally::new();
 static WITH: [Tally; 2] = [const { Tally::new() }; 2];
 static WITHOUT: [Tally; 2] = [const { Tally::new() }; 2];
 
 impl Tally {
-    const fn new() -> Self {
+    pub(super) const fn new() -> Self {
         Self([const { AtomicU64::new(0) }; 4])
     }
 
-    fn add(&self, slots: usize, took: Duration) {
+    pub(super) fn add(&self, slots: usize, took: Duration) {
         let took = took.as_nanos() as u64;
         self.0[0].fetch_add(1, Relaxed);
         self.0[1].fetch_add(slots as u64, Relaxed);
@@ -152,7 +152,7 @@ impl Tally {
         self.0[3].fetch_max(took, Relaxed);
     }
 
-    fn said(&self) -> String {
+    pub(super) fn said(&self) -> String {
         let [passes, slots, ns, longest] = self.0.each_ref().map(|n| n.swap(0, Relaxed));
         let each = ns as f64 / 1e3 / slots.max(1) as f64;
         format!(

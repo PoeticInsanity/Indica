@@ -21,6 +21,7 @@ use super::held;
 const NO_SCREEN_WITHOUT_A_WINDOW: &str = "GetContainingOutput";
 const STOP_AT_A_MESSAGE: i32 = 0x87D;
 pub(super) const TOO_LATE: &str = "after the last look: ";
+pub(super) const NO_LAYER: &str = "no debug layer of Direct3D 12 on this PC: what it would say of the lists is not looked at";
 
 static FAULTS: Mutex<Vec<String>> = Mutex::new(Vec::new());
 static STOPS: AtomicU32 = AtomicU32::new(0);
@@ -103,7 +104,7 @@ fn of_the_screen() -> windows::core::Result<IDXGIInfoQueue> {
 }
 
 pub(super) fn by_the_debug_layers(device: &ID3D12Device) {
-    let messages = device.cast::<ID3D12InfoQueue1>().expect("the debug layer of Direct3D 12 on this PC");
+    let Ok(messages) = device.cast::<ID3D12InfoQueue1>() else { return println!("{NO_LAYER}") };
     let (alone, mut cookie) = (std::ptr::null_mut(), 0);
     unsafe { messages.RegisterMessageCallback(Some(fault), D3D12_MESSAGE_CALLBACK_FLAG_NONE, alone, &mut cookie) }.expect("a callback");
 }

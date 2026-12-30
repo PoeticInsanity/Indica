@@ -1,4 +1,4 @@
-use super::{KEPT_RECENT, Store};
+use super::{Store, recent};
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 use std::time::Duration;
@@ -11,8 +11,9 @@ pub(super) fn enabled() -> bool {
             on,
             "mip store: the kept mip textures held to a twenty-fourth of the card's target, 128 to 512 MB; on a card \
              whose target is over 12 GB in a PC of 30 GB or more with room in memory and commit, up to a tenth of the \
-             target, at most 2 GB (COROQ_MIP_KEPT_HIGH: on unless 0); one let go less than 10 s ago stays while \
-             the use is under the budget (COROQ_MIP_KEPT_CAP: on unless 0)"
+             target, at most 2 GB (COROQ_MIP_KEPT_HIGH: on unless 0); one let go less than {} s ago stays while \
+             the use is under the budget (COROQ_MIP_KEPT_CAP: on unless 0)",
+            recent::time().as_secs()
         );
         on
     })
@@ -131,7 +132,7 @@ pub(super) fn sample() -> bool {
 }
 
 fn recent_held(age: Duration, under: bool) -> bool {
-    under && age < KEPT_RECENT
+    under && age < recent::time()
 }
 
 impl Store {

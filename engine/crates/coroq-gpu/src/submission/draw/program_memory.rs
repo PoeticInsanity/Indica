@@ -10,6 +10,8 @@ use crate::diag::turns::Turns;
 use crate::pipeline::host::HostPipeline;
 use crate::submission::tablefill::{self, N};
 
+use super::sheet::Sheet;
+
 #[cfg(test)]
 mod tests;
 
@@ -128,8 +130,13 @@ fn find(pipeline: u64) -> Option<Known> {
 }
 
 #[inline]
-fn prefetch(at: u64) {
+pub(crate) fn prefetch(at: u64) {
     unsafe { _mm_prefetch::<_MM_HINT_T0>(at as *const i8) };
+}
+
+pub(crate) fn prefetch_all<T>(it: &T) {
+    let at = std::ptr::from_ref(it) as u64;
+    (at & !63..at + size_of::<T>() as u64).step_by(64).for_each(prefetch);
 }
 
 #[inline]
@@ -180,17 +187,17 @@ pub(super) fn set(pipeline: usize) {
 }
 
 #[inline]
-pub(super) fn bound(pipeline: usize, p: &HostPipeline) {
+pub(super) fn bound(pipeline: usize, p: &HostPipeline, sheet: Option<&Sheet>) {
     if !enabled() {
         return;
     }
     let mut order = ORDER.get();
     let recipe = order.now.recipe();
-    let host = std::ptr::from_ref(p) as u64;
+    let host = host_of(p, sheet);
     if order.now.pipeline == pipeline as u64
         && (recipe.of.load(Relaxed), recipe.host.load(Relaxed)) != (pipeline as u64, host)
     {
-        order.now = write(pipeline as u64, p);
+        order.now = write(pipeline as u64, p, sheet);
         ORDER.set(order);
     }
     if order.owed {
@@ -199,9 +206,14 @@ pub(super) fn bound(pipeline: usize, p: &HostPipeline) {
     }
 }
 
+fn host_of(p: &HostPipeline, sheet: Option<&Sheet>) -> u64 {
+    const { assert!(align_of::<HostPipeline>() > 1) }
+    std::ptr::from_ref(p) as u64 | u64::from(sheet.is_some())
+}
+
 #[cold]
-fn write(pipeline: u64, p: &HostPipeline) -> Known {
-    keep(pipeline, std::ptr::from_ref(p) as u64, &runs_of(pipeline, p))
+fn write(pipeline: u64, p: &HostPipeline, sheet: Option<&Sheet>) -> Known {
+    keep(pipeline, host_of(p, sheet), &runs_of(pipeline, p, sheet))
 }
 
 fn keep(pipeline: u64, host: u64, runs: &[u64]) -> Known {
@@ -253,10 +265,15 @@ impl Runs {
 const TITLE_BYTES: usize = 192;
 const BEFORE_HOST: usize = 192;
 
-fn runs_of(pipeline: u64, p: &HostPipeline) -> Vec<u64> {
+fn runs_of(pipeline: u64, p: &HostPipeline, sheet: Option<&Sheet>) -> Vec<u64> {
     let mut runs = Runs::default();
     runs.bytes(pipeline, TITLE_BYTES);
     runs.bytes(std::ptr::from_ref(p) as u64 - BEFORE_HOST as u64, BEFORE_HOST + size_of::<HostPipeline>());
+    if let Some(sheet) = sheet {
+        let (at, len) = sheet.bytes();
+        runs.bytes(at, len);
+        return runs.0;
+    }
     for stage in &p.stages {
         let t = stage.translated();
         runs.value(stage);

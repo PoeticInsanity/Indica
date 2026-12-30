@@ -9,6 +9,7 @@ use super::vram_model::{self, Adapter, Settings};
 use crate::device::console::Console;
 
 const SETTLE: Duration = Duration::from_secs(5);
+const DYNAMIC_AT_MOST: u32 = 4;
 
 #[derive(Clone, Debug, Default, PartialEq)]
 struct Config {
@@ -16,6 +17,7 @@ struct Config {
     output: [u32; 2],
     render: [u32; 2],
     upscaler: &'static str,
+    rays_off: bool,
     rr: bool,
     neural: bool,
     neural_scale: f64,
@@ -57,6 +59,7 @@ impl Config {
                 XESS => "xess",
                 _ => "off",
             },
+            rays_off: crate::raytracing::structures::rays_off(),
             rr: upscale::rr::denoising(),
             neural: upscale::nr::on(),
             neural_scale: f64::from(neural_scale),
@@ -71,12 +74,39 @@ impl Config {
         }
     }
 
+    fn asked(budget: u64, rays_off: bool, beside: u32) -> Self {
+        use crate::presentation::{framewarp, upscale, upscale::dlss};
+        let console = crate::device::console::current();
+        let values = choices_or_the_last();
+        let target = crate::memory::pager::stream_target_at_the_start_mib(budget);
+        let fg = times_asked().max(beside);
+        Config {
+            console,
+            output: dlss::output_size(),
+            render: dlss::render_size_chosen(),
+            upscaler: upscaler_counted(dlss::request().0, fg),
+            rays_off,
+            rr: upscale::rr::asked() && !rays_off,
+            neural: upscale::nr::asked(),
+            neural_scale: f64::from(upscale::nr::in_use().0),
+            neural_passes: upscale::nr::passes_at_the_start(),
+            fg,
+            generator: named_generator(&values),
+            warp: framewarp::setting(),
+            texture_detail: super::texture_drop(),
+            stream_mib: stream_at_the_start(console, crate::memory::ballast::effective_size(), target),
+            pro_detail: super::observed::pro_detail(console == Console::SeriesX, &values),
+            ..Config::default()
+        }
+    }
+
     fn settings(&self) -> Settings {
         Settings {
             series_x: self.console == Console::SeriesX,
             output: self.output,
             render: self.render,
             upscaler: self.upscaler.into(),
+            rays_off: self.rays_off,
             ray_reconstruction: self.rr,
             frame_generation: if self.fg > 1 { format!("{}x", self.fg) } else { "off".into() },
             frame_generator: self.generator.unwrap_or("default").into(),
@@ -108,6 +138,9 @@ impl Config {
         let [w, h] = self.output;
         let [rw, rh] = self.render;
         let mut features = vec![console.to_owned(), format!("{w}x{h}"), format!("render={rw}x{rh}"), format!("upscaler={}", self.upscaler)];
+        if self.rays_off {
+            features.push("ray_tracing=off".into());
+        }
         if self.rr {
             features.push("ray_reconstruction".into());
         }
@@ -150,6 +183,43 @@ impl Config {
             features = %self.features(card.arch),
             "video memory: configuration estimate"
         );
+    }
+}
+
+fn choices_or_the_last() -> Vec<(&'static str, String)> {
+    static LAST: Mutex<Vec<(&'static str, String)>> = Mutex::new(Vec::new());
+    let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(now) = super::observed::choices() {
+        *last = now;
+    }
+    last.clone()
+}
+
+pub(crate) fn times_asked() -> u32 {
+    use crate::presentation::framegen::dlssfg;
+    if dlssfg::dynamic() { DYNAMIC_AT_MOST } else { dlssfg::asked_each() + 1 }
+}
+
+fn upscaler_counted(asked: &'static str, fg: u32) -> &'static str {
+    match asked {
+        "off" if fg < 2 => "off",
+        "fsr" | "xess" => asked,
+        _ => "dlss",
+    }
+}
+
+fn named_generator(values: &[(&'static str, String)]) -> Option<&'static str> {
+    let said = super::observed::choice(values, "frame_generator")?;
+    ["dlss", "fsr", "xess"].into_iter().find(|&word| word == said)
+}
+
+fn stream_at_the_start(console: Console, dedicated: u64, target: u64) -> u64 {
+    let (model, x) = (vram_model::model(), console == Console::SeriesX);
+    let titles = if x { model.stream_x } else { model.stream_s } as u64;
+    match target {
+        1.. if target < titles => target,
+        _ if x => crate::memory::pager::stream_most_mib(dedicated),
+        _ => titles,
     }
 }
 
@@ -243,6 +313,19 @@ fn current_fit() -> Option<(Config, u64, u64, Card)> {
     Some((Config::current(), (budget as u64) << 20, f.used, card()?))
 }
 
+pub(crate) struct AtTheStart {
+    pub(crate) bytes: u64,
+    pub(crate) output: [u32; 2],
+    pub(crate) render: [u32; 2],
+    pub(crate) times: u32,
+}
+
+pub(crate) fn at_the_start(budget: u64, rays_off: bool, beside: u32) -> Option<AtTheStart> {
+    let (config, card) = (Config::asked(budget, rays_off, beside), card()?);
+    let bytes = (config.estimate_mib(budget, card).max(0) as u64) << 20;
+    Some(AtTheStart { bytes, output: config.output, render: config.render, times: config.fg })
+}
+
 pub(crate) fn alert_fit() -> (&'static str, &'static str) {
     current_fit().map_or(("unknown", "unknown"), |(config, budget, used, card)| {
         (config.fit(budget, card), observed_fit(used, budget))
@@ -296,15 +379,185 @@ mod tests {
     #[test]
     fn the_estimate_follows_the_calibrated_model() {
         let mut cfg = series_s();
-        assert_eq!(cfg.estimate_mib(7200 << 20, ampere(8)), 6400);
+        assert_eq!(cfg.estimate_mib(7200 << 20, ampere(8)), 5980);
         assert_eq!(cfg.fit(7209 << 20, ampere(8)), "fits");
         cfg.rr = true;
         cfg.fg = 2;
         cfg.generator = Some("dlss");
         cfg.warp = true;
-        assert_eq!(cfg.estimate_mib(7209 << 20, ampere(8)), 6400 + 310 + 290 + 90);
-        assert_eq!(cfg.fit(7209 << 20, ampere(8)), "tight");
-        assert_eq!(cfg.fit(6900 << 20, ampere(8)), "over");
+        assert_eq!(cfg.estimate_mib(7209 << 20, ampere(8)), 5980 + 310 + 290 + 90);
+        assert_eq!(cfg.fit(7000 << 20, ampere(8)), "tight");
+        assert_eq!(cfg.fit(6400 << 20, ampere(8)), "over");
+    }
+
+    #[test]
+    fn a_start_with_ray_tracing_off_leaves_it_out_and_ray_reconstruction_with_it() {
+        use crate::presentation::upscale::rr;
+        use crate::submission::draw::title_for_test::{in_a_process_of_its_own, is_the_child};
+        if !is_the_child() {
+            return in_a_process_of_its_own(module_path!(), "a_start_with_ray_tracing_off_leaves_it_out_and_ray_reconstruction_with_it", false);
+        }
+        for asked in [false, true] {
+            rr::set_setting(asked);
+            assert_eq!([false, true].map(|rays_off| Config::asked(8 * GB, rays_off, 1).rr), [asked, false], "asked: {asked}");
+            assert_eq!([false, true].map(|rays_off| Config::asked(8 * GB, rays_off, 1).rays_off), [false, true], "asked: {asked}");
+        }
+        for (console, budget, output, render, more) in [
+            (Console::SeriesS, 7_209, [1920, 1080], [1280, 720], 920),
+            (Console::SeriesS, 7_209, [2560, 1440], [1280, 720], 993),
+            (Console::SeriesX, 9_283, [2560, 1440], [1712, 960], 1_163),
+            (Console::SeriesX, 10_900, [2560, 1440], [1712, 960], 1_343),
+            (Console::SeriesX, 15_209, [3840, 2160], [1920, 1080], 1_550),
+        ] {
+            let start = |rays_off| Config { console, output, render, stream_mib: 0, ..Config::asked(budget << 20, rays_off, 1) };
+            let [on, off] = [false, true].map(|rays_off| start(rays_off).estimate_mib(budget << 20, ampere(16)));
+            assert_eq!(on - off, more, "{console:?}, {budget} MB, {output:?}");
+        }
+    }
+
+    const ONE_TABLE: &str = include_str!("../../../../../../launcher/src/launcher/testdata/case-flow-room.txt");
+    static SAID: Mutex<Vec<(&'static str, String)>> = Mutex::new(Vec::new());
+
+    fn size(said: &str) -> [u32; 2] {
+        let (across, down) = said.split_once('x').expect("a size");
+        [across, down].map(|side| side.parse().expect("a side"))
+    }
+
+    fn ask(upscaler: &str, more: &str) -> u64 {
+        use crate::presentation::framegen::dlssfg;
+        use crate::presentation::{framewarp, upscale::dlss, upscale::rr};
+        let of = |key: &str| more.split(',').find_map(|one| one.split_once('=').filter(|(k, _)| *k == key)).map(|(_, v)| v);
+        dlss::ask_upscaler(Some([dlss::OWN, dlss::DLSS, dlss::FSR, dlss::XESS][at(["off", "dlss", "fsr", "xess"], upscaler)]));
+        rr::set_setting(of("dlss_rr") == Some("on"));
+        framewarp::set_setting(of("frame_warp") == Some("on"));
+        dlssfg::ask(match of("frame_generation") {
+            Some("dynamic") => dlssfg::DYNAMIC,
+            Some(times) => times.trim_end_matches('x').parse::<u32>().expect("a multiplier") - 1,
+            None => 0,
+        });
+        super::super::ask_texture_drop(of("texture_detail").map_or(0, |levels| levels.parse().expect("levels")));
+        let ultra = of("detail").unwrap_or("high").to_owned();
+        *SAID.lock().unwrap() = vec![
+            ("frame_generator", of("frame_generator").unwrap_or("default").to_owned()),
+            ("bvh_quality", ultra.clone()),
+            ("vehicle_texture_quality", ultra),
+        ];
+        of("vram_limit").map_or(u64::MAX, |mb| mb.parse::<u64>().expect("a limit") << 20)
+    }
+
+    fn at<const N: usize>(words: [&str; N], said: &str) -> usize {
+        words.iter().position(|word| *word == said).unwrap_or_else(|| panic!("{said}"))
+    }
+
+    #[test]
+    fn the_room_for_the_middle_image_is_the_launchers_on_every_size_of_card() {
+        use super::super::middle_room::{Room, on_a_card};
+        use crate::submission::draw::title_for_test::{in_a_process_of_its_own, is_the_child};
+        if !is_the_child() {
+            return in_a_process_of_its_own(module_path!(), "the_room_for_the_middle_image_is_the_launchers_on_every_size_of_card", false);
+        }
+        super::super::observed::observe_settings(std::path::Path::new("graphics.json"), || Some(SAID.lock().unwrap().clone()));
+        let (mut card, mut own, mut budget, mut tried) = (ampere(0), 0, 0, 0);
+        let mut apart = Vec::new();
+        for line in ONE_TABLE.lines() {
+            let words: Vec<&str> = line.split_whitespace().collect();
+            match words[..] {
+                ["card", mb, left, maker, ..] => {
+                    [own, budget] = [mb, left].map(|n| n.parse::<u64>().unwrap() << 20);
+                    card.adapter = Adapter { dedicated_bytes: own, nvidia: maker == "NVIDIA", amd: maker == "AMD", ..Adapter::default() };
+                }
+                [console, output, _, render, rays, upscaler, more, stream, starts, with, room, answer] => {
+                    let limit = ask(upscaler, more);
+                    let budget = budget.min(limit);
+                    let target = crate::memory::pager::stream_target_on_a_card_mib(own.min(limit), budget);
+                    let console = [Console::SeriesS, Console::SeriesX][at(["series-s", "series-x"], console)];
+                    crate::device::console::set(console);
+                    let config = Config {
+                        output: size(output),
+                        render: size(render),
+                        stream_mib: stream_at_the_start(console, own, target),
+                        ..Config::asked(budget, at(["rays", "no-rays"], rays) == 1, 1)
+                    };
+                    let on_the_grid = config.render.iter().zip(config.output).all(|(side, whole)| side % 16 == 0 || *side == whole);
+                    assert!(on_the_grid, "a size no game draws at: {line}");
+                    let bytes = (config.estimate_mib(budget, card) as u64) << 20;
+                    let (with_it, left, found) = on_a_card(budget, bytes, config.render);
+                    let ours = [config.stream_mib, bytes >> 20, with_it >> 20, left >> 20].map(|n| n.to_string());
+                    let word = if found == Room::Enough { "enough" } else { "short" };
+                    if (ours.each_ref().map(String::as_str), word) != ([stream, starts, with, room], answer) {
+                        apart.push(format!("{} MB: {line}, here {} {word}", own >> 20, ours.join(" ")));
+                    }
+                    tried += 1;
+                }
+                _ => panic!("{line}"),
+            }
+        }
+        assert!(apart.is_empty(), "{}", apart.join("\n"));
+        assert_eq!(tried, 149);
+    }
+
+    #[test]
+    fn a_generator_turned_on_in_play_is_counted_with_the_settings_of_the_start() {
+        use crate::submission::draw::title_for_test::{in_a_process_of_its_own, is_the_child};
+        if !is_the_child() {
+            return in_a_process_of_its_own(module_path!(), "a_generator_turned_on_in_play_is_counted_with_the_settings_of_the_start", false);
+        }
+        crate::device::console::set(Console::SeriesS);
+        let beside = |times| {
+            let config = Config::asked(7189 << 20, false, times);
+            Config { output: [2560, 1440], render: [1280, 720], stream_mib: 3594, ..config }.estimate_mib(7189 << 20, ampere(8))
+        };
+        ask("off", "-");
+        assert_eq!([1, 2, 3, 4].map(beside), [6149, 6512, 6562, 6612]);
+        ask("off", "frame_generation=4x");
+        assert_eq!([1, 2, 3, 4].map(beside), [6612; 4]);
+        ask("off", "frame_generation=dynamic");
+        assert_eq!([1, 2, 3, 4].map(beside), [6612; 4]);
+    }
+
+    #[test]
+    fn the_upscaler_chosen_is_the_one_counted_at_the_start() {
+        for (asked, fg, counted) in
+            [("auto", 1, "dlss"), ("dlss", 1, "dlss"), ("fsr", 2, "fsr"), ("xess", 1, "xess"), ("off", 1, "off"), ("off", 2, "dlss")]
+        {
+            assert_eq!(upscaler_counted(asked, fg), counted, "{asked}, {fg}");
+        }
+    }
+
+    #[test]
+    fn a_generator_is_counted_by_the_name_the_settings_give_it() {
+        for (said, named) in [("fsr", Some("fsr")), ("xess", Some("xess")), ("dlss", Some("dlss")), ("default", None)] {
+            assert_eq!(named_generator(&[("frame_generator", said.to_owned())]), named, "{said}");
+        }
+        assert_eq!(named_generator(&[("upscaler", "fsr".to_owned())]), None);
+    }
+
+    #[test]
+    fn a_session_without_ray_tracing_is_estimated_without_it() {
+        let mut cfg = series_s();
+        let card = ampere(8);
+        let rays = vram_model::model().rays_mib(false);
+        let with = cfg.estimate_mib(5800 << 20, card);
+        assert_eq!(cfg.fit(5800 << 20, card), "over");
+        cfg.rays_off = true;
+        assert_eq!(cfg.estimate_mib(5800 << 20, card), with - rays);
+        assert_ne!(cfg.fit(5800 << 20, card), "over");
+        assert!(cfg.features(card.arch).contains(",ray_tracing=off,"), "{}", cfg.features(card.arch));
+    }
+
+    #[test]
+    fn a_start_counts_the_textures_of_the_small_card_and_not_the_console_s() {
+        for (console, gib, target, counted) in [
+            (Console::SeriesS, 12, 0, 3977),
+            (Console::SeriesS, 8, 3594, 3594),
+            (Console::SeriesS, 24, 8192, 3977),
+            (Console::SeriesX, 12, 0, 8192),
+            (Console::SeriesX, 12, 7000, 8192),
+            (Console::SeriesX, 24, 0, 12_288),
+            (Console::SeriesX, 8, 3594, 3594),
+        ] {
+            assert_eq!(stream_at_the_start(console, gib * GB, target), counted, "{console:?}, {gib} GB, {target}");
+        }
     }
 
     #[test]

@@ -157,7 +157,7 @@ internal sealed partial class Shell {
         if (words == SetupWords(run == t.A ? t.B : t.A,Varied(new[]{ t.A, t.B }))) words += (words.Length > 0 ? Comma : "") + (t.A.Version != t.B.Version ? run.Version : When(run.At));
         return words;
     }
-    string BlindFigures(BenchRecord run) { return T("blindFigures",Rate(run.Fps),Rate(run.Low1)); }
+    string BlindFigures(BenchRecord run) { return T("blindFigures",Rate(run.Rendered.Fps),Rate(run.Rendered.Low1)) + FlowBeside(run.Flow); }
 
     void ShowPair(Image left,string leftPath,Image right,string rightPath) {
         Func<BitmapSource[]> decode = () => new[]{ BenchCaptures.Picture(leftPath,BenchCaptures.MostWidth), BenchCaptures.Picture(rightPath,BenchCaptures.MostWidth) };

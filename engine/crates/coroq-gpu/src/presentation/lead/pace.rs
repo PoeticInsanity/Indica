@@ -1,36 +1,49 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use std::collections::VecDeque;
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering::Relaxed};
 use std::sync::{LazyLock, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
+use super::camera;
+use super::card::{self, Card};
+use super::lately::Lately;
 use super::limit::{self, Limit};
+use super::update;
 use crate::diag::turns::Turns;
-use crate::host::frame_time::{Pace, recent};
+use crate::host::frame_time::{Pace, clock_us, recent};
+use crate::presentation::framegen::dlssfg;
 use crate::presentation::low_latency::{self, By, InUse, OwnWait, Row};
+use crate::presentation::middle_image;
 use crate::presentation::reflex;
 
-const WORKS: usize = 4;
 const IDLE_US: i64 = 150;
 const MOST_IDLE_US: i64 = 3_000;
 const LONGEST_ASKED_US: i64 = 2_000;
 const FIRST_SPARE_US: i64 = 2_000;
 const BACK: &str = "COROQ_TICK_PACE_BACK";
+const ALONE: &str = "COROQ_TICK_PACE_ALONE";
 const BACK_OVER_US: i64 = 2_000;
+const BACK_UNDER_US: i64 = 1_500;
 const HELD_LATELY: u32 = 8;
 const HELD_OF_8: u32 = 4;
 const SPARE_US: [i64; 2] = [-10_000, 20_000];
 const SEEN_OF_8: u32 = 6;
 const LEAST_WAIT: Duration = Duration::from_micros(200);
 const MOST_WAIT: Duration = Duration::from_millis(50);
+const LOOKS_AGAIN: Duration = Duration::from_millis(2);
 
 static TICKS: LazyLock<Mutex<Ticks>> =
-    LazyLock::new(|| Mutex::new(Ticks { law: Law::new(idle_us()), limit: Limit::new(), last: None, alone: false }));
+    LazyLock::new(|| Mutex::new(Ticks { law: Law::new(idle_us()), card: Card::new(), limit: Limit::new(), last: None, alone: false }));
 static SUMS: Mutex<[Sum; 2]> = Mutex::new([Sum::NONE; 2]);
+static CHOSEN_US: AtomicI64 = AtomicI64::new(0);
+static AGAIN_US: AtomicI64 = AtomicI64::new(0);
+static SOONER_US: AtomicI64 = AtomicI64::new(0);
+static CAMERA_IN_TIME: AtomicBool = AtomicBool::new(false);
 
 struct Ticks {
     law: Law,
+    card: Card,
     limit: Limit,
     last: Option<Instant>,
     alone: bool,
@@ -107,19 +120,36 @@ fn idle_us() -> i64 {
 #[derive(Debug)]
 pub(crate) struct Law {
     idle: i64,
-    works: VecDeque<i64>,
+    works: Lately,
     spare: i64,
     wanted: i64,
     comes_back: bool,
+    takes_back: bool,
     other: Option<i64>,
     seen: u8,
     held: u128,
+    by_the_card: bool,
 }
 
 impl Law {
     pub(crate) const fn new(idle: i64) -> Self {
-        let wanted = FIRST_SPARE_US;
-        Self { idle, works: VecDeque::new(), spare: 0, wanted, comes_back: false, other: None, seen: 0, held: 0 }
+        Self {
+            idle,
+            works: Lately::new(),
+            spare: 0,
+            wanted: FIRST_SPARE_US,
+            comes_back: false,
+            takes_back: false,
+            other: None,
+            seen: 0,
+            held: 0,
+            by_the_card: false,
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn led_for_test() -> Self {
+        Self { comes_back: true, takes_back: true, ..Self::new(IDLE_US) }
     }
 
     fn take_turn(&mut self, comes_back: bool) {
@@ -133,38 +163,28 @@ impl Law {
         let mut seen = false;
         for pace in paces {
             seen = true;
-            if self.works.len() == 2 * WORKS {
-                self.works.pop_front();
-            }
-            self.works.push_back(pace.work);
+            self.works.add(pace.work);
             self.spare = pace.spare;
             let calm = self.held.trailing_zeros();
             if calm < HELD_LATELY && (pace.idle < MOST_IDLE_US || !self.comes_back || self.holds()) {
                 let over = pace.idle.min(MOST_IDLE_US) - self.idle;
                 self.wanted = (self.wanted + over / 4).clamp(SPARE_US[0], SPARE_US[1]);
             } else if self.comes_back && calm == u128::BITS {
-                self.wanted = self.wanted.min(self.spare.max(FIRST_SPARE_US) + BACK_OVER_US);
+                let back = if self.takes_back { self.spare - BACK_UNDER_US } else { self.spare.max(FIRST_SPARE_US) + BACK_OVER_US };
+                self.wanted = self.wanted.min(back.max(SPARE_US[0]));
             }
         }
         self.seen = self.seen << 1 | u8::from(seen);
         if self.seen.count_ones() < SEEN_OF_8 {
             return None;
         }
-        let work = self.work();
+        let work = self.works.mean()?;
         let us = work + (self.spare - self.wanted).min(2 * work) * 3 / 20;
         Some(Duration::from_micros(us.max(0).unsigned_abs()))
     }
 
     fn holds(&self) -> bool {
         (self.held as u8).count_ones() >= HELD_OF_8
-    }
-
-    fn work(&self) -> i64 {
-        let before = self.works.len().saturating_sub(WORKS);
-        let most = self.works.iter().take(before).max().map_or(i64::MAX, |longest| longest * 3 / 2);
-        let last = self.works.iter().skip(before);
-        let images = last.len() as i64;
-        last.map(|&work| work.min(most)).sum::<i64>() / images
     }
 
     pub(crate) fn wait(&mut self, paces: impl IntoIterator<Item = Pace>, since_last: Option<Duration>) -> Duration {
@@ -176,6 +196,19 @@ impl Law {
     fn stand_by(&mut self, paces: impl IntoIterator<Item = Pace>) {
         self.held = 0;
         self.period(paces);
+    }
+
+    fn paced(
+        &mut self, limited: Option<Duration>, by_the_card: bool, paces: impl IntoIterator<Item = Pace>, since_last: Option<Duration>,
+    ) -> Duration {
+        if std::mem::replace(&mut self.by_the_card, by_the_card) && !by_the_card {
+            *self = Self { comes_back: self.comes_back, takes_back: self.takes_back, ..Self::new(self.idle) };
+        }
+        if limited.is_none() && !by_the_card {
+            return self.wait(paces, since_last);
+        }
+        self.stand_by(paces);
+        left(limited, since_last, limit::MOST_WAIT)
     }
 }
 
@@ -223,7 +256,28 @@ fn comes_back() -> bool {
     static ASKED: OnceLock<Option<String>> = OnceLock::new();
     static TURNS: Turns = Turns::of(BACK);
     let asked = ASKED.get_or_init(|| std::env::var(BACK).ok());
-    back_by(asked.as_deref(), super::layer_generates()) && TURNS.on_in_flight()
+    back_by(asked.as_deref(), super::images_added()) && TURNS.on_in_flight()
+}
+
+fn alone_by(value: Option<&str>) -> bool {
+    value.is_none_or(|value| value.trim() != "0")
+}
+
+fn alone_since() -> Option<i64> {
+    static ASKED: OnceLock<bool> = OnceLock::new();
+    static TURNS: Turns = Turns::of(ALONE);
+    let asked = *ASKED.get_or_init(|| {
+        let on = alone_by(std::env::var(ALONE).ok().as_deref());
+        if !on {
+            tracing::info!("low latency: a game tick learns that the image in the middle is gone from the images drawn alone ({ALONE}=0)");
+        }
+        on
+    });
+    middle_image::alone_since().filter(|_| asked && TURNS.on())
+}
+
+fn led_by(the_title: bool, generates: bool, from_the_middle_too: impl FnOnce() -> bool) -> bool {
+    the_title && (!generates || from_the_middle_too())
 }
 
 pub(super) fn wait() {
@@ -232,7 +286,7 @@ pub(super) fn wait() {
     }
     let paces = recent::take_paces();
     let mut ticks = TICKS.lock().unwrap_or_else(PoisonError::into_inner);
-    let Ticks { law, limit, last, alone } = &mut *ticks;
+    let Ticks { law, card, limit, last, alone } = &mut *ticks;
     if std::mem::replace(alone, reflex::resting()) != *alone {
         *law = Law::new(idle_us());
     }
@@ -240,36 +294,117 @@ pub(super) fn wait() {
     if limited.is_none() && !low_latency::own_at_work() {
         sums()[0].add(paces);
         (*law, *last) = (Law::new(idle_us()), None);
+        card.follows_the_camera(0, 0);
+        update::forgets();
         return;
     }
+    let by_the_title = crate::host::middle::led_by_the_title() && !middle_image::turned_off();
+    let led = led_by(by_the_title, super::layer_generates(), dlssfg::serves_the_middle);
+    let by_the_card = card.takes_over(card::on(led));
+    let most = match by_the_card && crate::host::middle::goes_to_the_next_camera() {
+        true if crate::host::middle::foresees_the_next_camera() => camera::less_soon(card.sooner_for_the_camera()),
+        true => camera::sooner_at_most(),
+        false => 0,
+    };
+    card.follows_the_camera(most, AGAIN_US.load(Relaxed));
+    if alone_since().is_some() {
+        update::one_image_a_step();
+    }
     law.take_turn(comes_back());
+    law.takes_back = led && middle_image::running().is_some();
     let side = usize::from(law.comes_back);
     sums()[side].add(paces.iter().copied());
     let since = last.map(|at| at.elapsed());
-    let wait = if limited.is_some() {
-        law.stand_by(paces);
-        left(limited, since, limit::MOST_WAIT)
-    } else {
-        law.wait(paces, since)
-    };
-    let mut waited = None;
-    if !wait.is_zero() {
-        let _zone = coroq_telemetry::zone!("low latency: the engine's wait before the game tick");
-        let began = Instant::now();
-        std::thread::sleep(wait);
-        let us = began.elapsed().as_micros() as u64;
+    let own = law.paced(limited, by_the_card, paces, since);
+    let wait = own.max(Some(update::asks(!by_the_card)).filter(|asked| *asked >= LEAST_WAIT).unwrap_or_default());
+    let waited = holds([own, wait], by_the_card.then_some(card));
+    let more = wait.min(Duration::from_micros(waited.unwrap_or(0))).saturating_sub(own);
+    if let Some(us) = waited {
         crate::overlay::perf::tick_held(us);
         if limited.is_some() {
             limit.waited(us);
         }
-        waited = Some(us);
     }
-    *last = Some(Instant::now());
+    update::held(waited.unwrap_or(0));
+    *last = if by_the_card { Some(Instant::now()) } else { Instant::now().checked_sub(more) };
     let sum = &mut sums()[side];
     sum.ticks += 1;
     sum.waited += u64::from(waited.is_some());
     sum.waited_us += waited.unwrap_or(0);
-    sum.wanted = law.wanted;
+    sum.wanted = if by_the_card { ticks.card.margin() } else { ticks.law.wanted };
+}
+
+fn holds([own, with_the_update]: [Duration; 2], mut card: Option<&mut Card>) -> Option<u64> {
+    let began = Instant::now();
+    let mut asked = || {
+        let Some(card) = card.as_deref_mut() else { return Duration::ZERO };
+        card.chose(CHOSEN_US.load(Relaxed));
+        card.is_alone_since(alone_since());
+        recent::take_drawn().into_iter().for_each(|image| card.drawn(image));
+        let left = card.starts().map_or(0, |at| at - clock_us());
+        Duration::from_micros(left.max(0).unsigned_abs())
+    };
+    let mut left = || {
+        let held = began.elapsed();
+        let least = if alone_since().is_some() { own } else { with_the_update };
+        let left = least.saturating_sub(held).max(asked().min(MOST_WAIT.saturating_sub(held)));
+        (left >= LEAST_WAIT).then_some(left)
+    };
+    let mut next = left()?;
+    let _zone = coroq_telemetry::zone!("low latency: the engine's wait before the game tick");
+    loop {
+        std::thread::sleep(if next > 2 * LOOKS_AGAIN { LOOKS_AGAIN } else { next });
+        match left() {
+            Some(more) => next = more,
+            None => return Some(began.elapsed().as_micros() as u64),
+        }
+    }
+}
+
+pub(in crate::presentation) fn began() {
+    if on() && card::watched() {
+        let mut ticks = TICKS.lock().unwrap_or_else(PoisonError::into_inner);
+        ticks.card.chose(CHOSEN_US.load(Relaxed));
+        ticks.card.is_alone_since(alone_since());
+        recent::take_drawn().into_iter().for_each(|image| ticks.card.drawn(image));
+        SOONER_US.store(ticks.card.sooner_for_the_camera(), Relaxed);
+        ticks.card.begins(clock_us());
+        CAMERA_IN_TIME.store(ticks.card.has_the_next_camera_in_time(), Relaxed);
+        ticks.card.tells();
+    }
+}
+
+pub(crate) fn chose_its_camera() {
+    if on() && card::watched() {
+        CHOSEN_US.store(clock_us(), Relaxed);
+    }
+}
+
+pub(crate) fn placed_again(took: Duration) {
+    let took = i64::try_from(took.as_micros()).unwrap_or(i64::MAX / 16);
+    let before = AGAIN_US.load(Relaxed);
+    AGAIN_US.store(if before == 0 { took } else { before + (took - before) / 8 }, Relaxed);
+}
+
+#[cfg(test)]
+pub(crate) fn camera_comes_in_time_for_test() {
+    CAMERA_IN_TIME.store(true, Relaxed);
+}
+
+pub(crate) fn has_the_next_camera_in_time() -> bool {
+    CAMERA_IN_TIME.load(Relaxed)
+}
+
+pub(crate) fn sooner_for_the_camera() -> Duration {
+    Duration::from_micros(SOONER_US.load(Relaxed).unsigned_abs())
+}
+
+pub(in crate::presentation) fn handed_over(stood: Duration) -> Duration {
+    if on() && card::watched() {
+        let mut ticks = TICKS.lock().unwrap_or_else(PoisonError::into_inner);
+        ticks.card.taken(clock_us(), i64::try_from(stood.as_micros()).unwrap_or(i64::MAX / 2));
+    }
+    update::handed_over(stood)
 }
 
 pub(super) fn line(ticks: u64) {
@@ -277,6 +412,8 @@ pub(super) fn line(ticks: u64) {
         return;
     }
     limit::line();
+    update::line();
+    card::line();
     let [before, back] = std::mem::replace(&mut *sums(), [Sum::NONE; 2]);
     let sum = before.and(back);
     let Sum { waited, waited_us, images, paces, wanted, .. } = sum;
@@ -304,6 +441,9 @@ pub(super) fn line(ticks: u64) {
 }
 
 #[cfg(test)]
+mod held;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -318,6 +458,8 @@ mod tests {
         uneven: f64,
         ahead: usize,
         kept: usize,
+        again: fn(usize) -> f64,
+        counted: bool,
     }
 
     const LOAD: Load = Load {
@@ -327,6 +469,8 @@ mod tests {
         uneven: 0.0,
         ahead: AHEAD,
         kept: 0,
+        again: |_| 0.0,
+        counted: true,
     };
     const GENERATED: Load = Load {
         update: 12.5,
@@ -335,6 +479,8 @@ mod tests {
         uneven: 0.0,
         ahead: 3,
         kept: 0,
+        again: |_| 0.0,
+        counted: true,
     };
     const KEPT_MS: f64 = 30.48;
 
@@ -358,6 +504,8 @@ mod tests {
         let (mut rendered, mut began) = (0.0f64, 0.0f64);
         let mut sum = Course::default();
         let mut first_end = 0.0;
+        let nothing = (0.0f64, 0.0f64, f64::MAX);
+        let mut second = nothing;
         for image in 0..images.end {
             let swing = 1.0 + load.uneven * [0.0, 1.0, -0.6, 0.4, -1.0, 0.2][image % 6];
             let taken = (began + load.update * swing).max(rendered);
@@ -370,8 +518,15 @@ mod tests {
                 hole += (sent - end).max(0.0);
                 end = end.max(sent) + share * card(image);
             }
+            let shown = end;
+            let (work, idle, least) = if load.counted { second } else { nothing };
+            let of_the_step = [card(image) + work, hole + idle, spare.min(least)].map(|ms| (ms * 1e3) as i64);
+            paces.push(pace(of_the_step[0], of_the_step[1], of_the_step[2]));
+            let again = (load.again)(image);
+            second = if again > 0.0 { (again, (rendered - end).max(0.0), end - rendered) } else { nothing };
+            end += second.1 + again;
+            hole += second.1;
             ends.push(end);
-            paces.push(Pace { work: (card(image) * 1e3) as i64, idle: (hole * 1e3) as i64, spare: (spare * 1e3) as i64 });
             let kept = if image < load.kept { KEPT_MS } else { 0.0 };
             let soonest = taken.max(ends[(image + 2).saturating_sub(load.ahead + 1)]).max(began + kept);
             let known = image.checked_sub(LATE).map(|k| paces[k]).filter(|_| waits);
@@ -381,7 +536,7 @@ mod tests {
             }
             if images.contains(&image) {
                 sum.longest_ms = sum.longest_ms.max(end - before);
-                sum.latency_ms += end - began;
+                sum.latency_ms += shown - began;
                 sum.idle_ms += hole;
                 sum.wait_ms += wait;
             }
@@ -424,6 +579,32 @@ mod tests {
         assert_eq!(law.wait(even(), None), Duration::ZERO);
         let mut law = Law { seen: u8::MAX, ..Law::new(IDLE_US) };
         assert_eq!(law.wait([pace(900_000, 0, FIRST_SPARE_US)], Some(ms(1))), MOST_WAIT);
+    }
+
+    #[test]
+    fn a_law_that_stood_by_for_the_card_begins_again_once_it_takes_the_ticks_back() {
+        let mut law = Law::led_for_test();
+        for _ in 0..1_800 {
+            assert_eq!(law.paced(None, true, [pace(25_000, 0, -9_000)], None), Duration::ZERO);
+        }
+        assert_eq!(law.wanted, SPARE_US[0], "what it would have wanted once nothing it asks for is done");
+        law.paced(None, false, [], None);
+        assert_eq!((law.wanted, law.seen, law.comes_back, law.takes_back), (FIRST_SPARE_US, 0, true, true));
+        law.wanted = 1;
+        law.paced(None, false, [], None);
+        assert_eq!(law.wanted, 1, "once");
+    }
+
+    #[test]
+    fn a_limit_that_lets_go_leaves_the_law_what_it_had_learnt() {
+        let ms = Duration::from_millis;
+        let even = || [pace(16_000, IDLE_US, 9_000)];
+        let mut law = Law { wanted: 5_000, seen: u8::MAX, ..Law::new(IDLE_US) };
+        assert_eq!(law.paced(None, false, even(), Some(ms(10))), Duration::from_micros(6_600));
+        for _ in 0..10 {
+            assert_eq!(law.paced(Some(ms(20)), false, even(), Some(ms(10))), ms(10), "the limit holds the tick");
+        }
+        assert_eq!(law.paced(None, false, even(), Some(ms(10))), Duration::from_micros(6_600));
     }
 
     #[test]
@@ -475,6 +656,11 @@ mod tests {
     }
 
     #[test]
+    fn a_tick_is_told_that_no_image_follows_any_more_unless_refused() {
+        assert_eq!([None, Some(""), Some("1"), Some("0"), Some(" 0 ")].map(alone_by), [true, true, true, false, false]);
+    }
+
+    #[test]
     fn a_lead_grown_out_of_reach_comes_back_to_what_is_spare_where_that_is_asked() {
         let asked = |value| [false, true].map(|generating| back_by(value, generating));
         assert_eq!([None, Some("on")].map(asked), [[false, true]; 2], "with generated frames");
@@ -498,6 +684,12 @@ mod tests {
         let mut law = Law { wanted: SPARE_US[0], ..grown(true) };
         law.period([pace(16_000, 0, 9_000)]);
         assert_eq!(law.wanted, SPARE_US[0], "it only comes down");
+        for (spare, back) in [(-900_000, SPARE_US[0]), (0, -1_500), (900, -600), (9_000, 7_500)] {
+            let mut law = Law { takes_back: true, ..grown(true) };
+            law.period([pace(16_000, 900, spare)]);
+            assert_eq!(law.wanted, back, "the wait itself takes it back: {spare}");
+            assert_eq!(law.wait([pace(16_000, 900, spare)], Some(Duration::from_millis(16))).is_zero(), spare < 0, "{spare}");
+        }
     }
 
     #[test]
@@ -539,6 +731,18 @@ mod tests {
             let [free, stays, back] = [None, grown(false), grown(true)].map(|law| course_by(load, |_| 16.0, law, 120..1_200));
             assert_eq!((stays.wait_ms, stays.latency_ms), (0.0, free.latency_ms), "{uneven}: a thousand images without a wait");
             assert!(back.latency_ms < free.latency_ms - 10.0, "{uneven}: {free:?} {back:?}");
+            assert!(back.image_ms < free.image_ms * 1.01, "{uneven}: {free:?} {back:?}");
+        }
+    }
+
+    #[test]
+    fn with_an_image_in_the_middle_a_lead_grown_while_loading_comes_back() {
+        for uneven in [0.1, 0.2] {
+            let load = Load { uneven, again: |_| 12.0, ..LOAD };
+            let grown = |comes_back| Some(Law { wanted: SPARE_US[1], comes_back, ..Law::new(IDLE_US) });
+            let [free, stays, back] = [None, grown(false), grown(true)].map(|law| course_by(load, |_| 15.0, law, 120..480));
+            assert!(back.latency_ms < stays.latency_ms - 5.0, "{uneven}: {stays:?} {back:?}");
+            assert!(back.latency_ms < free.latency_ms - 30.0, "{uneven}: {free:?} {back:?}");
             assert!(back.image_ms < free.image_ms * 1.01, "{uneven}: {free:?} {back:?}");
         }
     }
@@ -588,6 +792,21 @@ mod tests {
     }
 
     #[test]
+    fn with_an_image_in_the_middle_the_queue_goes_only_where_both_images_of_a_step_count() {
+        let always: fn(usize) -> f64 = |_| 12.0;
+        let three_in_four: fn(usize) -> f64 = |image| if image % 4 == 3 { 0.0 } else { 12.0 };
+        let by_turns: fn(usize) -> f64 = |image| if image / 200 % 2 == 0 { 12.0 } else { 0.0 };
+        for (what, again) in [("always", always), ("three in four", three_in_four), ("by turns", by_turns)] {
+            for uneven in [0.0, 0.15, 0.3] {
+                let run = |counted, idle| course(Load { uneven, again, counted, ..LOAD }, |_| 15.0, idle, 600..1_000);
+                let [free, alone, both] = [run(true, None), run(false, Some(IDLE_US)), run(true, Some(IDLE_US))];
+                assert!(both.latency_ms < alone.latency_ms - 15.0, "{what}, {uneven}: {alone:?} {both:?}");
+                assert!(both.image_ms < free.image_ms * 1.015, "{what}, {uneven}: {free:?} {both:?}");
+            }
+        }
+    }
+
+    #[test]
     fn a_longer_hole_left_to_the_card_takes_more_of_the_delay_away() {
         for uneven in [0.15, 0.3] {
             let load = Load { uneven, ..LOAD };
@@ -610,6 +829,13 @@ mod tests {
 
     fn waited_so_far() -> u64 {
         sums().iter().map(|sum| sum.waited).sum()
+    }
+
+    #[test]
+    fn beside_generated_frames_the_titles_lists_lead_only_where_the_image_in_the_middle_has_its_own_too() {
+        let led = |generates: bool, too: bool| led_by(true, generates, || too);
+        assert_eq!([led(false, false), led(true, false), led(true, true)], [true, false, true]);
+        assert!([false, true].into_iter().all(|generates| !led_by(false, generates, || true)));
     }
 
     #[test]
@@ -651,6 +877,183 @@ mod tests {
         }
         generate(0);
         assert_eq!(waited().0, 0, "no generated frame any more");
+        for level in [Mode::On, Mode::Off] {
+            low_latency::set_level(level);
+            crate::presentation::middle_image::drawn(12.0);
+            assert!(waited().0 >= 10, "{level:?}: an image is drawn in the middle");
+            std::thread::sleep(Duration::from_millis(1_100));
+            assert_eq!(waited().0, 0, "{level:?}: none is any more");
+        }
+    }
+
+    #[test]
+    fn the_update_waits_beside_xe_low_latency_while_xess_generates_from_an_image_in_the_middle_too() {
+        use crate::presentation::{middle_image, reflex, reflex::Mode};
+        use crate::submission::draw::title_for_test::{in_a_process_of_its_own, is_the_child};
+        if !is_the_child() {
+            let name = "the_update_waits_beside_xe_low_latency_while_xess_generates_from_an_image_in_the_middle_too";
+            in_a_process_of_its_own(module_path!(), name, false);
+            return;
+        }
+        unsafe { std::env::set_var("COROQ_TICK_PACE", "frames") };
+        let waited = |drawn: bool| {
+            let before = waited_so_far();
+            for _ in 0..20 {
+                if drawn {
+                    middle_image::drawn(12.0);
+                }
+                recent::paced(pace(20_000, 0, 9_000));
+                wait();
+            }
+            waited_so_far() - before
+        };
+        low_latency::set_level(Mode::On);
+        reflex::hold_through_xell_for_test(true);
+        assert_eq!(waited(true), 0, "an image XeSS does not generate from changes nothing");
+        low_latency::XESS_SERVES_THE_MIDDLE_FOR_TEST.store(true, Relaxed);
+        assert!(waited(true) >= 10, "Xe Low Latency does not count the image in the middle");
+        std::thread::sleep(Duration::from_millis(1_100));
+        assert_eq!(waited(false), 0, "without that image Xe Low Latency works alone");
+    }
+
+    #[test]
+    fn told_so_xe_low_latency_holds_the_update_alone_beside_an_image_in_the_middle() {
+        use crate::presentation::{middle_image, reflex, reflex::Mode};
+        use crate::submission::draw::title_for_test::{in_a_process_with, is_the_child};
+        if !is_the_child() {
+            let name = "told_so_xe_low_latency_holds_the_update_alone_beside_an_image_in_the_middle";
+            let said = [("COROQ_TICK_PACE", "frames"), ("COROQ_XEFG_MIDDLE_WAIT", "0")];
+            in_a_process_with(module_path!(), name, false, &said);
+            return;
+        }
+        low_latency::set_level(Mode::On);
+        reflex::hold_through_xell_for_test(true);
+        low_latency::XESS_SERVES_THE_MIDDLE_FOR_TEST.store(true, Relaxed);
+        let before = waited_so_far();
+        for _ in 0..20 {
+            middle_image::drawn(12.0);
+            recent::paced(pace(20_000, 0, 9_000));
+            wait();
+        }
+        assert_eq!(waited_so_far() - before, 0);
+    }
+
+    #[test]
+    fn a_frame_limit_holds_the_update_beside_xe_low_latency_only_with_an_image_in_the_middle_xess_generates_from() {
+        use crate::host::frame_time::Early;
+        use crate::presentation::{middle_image, reflex, reflex::Mode};
+        use crate::submission::draw::title_for_test::{in_a_process_of_its_own, is_the_child};
+        if !is_the_child() {
+            let name = "a_frame_limit_holds_the_update_beside_xe_low_latency_only_with_an_image_in_the_middle_xess_generates_from";
+            in_a_process_of_its_own(module_path!(), name, false);
+            return;
+        }
+        unsafe { std::env::set_var("COROQ_TICK_PACE", "frames") };
+        unsafe { std::env::set_var("COROQ_TICK_PACE_LIMIT", "1") };
+        let waits = || sums().iter().fold((0, 0), |(waits, us), sum| (waits + sum.waited, us + sum.waited_us));
+        let waited = |drawn: bool| {
+            let before = waits();
+            for _ in 0..20 {
+                if drawn {
+                    middle_image::drawn(12.0);
+                }
+                recent::paced(pace(12_000, 8_000, -8_000));
+                recent::turned(Early { interval_us: 20_000, early: 2_000, idle: 0, held: true, after_us: None, course_us: None });
+                wait();
+            }
+            let after = waits();
+            (after.0 - before.0, Duration::from_micros(after.1 - before.1))
+        };
+        low_latency::set_level(Mode::On);
+        reflex::hold_through_xell_for_test(true);
+        low_latency::XESS_SERVES_THE_MIDDLE_FOR_TEST.store(true, Relaxed);
+        assert_eq!(waited(false).0, 0, "Xe Low Latency holds the limit alone");
+        let (times, took) = waited(true);
+        assert!((10..=20).contains(&times), "{times}");
+        assert!(took <= Duration::from_millis(25) * times as u32, "about the 20 ms the limit asks for each: {took:?} for {times}");
+    }
+
+    fn apart_beside_a_sleep_that_comes_and_goes(name: &str, one_wait: &str) -> Option<[f64; 2]> {
+        use crate::presentation::framegen::xefg::XELL_SLEEPS_MS_FOR_TEST;
+        use crate::presentation::{lead, middle_image, reflex, reflex::Mode};
+        use crate::submission::draw::title_for_test::{in_a_process_with, is_the_child};
+        if !is_the_child() {
+            let said = [("COROQ_TICK_PACE", "frames"), ("COROQ_XEFG_MIDDLE_ONE_WAIT", one_wait)];
+            in_a_process_with(module_path!(), name, false, &said);
+            return None;
+        }
+        low_latency::set_level(Mode::On);
+        reflex::hold_through_xell_for_test(true);
+        low_latency::XESS_SERVES_THE_MIDDLE_FOR_TEST.store(true, Relaxed);
+        let (mut began, mut apart) = (Instant::now(), [Vec::new(), Vec::new()]);
+        for tick in 0..90usize {
+            middle_image::drawn(12.0);
+            recent::paced(pace(30_000, 0, 9_000));
+            XELL_SLEEPS_MS_FOR_TEST.store([1, 12][tick % 2], Relaxed);
+            lead::at_tick();
+            reflex::tick_begin();
+            let last = std::mem::replace(&mut began, Instant::now());
+            reflex::tick_end();
+            if tick >= 30 {
+                apart[tick % 2].push((began - last).as_secs_f64() * 1e3);
+            }
+        }
+        let middle = |apart: &mut Vec<f64>| {
+            apart.sort_by(f64::total_cmp);
+            apart[apart.len() / 2]
+        };
+        let [short, long] = &mut apart;
+        let both = [middle(short), middle(long)];
+        println!("a tick after the one before, with 1 ms of sleep then with 12: {both:.1?} ms");
+        Some(both)
+    }
+
+    #[test]
+    fn beside_xe_low_latency_the_ticks_stay_as_far_apart_however_long_its_sleep_is() {
+        let name = "beside_xe_low_latency_the_ticks_stay_as_far_apart_however_long_its_sleep_is";
+        let Some([short, long]) = apart_beside_a_sleep_that_comes_and_goes(name, "1") else { return };
+        assert!((long - short).abs() < 4.0, "{short:.1} and {long:.1} ms");
+    }
+
+    #[test]
+    fn after_the_engine_s_own_wait_its_sleep_makes_one_tick_late_and_the_next_early() {
+        let name = "after_the_engine_s_own_wait_its_sleep_makes_one_tick_late_and_the_next_early";
+        let Some([short, long]) = apart_beside_a_sleep_that_comes_and_goes(name, "0") else { return };
+        assert!(long - short > 12.0, "{short:.1} and {long:.1} ms");
+    }
+
+    #[test]
+    fn a_tick_starts_later_by_what_the_update_stands_while_an_image_is_drawn_in_the_middle() {
+        use crate::presentation::middle_image;
+        use crate::submission::draw::title_for_test::{in_a_process_of_its_own, is_the_child};
+        if !is_the_child() {
+            in_a_process_of_its_own(
+                module_path!(),
+                "a_tick_starts_later_by_what_the_update_stands_while_an_image_is_drawn_in_the_middle",
+                false,
+            );
+            return;
+        }
+        unsafe { std::env::set_var("COROQ_TICK_PACE", "frames") };
+        let ticks = |drawn: bool, count: usize| {
+            let began = Instant::now();
+            for _ in 0..count {
+                if drawn {
+                    middle_image::drawn(12.0);
+                }
+                wait();
+                middle_image::update_waited(Duration::from_millis(9).saturating_sub(Duration::from_micros(update::held_us())));
+            }
+            began.elapsed()
+        };
+        ticks(false, 20);
+        assert_eq!(update::asked_us(), 0, "nothing is drawn in the middle");
+        let took = ticks(true, 30);
+        assert!((5_000..=7_500).contains(&update::asked_us()), "{}", update::asked_us());
+        assert!(took >= Duration::from_millis(60), "{took:?}");
+        std::thread::sleep(Duration::from_millis(1_100));
+        ticks(false, 6);
+        assert_eq!(update::asked_us(), 0, "nothing is drawn any more");
     }
 
     #[test]

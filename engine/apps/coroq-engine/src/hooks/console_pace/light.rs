@@ -59,6 +59,11 @@ fn one_is_new(lamps: &[(Place, bool)], known: &[(Place, bool)]) -> bool {
     })
 }
 
+pub(super) unsafe fn camera(title: Title) -> usize {
+    let in_use = unsafe { title.read::<u32>(CAMERA_IN_USE) } as usize & 1;
+    CAMERAS + in_use * CAMERA
+}
+
 impl Light {
     pub(super) const fn new() -> Light {
         Light { indoors: 0, room: (0, 0), looked: false, before: Vec::new(), now: Vec::new() }
@@ -88,8 +93,7 @@ impl Light {
         if !look || lamps == 0 {
             return false;
         }
-        let in_use = unsafe { title.read::<u32>(CAMERA_IN_USE) } as usize & 1;
-        let camera: Place = unsafe { title.read(CAMERAS + in_use * CAMERA + CAMERA_PLACE) };
+        let camera: Place = unsafe { title.read(camera(title) + CAMERA_PLACE) };
         for lamp in (0..count.min(MOST_LAMPS)).map(|k| lamps + k * LAMP) {
             let place = unsafe { (lamp as *const Place).read_volatile() };
             let left_it = unsafe { ((lamp + LAMP_LEFT_IT) as *const u8).read_volatile() } != 0;

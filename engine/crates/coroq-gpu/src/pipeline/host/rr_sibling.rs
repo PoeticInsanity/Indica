@@ -1,28 +1,25 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use coroq_shader::emit::{HostShader, RrStrip};
+use coroq_shader::emit::HostShader;
 use windows::Win32::Graphics::Direct3D12::*;
 
 use super::{HostPipeline, Stage, with_cached};
+use crate::pipeline::rr_strip::ForReconstruction;
 
 pub(crate) struct Sibling {
-    strip: RrStrip,
+    form: ForReconstruction,
     pso: ID3D12PipelineState,
 }
 
 impl HostPipeline {
     pub(crate) fn bound_pso(&self) -> &ID3D12PipelineState {
+        self.bound_pso_in(crate::presentation::upscale::rr::beer::raw_now)
+    }
+
+    pub(crate) fn bound_pso_in(&self, by_beer: impl FnOnce() -> bool) -> &ID3D12PipelineState {
         match &self.rr_strip {
-            Some(sibling)
-                if sibling.strip.engaged(
-                    crate::pipeline::rr_strip::blend(),
-                    crate::presentation::upscale::rr::denoise::denoising(),
-                    crate::raytracing::reflections::full_resolution(),
-                ) =>
-            {
-                &sibling.pso
-            }
+            Some(sibling) if sibling.form.engaged(by_beer) => &sibling.pso,
             _ => &self.pso,
         }
     }
@@ -59,24 +56,22 @@ pub(super) fn sibling(
     root: &ID3D12RootSignature,
     root_blob: &[u8],
 ) -> Option<Sibling> {
-    let strip = crate::pipeline::rr_strip::strip_of(&stage.shader)?;
+    let form = ForReconstruction::of(&stage.shader)?;
+    let what = form.what();
     let hash = &stage.shader.hash;
     let stock = stage.translated();
     if stage.quad || stock.replaced || crate::pipeline::shader_replace::stands_in(hash, stage.shader.stage) {
-        tracing::info!(
-            %hash,
-            "stripped reflection denoiser: a replacement stands in for the program, its own stays bound"
-        );
+        tracing::info!(%hash, "{what}: a replacement stands in for the program, its own stays bound");
         return None;
     }
     let lean = stage.lean && stage.shader.translated().is_some_and(|own| own.host.has_promotions());
-    let variant = stage.shader.rr_strip_translated(lean)?;
+    let variant = stage.shader.for_reconstruction(form, lean)?;
     if !binds_alike(&stock.host, &variant.host) {
-        tracing::warn!(%hash, "stripped reflection denoiser: binds other than the program, the program's own stays bound");
+        tracing::warn!(%hash, "{what}: binds other than the program, the program's own stays bound");
         return None;
     }
     if variant.host.dxil == stock_code {
-        tracing::info!(%hash, ?strip, "stripped reflection denoiser: the same code as the program's, none made");
+        tracing::info!(%hash, ?form, "{what}: the same code as the program's, none made");
         return None;
     }
     let code = &variant.host.dxil;
@@ -96,12 +91,12 @@ pub(super) fn sibling(
     });
     match made {
         Ok(pso) => {
-            tracing::info!(%hash, ?strip, "stripped reflection denoiser: made");
-            crate::host::name(&pso, || format!("{hash} stripped for Ray Reconstruction"));
-            Some(Sibling { strip, pso })
+            tracing::info!(%hash, ?form, "{what}: made");
+            crate::host::name(&pso, || format!("{hash} made for Ray Reconstruction: {what}"));
+            Some(Sibling { form, pso })
         }
         Err(error) => {
-            tracing::warn!(%hash, %error, "stripped reflection denoiser: refused, the program's own stays bound");
+            tracing::warn!(%hash, %error, "{what}: refused, the program's own stays bound");
             None
         }
     }

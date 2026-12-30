@@ -2,12 +2,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use super::super::content_cache::{Cache, CacheKey};
+use super::super::generation;
 use super::output::{self, Basis, Lookup};
 use super::trust::Trusts;
-use super::{VERSION, body, serve};
+use super::{VERSION, body, serve, translation_keyed, use_shader_cache};
+use crate::submission::draw::title_for_test::{in_a_process_of_its_own, is_the_child};
 use coroq_shader::HwStage;
-use coroq_shader::emit::HostShader;
 use coroq_shader::emit::key::Covered;
+use coroq_shader::emit::HostShader;
+use coroq_shader::emit::tried::{FEWER_WAITS, FORKS, KEEP, Switches, trying};
 
 fn shader(k: u8) -> HostShader {
     HostShader {
@@ -56,6 +59,7 @@ fn output_lookup(cache: &Cache, trusts: &Trusts, digest: u64) -> Lookup {
         basis: Basis::Output { profile: 0, signature, digest },
         trust: Some(trusts.of(cache.root(), SOURCES, signature)),
         form: Some(Covered::Base),
+        before: false,
     }
 }
 
@@ -125,5 +129,24 @@ fn an_output_entry_is_served_only_while_its_body_gives_the_digest() {
     cache.put(&forged.key, &entry).expect("written");
     assert_eq!(serve(&cache, &forged, CONTAINER, |_| Err("refused".into())), Err("refused".to_owned()));
     assert!(!forged.trust.as_ref().is_some_and(|t| t.trusted()));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_form_that_takes_turns_is_never_read_in_the_place_of_the_program() {
+    if !is_the_child() {
+        let name = "a_form_that_takes_turns_is_never_read_in_the_place_of_the_program";
+        return in_a_process_of_its_own(module_path!(), name, true);
+    }
+    let dir = folder("turns");
+    use_shader_cache(dir.clone());
+    let read = |new: u8| {
+        let made = |k| translation_keyed(CONTAINER, "shader.dxil", None, move |_| Ok(shader(k))).expect("made").dxil[0];
+        let tried = |switches: Switches, k| trying(switches, || made(k));
+        [tried(&[KEEP], new), made(new + 1), tried(&[FORKS], new + 2), tried(&[KEEP, FEWER_WAITS], new + 3)]
+    };
+    assert_eq!([read(1), read(5)], [[1, 2, 3, 4]; 2]);
+    generation::tests::keep(&[]);
+    assert_eq!([read(9), read(13)], [[9, 10, 11, 12]; 2], "with the programs of the version before");
     let _ = std::fs::remove_dir_all(&dir);
 }

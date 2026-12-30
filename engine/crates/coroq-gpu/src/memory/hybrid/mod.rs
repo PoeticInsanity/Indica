@@ -25,10 +25,9 @@ pub(crate) fn pool_sizing() -> bool {
         let on = switch("COROQ_POOL_SIZING", POOL_SIZING_DEFAULT);
         if on {
             tracing::info!(
-                share_under_mb = crate::memory::card_budget::pool_sharing::UNDER >> 20,
                 sized_under_mb = crate::memory::card_budget::SIZED_SHARE_UNDER >> 20,
-                "pool sizing on: under share_under_mb the alias pool's host copies share memory (as with it off), under \
-                 sized_under_mb the kept mip textures are held to a sixteenth of the budget (COROQ_POOL_SIZING)"
+                "pool sizing on: under sized_under_mb the kept mip textures are held to a sixteenth of the budget \
+                 (COROQ_POOL_SIZING)"
             );
         }
         on
@@ -42,7 +41,7 @@ pub(crate) fn residency_priority() -> bool {
         if on {
             tracing::info!(
                 "residency priorities on: the layer's memory on the card at high priority, the streamed textures' heaps \
-                 at normal (COROQ_RESIDENCY_PRIORITY)"
+                 under it (COROQ_RESIDENCY_PRIORITY)"
             );
         }
         on
@@ -104,6 +103,7 @@ pub(crate) fn start() {
                 crate::textures::heap::apply_tiers();
                 crate::textures::mips::by_use::second();
                 crate::memory::card_budget::again::second();
+                crate::textures::mips::moved_back::second();
                 if !seconds.is_multiple_of(5) {
                     continue;
                 }

@@ -3,10 +3,12 @@
 
 use super::super::limiter::Limit;
 use super::super::upscaling::{For, Upscaling};
+use super::extra::Extra;
 use super::rates::rates;
 use super::system::{Info, Sample, Upscaler};
 use super::words::Words;
 use crate::device::console::Console;
+use crate::host::Slower;
 use crate::memory::card_budget::pressure::Warning;
 use crate::memory::card_budget::{Source, taken_by_others};
 use crate::memory::host_pools::Pool;
@@ -18,14 +20,27 @@ pub(crate) enum Beside {
     Rendered(f32),
     Displayed(f32),
     Limit(u32),
+    Refresh(u32),
+    Extra([u32; 2]),
     Frame(f32),
+}
+
+impl Beside {
+    pub fn limit(self, w: &Words) -> Option<(&str, u32)> {
+        match self {
+            Beside::Limit(rate) => Some((&w.limit, rate)),
+            Beside::Refresh(rate) => Some((&w.limit_of_vrr, rate)),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Rate {
     pub hero: Option<f32>,
     pub other: Option<Beside>,
-    pub limit: Option<u32>,
+    pub limit: Option<Beside>,
+    pub extra: Option<Beside>,
     pub frame_ms: Option<f32>,
     each: f32,
 }
@@ -45,19 +60,52 @@ impl Rate {
         Rate {
             hero,
             other,
-            limit: s.cap.filter(|_| s.limit == Some(Limit::FrameCap)),
+            limit: match s.limit {
+                Some(Limit::FrameCap) => s.cap.map(Beside::Limit),
+                Some(Limit::Refresh) => s.cap.map(Beside::Refresh),
+                _ => None,
+            },
+            extra: game_and_extra(s).map(Beside::Extra),
             frame_ms: Some(t.frame_ms).filter(|ms| ms.is_finite() && *ms > 0.0),
             each,
         }
     }
 
     pub fn beside(&self) -> Option<Beside> {
-        self.other.or(self.limit.map(Beside::Limit)).or(self.frame_ms.map(Beside::Frame))
+        self.other.or(self.extra).or(self.limit).or(self.frame_ms.map(Beside::Frame))
+    }
+
+    pub fn flow(&self) -> Option<u32> {
+        match self.extra? {
+            Beside::Extra([_, flow]) => Some(flow),
+            _ => None,
+        }
+    }
+
+    pub fn flow_above(&self) -> Option<u32> {
+        self.flow().filter(|_| !matches!(self.other, Some(Beside::Rendered(_))))
+    }
+
+    pub fn flow_below(&self) -> Option<u32> {
+        self.flow().filter(|_| matches!(self.other, Some(Beside::Rendered(_))))
     }
 
     pub fn low(&self, of_rendered: Option<f32>) -> Option<f32> {
         of_rendered.map(|rate| rate * self.each)
     }
+}
+
+fn game_and_extra(s: &Sample) -> Option<[u32; 2]> {
+    let [all, extra] = [s.timing.fps, s.timing.extra].map(|rate| rate.round_ties_even() as u32);
+    (*s.extra.as_ref()? == Extra::Drawn).then(|| [all.saturating_sub(extra), extra])
+}
+
+pub(crate) fn extra_frames(s: &Sample, steps: bool) -> Option<(&str, Option<String>)> {
+    let said = match s.extra.as_ref()? {
+        Extra::Kept(why) => Some(why.clone()),
+        Extra::Drawn => flow(s).filter(|_| !steps).map(|step| step.value),
+    };
+    Some((&s.words.extra.name, said))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -70,7 +118,7 @@ pub(crate) fn held_by(s: &Sample) -> Option<Part> {
     match s.limit? {
         Limit::Gpu => Some(Part::Gpu),
         Limit::Cpu | Limit::Shaders => Some(Part::Cpu),
-        Limit::Unknown | Limit::FrameCap | Limit::Vram | Limit::Ram => None,
+        Limit::Unknown | Limit::FrameCap | Limit::Refresh | Limit::Vram | Limit::Ram => None,
     }
 }
 
@@ -89,6 +137,12 @@ pub(crate) fn time_scale(s: &Sample) -> TimeScale {
         .or_else(|| (t.fps > 0.0).then(|| 1000.0 / if t.fps >= 60.0 { 60.0 } else { 30.0 }));
     let full_ms = [target_ms, t.cpu_ms, t.gpu_ms].into_iter().flatten().fold(t.frame_ms, f32::max);
     TimeScale { target_ms, full_ms: full_ms.max(1.0) }
+}
+
+pub(crate) fn latency(s: &Sample) -> Option<(&str, String)> {
+    let latency = s.timing.latency?;
+    let name = if latency.estimated { &s.words.latency_estimated } else { &s.words.latency };
+    Some((name, format!("{:.0}", latency.ms)))
 }
 
 pub(crate) fn gib(bytes: u64) -> f32 {
@@ -208,9 +262,23 @@ pub(crate) fn note_left(s: &Sample) -> Option<Note> {
     note_after(s, memory_warning(s).filter(|_| !s.warning_dismissed))
 }
 
+pub(crate) fn session_note(s: &Sample) -> Option<Note> {
+    let notes = &s.words.notes;
+    let text = match s.slower? {
+        Slower::Traced => notes.traced.clone(),
+        Slower::AfterALoss { flow: false, shaders: false } => notes.after_loss.clone(),
+        Slower::AfterALoss { flow, shaders } => {
+            let paused = [(flow, &notes.flow), (shaders, &notes.our_shaders)].into_iter().filter_map(|(it, name)| it.then_some(name.as_str()));
+            notes.paused_after_loss.replace("{0}", &paused.collect::<Vec<_>>().join(&notes.between))
+        }
+    };
+    Some(Note { warning: false, text })
+}
+
 fn note_after(s: &Sample, memory: Option<String>) -> Option<Note> {
     let notes = &s.words.notes;
-    if let Some(text) = memory.or_else(|| s.rt_unavailable.then(|| notes.rays.clone())) {
+    let rays = || s.rt_unavailable.then_some(&notes.rays).or(s.rt_failed.then_some(&notes.rays_failed)).cloned();
+    if let Some(text) = memory.or_else(rays) {
         return Some(Note { warning: true, text });
     }
     let making = s.making.map(|n| if n == 1 { notes.making_one.clone() } else { notes.making.replace("{0}", &n.to_string()) });
@@ -222,7 +290,9 @@ fn note_after(s: &Sample, memory: Option<String>) -> Option<Note> {
         })
     };
     let waits = || s.fg_waits.then(|| notes.paused.clone());
-    making.or_else(arc).or_else(suspended).or_else(waits).map(|text| Note { warning: false, text })
+    let flow = || s.flow_costs.then(|| notes.flow_costs.clone());
+    let fewer = || s.fewer.map(|[each, chosen]| notes.fewer.replace("{0}", &(each + 1).to_string()).replace("{1}", &(chosen + 1).to_string()));
+    making.or_else(arc).or_else(suspended).or_else(waits).or_else(flow).or_else(fewer).map(|text| Note { warning: false, text })
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -231,10 +301,11 @@ pub(crate) struct Step {
     pub short: Option<String>,
     pub name: String,
     pub cost: Option<String>,
+    pub paused: bool,
 }
 
 fn step(value: String, name: &str) -> Step {
-    Step { value, short: None, name: name.to_owned(), cost: None }
+    Step { value, short: None, name: name.to_owned(), cost: None, paused: false }
 }
 
 fn picture([w, h]: [u32; 2]) -> String {
@@ -277,6 +348,13 @@ fn upscaling(s: &Sample) -> Option<Step> {
     Some(Step { short: (short != value).then_some(short), ..step(value, name) })
 }
 
+fn flow(s: &Sample) -> Option<Step> {
+    let w = &s.words;
+    let paused = *s.extra.as_ref()? != Extra::Drawn;
+    let adds = game_and_extra(s).map_or_else(|| w.extra.paused.clone(), |[_, extra]| format!("+{extra} {}", w.fps));
+    Some(Step { paused, ..step(adds, &w.extra.name) })
+}
+
 pub(crate) fn path(s: &Sample) -> Vec<Step> {
     let names = &s.words.path;
     let render = match (s.render, &s.scaling) {
@@ -287,11 +365,16 @@ pub(crate) fn path(s: &Sample) -> Vec<Step> {
     let units = &s.words.units;
     let screen = s.refresh_hz.map(|hz| format!("{hz} {}{}", units.hertz, if s.hdr10 { " HDR10" } else { "" }));
     let cost = |ms: Option<f32>| ms.map(|ms| format!("{} {}", s.words.number(ms, 1), units.ms));
+    let render = render.filter(|[w, h]| *w > 0 && *h > 0).map(|size| step(picture(size), &names.render));
+    let upscaling = upscaling(s);
+    let (small, whole) = if render.is_some() || upscaling.is_some() { (flow(s), None) } else { (None, flow(s)) };
     [
-        render.filter(|[w, h]| *w > 0 && *h > 0).map(|size| step(picture(size), &names.render)),
-        upscaling(s),
+        render,
+        small,
+        upscaling,
         s.dlss5.map(|scale| Step { cost: cost(s.timing.neural_ms), ..step(s.words.percent(scale * 100.0), "DLSS 5") }),
         s.output.map(|size| step(picture(size), &names.output)),
+        whole,
         s.generating.map(|(g, n)| Step {
             cost: cost(s.timing.generation_ms),
             ..step(format!("{} \u{d7}{}", g.name(), n + 1), &names.generation)
@@ -374,6 +457,7 @@ mod tests {
     use super::super::words::LOCALES;
     use super::*;
     use crate::memory::host_pools::Pool;
+    use crate::overlay::latency::Latency;
     use crate::presentation::framegen::dlssfg::Generator;
     use crate::presentation::low_latency::{InUse, Row};
 
@@ -386,6 +470,9 @@ mod tests {
         let beside = |state| Rate::of(&sample(state), false).beside();
         assert_eq!(beside(State::Generation), Some(Beside::Rendered(43.0)));
         assert_eq!(beside(State::Limit), Some(Beside::Limit(60)));
+        let of_the_screen = Sample { limit: Some(Limit::Refresh), cap: Some(138), ..sample(State::Limit) };
+        let refresh = Rate::of(&of_the_screen, false).beside().unwrap();
+        assert_eq!((refresh, refresh.limit(&of_the_screen.words)), (Beside::Refresh(138), Some(("VRR limit", 138))));
         assert_eq!(beside(State::Processor), Some(Beside::Frame(21.3)));
         let mut both = sample(State::Generation);
         (both.limit, both.cap) = (Some(Limit::FrameCap), Some(130));
@@ -394,6 +481,40 @@ mod tests {
         cap_not_reached.cap = Some(60);
         assert_eq!(Rate::of(&cap_not_reached, false).beside(), Some(Beside::Frame(21.3)));
         assert_eq!(Rate::of(&Sample::default(), false).beside(), None);
+    }
+
+    #[test]
+    fn the_extra_frames_are_counted_apart_or_say_why_there_are_none() {
+        let mut s = sample(State::Extra);
+        let rate = Rate::of(&s, false);
+        assert_eq!((rate.hero, rate.beside()), (Some(132.0), Some(Beside::Extra([66, 66]))));
+        assert_eq!(extra_frames(&s, true), Some(("Indica Flow", None)), "the steps say what it adds");
+        assert_eq!(extra_frames(&s, false), Some(("Indica Flow", Some("+66 FPS".to_owned()))), "no step to say it");
+        (s.limit, s.cap) = (Some(Limit::FrameCap), Some(132));
+        assert_eq!(Rate::of(&s, true).beside(), Some(Beside::Extra([66, 66])), "before the limit");
+        (s.timing.fps, s.timing.extra) = (66.6, 33.3);
+        assert_eq!(game_and_extra(&s), Some([34, 33]), "the two make the large figure");
+        s.extra = Some(Extra::Kept("the row's reason".to_owned()));
+        for steps in [true, false] {
+            assert_eq!(extra_frames(&s, steps), Some(("Indica Flow", Some("the row's reason".to_owned()))));
+        }
+        assert_eq!(Rate::of(&s, false).beside(), Some(Beside::Limit(132)));
+        s.extra = None;
+        assert_eq!((extra_frames(&s, true), Rate::of(&s, false).extra), (None, None), "turned off: nothing is said");
+    }
+
+    #[test]
+    fn what_is_rendered_is_the_games_frames_and_the_extra_ones_and_what_is_displayed_is_all() {
+        let s = sample(State::ExtraGenerated);
+        let [shown, turned] = [false, true].map(|large_rendered| Rate::of(&s, large_rendered));
+        assert_eq!((shown.hero, shown.other, shown.extra), (Some(160.0), Some(Beside::Rendered(80.0)), Some(Beside::Extra([40, 40]))));
+        assert_eq!((shown.flow_above(), shown.flow_below()), (None, Some(40)), "told beside the rendered frames");
+        assert_eq!((turned.hero, turned.other), (Some(80.0), Some(Beside::Displayed(160.0))));
+        assert_eq!((turned.flow_above(), turned.flow_below()), (Some(40), None));
+        let alone = Rate::of(&sample(State::Extra), false);
+        assert_eq!((alone.flow_above(), alone.flow_below()), (Some(66), None));
+        let none = Rate::of(&sample(State::Generation), false);
+        assert_eq!((none.flow_above(), none.flow_below()), (None, None));
     }
 
     #[test]
@@ -419,13 +540,23 @@ mod tests {
     }
 
     #[test]
+    fn a_latency_is_in_whole_milliseconds_and_says_when_it_is_estimated() {
+        let mut s = sample(State::Limit);
+        for (ms, estimated, said) in [(41.4, false, ("latency", "41")), (41.6, true, ("estimated latency", "42"))] {
+            s.timing.latency = Some(Latency { ms, estimated });
+            assert_eq!(latency(&s), Some((said.0, said.1.to_owned())));
+        }
+        assert_eq!(latency(&sample(State::Unknown)), None);
+    }
+
+    #[test]
     fn only_a_known_culprit_is_written_in_flame() {
         assert_eq!(held_by(&sample(State::Generation)), Some(Part::Gpu));
         assert_eq!(held_by(&sample(State::Processor)), Some(Part::Cpu));
         assert_eq!(held_by(&sample(State::Shaders)), Some(Part::Cpu));
         assert_eq!(held_by(&sample(State::Limit)), None);
         let mut s = sample(State::Generation);
-        for limit in [None, Some(Limit::Unknown), Some(Limit::Vram), Some(Limit::Ram), Some(Limit::FrameCap)] {
+        for limit in [None, Some(Limit::Unknown), Some(Limit::Vram), Some(Limit::Ram), Some(Limit::FrameCap), Some(Limit::Refresh)] {
             s.limit = limit;
             assert_eq!(held_by(&s), None, "{limit:?}");
         }
@@ -504,6 +635,9 @@ mod tests {
     fn one_note_is_said_and_the_most_useful_first() {
         let mut s = Sample { words: sample(State::Limit).words, ..Sample::default() };
         assert_eq!(note(&s), None);
+        s.flow_costs = true;
+        assert!(!note(&s).unwrap().warning && note(&s).unwrap().text.contains("Indica Flow"));
+        assert_eq!(note(&s.without_flow()), None, "Indica Flow is not named: nothing about it here either");
         s.fg_waits = true;
         assert_eq!(note(&s).unwrap(), Note { warning: false, text: s.words.notes.paused.clone() });
         s.fg_suspended = Some(Reason::LowBase);
@@ -514,6 +648,8 @@ mod tests {
         assert_eq!(note(&s).unwrap(), Note { warning: false, text: "Compiling 12 shaders".to_owned() });
         s.making = Some(1);
         assert_eq!(note(&s).unwrap().text, "Compiling 1 shader");
+        s.rt_failed = true;
+        assert_eq!(note(&s).unwrap(), Note { warning: true, text: s.words.notes.rays_failed.clone() });
         s.rt_unavailable = true;
         assert_eq!(note(&s).unwrap(), Note { warning: true, text: s.words.notes.rays.clone() });
         s.warning = Some(Warning::CommitFull);
@@ -525,6 +661,34 @@ mod tests {
         assert_eq!(note(&s).unwrap().text, s.words.notes.vram_shared);
         s.vram_source = Some(Source::Launcher);
         assert_eq!(note(&s).unwrap().text, s.words.notes.vram_limit);
+    }
+
+    #[test]
+    fn a_session_with_diagnostics_or_after_a_lost_card_is_told_apart_from_the_passing_notes() {
+        let plain = Sample { words: sample(State::Limit).words, ..Sample::default() };
+        assert_eq!(session_note(&plain), None);
+        let mut said = Vec::new();
+        for (code, _) in LOCALES {
+            let words: std::sync::Arc<Words> = Words::in_language(code).into();
+            let lost = [(true, true), (true, false), (false, true)].map(|(flow, shaders)| Slower::AfterALoss { flow, shaders });
+            for slower in [Slower::Traced].into_iter().chain(lost) {
+                let s = Sample { words: words.clone(), slower: Some(slower), making: Some(12), ..Sample::default() };
+                let told = session_note(&s).expect("its line");
+                let names = [&words.notes.flow, &words.notes.our_shaders].map(|name| told.text.contains(name.as_str()));
+                let paused = if let Slower::AfterALoss { flow, shaders } = slower { [flow, shaders] } else { [false; 2] };
+                assert_eq!(names, paused, "{code}: {}", told.text);
+                let quiet = session_note(&s.without_flow()).expect("a line of its own");
+                assert!(!quiet.text.contains("Flow") && (paused[0] || quiet == told), "{code}: {}", quiet.text);
+                for told in [told, quiet] {
+                    assert!(!told.warning && !told.text.contains('{'), "{code}: {}", told.text);
+                    assert!(note(&s).is_some_and(|passing| passing != told), "{code}: the shaders are still counted");
+                    said.push(told.text);
+                }
+            }
+        }
+        said.sort();
+        said.dedup();
+        assert_eq!(said.len(), 5 * LOCALES.len());
     }
 
     #[test]
@@ -563,6 +727,37 @@ mod tests {
         (s.upscaling, s.render) = (Upscaling::Off, None);
         assert_eq!(said(&s), of(&[("2560 \u{d7} 1440", "output"), ("FSR \u{d7}2", "generation"), ("144 Hz HDR10", "screen")]));
         assert_eq!(path(&Sample::default()), []);
+    }
+
+    #[test]
+    fn the_extra_frames_stand_right_after_the_picture_the_game_draws() {
+        let said = |s: &Sample| path(s).into_iter().take(3).map(|step| (step.value, step.name, step.paused)).collect::<Vec<_>>();
+        let of = |steps: [(&str, &str, bool); 3]| steps.map(|(value, name, paused)| (value.to_owned(), name.to_owned(), paused)).to_vec();
+        let (render, upscaled) = (("1280 \u{d7} 720", "game render", false), ("DLSS Performance", "upscaling", false));
+        let mut s = sample(State::Extra);
+        assert_eq!(said(&s), of([render, ("+66 FPS", "Indica Flow", false), upscaled]));
+        s.extra = Some(Extra::Kept("the row's reason".to_owned()));
+        assert_eq!(said(&s), of([render, ("paused", "Indica Flow", true), upscaled]), "it keeps its place");
+        s.extra = None;
+        assert_eq!(said(&s), of([render, upscaled, ("2560 \u{d7} 1440", "output", false)]), "turned off: no step");
+        (s.extra, s.upscaling, s.render) = (Some(Extra::Drawn), Upscaling::Off, None);
+        let whole = [("2560 \u{d7} 1440", "output", false), ("+66 FPS", "Indica Flow", false), ("144 Hz", "screen", false)];
+        assert_eq!(said(&s), of(whole), "nothing is upscaled: the output is what the game draws");
+    }
+
+    #[test]
+    fn the_step_adds_the_frames_that_are_named_beside_the_figures() {
+        for state in [State::Extra, State::ExtraGenerated, State::ExtraWide] {
+            let mut s = sample(state);
+            for extra in [s.timing.extra, 33.3, 39.5, 40.5] {
+                s.timing.extra = extra;
+                let step = path(&s).into_iter().find(|step| step.name == "Indica Flow").unwrap();
+                for large_rendered in [false, true] {
+                    let flow = Rate::of(&s, large_rendered).flow().unwrap();
+                    assert_eq!(step.value, format!("+{flow} FPS"), "{state:?} {extra}");
+                }
+            }
+        }
     }
 
     #[test]

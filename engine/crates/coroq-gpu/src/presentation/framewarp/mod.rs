@@ -12,16 +12,29 @@ mod frame;
 pub mod input;
 mod ngx;
 mod pose;
+mod round;
+#[cfg(test)]
+mod round_card_tests;
 pub(crate) mod runtime;
 pub(crate) mod trace;
 #[cfg(test)]
 mod turning;
 mod warp;
+#[cfg(test)]
+mod with_the_middle;
 
 pub(crate) use frame::{
-    Batch, Prepared, Shown, before_resize, presenter_aside, presenter_begin, presenter_fits, presenter_held,
-    presenter_prepare, presenter_record, record, trim_disabled,
+    Batch, Prepared, Ready, Shown, before_resize, held_longer, moves_images, presenter_aside, presenter_begin, presenter_fits,
+    presenter_held, presenter_prepare, presenter_record, record, record_middle, rests_in_third_person, trim_disabled,
 };
+#[cfg(test)]
+pub(crate) use frame::moves_them_for_test;
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Read {
+    ByTheTitle(input::Input),
+    HalfWay(crate::host::middle::Hand),
+}
 
 pub fn prepare() -> String {
     let asked = if setting() { "on" } else { "off until asked (frame_warp)" };
@@ -121,6 +134,22 @@ pub(crate) fn turns_evenly() -> bool {
             on,
             "frame warp: a generated picture is turned {} ({EVEN})",
             if on { "from its own camera, as much as the title's" } else { "to the camera of the title's next image first" }
+        );
+        on
+    }) && TURNS.on()
+}
+
+const SOFT_EDGES: &str = "COROQ_FRAME_WARP_SOFT_EDGES";
+
+pub(crate) fn softens_the_edges() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    static TURNS: Turns = Turns::of(SOFT_EDGES);
+    *ON.get_or_init(|| {
+        let on = switch_of(std::env::var(SOFT_EDGES).ok().as_deref(), true);
+        tracing::info!(
+            on,
+            "frame warp: with mirrored edges, what a turn uncovers is {} ({SOFT_EDGES})",
+            if on { "the mirrored image from its first pixel" } else { "the last column drawn out, then the mirrored image" }
         );
         on
     }) && TURNS.on()
@@ -312,6 +341,7 @@ pub enum Held {
     Menu,
     Interface,
     Format,
+    ThirdPerson,
 }
 
 impl Held {
@@ -321,6 +351,7 @@ impl Held {
             Held::Menu => "menu",
             Held::Interface => "interface",
             Held::Format => "format",
+            Held::ThirdPerson => "third_person",
         }
     }
 }
@@ -383,11 +414,12 @@ pub fn standing_in_play() -> Standing {
 }
 
 fn unpack(v: u8) -> Standing {
-    const HELD: [Held; 4] = [
+    const HELD: [Held; 5] = [
         Held::FrameGeneration,
         Held::Menu,
         Held::Interface,
         Held::Format,
+        Held::ThirdPerson,
     ];
     const UNAVAILABLE: [Unavailable; 6] = [
         Unavailable::NoNgx,
@@ -417,6 +449,15 @@ pub fn standing() -> Standing {
     match unpack(STANDING.load(Relaxed)) {
         Standing::Off => Standing::Ready,
         s => s,
+    }
+}
+
+pub(crate) fn stood() -> String {
+    match standing() {
+        Standing::Off => "off".to_owned(),
+        Standing::Held(why) => format!("on, held back ({})", why.word()),
+        Standing::Unavailable(why) => format!("on, not available ({})", why.word()),
+        on => format!("on, {}", on.word()),
     }
 }
 

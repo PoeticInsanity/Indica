@@ -7,6 +7,7 @@ using System.Linq;
 using System.Text;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 
 namespace Coroq {
@@ -15,7 +16,7 @@ internal static class LauncherToolsChecks {
     static void Need(bool ok,string what) { if (!ok) throw new InvalidOperationException("launcherTools: " + what); }
     static string Provider(string data) { return Path.Combine(data,TitleId,"saves","0009000000000001",Config); }
 
-    static void Emulator(string data,int fill) {
+    internal static void Emulator(string data,int fill) {
         SaveChecks.Save(Provider(data),"SARC0015","Night ferry",1,4096,(byte)fill);
         SaveChecks.Save(Provider(data),"Player","Player",4,512,(byte)(fill + 1));
         Directory.CreateDirectory(Path.Combine(data,TitleId,"storage","settings"));
@@ -117,7 +118,8 @@ internal static class LauncherToolsChecks {
         Need(SessionHistory.Read(title).Count == 0,"a broken file reads as none");
         SessionHistory.Add(title,SessionHistory.Of(start,TimeSpan.FromMinutes(5),false,0,false,"series-s",null));
         Need(SessionHistory.Read(title).Count == 1,"a broken file is replaced by the next session");
-        Console.WriteLine("launcherTools sessionHistory: newest first, " + SessionHistory.Kept + " kept, crashes and settings, bad entries and files refused");
+        Shell.SessionHistoryOffChecks(Path.Combine(root,"session-history-off"));
+        Console.WriteLine("launcherTools sessionHistory: newest first, " + SessionHistory.Kept + " kept, crashes and settings, bad entries and files refused; COROQ_SESSION_HISTORY=0 records nothing and hides stored sessions");
     }
 
     internal static void Components(string root) {
@@ -178,11 +180,225 @@ internal static class LauncherToolsChecks {
             File.SetLastWriteTimeUtc(late,new DateTime(2026,12,13,0,0,0,DateTimeKind.Utc));
             Need(Shell.LastScreenshots(home) == kept && Shell.Screenshots(kept,kept).Count == 1,"the folder opened is the one of the last picture");
         } finally { Environment.SetEnvironmentVariable("COROQ_SCREENSHOTS",asked); }
-        Console.WriteLine("launcherTools screenshots: PNGs of the folder, newest first");
+        Shell.PhotoScreenshotActionChecks(Path.Combine(root,"photos-shots-actions"));
+        Console.WriteLine("launcherTools screenshots: PNGs of the folder, newest first; Photos/Screenshots action menus gate, refuse and confirm with synthetic files");
     }
 }
 
 internal sealed partial class Shell {
+    static IEnumerable<Button> ActionButtons(DependencyObject node) {
+        var seen = new HashSet<Button>();
+        foreach (var b in LogicalAll<Button>(node)) if (seen.Add(b)) yield return b;
+        foreach (var b in Below<Button>(node)) if (seen.Add(b)) yield return b;
+    }
+    static Button FindActionButton(DependencyObject node,string name,string what) {
+        var found = ActionButtons(node).FirstOrDefault(b => NameOf(b) == name);
+        if (found == null) throw new InvalidOperationException("screenshots: no " + what + " button '" + name + "' among [" + String.Join(", ",ActionButtons(node).Select(NameOf)) + "]");
+        return found;
+    }
+    static byte[] ProbeImage(bool jpeg) {
+        var pixels = new System.Windows.Media.Imaging.WriteableBitmap(96,72,96,96,PixelFormats.Bgr32,null);
+        System.Windows.Media.Imaging.BitmapEncoder encoder = jpeg
+            ? (System.Windows.Media.Imaging.BitmapEncoder)new System.Windows.Media.Imaging.JpegBitmapEncoder()
+            : new System.Windows.Media.Imaging.PngBitmapEncoder();
+        encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(pixels));
+        using (var stream = new MemoryStream()) { encoder.Save(stream); return stream.ToArray(); }
+    }
+
+    internal static void PhotoScreenshotActionChecks(string root) {
+        UiContext();
+        bool still = Motion.Still;
+        Motion.Still = true;
+        string asked = Environment.GetEnvironmentVariable("COROQ_SCREENSHOTS");
+        var engine = EngineRunningProbe;
+        EngineRunningProbe = () => false;
+        try {
+            Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("screenshots: " + what); };
+            string area = Directory.CreateDirectory(root).FullName;
+            string home = Directory.CreateDirectory(Path.Combine(area,"home")).FullName;
+            string data = Directory.CreateDirectory(Path.Combine(area,"data")).FullName;
+            string shots = Directory.CreateDirectory(Path.Combine(area,"shots")).FullName;
+            string cache = Directory.CreateDirectory(Path.Combine(area,"cache")).FullName;
+            string title = Directory.CreateDirectory(Path.Combine(area,"title")).FullName;
+            File.WriteAllText(Path.Combine(title,"title.exe"),"stand-in");
+            Environment.SetEnvironmentVariable("COROQ_SCREENSHOTS",shots);
+            byte[] png = ProbeImage(false), jpeg = ProbeImage(true);
+            need(png.Length >= 64 && jpeg.Length > 0,"synthetic PNG and JPEG fixtures are real pictures");
+            var game = new GameEntry { path = Path.Combine(title,"title.exe"), title = "Title", shaders = "never" };
+            var prefs = new Preferences { onboarded = true, language = "en", data = data, cache = cache, lastVersion = Product.Version, whatsNewSeen = Product.Version };
+            var shell = new Shell(home,prefs,false) { view = new Size(1280,800) };
+            try {
+                shell.prefs.library.Add(game);
+                shell.current = game; shell.page = "details"; shell.detailsTab = "saves"; shell.Draw();
+                shell.root.Measure(shell.view); shell.root.Arrange(new Rect(shell.view)); shell.root.UpdateLayout();
+                PumpUntil(() => shell.photoMore != null && shell.shotEmpty != null
+                    && shell.photoMore.Text == shell.T("photosMore",shell.Grouped(0)) && shell.photoMore.Visibility == Visibility.Collapsed
+                    && shell.shotEmpty.Visibility == Visibility.Visible,8000,"screenshots: empty Saves tab");
+                need(shell.photoGroup.Visibility == Visibility.Collapsed && shell.photoGrid.Children.Count == 0 && shell.photoMore.Visibility == Visibility.Collapsed
+                    && shell.shotGrid.Visibility == Visibility.Collapsed && shell.shotGrid.Children.Count == 0 && shell.shotEmpty.Text == shell.T("shotsEmpty"),
+                    "empty PhotosGroup and ScreenshotsGroup stay closed");
+
+                string storage = Directory.CreateDirectory(Path.Combine(data,"7952987A","storage")).FullName;
+                string photoOld = Path.Combine(storage,"GA411_1"), photoNew = Path.Combine(storage,"GA412_2");
+                File.WriteAllBytes(photoOld,jpeg); File.SetLastWriteTimeUtc(photoOld,new DateTime(2026,12,10,10,0,0,DateTimeKind.Utc));
+                File.WriteAllBytes(photoNew,jpeg); File.SetLastWriteTimeUtc(photoNew,new DateTime(2026,12,11,10,0,0,DateTimeKind.Utc));
+                string shotOld = Path.Combine(shots,"older.png"), shotNew = Path.Combine(shots,"newer.png");
+                File.WriteAllBytes(shotOld,png); File.SetLastWriteTimeUtc(shotOld,new DateTime(2026,12,10,11,0,0,DateTimeKind.Utc));
+                File.WriteAllBytes(shotNew,png); File.SetLastWriteTimeUtc(shotNew,new DateTime(2026,12,11,11,0,0,DateTimeKind.Utc));
+                shell.FillPhotos(); shell.FillScreenshots();
+                PumpUntil(() => shell.photoGrid.Children.Count == 2 && shell.shotGrid.Children.Count == 2,8000,"screenshots: synthetic pictures loaded");
+                need(shell.photoGroup.Visibility == Visibility.Visible && shell.photoMore.Visibility == Visibility.Collapsed
+                    && shell.shotGrid.Visibility == Visibility.Visible && shell.shotEmpty.Visibility == Visibility.Collapsed,"both picture groups show their contents");
+                var photoTiles = shell.photoGrid.Children.Cast<Button>().ToList();
+                var photoTags = photoTiles.Select(b => (PhonePhotos.Photo)b.Tag).ToList();
+                need(photoTags.Count(p => p.Folder == storage && (p.Name == "GA411_1" || p.Name == "GA412_2")) == 2,"photo tiles carry both synthetic slots");
+                var shotTiles = shell.shotGrid.Children.Cast<Button>().ToList();
+                var shotTags = shotTiles.Select(b => (Screenshot)b.Tag).OrderByDescending(s => s.Time).ToList();
+                need(shotTags.Count == 2 && shotTags[0].Path == shotNew && shotTags[1].Path == shotOld,"screenshot tiles carry both synthetic files");
+
+                var photoTile = photoTiles.First();
+                var photoMore = FindActionButton(photoTile,shell.T("more"),"photo more");
+                photoMore.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                need(shell.TopLayer != null,"the photo action menu opens");
+                var photoMenu = LogicalTexts(shell.TopLayer.Face).ToList();
+                need(photoMenu.Contains(shell.T("open")) && photoMenu.Contains(shell.T("photoExport")) && !photoMenu.Contains(shell.T("shotDelete")),
+                    "the photo menu offers open and export only: " + String.Join(" | ",photoMenu));
+                shell.CloseTop();
+                need(shell.TopLayer == null,"the photo action menu closes");
+                photoTile.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                need(shell.TopLayer != null && ActionButtons(shell.TopLayer.Face).Any(b => NameOf(b) == shell.T("photoExport")) && LogicalAll<Image>(shell.TopLayer.Face).Any(),
+                    "opening a photo shows it with export");
+                shell.CloseTop();
+                need(shell.TopLayer == null,"the photo sheet closes");
+
+                var shot = shotTags[0];
+                var shotMenu = shell.ScreenshotMenu(shot);
+                need(shotMenu.Length == 3 && shotMenu[0].Icon == "image" && shotMenu[0].Label == shell.T("open") && !shotMenu[0].Danger
+                    && shotMenu[1].Icon == "folder-open" && shotMenu[1].Label == shell.T("shotShow") && !shotMenu[1].Danger
+                    && shotMenu[2].Icon == "trash" && shotMenu[2].Label == shell.T("shotDelete") && shotMenu[2].Danger,
+                    "the screenshot menu offers open, show in folder and a danger delete");
+                var shotTile = shotTiles.First(b => String.Equals(((Screenshot)b.Tag).Path,shot.Path,StringComparison.OrdinalIgnoreCase));
+                var shotMore = FindActionButton(shotTile,shell.T("more"),"screenshot more");
+                shotMore.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                need(shell.TopLayer != null,"the screenshot action menu opens");
+                var shotMenuTexts = LogicalTexts(shell.TopLayer.Face).ToList();
+                need(shotMenuTexts.Contains(shell.T("open")) && shotMenuTexts.Contains(shell.T("shotShow")) && shotMenuTexts.Contains(shell.T("shotDelete")),
+                    "the screenshot action menu is shown: " + String.Join(" | ",shotMenuTexts));
+                shell.CloseTop();
+                need(shell.TopLayer == null,"the screenshot action menu closes");
+
+                string opened = null;
+                var openProbe = OpenProbe;
+                OpenProbe = path => opened = path;
+                try {
+                    shotMenu[0].Act();
+                    need(opened == shot.Path,"the screenshot open action opens the chosen file");
+                    opened = null;
+                    string demoHome = Directory.CreateDirectory(Path.Combine(area,"demo-home")).FullName;
+                    var demoShell = new Shell(demoHome,new Preferences { onboarded = true, language = "en" },true) { view = new Size(1280,800) };
+                    try {
+                        var demoShot = new Screenshot { Path = shot.Path, Time = shot.Time, Size = shot.Size };
+                        demoShell.ScreenshotMenu(demoShot)[0].Act();
+                        need(opened == null,"demo mode does not open a screenshot");
+                        demoShell.DeleteScreenshot(demoShot);
+                        need(demoShell.TopLayer == null && File.Exists(shot.Path),"demo mode does not delete a screenshot");
+                    } finally { demoShell.Close(); }
+                } finally { OpenProbe = openProbe; }
+
+                var toDelete = shotTags[1];
+                shell.ScreenshotMenu(toDelete)[2].Act();
+                need(shell.TopLayer != null,"the delete action from the screenshot menu asks first");
+                var ask = LogicalTexts(shell.TopLayer.Face).ToList();
+                need(ask.Contains(shell.T("shotDeleteAsk")) && ask.Contains(Path.GetFileName(toDelete.Path)) && File.Exists(toDelete.Path),"the question names the file and deletes nothing yet");
+                FindActionButton(shell.TopLayer.Face,shell.T("cancel"),"cancel delete").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                need(shell.TopLayer == null && File.Exists(toDelete.Path),"cancelling keeps the screenshot");
+                using (var held = File.Open(toDelete.Path,FileMode.Open,FileAccess.Read,FileShare.None)) {
+                    shell.DeleteScreenshot(toDelete);
+                    need(shell.TopLayer != null,"deleting a held screenshot asks first");
+                    FindActionButton(shell.TopLayer.Face,shell.T("shotDelete").TrimEnd('\u2026'),"confirm delete").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                    need(File.Exists(toDelete.Path) && LogicalTexts(shell.toastHost).Contains(shell.T("shotNotDeleted")),"a screenshot Windows holds is refused and kept");
+                }
+                shell.DeleteScreenshot(toDelete);
+                need(shell.TopLayer != null,"deleting a free screenshot asks first");
+                FindActionButton(shell.TopLayer.Face,shell.T("shotDelete").TrimEnd('\u2026'),"confirm delete").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                need(!File.Exists(toDelete.Path) && File.Exists(shotNew),"confirming deletes only the chosen screenshot");
+                PumpUntil(() => shell.shotGrid.Children.Count == 1 && shell.shotGrid.Visibility == Visibility.Visible,8000,"screenshots: grid refreshed after delete");
+                need(String.Equals(((Screenshot)((Button)shell.shotGrid.Children[0]).Tag).Path,shotNew,StringComparison.OrdinalIgnoreCase),"the remaining tile is the other screenshot");
+
+                var missing = new Screenshot { Path = Path.Combine(shots,"gone.png"), Time = DateTime.UtcNow, Size = 64 };
+                var missingMenu = shell.ScreenshotMenu(missing);
+                Problem refused = null;
+                try { missingMenu[0].Act(); } catch (Problem e) { refused = e; }
+                need(refused != null && refused.Message == "fileGone" && shell.TopLayer == null,"opening a gone screenshot is refused");
+                refused = null;
+                try { missingMenu[1].Act(); } catch (Problem e) { refused = e; }
+                need(refused != null && refused.Message == "fileGone","showing a gone screenshot is refused without opening a folder");
+                refused = null;
+                try { shell.DeleteScreenshot(missing); } catch (Problem e) { refused = e; }
+                need(refused != null && refused.Message == "fileGone" && shell.TopLayer == null,"deleting a gone screenshot is refused");
+                shell.DeleteScreenshot(new Screenshot { Path = null });
+                need(shell.TopLayer == null,"a screenshot without a file does nothing");
+
+                for (int i = 10; i <= 20; i++) {
+                    string extra = Path.Combine(storage,"GA411_" + i.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                    File.WriteAllBytes(extra,jpeg); File.SetLastWriteTimeUtc(extra,new DateTime(2026,12,9,10,0,i,DateTimeKind.Utc));
+                }
+                shell.FillPhotos();
+                PumpUntil(() => shell.photoGrid.Children.Count == PicturesShown && shell.photoMore.Visibility == Visibility.Visible,8000,"photos: more than shown");
+                need(shell.photoGrid.Children.Count == PicturesShown && shell.photoMore.Visibility == Visibility.Visible && shell.photoGroup.Visibility == Visibility.Visible
+                    && shell.photoMore.Text == shell.T("photosMore",shell.Grouped(13 - PicturesShown)),"PhotosGroup caps shown tiles and counts the older photos");
+            } finally { shell.Close(); }
+        } finally {
+            Environment.SetEnvironmentVariable("COROQ_SCREENSHOTS",asked);
+            EngineRunningProbe = engine;
+            Motion.Still = still;
+        }
+    }
+
+    internal static void SessionHistoryOffChecks(string root) {
+        UiContext();
+        bool still = Motion.Still;
+        Motion.Still = true;
+        string asked = Environment.GetEnvironmentVariable("COROQ_SESSION_HISTORY");
+        try {
+            Environment.SetEnvironmentVariable("COROQ_SESSION_HISTORY","0");
+            Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("sessionHistory off: " + what); };
+            need(!SessionHistory.Enabled,"COROQ_SESSION_HISTORY=0 disables session history");
+            string area = Directory.CreateDirectory(root).FullName;
+            string home = Directory.CreateDirectory(Path.Combine(area,"home")).FullName;
+            string data = Directory.CreateDirectory(Path.Combine(area,"data")).FullName;
+            string cache = Directory.CreateDirectory(Path.Combine(area,"cache")).FullName;
+            string title = Directory.CreateDirectory(Path.Combine(area,"title")).FullName;
+            File.WriteAllText(Path.Combine(title,"title.exe"),"stand-in");
+            var g = new GameEntry { path = Path.Combine(title,"title.exe"), title = "Title", shaders = "never", console = "series-x" };
+            var prefs = new Preferences { onboarded = true, language = "en", data = data, cache = cache, lastVersion = Product.Version, whatsNewSeen = Product.Version };
+            prefs.library.Add(g);
+            string played = LaunchDefaults.TitleFolder(home,g);
+            var at = new DateTime(2026,12,19,20,0,0,DateTimeKind.Utc);
+            SessionHistory.Add(played,SessionHistory.Of(at,TimeSpan.FromMinutes(30),false,0,true,"series-x",null));
+            string file = Path.Combine(played,SessionHistory.FileName), before = File.ReadAllText(file);
+            var shell = new Shell(home,prefs,false) { view = new Size(1280,800) };
+            try {
+                shell.hardware = Hardware.Sample(); shell.defenderState = DefenderState.Unknown; shell.defenderReadAt = DateTime.UtcNow;
+                need(shell.SessionsOf(g).Count == 0,"a stored session is hidden from Sessions");
+                var body = new StackPanel();
+                shell.SessionsView(body,g);
+                need(LogicalTexts(body).Contains(shell.T("perfNoSessions")),"Sessions says there are none");
+                shell.RecordSession(g,at.AddHours(1),false,0,true,"series-x",null);
+                SessionFollowUp.RecordSession(home,g,at.AddHours(1),false,0,true,"series-x",null);
+                need(File.ReadAllText(file) == before && SessionHistory.Read(played).Count == 1,"no session is recorded while disabled");
+                var facts = ReadFacts(g.path,data,null,played,Path.Combine(area,"shots"),Path.Combine(area,"kept"),true,DateTime.MaxValue);
+                need(facts.Sessions.Count == 0,"home facts ignore the session file while disabled");
+                string summary = shell.SummaryText();
+                need(summary.StartsWith(ProductNames.Product + " " + Product.Version + ", engine ",StringComparison.Ordinal) && !summary.Contains("Last session"),
+                    "the support summary omits the session while disabled");
+            } finally { shell.Close(); }
+        } finally {
+            Environment.SetEnvironmentVariable("COROQ_SESSION_HISTORY",asked);
+            Motion.Still = still;
+        }
+    }
+
     internal static void LauncherToolsWindowChecks(string home) {
         UiContext();
         Motion.Still = true;

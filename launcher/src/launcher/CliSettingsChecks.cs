@@ -16,7 +16,7 @@ internal static partial class AgentsMcpChecks {
     static readonly Dictionary<string,string[]> Together = new Dictionary<string,string[]> {
         {"upscaler",new[]{"upscaler","sharpen","sharpen_dlss","sharpen_fsr","sharpen_xess"}}, {"upscaler_mode",new[]{"dlss_mode","render_scale"}}, {"render_scale",new[]{"render_scale"}},
         {"upscaler_sharpening",new[]{"sharpen","sharpen_dlss"}}, {"frame_rate",new[]{"frame_rate_cap","title_settings.frame_rate"}},
-        {"frame_generation",new[]{"frame_generation","frame_generation_multiplier"}}, {"display.aspect",new[]{"display.aspect","display.shape"}} };
+        {"frame_generation",new[]{"frame_generation","frame_generation_multiplier",MfgUnlocker.Field}}, {"display.aspect",new[]{"display.aspect","display.shape"}} };
 
     static Dictionary<string,object> Fields(string path) { return GraphicsSettings.Flat(Files.Json.Deserialize<Dictionary<string,object>>(File.ReadAllText(path))); }
     static IEnumerable<string> WordsOf(CliSetting s) {
@@ -48,7 +48,7 @@ internal static partial class AgentsMcpChecks {
         foreach (var pair in keys) {
             var said = (Dictionary<string,object>)pair.Value;
             var s = CliSettings.Find(pair.Key);
-            if (said.Get("effect") as string == "kept" || Elsewhere.Contains(pair.Key)) Need(s == null,pair.Key + ": not one of the command line's");
+            if (said.Get("effect") as string == "kept" || Elsewhere.Contains(pair.Key) || !MenuMap.Shown(pair.Key)) Need(s == null,pair.Key + ": not one of the command line's");
             else Need(s != null,pair.Key + ": a setting of the contract the command line does not have");
         }
         foreach (var s in all) {
@@ -87,6 +87,7 @@ internal static partial class AgentsMcpChecks {
                 Look(moved == null,what + ": " + moved + " changed too");
                 var read = GraphicsSettings.LoadFile(path);
                 Look(read.Refused.Count == 0,what + ": written, then refused (" + String.Join(", ",read.Refused) + ")");
+                Look(s.Key != "frame_generation" || !MfgUnlocker.On(read),what + ": MFG Unlocker turned on by it");
                 string back = CliSettings.Chosen(read,s);
                 Look(s.AtRest(word) ? back == null || back == s.Default : back == word,what + ": reads " + (back ?? "nothing"));
                 foreach (string key in allowed.Where(k => after.Get(k) != null && Presets.Portable(k)))
@@ -172,6 +173,11 @@ internal static partial class AgentsMcpChecks {
                 Need(Set(home,"rain_fix=on","frame_warp=on") == Cli.Ok && ((ArrayList)Result()["next_start"]).Cast<string>().SequenceEqual(another == "true" ? new[]{"frame_warp"} : new string[0]),
                     "Frame Warp waits for the next start of a game another program presents, and of no other (" + another + ")");
                 Need(Set(home,"rain_fix=off","frame_warp=off") == Cli.Ok,"Frame Warp off again");
+            }
+            foreach (string ready in new[]{"true","false","null"}) foreach (string word in new[]{"on","off","auto"}) {
+                File.WriteAllText(caps,"{\"format\":\"coroq-capabilities\",\"middle_image\":{\"ready\":" + ready + "}}");
+                Need(Set(home,"middle_image=" + word) == Cli.Ok && ((ArrayList)Result()["next_start"]).Cast<string>().SequenceEqual(ready == "false" && word != "off" ? new[]{"middle_image"} : new string[0]),
+                    "Indica Flow waits for the next start of a game that started without what it needs, never to be turned off (" + ready + ", " + word + ")");
             }
             File.Delete(caps);
             Need(Run(AgentReq("settings","set","1","rain_fix=on"),home) == Cli.Busy && Cli.LastReason == "engine_running","an agent waits for the game's end");

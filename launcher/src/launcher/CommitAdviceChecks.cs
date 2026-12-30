@@ -23,7 +23,7 @@ internal static class CommitAdviceChecks {
             foreach (int file in new[]{4,24,87}) {
                 long limit = (ram + file) * G;
                 string pc = ram + "/" + file;
-                foreach (string entry in new[]{@"?:\pagefile.sys",@"?:\pagefile.sys 0 0",@"C:\pagefile.sys 0 0",@"D:\pagefile.sys"}) {
+                foreach (string entry in new[]{@"?:\pagefile.sys",@"?:\pagefile.sys 0 0",@"C:\pagefile.sys 0 0",@"C:\pagefile.sys"}) {
                     foreach (long free in new[]{0L,limit - 8 * G}) {
                         var auto = CommitAdvice.Check(ram * G,limit,free,new[]{entry},locale);
                         Need(auto != null && auto.State == CheckState.Ok && auto.Advice == null && !CommitAdvice.Warns(auto),
@@ -75,7 +75,7 @@ internal static class CommitAdviceChecks {
         Need(CommitAdvice.Warns(CommitAdvice.Check(64 * G,151 * G,0,Fixed(87),en)),"exhausted large file");
         Matrix(en,true);
         Languages(true);
-        var mixed = new[]{Fixed(87)[0],@"D:\pagefile.sys 0 0"};
+        var mixed = new[]{Fixed(87)[0],@"E:\pagefile.sys 0 0"};
         Need(!CommitAdvice.Warns(CommitAdvice.Check(16 * G,103 * G,0,mixed,en)),"managed drive takes precedence");
         var split = new[]{@"C:\pagefile.sys 12288 12288",@"d:\PAGEFILE.SYS  12288 12288"};
         Need(CommitAdvice.Check(64 * G,88 * G,80 * G,split,en).State == CheckState.Ok,"adequate across drives");

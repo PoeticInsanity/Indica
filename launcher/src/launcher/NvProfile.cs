@@ -242,7 +242,7 @@ internal static class NvProfile {
         var wanted = new Dictionary<uint,NvSetting>();
         foreach (var s in settings ?? new NvSetting[0]) wanted[s.Id] = s;
         var own = drs.OwnSettings(profile);
-        foreach (var id in own.Keys.Where(id => !wanted.ContainsKey(id)).ToList()) { drs.Unset(profile,id); r.Changed = true; }
+        foreach (var id in own.Keys.Where(id => !wanted.ContainsKey(id) && NvProfileTable.FindId(id) != null).ToList()) { drs.Unset(profile,id); r.Changed = true; }
         foreach (var s in wanted.Values) {
             ulong current;
             if (own.TryGetValue(s.Id,out current) && current == s.Value) continue;

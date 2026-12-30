@@ -387,7 +387,7 @@ fn wanted(style: usize, slot: usize) -> bool {
     if among(&FIGURES) {
         return slot < SLOTS;
     }
-    !among(&[Style::Word]) || slot < 95
+    !among(&[Style::Word]) || slot < 95 || slot < SLOTS && char_of(slot) == '\u{2026}'
 }
 
 const WORLD: [PCWSTR; 8] = [

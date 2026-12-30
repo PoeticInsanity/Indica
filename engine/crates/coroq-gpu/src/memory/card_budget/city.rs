@@ -437,9 +437,9 @@ impl City {
     fn empty_heaps(&mut self, recent: u32, geometry: u64) {
         let last = self.pieces.tick.saturating_sub(recent);
         let kept = self.pieces.heaps().into_iter().filter(|(_, h)| h.shown == 0 && h.newest <= last);
-        let whole = kept.map(|(name, h)| (h.kept, name)).collect();
+        let whole = kept.map(|(name, h)| rules::WholeHeap { kept: h.kept, size: rules::GRAIN_BLOCKS[0], name }).collect();
         let asked = std::mem::take(&mut self.asked).max(geometry);
-        for heap in rules::whole_heaps(whole, asked, rules::GRAIN_BLOCKS[0]) {
+        for heap in rules::whole_heaps(whole, asked) {
             self.pieces.drop_heap(heap);
         }
     }

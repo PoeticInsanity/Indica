@@ -79,6 +79,10 @@ pub fn xinput_why(ids: Option<(u16, u16)>) -> &'static str {
     route(Listed { driver: SDL_XINPUT, kind: 0, vendor, product }).1
 }
 
+pub fn may_be_a_copy(xinput: Option<(u16, u16)>) -> bool {
+    matches!(xinput, None | Some((0x045E, 0x028E) | (VALVE_VENDOR_ID, STEAM_VIRTUAL) | (SONY, _)))
+}
+
 pub fn xinput_kind(subtype: u8) -> &'static str {
     match subtype {
         1 => "gamepad",

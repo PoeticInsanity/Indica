@@ -67,7 +67,7 @@ pub(super) fn text_of(module: &[u8]) -> Option<String> {
     String::from_utf8(bytes).ok()
 }
 
-pub(super) fn wrap(machine: &[u8], generation: u32) -> Vec<u64> {
+pub(in crate::presentation::upscale) fn wrap(machine: &[u8], generation: u32) -> Vec<u64> {
     let size = machine.len().next_multiple_of(8);
     let mut head = [0; HEAD];
     head[..2].copy_from_slice(&MACHINE.to_le_bytes());

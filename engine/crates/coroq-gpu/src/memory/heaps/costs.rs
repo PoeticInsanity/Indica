@@ -11,10 +11,12 @@ use windows::Win32::Graphics::Dxgi::Common::DXGI_SAMPLE_DESC;
 use windows::Win32::Graphics::Dxgi::*;
 use windows::core::Interface;
 
+use crate::diag::card_time::costs::{errors, last_words};
+
 mod reads;
 pub(crate) mod uploads;
 
-const SIZES_KB: [u64; 6] = [256, 4 << 10, 16 << 10, 64 << 10, 128 << 10, 256 << 10];
+const SIZES_KB: [u64; 7] = [256, 1 << 10, 4 << 10, 16 << 10, 64 << 10, 128 << 10, 256 << 10];
 const ROUNDS: u64 = 24;
 const MOST_BYTES: u64 = 2 << 30;
 const COPIED: u64 = 256 << 20;
@@ -22,6 +24,12 @@ const LIST_COPIES: usize = 4;
 const BACKLOG: u64 = 10;
 const HELD: u64 = 1 << 30;
 const SECONDS: u64 = 3;
+const LARGE: [(Kind, u64, u64); 4] =
+    [(CARD, 128 << 20, 50), (CARD, 1 << 30, 300), (PC, 128 << 20, 50), (PC, 512 << 20, 300)];
+
+type Kind = D3D12_HEAP_TYPE;
+const CARD: Kind = D3D12_HEAP_TYPE_DEFAULT;
+const PC: Kind = D3D12_HEAP_TYPE_UPLOAD;
 
 const NOT_RESIDENT: D3D12_HEAP_FLAGS = D3D12_HEAP_FLAG_CREATE_NOT_RESIDENT;
 const NOT_ZEROED: D3D12_HEAP_FLAGS = D3D12_HEAP_FLAG_CREATE_NOT_ZEROED;
@@ -115,7 +123,7 @@ fn make(device: &ID3D12Device3, kind: D3D12_HEAP_TYPE, bytes: u64, rounds: u64, 
 fn middle_and_worst(times: &[f64]) -> (f64, f64) {
     let mut sorted = times.to_vec();
     sorted.sort_by(f64::total_cmp);
-    (sorted[sorted.len() / 2], sorted[sorted.len() - 1])
+    (sorted.get(sorted.len() / 2).copied().unwrap_or(0.0), sorted.last().copied().unwrap_or(0.0))
 }
 
 fn ways() -> [Way; 6] {
@@ -227,8 +235,8 @@ struct Card {
 }
 
 impl Card {
-    fn new(device: &ID3D12Device3) -> Self {
-        let (from, to) = (card_buffer(device, COPIED), card_buffer(device, COPIED));
+    fn new(device: &ID3D12Device3, copied: u64) -> Self {
+        let (from, to) = (card_buffer(device, copied), card_buffer(device, copied));
         let kind = D3D12_COMMAND_LIST_TYPE_DIRECT;
         unsafe {
             let queue =
@@ -237,7 +245,7 @@ impl Card {
             let lists = (0..BACKLOG + 2).map(|_| {
                 let list: ID3D12GraphicsCommandList = device.CreateCommandList(0, kind, &allocator, None).expect("a list");
                 for _ in 0..LIST_COPIES {
-                    list.CopyBufferRegion(&to, 0, &from, 0, COPIED);
+                    list.CopyBufferRegion(&to, 0, &from, 0, copied);
                 }
                 list.Close().expect("a closed list");
                 list.cast().expect("a list")
@@ -273,26 +281,45 @@ enum Heaps {
     None,
     AsNow,
     Later,
+    Apart,
+}
+
+impl Heaps {
+    fn name(self) -> &'static str {
+        match self {
+            Heaps::None => "no heap made",
+            Heaps::AsNow => "as now",
+            Heaps::Later => "resident later, queue waits",
+            Heaps::Apart => "resident later, thread waits",
+        }
+    }
 }
 
 fn heaps_beside(
     device: &ID3D12Device3,
     card: &Card,
     how: Heaps,
-    (bytes, every): (u64, Duration),
+    (kind, bytes, every): (Kind, u64, Duration),
     stop: &AtomicBool,
 ) -> Vec<f64> {
     let fence: ID3D12Fence = unsafe { device.CreateFence(0, D3D12_FENCE_FLAG_NONE) }.expect("a fence");
     let (mut times, mut kept, mut value) = (Vec::new(), std::collections::VecDeque::new(), 0);
     while how != Heaps::None && !stop.load(Relaxed) {
         let started = Instant::now();
-        let later = how == Heaps::Later;
-        let made = heap(device, D3D12_HEAP_TYPE_DEFAULT, bytes, if later { NOT_RESIDENT } else { D3D12_HEAP_FLAG_NONE });
+        let later = how != Heaps::AsNow;
+        let made = heap(device, kind, bytes, if later { NOT_RESIDENT } else { D3D12_HEAP_FLAG_NONE });
         if later {
             value += 1;
             let object = [Some(made.cast::<ID3D12Pageable>().expect("pageable"))];
             unsafe { device.EnqueueMakeResident(D3D12_RESIDENCY_FLAG_NONE, &object, &fence, value) }.expect("made resident");
-            unsafe { card.queue.Wait(&fence, value) }.expect("a wait of the card's");
+            let waits = unsafe {
+                if how == Heaps::Later {
+                    card.queue.Wait(&fence, value)
+                } else {
+                    fence.SetEventOnCompletion(value, HANDLE::default())
+                }
+            };
+            waits.expect("a wait for its memory");
         }
         times.push(ms(started));
         kept.push_back(made);
@@ -326,19 +353,89 @@ fn a_heap_made_in_each_way_is_given() {
     table(&device(false), "WARP", D3D12_HEAP_TYPE_DEFAULT, &SIZES_KB[..1], 2);
 }
 
+struct Stops<'a>(&'a AtomicBool);
+
+impl Drop for Stops<'_> {
+    fn drop(&mut self) {
+        self.0.store(true, Relaxed);
+    }
+}
+
+fn to_the_end(device: &ID3D12Device3, work: impl FnOnce(&ID3D12Device3)) {
+    let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| work(device)));
+    if let Err(lost) = unsafe { device.GetDeviceRemovedReason() } {
+        panic!("the card is lost: {lost}{}", last_words(&device.cast().expect("a device")));
+    }
+    if let Err(why) = done {
+        std::panic::resume_unwind(why);
+    }
+}
+
+fn every_size(device: &ID3D12Device3) {
+    table(device, "the card, idle", D3D12_HEAP_TYPE_DEFAULT, &SIZES_KB, ROUNDS);
+    table(device, "the PC's memory", D3D12_HEAP_TYPE_UPLOAD, &SIZES_KB[1..6], ROUNDS);
+    let stop = AtomicBool::new(false);
+    std::thread::scope(|s| {
+        let _stops = Stops(&stop);
+        s.spawn(|| busy(device, &stop));
+        std::thread::sleep(Duration::from_millis(200));
+        table(device, "the card, busy", D3D12_HEAP_TYPE_DEFAULT, &SIZES_KB, ROUNDS);
+        table(device, "the PC's memory, the card busy", D3D12_HEAP_TYPE_UPLOAD, &SIZES_KB[1..6], ROUNDS);
+    });
+}
+
+fn device_with_every_check() -> (ID3D12Device3, ID3D12InfoQueue) {
+    let mut debug: Option<ID3D12Debug1> = None;
+    unsafe {
+        D3D12GetDebugInterface(&mut debug).expect("the debug layer");
+        let debug = debug.expect("the debug layer");
+        debug.EnableDebugLayer();
+        debug.SetEnableGPUBasedValidation(true);
+    }
+    let device = device(false);
+    let messages = device.cast().expect("the debug layer's messages");
+    (device, messages)
+}
+
+fn a_copy_past_the_end(device: &ID3D12Device3) {
+    let [from, to] = [0; 2].map(|_| card_buffer(device, 64 << 10));
+    let kind = D3D12_COMMAND_LIST_TYPE_DIRECT;
+    unsafe {
+        let allocator: ID3D12CommandAllocator = device.CreateCommandAllocator(kind).expect("an allocator");
+        let list: ID3D12GraphicsCommandList = device.CreateCommandList(0, kind, &allocator, None).expect("a list");
+        list.CopyBufferRegion(&to, 0, &from, 4 << 10, 64 << 10);
+        _ = list.Close();
+    }
+}
+
 #[test]
 #[ignore = "measures the card of this PC"]
 fn what_a_heap_costs_to_make() {
-    let device = device(true);
-    table(&device, "the card, idle", D3D12_HEAP_TYPE_DEFAULT, &SIZES_KB, ROUNDS);
-    table(&device, "the PC's memory", D3D12_HEAP_TYPE_UPLOAD, &SIZES_KB[1..4], ROUNDS);
-    let stop = AtomicBool::new(false);
-    std::thread::scope(|s| {
-        s.spawn(|| busy(&device, &stop));
-        std::thread::sleep(Duration::from_millis(200));
-        table(&device, "the card, busy", D3D12_HEAP_TYPE_DEFAULT, &SIZES_KB, ROUNDS);
-        stop.store(true, Relaxed);
-    });
+    to_the_end(&device(true), every_size);
+}
+
+#[test]
+#[ignore = "the same work on the software card, every call checked, before the card of this PC"]
+fn every_size_of_heap_is_made_on_the_software_card() {
+    let (device, messages) = device_with_every_check();
+    a_copy_past_the_end(&device);
+    let seen = errors(&messages);
+    assert!(!seen.is_empty(), "the debug layer says nothing of a copy past the end of a buffer");
+    println!("the debug layer sees a copy past the end: {}", seen[0]);
+    unsafe { messages.ClearStoredMessages() };
+
+    to_the_end(&device, every_size);
+    let errors = errors(&messages);
+    let dropped = unsafe { messages.GetNumMessagesDiscardedByMessageCountLimit() };
+    assert!(errors.is_empty() && dropped == 0, "{dropped} dropped, {errors:#?}");
+    println!("the debug layer says nothing of the work itself");
+
+    let lost = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        to_the_end(&device, |device| unsafe { device.cast::<ID3D12Device5>().expect("ID3D12Device5").RemoveDevice() });
+    }));
+    let words = lost.expect_err("a lost card is told").downcast::<String>().expect("words");
+    assert!(words.starts_with("the card is lost: "), "{words}");
+    println!("told of a card taken away: {words}");
 }
 
 #[test]
@@ -360,35 +457,30 @@ fn what_a_small_heap_costs_beside_others() {
     });
 }
 
-#[test]
-#[ignore = "measures the card of this PC"]
-fn what_the_card_loses_while_heaps_are_made() {
-    let device = device(true);
-    let card = Card::new(&device);
-    println!("the card's steps in {SECONDS} s: count, ms of the middle one and of the worst, those over twice the middle");
+fn losses(device: &ID3D12Device3, copied: u64, shapes: &[(Kind, u64, u64)], ways: &[Heaps], length: Duration) {
+    let card = Card::new(device, copied);
+    println!("the card's steps in {length:?}: count, ms of the middle one and of the worst, those over twice the middle");
     println!("then the heaps made: count, ms of the thread for the middle one and for the worst");
-    for (bytes, every) in [(256u64 << 10, 2), (4 << 20, 5), (64 << 20, 20)] {
-        for how in [Heaps::None, Heaps::AsNow, Heaps::Later, Heaps::AsNow, Heaps::Later] {
+    for &(kind, bytes, every) in shapes {
+        let shape = (kind, bytes, Duration::from_millis(every));
+        for &how in ways {
             let stop = AtomicBool::new(false);
             let (steps, made) = std::thread::scope(|s| {
                 let steps = s.spawn(|| card.steps(&stop));
-                let made = s.spawn(|| heaps_beside(&device, &card, how, (bytes, Duration::from_millis(every)), &stop));
-                std::thread::sleep(Duration::from_secs(SECONDS));
+                let made = s.spawn(|| heaps_beside(device, &card, how, shape, &stop));
+                std::thread::sleep(length);
                 stop.store(true, Relaxed);
                 (steps.join().expect("steps"), made.join().expect("heaps"))
             });
             let (middle, worst) = middle_and_worst(&steps);
             let late = steps.iter().filter(|&&t| t > 2.0 * middle).count();
-            let name = match how {
-                Heaps::None => "no heap made",
-                Heaps::AsNow => "as now",
-                Heaps::Later => "resident later, queue waits",
-            };
-            let thread = if made.is_empty() { (0.0, 0.0) } else { middle_and_worst(&made) };
+            let thread = middle_and_worst(&made);
             println!(
-                "  {:>6} KB every {every:>2} ms, {name:<27} {:>5} steps {middle:>6.3} {worst:>7.3} {late:>3} late; {:>4} heaps, \
-                 {:>7.3} {:>7.3}, {:>7.1} ms in all",
+                "  {}, {:>7} KB every {every:>3} ms, {:<28} {:>5} steps {middle:>6.3} {worst:>7.3} {late:>3} late; {:>4} \
+                 heaps, {:>7.3} {:>7.3}, {:>7.1} ms in all",
+                if kind == CARD { "the card" } else { "the PC  " },
                 bytes >> 10,
+                how.name(),
                 steps.len(),
                 made.len(),
                 thread.0,
@@ -397,4 +489,32 @@ fn what_the_card_loses_while_heaps_are_made() {
             );
         }
     }
+}
+
+#[test]
+#[ignore = "measures the card of this PC"]
+fn what_the_card_loses_while_heaps_are_made() {
+    let ways = [Heaps::None, Heaps::AsNow, Heaps::Later, Heaps::AsNow, Heaps::Later];
+    let shapes = [(CARD, 256 << 10, 2), (CARD, 4 << 20, 5), (CARD, 64 << 20, 20)];
+    losses(&device(true), COPIED, &shapes, &ways, Duration::from_secs(SECONDS));
+}
+
+const LARGE_WAYS: [Heaps; 5] = [Heaps::None, Heaps::AsNow, Heaps::Apart, Heaps::AsNow, Heaps::Apart];
+
+#[test]
+#[ignore = "measures the card of this PC"]
+fn what_the_card_loses_while_a_large_heap_is_made() {
+    losses(&device(true), COPIED, &LARGE, &LARGE_WAYS, Duration::from_secs(2));
+}
+
+#[test]
+#[ignore = "as large as on the card, before it"]
+fn a_large_heap_is_made_beside_the_software_cards_work() {
+    losses(&device(false), 16 << 20, &LARGE, &LARGE_WAYS, Duration::from_secs(2));
+}
+
+#[test]
+fn a_heap_is_made_beside_the_cards_work_in_each_way() {
+    let ways = [Heaps::None, Heaps::AsNow, Heaps::Later, Heaps::Apart];
+    losses(&device(false), 1 << 20, &[(CARD, 256 << 10, 5), (PC, 256 << 10, 5)], &ways, Duration::from_millis(100));
 }

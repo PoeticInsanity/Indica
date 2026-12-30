@@ -157,7 +157,7 @@ impl State {
         }
     }
 
-    fn quad_class(&mut self, p: &HostPipeline) -> Quad {
+    pub(super) fn quad_class(&mut self, p: &HostPipeline) -> Quad {
         let Some(mask) = self.quad_mask else {
             return Quad::Whole;
         };

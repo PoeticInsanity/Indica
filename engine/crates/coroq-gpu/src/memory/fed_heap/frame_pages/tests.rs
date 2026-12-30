@@ -87,6 +87,24 @@ fn memory(pages: usize) -> Vec<u64> {
 }
 
 #[test]
+fn the_titles_bytes_are_sent_again_only_to_the_pages_in_the_card() {
+    let (title, mut card) = (vec![3u64; 3 * PAGE / 8], memory(1));
+    let (at, on_card) = (title.as_ptr() as usize + PAGE, card.as_mut_ptr() as usize);
+    let held = |from: usize, to: usize| (0..PAGE / 8).filter(|n| card[*n] == 3).eq(from / 8..to / 8);
+    let sides = Sides::new();
+    sides.sent_again(at, PAGE);
+    assert!(held(0, 0), "not handed over");
+    sides.set(at, on_card, PAGE);
+    sides.sent_again(at - 64, 64);
+    sides.sent_again(at + PAGE, PAGE);
+    assert!(held(0, 0), "beside the pages");
+    sides.sent_again(at - 64, 192);
+    assert!(held(0, 128), "across their start");
+    sides.sent_again(at + 128, 2 * PAGE - 128);
+    assert!(held(0, PAGE), "to their end");
+}
+
+#[test]
 fn bytes_written_beside_the_tables_are_found_when_the_page_is_let_go() {
     let (mut title, card) = (memory(2), memory(2));
     let (at, on_card) = (title.as_ptr() as usize, card.as_ptr() as usize);
@@ -260,12 +278,27 @@ fn the_card_reads_what_the_title_writes_in_its_pages_and_the_tables_stay() {
             let to = room.as_mut_ptr() as usize;
             assert!(fills.hold(to, view, 80, crate::host::StepFrom::FillTable), "kept for the close");
         }
-        let reads = COUNTS[READS].load(Relaxed);
+        let reads = COUNTS.total(READS);
         fills.run(true);
-        assert_eq!(COUNTS[READS].load(Relaxed) - reads, 2, "the one behind the pages is the title's own memory");
+        assert_eq!(COUNTS.total(READS) - reads, 2, "the one behind the pages is the title's own memory");
         for (view, room) in views.into_iter().zip(filled.chunks(96)) {
             let there = if view < heap { view - title + written } else { view };
             assert_eq!((&room[..80], room[80]), (&bytes_at(there, 80)[..], 0xEE), "the constants of the view at {view:#x}");
+        }
+        let mut held = vec![0xEEu8; 61 * 96];
+        let (mut together, mut expected_held) = (Vec::new(), Vec::new());
+        for (k, room) in held.chunks_mut(96).enumerate() {
+            let at = if k % 7 == 3 { PAGES + 64 * k } else { (k * 4133) % (PAGES - 96) };
+            together.push((room.as_mut_ptr() as usize, title + at, 80 + k % 9));
+            let there = if at < PAGES { written + at } else { title + at };
+            expected_held.push(bytes_at(there, 80 + k % 9));
+        }
+        let behind = together.iter().filter(|fill| fill.1 >= heap).count() as u64;
+        let reads = COUNTS.total(READS);
+        let [in_the_card, _] = crate::host::done_together_for_test(&together);
+        assert_eq!((in_the_card, COUNTS.total(READS) - reads), (61 - behind, 61 - behind), "all those of the pages at once");
+        for (room, expected) in held.chunks(96).zip(&expected_held) {
+            assert_eq!((&room[..expected.len()], room[expected.len()]), (&expected[..], 0xEE), "a list's fills together");
         }
         assert_eq!(given((written + 256) as u64, Way::RootView), (title + 256) as u64);
         assert_eq!(given(heap as u64, Way::RootView), heap as u64);
@@ -279,6 +312,39 @@ fn the_card_reads_what_the_title_writes_in_its_pages_and_the_tables_stay() {
         crate::memory::fed_heap::written(title, PAGES, Event::TransientRelease);
         assert_eq!(given((title + 256) as u64, Way::RootView), (title + 256) as u64);
     }
+    {
+        use crate::host::middle::{halos_for_test, title_drew_halos, title_took_its_lamps};
+        use crate::presentation::between::{Block, lamps::HALO};
+        let halos = 3 * PAGE + 512;
+        title_took_its_lamps(Vec::new());
+        title_drew_halos(written + halos, 8);
+        let there = Block { at: (title + halos) as u64, len: 2 * HALO as u32 };
+        assert_eq!(halos_for_test(), [there], "halos the title draws into its pages are found in its heap");
+    }
+    {
+        use crate::diag::sky_watch::tests::{WRITTEN, the_sky_is_read_where_the_title_writes_it};
+        use crate::diag::sky_watch::the_sun_is_looked_at_there;
+        use crate::host::middle::read_all_for_test;
+        use crate::presentation::between::{Block, followed_among};
+        let (sky, shadows) = (3 * PAGE + 8192, 3 * PAGE + 8192 + WRITTEN);
+        let len = WRITTEN + 0xF0;
+        put_words(written + sky, len, 0);
+        the_sky_is_read_where_the_title_writes_it(title + sky, written + sky);
+        assert!(the_sun_is_looked_at_there((title + sky) as u64), "the sun of the sky is among the title's pages");
+        expected[sky..sky + len].copy_from_slice(&bytes_at(written + sky, len));
+        if taken.is_none() {
+            crate::memory::fed_heap::written(title + sky, len, Event::TransientRelease);
+        }
+        let blocks = [sky, shadows].map(|at| Block { at: (title + at) as u64, len: 0xF0 });
+        let mut read = vec![0; 0xF0];
+        for block in blocks {
+            assert!(read_all_for_test(&[(block.at, 0xF0)], &mut read));
+            let at = block.at as usize - title;
+            assert_eq!(read, expected[at..at + 0xF0], "the extra image reads what the title wrote at {at:#x}");
+        }
+        let followed = followed_among(&blocks, &read_all_for_test);
+        assert_eq!(followed, Some(vec![blocks[1].at]), "the numbers of the air stay the title's, the far shadows go on");
+    }
     let results = 2 * PAGE + 8192;
     let runs = [(16, 48), (4096, 4100)];
     crate::memory::watch::our_write_in(title + results, (16, 4100), runs.into_iter(), || {
@@ -288,9 +354,9 @@ fn the_card_reads_what_the_title_writes_in_its_pages_and_the_tables_stay() {
         }
     });
     put_words(heap - ACROSS, 2 * ACROSS, 0x8888_8888);
-    let told_before = COUNTS[OURS + 1].load(Relaxed);
+    let told_before = COUNTS.total(OURS + 1);
     crate::memory::fed_heap::written(heap - ACROSS, 2 * ACROSS, Event::WriteBack);
-    assert_eq!(COUNTS[OURS + 1].load(Relaxed) - told_before, u64::from(taken.is_some()), "one told of in the title's memory");
+    assert_eq!(COUNTS.total(OURS + 1) - told_before, u64::from(taken.is_some()), "one told of in the title's memory");
     expected[PAGES - ACROSS..].copy_from_slice(&bytes_at(heap - ACROSS, ACROSS));
     expected.extend(bytes_at(heap, BLOCK - PAGES));
     host.execute(&[]);
@@ -330,7 +396,7 @@ fn the_card_reads_what_the_title_writes_in_its_pages_and_the_tables_stay() {
         assert!(crate::memory::shadow::held(unknown, 64));
         let found = crate::memory::shadow::find(unknown, 64).expect("an address in the card's memory");
         assert_eq!(found.offset(unknown), shadow.offset((title + 256) as u64), "is the title's");
-        assert!(COUNTS[LOST].load(Relaxed) != 0, "and counted");
+        assert!(COUNTS.total(LOST) != 0, "and counted");
         assert!(crate::host::read_title((heap - 40) as *const u8, &mut expected[..80]), "read across the end");
         assert_eq!(expected[..80], [bytes_at(written + PAGES - 40, 40), bytes_at(heap, 40)].concat());
     } else {

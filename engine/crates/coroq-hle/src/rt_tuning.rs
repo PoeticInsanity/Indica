@@ -1,12 +1,16 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering::Relaxed};
+use std::sync::{Mutex, OnceLock};
 use std::time::Instant;
 
 use coroq_game::hooks::ReflectionSites;
 use coroq_gpu::diag::turns::Turns;
+use coroq_gpu::presentation::upscale::rr::beer;
+use coroq_gpu::raytracing::reflections::{PANES_SWITCH, panes_have_every_ray};
+
+mod rays;
 
 const GI_ROW: usize = 0x100;
 const GI_TIERS: usize = 4;
@@ -31,6 +35,10 @@ const ATLAS: i32 = 16;
 const SHARP_SWITCH: &str = "COROQ_RR_SHARP_REFLECTIONS";
 const TITLE_BLURS_FROM: f32 = 0.0;
 const BLUR_NOTHING: f32 = 1.0e9;
+const RAW_SWITCH: &str = "COROQ_RT_RAW_NEEDS_DENOISER";
+
+const PANES: usize = 1;
+const EVERY_RAY: [f32; 2] = rays::LEVELS[rays::ALL];
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Tune {
@@ -116,6 +124,14 @@ const RR_LIGHT: Tune = Tune {
 const OFF: u32 = 0;
 const AUTO: u32 = 4;
 const NAMES: [&str; 5] = ["off", "crisp", "max", "raw", "auto (crisp)"];
+const WRITTEN: [&str; 6] = [
+    "",
+    "crisp",
+    "max",
+    "raw (reflection denoisers off)",
+    "Ray Reconstruction light (the title's illumination, a short reflection history)",
+    "crisp in place of raw, while neither Ray Reconstruction nor Ray Regeneration cleans the image (COROQ_RT_RAW_NEEDS_DENOISER)",
+];
 
 fn parse_mode(value: Option<&str>) -> (u32, bool) {
     match value.map(|v| v.trim().to_ascii_lowercase()).as_deref() {
@@ -150,6 +166,20 @@ fn parse_rr_denoiser(value: Option<&str>) -> RrDenoiser {
         Some("raw") => RrDenoiser::Raw,
         _ => RrDenoiser::Stock,
     }
+}
+
+fn parse_raw_needs_denoiser(value: Option<&str>) -> bool {
+    value.is_none_or(|v| !matches!(v.trim().to_ascii_lowercase().as_str(), "0" | "off" | "false"))
+}
+
+fn raw_needs_denoiser() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| parse_raw_needs_denoiser(std::env::var(RAW_SWITCH).ok().as_deref()))
+}
+
+fn raw_fits() -> bool {
+    use coroq_gpu::presentation::upscale::{regeneration, rr};
+    rr::relied_on() || regeneration::relied_on() || !raw_needs_denoiser()
 }
 
 fn rr_denoiser() -> RrDenoiser {
@@ -297,6 +327,8 @@ struct Sites {
     illumination: [usize; 7],
     local_shadows: [usize; 3],
     blur_from: usize,
+    refused: usize,
+    ray_angles: [usize; rays::KINDS],
 }
 
 impl Sites {
@@ -314,6 +346,8 @@ impl Sites {
             illumination: t.illumination.map(at),
             local_shadows: t.local_shadows.map(at),
             blur_from: at(t.blur_from),
+            refused: at(sites.refused),
+            ray_angles: std::array::from_fn(|kind| at(sites.remap[rays::KINDS + kind])),
         }
     }
 
@@ -389,6 +423,7 @@ static RESET_HOOKED: AtomicBool = AtomicBool::new(false);
 static RESET_SEEN: AtomicBool = AtomicBool::new(false);
 static UPSCALE_SYNC: AtomicBool = AtomicBool::new(false);
 static UPSCALE_WROTE: AtomicU32 = AtomicU32::new(u32::MAX);
+static DENOISER: BetweenFrames = BetweenFrames::new();
 
 unsafe fn read<T: Copy>(at: usize) -> T {
     unsafe { (at as *const T).read_volatile() }
@@ -498,13 +533,90 @@ unsafe fn read_stock(s: &Sites) -> Stock {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Denoiser {
+    on: u8,
+    blurred: i32,
+    once: bool,
+}
+
+unsafe fn write_denoiser(s: &Sites, d: Denoiser) {
+    unsafe {
+        if d.on == 0 {
+            write(s.denoise(), d.on);
+            write(s.spatial(), d.blurred);
+        } else {
+            write(s.spatial(), d.blurred);
+            write(s.denoise(), d.on);
+        }
+    }
+}
+
+const OF_BEER: Denoiser = Denoiser { on: 1, blurred: beer::BLUR_OF_ITS_IMAGES, once: false };
+
+unsafe fn read_denoiser(s: &Sites) -> Denoiser {
+    unsafe { Denoiser { on: read(s.denoise()), blurred: read(s.spatial()), once: false } }
+}
+
+fn that_filters(d: Denoiser) -> Denoiser {
+    if d.on != 0 && d.blurred > 0 { d } else { Denoiser { on: 1, blurred: CRISP.spatial, once: false } }
+}
+
+#[derive(Clone, Copy)]
+struct Laid {
+    over: Denoiser,
+    titles: Denoiser,
+}
+
+struct BetweenFrames {
+    hooked: AtomicBool,
+    asked: Mutex<Option<Denoiser>>,
+    laid: Mutex<Option<Laid>>,
+}
+
+impl BetweenFrames {
+    const fn new() -> Self {
+        Self { hooked: AtomicBool::new(false), asked: Mutex::new(None), laid: Mutex::new(None) }
+    }
+
+    unsafe fn give(&self, s: &Sites, d: Denoiser) {
+        if self.hooked.load(Relaxed) {
+            *self.asked.lock().unwrap_or_else(|e| e.into_inner()) = Some(d);
+        } else {
+            unsafe { write_denoiser(s, d) };
+        }
+    }
+
+    unsafe fn frame_begins(&self, s: &Sites, raw: Option<bool>) {
+        let mut asked = self.asked.lock().unwrap_or_else(|e| e.into_inner());
+        let given = asked.map(|d| Denoiser { once: false, ..d });
+        asked.take_if(|d| d.once);
+        let Some(raw) = raw else {
+            if let Some(d) = given {
+                unsafe { write_denoiser(s, d) };
+            }
+            return;
+        };
+        let mut laid = self.laid.lock().unwrap_or_else(|e| e.into_inner());
+        let seen = unsafe { read_denoiser(s) };
+        let titles = given.or(laid.filter(|laid| laid.over == seen).map(|laid| laid.titles)).unwrap_or(seen);
+        let over = if raw { OF_BEER } else { that_filters(titles) };
+        *laid = Some(Laid { over, titles });
+        unsafe {
+            write_denoiser(s, over);
+            if raw {
+                write(s.refused, 1u8);
+            }
+        }
+    }
+}
+
 unsafe fn apply_tune(s: &Sites, t: Tune) {
     let [c1, c2] = s.caps();
     let [h1, h2, h3] = s.hyst();
     let [blend, base1, base2] = s.local_shadows;
     unsafe {
-        write(s.denoise(), u8::from(t.denoise));
-        write(s.spatial(), if t.denoise { t.spatial } else { 0 });
+        DENOISER.give(s, Denoiser { on: u8::from(t.denoise), blurred: if t.denoise { t.spatial } else { 0 }, once: false });
         write(c1, t.cap);
         write(c2, t.cap);
         write(s.ramp(), t.ramp);
@@ -529,8 +641,7 @@ unsafe fn restore(s: &Sites, k: &Stock) {
     let [h1, h2, h3] = s.hyst();
     let [blend, base1, base2] = s.local_shadows;
     unsafe {
-        write(s.denoise(), k.denoise);
-        write(s.spatial(), k.spatial);
+        DENOISER.give(s, Denoiser { on: k.denoise, blurred: k.spatial, once: true });
         write(c1, k.caps[0]);
         write(c2, k.caps[1]);
         write(s.ramp(), k.ramp);
@@ -561,6 +672,35 @@ unsafe fn hold_blur(s: &Sites, off: bool) {
     }
 }
 
+fn angles_to_write(seen: [f32; 2], every_ray: bool, kept: &mut [f32; 2]) -> [f32; 2] {
+    let known = |angles: [f32; 2]| rays::known(angles) || rays::LEVELS.contains(&angles);
+    if seen == EVERY_RAY {
+        return if every_ray || !known(*kept) { EVERY_RAY } else { *kept };
+    }
+    *kept = seen;
+    if every_ray && known(seen) { EVERY_RAY } else { seen }
+}
+
+unsafe fn hold_pane_rays(s: &Sites, every_ray: bool) {
+    static KEPT: Mutex<[f32; 2]> = Mutex::new([0.0; 2]);
+    static HELD: AtomicBool = AtomicBool::new(false);
+    if !every_ray && !HELD.load(Relaxed) {
+        return;
+    }
+    let mut kept = KEPT.lock().unwrap_or_else(|e| e.into_inner());
+    let angles = unsafe { angles_to_write(read(s.ray_angles[PANES]), every_ray, &mut kept) };
+    unsafe { write(s.ray_angles[PANES], angles) };
+    let held = angles == EVERY_RAY;
+    if HELD.swap(held, Relaxed) != held {
+        tracing::info!(
+            held,
+            titles = ?*kept,
+            "reflections: {} ({PANES_SWITCH})",
+            if held { "every piece of a window pane has its ray" } else { "the title shares out the rays of window panes" }
+        );
+    }
+}
+
 fn place_sharp(s: &Sites) {
     let asked = sharp_asked();
     if sharp_wanted(asked, mode().0 != OFF, true) {
@@ -582,17 +722,18 @@ fn place_sharp(s: &Sites) {
     );
 }
 
-fn tune_for_mode(m: u32) -> (u32, Tune) {
+fn tune_for_mode(m: u32, raw_fits: bool) -> (u32, Tune) {
     match m {
         2 => (2, MAX),
-        3 => (3, RAW),
+        3 if raw_fits => (3, RAW),
+        3 => (5, CRISP),
         _ => (1, CRISP),
     }
 }
 
-fn effective_tune(mode: u32, chosen: bool, rr: RrDenoiser, rr_active: bool) -> Option<(u32, Tune)> {
+fn effective_tune(mode: u32, chosen: bool, rr: RrDenoiser, rr_active: bool, raw_fits: bool) -> Option<(u32, Tune)> {
     if mode != OFF {
-        return Some(tune_for_mode(mode));
+        return Some(tune_for_mode(mode, raw_fits));
     }
     if chosen || !rr_active {
         return None;
@@ -606,7 +747,7 @@ fn effective_tune(mode: u32, chosen: bool, rr: RrDenoiser, rr_active: bool) -> O
 
 fn tune_now() -> Option<(u32, Tune)> {
     let (m, chosen) = mode();
-    effective_tune(m, chosen, rr_denoiser(), coroq_gpu::presentation::upscale::rr::denoising())
+    effective_tune(m, chosen, rr_denoiser(), coroq_gpu::presentation::upscale::rr::denoising(), raw_fits())
 }
 
 fn held_side(asked: u32, what: &'static str) -> u32 {
@@ -659,8 +800,8 @@ unsafe fn widen_retail_row(s: &Sites) {
 }
 
 unsafe fn write_ultra_caps(s: &Sites) {
-    let denoise = tune_now().is_none_or(|(_, t)| t.denoise);
-    let (cap, passes) = if denoise { (2, 2) } else { (1, 0) };
+    let may_blur = beer::armed() || raw_needs_denoiser() || tune_now().is_none_or(|(_, t)| t.denoise);
+    let (cap, passes) = if may_blur { (2, 2) } else { (1, 0) };
     unsafe {
         write(s.ultra + ROW_CAPS[0], cap);
         write(s.ultra + ROW_CAPS[1], cap);
@@ -795,11 +936,16 @@ fn spacing_drifted(row: i32, live: i32) -> bool {
     row > 0 && live > 0 && live != row
 }
 
+unsafe fn running_row(s: &Sites) -> Option<(i32, usize)> {
+    let tier: i32 = unsafe { read(s.gi_tier) };
+    let index = usize::try_from(tier).ok().filter(|&t| t < GI_TIERS)?;
+    Some((tier, s.gi_rows + index * GI_ROW))
+}
+
 unsafe fn probe_spacing_drift(s: &Sites) -> Option<(i32, i32, i32)> {
     unsafe {
-        let tier: i32 = read(s.gi_tier);
-        let index = usize::try_from(tier).ok().filter(|&t| t < GI_TIERS)?;
-        let row: i32 = read(s.gi_rows + index * GI_ROW + ROW_PROBE_SPACING);
+        let (tier, row) = running_row(s)?;
+        let row: i32 = read(row + ROW_PROBE_SPACING);
         let live: i32 = read(s.probe_clamp);
         spacing_drifted(row, live).then_some((tier, row, live))
     }
@@ -923,7 +1069,11 @@ pub fn frame() {
     unsafe { sync_upscale(s) };
     let for_rr = sharp_now(s);
     if SHARP_READY.load(Relaxed) {
-        unsafe { hold_blur(s, for_rr) };
+        unsafe { hold_blur(s, for_rr && !beer::armed()) };
+    }
+    if !beer::armed() {
+        unsafe { rays::each_picture(s.ray_angles, running_row(s).map(|(_, row)| row)) };
+        unsafe { hold_pane_rays(s, panes_have_every_ray() || rays::all_asked_for()) };
     }
     if !TUNING.load(Relaxed) && !STOCK_OK.load(Relaxed) {
         return;
@@ -935,17 +1085,7 @@ pub fn frame() {
                 if Q3_READY.load(Relaxed) {
                     unsafe { rewrite_ultra_row(s) };
                 }
-                tracing::info!(
-                    preset = [
-                        "",
-                        "crisp",
-                        "max",
-                        "raw (reflection denoisers off)",
-                        "Ray Reconstruction light (the title's illumination, a short reflection history)",
-                    ][which as usize],
-                    chosen = mode().1,
-                    "ray tracing look: live values written"
-                );
+                tracing::info!(preset = WRITTEN[which as usize], chosen = mode().1, "ray tracing look: live values written");
             }
         }
         None => {
@@ -959,6 +1099,21 @@ pub fn frame() {
                 tracing::info!("ray tracing look: the title's live values back (Ray Reconstruction does not denoise)");
             }
         }
+    }
+}
+
+pub fn render_thread_hooked() {
+    DENOISER.hooked.store(true, Relaxed);
+}
+
+pub fn images_begin_hooked() -> bool {
+    DENOISER.hooked.load(Relaxed)
+}
+
+pub fn render_frame_begins() {
+    let raw = beer::image_begins();
+    if let Some(s) = SITES.get() {
+        unsafe { DENOISER.frame_begins(s, raw) };
     }
 }
 
@@ -993,7 +1148,7 @@ mod tests {
         assert_eq!(parse_mode(Some("rr")), (3, true));
         assert_eq!(parse_mode(Some("off")), (OFF, false));
         assert_eq!(parse_mode(Some("stock")), (OFF, true));
-        assert_eq!(tune_for_mode(AUTO), (1, CRISP));
+        assert_eq!(tune_for_mode(AUTO, false), (1, CRISP));
         assert!(!parse_experimental(None) && parse_experimental(Some("1")) && parse_experimental(Some(" On ")));
         assert!(!parse_experimental(Some("0")) && !parse_experimental(Some(" off ")) && !parse_experimental(Some("auto")));
         assert_eq!(parse_q3_probes(None), (32, 4, 2.0));
@@ -1007,12 +1162,148 @@ mod tests {
 
     #[test]
     fn a_chosen_preset_wins_and_the_rr_denoiser_needs_off() {
-        assert_eq!(effective_tune(1, true, RrDenoiser::Raw, true), Some((1, CRISP)));
-        assert_eq!(effective_tune(OFF, true, RrDenoiser::Light, true), None);
-        assert_eq!(effective_tune(OFF, false, RrDenoiser::Light, true), Some((4, RR_LIGHT)));
-        assert_eq!(effective_tune(OFF, false, RrDenoiser::Light, false), None);
-        assert_eq!(effective_tune(OFF, false, RrDenoiser::Raw, true), Some((3, RAW)));
-        assert_eq!(effective_tune(OFF, false, RrDenoiser::Stock, true), None);
+        assert_eq!(effective_tune(1, true, RrDenoiser::Raw, true, true), Some((1, CRISP)));
+        assert_eq!(effective_tune(OFF, true, RrDenoiser::Light, true, true), None);
+        assert_eq!(effective_tune(OFF, false, RrDenoiser::Light, true, true), Some((4, RR_LIGHT)));
+        assert_eq!(effective_tune(OFF, false, RrDenoiser::Light, false, false), None);
+        assert_eq!(effective_tune(OFF, false, RrDenoiser::Raw, true, true), Some((3, RAW)));
+        assert_eq!(effective_tune(OFF, false, RrDenoiser::Stock, true, true), None);
+    }
+
+    #[test]
+    fn raw_is_crisp_where_no_ray_denoiser_is_on() {
+        for rr in [RrDenoiser::Stock, RrDenoiser::Light, RrDenoiser::Raw] {
+            let (which, alone) = effective_tune(3, true, rr, false, false).unwrap();
+            assert!(alone.denoise && alone.spatial > 0, "nothing else cleans the reflections");
+            assert_eq!((alone, WRITTEN[which as usize].starts_with("crisp in place of raw")), (CRISP, true));
+            assert_eq!(effective_tune(3, true, rr, false, true), Some((3, RAW)));
+            assert_eq!(effective_tune(3, true, rr, true, true), Some((3, RAW)));
+            for (mode, tune) in [(1, CRISP), (2, MAX), (AUTO, CRISP)] {
+                assert_eq!(effective_tune(mode, true, rr, false, false).unwrap().1, tune, "{mode}");
+            }
+        }
+        for value in [None, Some(""), Some("1"), Some(" On ")] {
+            assert!(parse_raw_needs_denoiser(value));
+        }
+        for value in [Some("0"), Some(" OFF "), Some("false")] {
+            assert!(!parse_raw_needs_denoiser(value));
+        }
+    }
+
+    fn reflections_at(reflection: [usize; 8]) -> Sites {
+        Sites {
+            high: 0,
+            ultra: 0,
+            gi_rows: 0,
+            gi_tier: 0,
+            upscale: 0,
+            probe_clamp: 0,
+            reflection,
+            illumination: [0; 7],
+            local_shadows: [0; 3],
+            blur_from: 0,
+            refused: 0,
+            ray_angles: [0; rays::KINDS],
+        }
+    }
+
+    #[test]
+    fn the_blur_has_its_size_before_the_denoiser_goes_on_and_until_it_is_off() {
+        let mut one_place = 0u32;
+        let at = &raw mut one_place as usize;
+        let s = reflections_at([at; 8]);
+        let written_last = |on, blurred| unsafe {
+            write_denoiser(&s, Denoiser { on, blurred, once: false });
+            read::<u32>(at)
+        };
+        assert_eq!(written_last(1, 2), 1, "the denoiser goes on last");
+        assert_eq!(written_last(0, 2), 2, "the blur's size changes last");
+    }
+
+    #[test]
+    fn the_denoiser_changes_between_two_frames_and_never_while_one_is_recorded() {
+        let mut memory = [0u32; 2];
+        let base = memory.as_mut_ptr() as usize;
+        let s = reflections_at([0, 0, 0, base, 0, 0, 0, base + 4]);
+        let seen = || unsafe { (read::<u8>(s.denoise()), read::<i32>(s.spatial())) };
+        let look = |on, blurred| Denoiser { on, blurred, once: false };
+        let denoiser = BetweenFrames::new();
+        unsafe {
+            denoiser.give(&s, look(1, 2));
+            assert_eq!(seen(), (1, 2), "no hook on the render thread: at once");
+            denoiser.hooked.store(true, Relaxed);
+            denoiser.give(&s, look(0, 0));
+            assert_eq!(seen(), (1, 2), "a frame is being recorded");
+            denoiser.frame_begins(&s, None);
+            assert_eq!(seen(), (0, 0));
+            write_denoiser(&s, look(1, 4));
+            denoiser.frame_begins(&s, None);
+            assert_eq!(seen(), (0, 0), "a look holds after the title's own reset");
+            denoiser.give(&s, Denoiser { on: 1, blurred: 4, once: true });
+            denoiser.frame_begins(&s, None);
+            assert_eq!(seen(), (1, 4));
+            write_denoiser(&s, look(1, 16));
+            denoiser.frame_begins(&s, None);
+            assert_eq!(seen(), (1, 16), "given back to the title, its values are its own");
+        }
+    }
+
+    struct Title {
+        memory: Box<[u32; 3]>,
+        sites: Sites,
+        denoiser: BetweenFrames,
+    }
+
+    impl Title {
+        fn with(on: u8, blurred: i32) -> Title {
+            let mut memory = Box::new([0u32; 3]);
+            let base = memory.as_mut_ptr() as usize;
+            let sites = Sites { refused: base + 8, ..reflections_at([0, 0, 0, base, 0, 0, 0, base + 4]) };
+            unsafe { write_denoiser(&sites, Denoiser { on, blurred, once: false }) };
+            let denoiser = BetweenFrames::new();
+            denoiser.hooked.store(true, Relaxed);
+            Title { memory, sites, denoiser }
+        }
+
+        fn image(&mut self, raw: bool) -> (u8, i32, bool) {
+            self.memory[2] = 0;
+            unsafe { self.denoiser.frame_begins(&self.sites, Some(raw)) };
+            unsafe { (read(self.sites.denoise()), read(self.sites.spatial()), read::<u8>(self.sites.refused) != 0) }
+        }
+    }
+
+    const RAW_IMAGE: (u8, i32, bool) = (1, beer::BLUR_OF_ITS_IMAGES, true);
+
+    #[test]
+    fn an_image_of_beer_has_no_blur_and_no_history_and_the_next_without_it_has_the_title_s_own() {
+        let mut title = Title::with(1, 16);
+        assert_eq!(title.image(false), (1, 16, false));
+        for _ in 0..3 {
+            assert_eq!([title.image(true), title.image(true)], [RAW_IMAGE; 2]);
+            assert_eq!([title.image(false), title.image(false)], [(1, 16, false); 2]);
+        }
+    }
+
+    #[test]
+    fn what_the_title_or_a_look_writes_while_beer_draws_is_there_when_it_rests() {
+        let mut title = Title::with(1, 16);
+        assert_eq!(title.image(true), RAW_IMAGE);
+        unsafe { write_denoiser(&title.sites, Denoiser { on: 1, blurred: 4, once: false }) };
+        assert_eq!([title.image(true), title.image(false)], [RAW_IMAGE, (1, 4, false)], "the title was reset meanwhile");
+        unsafe { title.denoiser.give(&title.sites, Denoiser { on: 1, blurred: 2, once: false }) };
+        assert_eq!([title.image(true), title.image(false)], [RAW_IMAGE, (1, 2, false)], "a look");
+        unsafe { title.denoiser.give(&title.sites, Denoiser { on: 1, blurred: 16, once: true }) };
+        assert_eq!([title.image(true), title.image(false)], [RAW_IMAGE, (1, 16, false)], "the look given back");
+    }
+
+    #[test]
+    fn a_look_without_filters_has_one_while_beer_rests() {
+        for (on, blurred) in [(0, 0), (1, 0), (0, 4)] {
+            let mut title = Title::with(1, 16);
+            unsafe { title.denoiser.give(&title.sites, Denoiser { on, blurred, once: false }) };
+            assert_eq!([title.image(false), title.image(true)], [(1, CRISP.spatial, false), RAW_IMAGE]);
+            assert_eq!(title.image(false), (1, CRISP.spatial, false));
+        }
     }
 
     #[test]
@@ -1056,6 +1347,8 @@ mod tests {
             illumination: [12, 13, 14, 15, 16, 17, 18].map(at),
             local_shadows: [19, 20, 21].map(at),
             blur_from: at(22),
+            refused: 0,
+            ray_angles: [0; rays::KINDS],
         };
         let seen = || unsafe {
             (read::<f32>(s.blur_from), read::<[f32; 2]>(s.reach()), read::<f32>(s.bright_weight()), read::<[f32; 4]>(s.trace4()))
@@ -1072,6 +1365,34 @@ mod tests {
             hold_blur(&s, false);
         }
         assert_eq!(seen(), (0.0, STOCK_REACH.map(|a| a * 3.0), 0.25, long));
+    }
+
+    #[test]
+    fn the_rays_of_the_panes_are_all_asked_for_and_the_title_s_angles_come_back() {
+        let (low, high) = ([0.5, 1.0], [0.0, 0.25]);
+        let mut kept = [0.0; 2];
+        let mut after = |seen, every_ray| angles_to_write(seen, every_ray, &mut kept);
+        assert_eq!(after(EVERY_RAY, false), EVERY_RAY, "a level's, and none of the title's seen yet");
+        assert_eq!(after(low, false), low);
+        assert_eq!(after(low, true), EVERY_RAY);
+        assert_eq!(after(EVERY_RAY, true), EVERY_RAY);
+        assert_eq!(after(EVERY_RAY, false), low);
+        assert_eq!(after(low, true), EVERY_RAY);
+        assert_eq!(after(high, true), EVERY_RAY);
+        assert_eq!(after(EVERY_RAY, false), high);
+        for level in rays::LEVELS.into_iter().take(rays::ALL) {
+            assert_eq!(after(level, true), EVERY_RAY, "a level leaves the panes every ray");
+            assert_eq!(after(level, false), level);
+        }
+        for unknown in [[1.0, 1.0], [0.0; 2], [f32::NAN, 1.0], [0.5, 2.0], [1.0, 0.5]] {
+            let written = after(unknown, true);
+            assert_eq!(written.map(f32::to_bits), unknown.map(f32::to_bits), "{unknown:?}");
+        }
+        let share = |[from, to]: [f32; 2], bend: f32| ((bend - from) / (to - from)).clamp(0.0, 1.0);
+        for bend in [0.0, 0.3, 0.5, 1.0] {
+            assert_eq!(share(EVERY_RAY, bend), 1.0);
+        }
+        assert_eq!(share(low, 0.5), 0.0);
     }
 
     #[test]
@@ -1102,6 +1423,7 @@ mod tests {
         assert_eq!(s.gi_rows + 3 * GI_ROW, s.ultra);
         assert_eq!(s.gi_tier, 0x06B4_DEF4);
         assert_eq!(s.blur_from, 0x0876_E1B4);
+        assert_eq!(s.ray_angles, [0x0876_E160, 0x0876_E170, 0x0876_E180]);
     }
 
     #[test]

@@ -55,7 +55,7 @@ internal static class ControlPresetsChecks {
             && ControlPresets.DpadDownKey == "Z" && ControlPresets.CapsLockKey == "CapsLock",
             "preset constants: Walk LAlt / cleared for Modern, DpadDown Z, CapsLock, walk_scale 0.4");
 
-        // --- locale labels and help (A3 owns the JSON; these keys are required) ---
+        // --- locale labels and help (these JSON keys are required) ---
         foreach (string code in Locale.Codes) {
             Need(GameMenu.Text(code,"menu.keys.layout.classic") == "Indica",code + ": menu.keys.layout.classic is literal Indica");
             string modernLabel = GameMenu.Text(code,"menu.keys.layout.action");
@@ -139,7 +139,7 @@ internal static class ControlPresetsChecks {
         string legacyUnrelated = "[mouse]\nsensitivity = 2\n";
         Need(!GameMenu.IndicaBaseline(legacyUnrelated) && ControlPresets.Selected(legacyUnrelated) == -1,
             "legacy sparse overlay with only an unrelated setting is Custom without explicit preset key fields");
-        Need(GameMenu.ReadKeys(legacyUnrelated).SequenceEqual(gameStock),"legacy unrelated overlay keeps the stock Action key map");
+        Need(Same(GameMenu.ReadKeys(legacyUnrelated),gameStock),"legacy unrelated overlay keeps the stock Action key map");
         string staleSection = "[keys]\nX = \"X\"\n\n[keys.aircraft]\nYawLeft = \"Q\"\n";
         Need(Same(GameMenu.ReadContextKeys(staleSection,0),GameMenu.ReadKeysFrom(staleSection,false)) && GameMenu.ReadExtraKeys(staleSection,GameMenu.Aircraft,"YawLeft")[0] == Vk("Q"),
             "legacy aircraft yaw values read over the stock baseline");
@@ -198,9 +198,9 @@ internal static class ControlPresetsChecks {
         foreach (string extra in LegacyAircraftExtras)
             Need(GameMenu.SectionField(indicaText,"keys.aircraft",extra) == null && !indicaText.Contains(extra + " ="),"Apply writes no legacy aircraft extra " + extra);
         var footConflicts = KeybindEditor.KeyboardConflicts(indicaText,0);
-        Need(footConflicts.Count == 1 && footConflicts[0].Vk == caps && footConflicts[0].Names.Count == 2
-            && footConflicts[0].Names.Contains("LS") && footConflicts[0].Names.Contains("RS"),
-            "on-foot Indica has only the intentional LS/RS CapsLock chord conflict (" + footConflicts.Count + ")");
+        Need(footConflicts.Count == 1 && footConflicts[0].Vk == caps && footConflicts[0].Names.Count == 3
+            && footConflicts[0].Names.Contains("LS") && footConflicts[0].Names.Contains("RS") && footConflicts[0].Names.Contains("Focus"),
+            "on-foot Indica has only the intentional LS/RS/Focus CapsLock chord conflict (" + footConflicts.Count + ")");
         foreach (int context in new[]{1,2}) {
             var vc = KeybindEditor.KeyboardConflicts(indicaText,context);
             Need(vc.Count == 1 && vc[0].Vk == Vk("LShift") && vc[0].Names.Contains("LS") && vc[0].Names.Contains("MoveUp") && vc[0].Names.Count == 2,
@@ -275,7 +275,7 @@ internal static class ControlPresetsChecks {
         Need(ControlPresets.Matches(clean,ControlPresets.Indica) && ControlPresets.Selected(clean) == 0,
             "Indica map + Walk LAlt + walk_scale 0.4 + mouse.enabled true matches Indica");
         foreach (string field in new[]{"keys.dpadDown","keys.ls","keys.rs","keys.walk","keys.vehicle.rb","keys.boat.rb"}) {
-            string without = GameMenu.WithoutFields(clean,k => k == field);
+            string without = GameMenu.WithoutFields(clean,k => String.Equals(k,field,StringComparison.OrdinalIgnoreCase));
             Need(ControlPresets.Selected(without) == -1 && !ControlPresets.Matches(without,ControlPresets.Indica),
                 "omitting an Indica key override drops the explicit signature and is Custom: " + field);
         }
@@ -372,7 +372,7 @@ internal static class ControlPresetsChecks {
             GameMenu.WithSectionField(modernText,"on_foot","walk_scale","0.5")
         };
         foreach (string field in new[]{"keys.walk","keys.dpadDown","keys.ls","keys.rs","keys.vehicle.rb","keys.boat.rb"}) {
-            string omitted = GameMenu.WithoutFields(modernText,k => k == field);
+            string omitted = GameMenu.WithoutFields(modernText,k => String.Equals(k,field,StringComparison.OrdinalIgnoreCase));
             Need(ControlPresets.Selected(omitted) == -1 && !ControlPresets.Matches(omitted,ControlPresets.Modern) && !ControlPresets.Matches(omitted,ControlPresets.Indica),
                 "omitting a Modern stock override shows Custom: " + field);
         }
@@ -431,8 +431,8 @@ internal static class ControlPresetsChecks {
                         && ControlPresets.Apply(fixedText,0) == fixedText,
                         "old overlay Indica: DpadDown/LS/RS/Walk, vehicle/boat RB, 40% walk speed, mouse on, idempotent (" + (mode ?? "none") + ")");
                     var fixedConflicts = KeybindEditor.KeyboardConflicts(fixedText,0);
-                    Need(fixedConflicts.Count == 1 && fixedConflicts[0].Vk == caps && fixedConflicts[0].Names.Contains("LS") && fixedConflicts[0].Names.Contains("RS"),
-                        "old overlay keeps only the intentional LS/RS CapsLock chord conflict on foot");
+                    Need(fixedConflicts.Count == 1 && fixedConflicts[0].Vk == caps && fixedConflicts[0].Names.Count == 3 && fixedConflicts[0].Names.Contains("LS") && fixedConflicts[0].Names.Contains("RS") && fixedConflicts[0].Names.Contains("Focus"),
+                        "old overlay keeps only the intentional LS/RS/Focus CapsLock chord conflict on foot");
                     foreach (int context in new[]{1,2}) {
                         var vc = KeybindEditor.KeyboardConflicts(fixedText,context);
                         Need(vc.Count == 1 && vc[0].Vk == Vk("LShift") && vc[0].Names.Contains("LS") && vc[0].Names.Contains("MoveUp") && vc[0].Names.Count == 2,
@@ -515,7 +515,7 @@ internal static class ControlPresetsChecks {
             && File.ReadAllBytes(freshFile).SequenceEqual(legacyBefore),
             "reading a preexisting legacy custom overlay selects Custom and leaves its bytes untouched");
         Need(GameMenu.ReadKeysFrom(legacyFileText,false)[ActionIndex("A")][0] == Vk("Z") && IsPair(Pair(GameMenu.ReadKeys(legacyFileText),"DpadDown"),"Down")
-            && IsPair(GameMenu.ReadExtraKeys(legacyFileText,0,"Walk"),null),
+            && IsPair(GameMenu.ReadExtraKeys(legacyFileText,0,"Walk"),"RAlt"),
             "a preexisting legacy custom overlay keeps its explicit keys over the stock Action baseline for omitted keys");
         OverlayKey.Change(dir,before => GameMenu.WithSectionField(before,"mouse","sensitivity","3"));
         string editedLegacy = File.ReadAllText(freshFile);

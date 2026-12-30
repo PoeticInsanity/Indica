@@ -9,6 +9,7 @@ use std::time::{Duration, Instant, SystemTime};
 const GOLDEN: &str = include_str!("../case-check-answer.txt");
 const SETTINGS: &str = r#"{"version":1}"#;
 const CARD: &str = "10de-2c02-1-a1-20";
+const PC: &str = "64 8+16";
 
 struct Tree {
     root: PathBuf,
@@ -66,6 +67,7 @@ impl Tree {
         let given: Vec<String> = check.get_envs().map(|(name, _)| name.to_str().unwrap().to_owned()).collect();
         let mut asked = Asked::of(&check).unwrap();
         asked.variables.retain(|name, _| given.contains(name));
+        asked.pc = PC.into();
         asked
     }
 
@@ -143,6 +145,7 @@ fn any_file_that_changes_has_the_shaders_checked_again() {
 fn a_file_or_a_folder_that_appears_has_the_shaders_checked_again() {
     for (at, path) in [
         r"engine\engine-switches.txt",
+        r"engine\shader-generation.txt",
         r"engine\shader-replace\c.dxil",
         r"cache\series-x\pipelines\series-x\warm-contexts\4567.keys",
         r"cache\series-x\pipelines\series-s\created-pipelines.bin",
@@ -201,6 +204,40 @@ fn another_card_a_new_driver_or_no_card_has_the_shaders_checked_again() {
     ] {
         assert!(!tree.asked().still(&tree.kept, || cards));
     }
+}
+
+#[test]
+fn another_processor_or_more_memory_has_the_shaders_checked_again() {
+    let tree = Tree::new("pc");
+    let on = |pc: &str| {
+        let mut asked = tree.asked();
+        asked.pc = pc.into();
+        asked.still(&tree.kept, || Some(vec![CARD.into()]))
+    };
+    assert!(on(PC));
+    for pc in ["64 16", "64 8+8", "32 8+16", ""] {
+        assert!(!on(pc), "{pc}");
+    }
+    let before = tree.kept.replace(&format!("pc {PC}\n"), "");
+    assert!(!tree.asked().still(&before, || Some(vec![CARD.into()])), "kept by a version that did not say the PC");
+}
+
+#[test]
+fn this_pc_is_told_by_its_memory_and_its_cores_fastest_first() {
+    let record = |class: u8, size: u32| {
+        let mut record = vec![0u8; size as usize];
+        record[4..8].copy_from_slice(&size.to_le_bytes());
+        record[9] = class;
+        record
+    };
+    let hybrid: Vec<u8> = (0..14).flat_map(|n| record(u8::from(n % 7 < 3), 48 + 16 * (n % 2))).collect();
+    assert_eq!(cores(&hybrid).as_deref(), Some("6+8"));
+    assert_eq!(cores(&record(0, 48).repeat(16)).as_deref(), Some("16"));
+    assert_eq!(cores(&hybrid[..100]), None);
+    assert_eq!(cores(&[]), None);
+    let said = this_pc().expect("Windows describes this PC");
+    let (gib, cores) = said.split_once(' ').expect("two words");
+    assert!(gib.parse::<u64>().unwrap() > 0 && cores.split('+').all(|n| n.parse::<usize>().unwrap() > 0), "{said}");
 }
 
 #[test]

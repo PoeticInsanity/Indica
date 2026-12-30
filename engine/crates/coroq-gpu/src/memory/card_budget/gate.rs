@@ -178,7 +178,3 @@ pub(crate) fn past_cap() -> bool {
 pub(crate) fn past_cap_bytes(f: &Figures) -> u64 {
     if rules::cap_on(cap_rule(), f.budget) { f.used.saturating_sub(f.target()) } else { 0 }
 }
-
-pub(crate) fn whole_heaps<T>(whole: Vec<(u64, T)>, asked: u64, block: u64) -> Vec<T> {
-    rules::whole_heaps(whole, asked, block)
-}

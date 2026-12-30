@@ -1,5 +1,11 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
+//
+// Indica integration: Candy v1.5.1 guide-input wiring for IndicaFX (source stand
+// be98f993ba31daf14b76654d35b8aee0ebde0852; archive SHA-256
+// 82321c38155c4743efe7db6423adbe64db52c33305745cf5e59459c7e6652936).
+
+pub(super) mod with_the_middle;
 
 use super::*;
 use crate::presentation::framegen::dlssfg::replayed::{Scene, Shot, scenes};
@@ -70,6 +76,7 @@ impl Seen {
             render: guides,
             vectors_size: guides,
             vectors_scale: [1.0; 2],
+            vectors_jittered: false,
             reset: false,
             depth_inverted: true,
             serial: 1,
@@ -193,8 +200,12 @@ pub(super) fn replayed(host: &'static Host) -> Vec<Vec<u8>> {
     Vec::new()
 }
 
+pub(super) fn on_the_software_card(part: &str) -> bool {
+    [STAND_IN, with_the_middle::PART].contains(&part) || std::env::var(SOFTWARE).is_ok_and(|v| v.trim() == "1")
+}
+
 pub(super) fn with_a_stand_in(part: &str) -> bool {
-    let simulated = part == STAND_IN || std::env::var("COROQ_D3D12_WARP").is_ok_and(|v| v.trim() == "1");
+    let simulated = on_the_software_card(part);
     if simulated {
         crate::host::install_warp();
         ngx_for_test::takes_the_place_of_nvidias();

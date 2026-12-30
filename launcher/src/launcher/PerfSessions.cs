@@ -37,7 +37,10 @@ internal sealed partial class Shell {
 
     void SessionsView(StackPanel body,GameEntry g) {
         var sessions = SessionsOf(g);
-        if (sessions.Count == 0) { body.Children.Add(Nothing(T("perfNoSessions"))); return; }
+        if (sessions.Count == 0) {
+            body.Children.Add(!demo && !SessionHistory.Enabled ? Nothing(T("perfNoSessions"),T("perfSessionsOff")) : Nothing(T("perfNoSessions")));
+            return;
+        }
         bool consoles = sessions.Select(s => s.console).Where(c => c != null).Distinct().Count() > 1;
         Func<PastSession,string> lasted = s => Played(Math.Max(60,s.seconds));
         double setups = perfWide ? 0 : Math.Min(220,Math.Ceiling(Widest(sessions.Select(s => SessionSettings(s,consoles)).Concat(new[]{ T("benchHistorySettings") }),13.5)) + 20);

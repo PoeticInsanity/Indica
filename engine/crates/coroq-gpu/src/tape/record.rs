@@ -514,7 +514,7 @@ pub(crate) fn shown(texture: &Arc<HostTexture>, over: &[Arc<HostTexture>], frame
     {
         session.picture(planes, done + 1, frame);
     }
-    cfg!(test)
+    cfg!(test) && crate::host::host().is_none_or(crate::host::Host::shows_nothing)
 }
 
 fn words(words: &[u64]) -> Vec<u8> {

@@ -12,13 +12,15 @@ internal sealed partial class Shell {
         Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException(S + ": " + what); };
         string docs = GuideFolder();
         need(docs != null,"docs\\settings.md and docs\\settings.fr.md found beside the program or in the tree");
-        var keys = ((Dictionary<string,object>)SettingsContractChecks.Contract()["keys"]).Keys.ToList();
+        var keys = ((Dictionary<string,object>)SettingsContractChecks.Contract()["keys"]).Keys.Where(k => !MenuMap.KeptBack.ContainsKey(k)).ToList();
         need(keys.Count > 30,"the contract's keys");
         foreach (string name in new[]{"settings.md","settings.fr.md"}) {
             string page = File.ReadAllText(Path.Combine(docs,name));
             need(page.StartsWith("# ",StringComparison.Ordinal),name + " starts with its title");
             var lacking = keys.Where(k => page.IndexOf("`" + k + "`",StringComparison.Ordinal) < 0).ToList();
             need(lacking.Count == 0,name + " lacks " + String.Join(", ",lacking));
+            var early = MenuMap.KeptBack.Keys.Where(k => page.IndexOf("`" + k + "`",StringComparison.Ordinal) >= 0).ToList();
+            need(early.Count == 0,name + " tells of what is not shown yet: " + String.Join(", ",early));
         }
         string package = Path.Combine(home,"settingsDoc-package"), inside = Path.Combine(package,"docs");
         Directory.CreateDirectory(inside);

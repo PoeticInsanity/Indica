@@ -551,7 +551,7 @@ mod tests {
             note("1002-13c0-0-c1-200000056940401", engine, program),
             note("1002-744c-0-c8-200000056940400", engine, program),
             note(card, "1.5.0 bbbb", program),
-            note(card, engine, Path::new("D:/Coroq/native/coroq-engine.exe")),
+            note(card, engine, Path::new("E:/Coroq/native/coroq-engine.exe")),
         ] {
             assert_ne!(kept, other);
         }

@@ -12,9 +12,9 @@ Ce qui arrive à votre écran : la fenêtre, la résolution, la luminosité et l
 | --- | --- | --- | --- | --- |
 | **Mode d'affichage** | Alt+Entrée et F11 changent aussi de mode. | Fenêtré, Plein écran | Plein écran | tout de suite |
 | **Résolution** | La résolution envoyée à l'écran. Les choix suivent le **Format d'image** et ajoutent celles de votre écran. Une résolution avec laquelle le jeu ne démarrerait pas sur cette console est grisée. | en 16:9 : 3840 × 2160, 2560 × 1440, 1920 × 1080, 1664 × 936, 1280 × 720 | celle de l'écran, 1440p au plus ; 1920 × 1080 en Series S et en 16:9 | prochain lancement |
-| **Format d'image** | Un format plus large montre davantage sur les côtés. Écran prend celui de votre moniteur. | 16:9, Écran (auto), 21:9, 32:9 | Écran (auto) ; 16:9 en fenêtre | prochain lancement |
+| **Format d'image** | Un format plus large montre davantage sur les côtés. Écran prend celui de votre moniteur. | 16:9, Écran (auto), 16:10, 21:9, 32:9 | Écran (auto) ; 16:9 en fenêtre | prochain lancement |
 | **Ajustement de l'image** | Quand le jeu et l'écran n'ont pas le même format d'image. Étiré déforme l'image. | Bandes noires, Étiré | Bandes noires | tout de suite |
-| **Interface ultra-large** | Position du HUD et des menus. Affichée avec un autre format d'image que 16:9. | Bords de l'écran, Centrée 16:9 | Bords de l'écran | prochain lancement |
+| **Interface ultra-large** | Position du HUD et des menus. Affichée quand l'image est plus large que le 16:9. | Bords de l'écran, Centrée 16:9 | Bords de l'écran | prochain lancement |
 | **Autoriser le tearing** | Activé permet le rafraîchissement variable (VRR). Désactivé synchronise les images avec l'écran, images générées comprises. | Désactivé, Activé | Activé | prochain lancement |
 
 En mode fenêtré, chaque jeu rouvre sa fenêtre là où vous l'avez laissée, à la même taille. La fenêtre est de nouveau centrée si la taille ou l'échelle de l'écran, ou la **Résolution**, a changé.
@@ -26,12 +26,14 @@ Pour un rendu à une résolution plus basse sans changer ce que reçoit l'écran
 | Paramètre | Ce qu'il fait | Choix | Par défaut | S'applique |
 | --- | --- | --- | --- | --- |
 | **Luminosité (SDR)** | Le gamma du jeu : 15 est celui de la console (2,4). C'est aussi la luminosité de la page Paramètres du jeu : le dernier changement est gardé. | 0 à 30 | 15 | tout de suite |
+| **Filtre de couleur** | Réduit la teinte jaune de l'image, en SDR et en HDR. Plus la valeur est élevée, plus l'effet est marqué. L'interface garde ses couleurs. Si le filtre ne peut pas être appliqué, cette ligne et le lanceur disent pourquoi. | Désactivé, 25 %, 50 %, 75 %, 100 % | Désactivé | tout de suite |
 | **HDR** | Auto suit le HDR de Windows sur l'écran du jeu. Le jeu montre alors ses propres paramètres HDR. | Désactivé, Activé, Auto | Désactivé | prochain lancement |
 
 Les lignes suivantes apparaissent quand **HDR** n'est pas désactivé :
 
 | Paramètre | Ce qu'il fait | Choix | Par défaut | S'applique |
 | --- | --- | --- | --- | --- |
+| **Rendu HDR** | Adouci : à partir de 200 nits, les lumières vives éblouissent moins. Contrasté : des ombres plus profondes et des clairs plus vifs. L'interface garde sa luminosité. | D'origine, Adouci, Contrasté | D'origine | tout de suite |
 | **Pic de luminosité** | Pic de luminosité annoncé au jeu. Il se règle ensuite dans le menu HDR du jeu. Écran : le pic que donne Windows. | Écran, 400, 600, 800, 1000, 1500, 2000, 4000 nits | Écran | prochain lancement |
 | **Luminosité de l'interface** | La luminosité du HUD et des menus. | 80 à 500 nits | 200 nits, comme sur la console | tout de suite |
 | **Niveau de noir** | Niveau de noir annoncé au jeu. Écran : celui que donne Windows. | Écran, 0,0001 à 0,1 nit | Écran | prochain lancement |
@@ -61,6 +63,8 @@ Paramètres du jeu : le dernier changement est gardé.
 Les angles sont horizontaux, en 16:9. Par défaut garde celui du jeu.
 
 ## Effets d'écran
+
+Dans le lanceur, **Style de l'image** règle ensemble la première et la quatrième ligne ci-dessous : **Style PC** désactive **Flou de mouvement** et **Vignettage**, **Comme sur console** rend les deux au jeu. Il indique **Mixte** quand un seul est désactivé. Le premier démarrage du lanceur pose la même question.
 
 | Paramètre | Ce qu'il fait | Choix | Par défaut | S'applique |
 | --- | --- | --- | --- | --- |

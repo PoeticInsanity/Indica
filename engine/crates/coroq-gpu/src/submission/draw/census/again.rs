@@ -6,9 +6,9 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
 use crate::host::FastMap;
-use crate::pipeline::host::BundlePlan;
 use crate::submission::descriptor::{Record, constants_in, is_view, stage, words_of};
 
+use super::super::sheet::Bundle;
 use super::Mix;
 
 #[derive(Clone, Copy)]
@@ -235,7 +235,7 @@ fn after_another_line(frames: u64) -> Option<String> {
 }
 
 pub(in crate::submission::draw) fn bundle(
-    bundle: &BundlePlan,
+    bundle: Bundle<'_>,
     records: &[[u32; 8]],
     list: u64,
     proofs: [u64; PROOFS],
@@ -245,7 +245,7 @@ pub(in crate::submission::draw) fn bundle(
     }
     after_another(bundle.id, records, list, proofs);
     let mut content = Mix(0xB0_4D1E);
-    for &(at, shift, _, _, shape) in &bundle.entries {
+    for &(at, shift, _, _, shape) in bundle.entries {
         content.word(u64::from(at) | u64::from(shift) << 8 | u64::from(shape) << 16);
     }
     for record in records {

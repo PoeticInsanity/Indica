@@ -13,14 +13,22 @@ namespace Coroq {
 internal static partial class WindowsEvents {
     internal const string Entry = "logs/windows-events.txt";
     internal const int Most = 50, TextMost = 2048, TokensMost = 8;
-    internal static readonly TimeSpan Before = TimeSpan.FromMinutes(10), After = TimeSpan.FromMinutes(2);
+    internal static readonly TimeSpan Before = TimeSpan.FromMinutes(10), After = TimeSpan.FromMinutes(2), Restarted = TimeSpan.FromDays(1);
     const int ReadMost = 500;
+    const int RestartsMost = 12;
     const int SummaryMost = 12;
     const string Cut = " [cut]";
     static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
     static readonly string[] Drivers = {"nvlddmkm","amdkmdag","amdkmdap","igfx","igfxn","Display","Microsoft-Windows-WHEA-Logger"};
     const string Reporting = "Windows Error Reporting";
     const string Faulting = "Application Error";
+    const string Power = "Microsoft-Windows-Kernel-Power";
+    const string Shutdowns = "EventLog";
+    const string BlueScreen = "Microsoft-Windows-WER-SystemErrorReporting";
+    const uint FastFailed = 0xC0000409;
+    static readonly string[] PowerSaid = {"BugcheckCode","PowerButtonTimestamp","LongPowerButtonPressDetected","SleepInProgress"};
+    static readonly Regex Named = new Regex(@"<Data Name=['""]([A-Za-z0-9]{1,64})['""]>([^<]{0,64})</Data>",RegexOptions.CultureInvariant);
+    static readonly Regex Start = new Regex(@"^unix time ([0-9]{9,11}),",RegexOptions.CultureInvariant);
     static readonly Regex TokenForm = new Regex(@"^[a-z][a-z0-9-]{0,31}\z",RegexOptions.CultureInvariant);
     static readonly Regex Xid = new Regex(@"\bXid\s*(?:\([^)\r\n]{0,64}\))?\s*:\s*([0-9]{1,4})\b",RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     static readonly Regex KernelP1 = new Regex(@"(?<![0-9A-Za-z])P1\s*[:=]\s*(?:0x)?([0-9A-Fa-f]{1,8})\b",RegexOptions.CultureInvariant);
@@ -43,11 +51,11 @@ internal static partial class WindowsEvents {
     internal static Found Read(DateTime moment,string why,DiagnosticPrivacy privacy) {
         try {
             moment = Utc(moment);
-            string window = "TimeCreated[@SystemTime>='" + Iso(moment - Before) + "' and @SystemTime<='" + Iso(moment + After) + "']";
+            string window = Between(moment - Before,moment + After);
             string drivers = "*[System[(" + String.Join(" or ",Drivers.Select(d => "Provider[@Name='" + d + "']")) + ") and " + window + "]]";
             string reports = "*[System[((Provider[@Name='" + Reporting + "'] and EventID=1001) or (Provider[@Name='" + Faulting + "'] and EventID=1000)) and " + window + "]]";
             var events = new List<Event>();
-            string system = Collect("System",drivers,events), application = Collect("Application",reports,events);
+            string system = Collect("System",drivers,events) ?? Collect("System",RestartsQuery(moment),events,RestartsMost), application = Collect("Application",reports,events);
             if (system != null && application != null)
                 return NotRead(system == application ? system : "system log: " + system + "; application log: " + application,moment,why);
             var notes = new List<string>();
@@ -61,6 +69,25 @@ internal static partial class WindowsEvents {
             try { return NotRead(Reason(e),moment,why); }
             catch (Exception) { var none = new Found(); none.Text = "windows events: not read (error)\n"; return none; }
         }
+    }
+    static string Between(DateTime from,DateTime to) {
+        return "TimeCreated[@SystemTime>='" + Iso(from) + "' and @SystemTime<='" + Iso(to) + "']";
+    }
+    internal static string RestartsQuery(DateTime moment) {
+        return "*[System[((Provider[@Name='" + Power + "'] and EventID=41) or (Provider[@Name='" + Shutdowns + "'] and EventID=6008) or (Provider[@Name='"
+            + BlueScreen + "'] and EventID=1001)) and " + Between(moment - Before,moment + Restarted) + "]]";
+    }
+    static bool Restart(Event e) {
+        return Is(e.Provider,Power) && e.Id == 41 || Is(e.Provider,Shutdowns) && e.Id == 6008 || Is(e.Provider,BlueScreen) && e.Id == 1001;
+    }
+    static string InHex(string name,string value) {
+        uint code;
+        return name == PowerSaid[0] && UInt32.TryParse(value,NumberStyles.None,Inv,out code) && code != 0 ? " (0x" + code.ToString("X",Inv) + ")" : "";
+    }
+    internal static string PowerText(string xml) {
+        var said = Named.Matches(xml ?? "").Cast<Match>().Where(m => PowerSaid.Contains(m.Groups[1].Value))
+            .Select(m => m.Groups[1].Value + " " + m.Groups[2].Value + InHex(m.Groups[1].Value,m.Groups[2].Value)).ToList();
+        return said.Count == 0 ? null : "the PC started again without a clean shutdown: " + String.Join(", ",said);
     }
     static string Collect(string log,string query,List<Event> into,int limit = ReadMost) {
         try {
@@ -84,6 +111,8 @@ internal static partial class WindowsEvents {
         if (!created.HasValue) return null;
         string text = null;
         if (Is(record.ProviderName ?? "",Faulting) && record.Id == 1000) text = FaultText(record);
+        if (Is(record.ProviderName ?? "",Reporting) && record.Id == 1001) text = StopText(record);
+        if (Is(record.ProviderName ?? "",Power) && record.Id == 41) try { text = PowerText(record.ToXml()); } catch (Exception) { text = null; }
         if (text == null) try { text = record.FormatDescription(); } catch (Exception) { text = null; }
         if (text == null || text.Trim().Length == 0) text = Values(record);
         byte? level = null;
@@ -133,11 +162,48 @@ internal static partial class WindowsEvents {
         }
     }
     static string FaultText(EventRecord record) {
+        try { return FaultText(record.Properties.Select(p => p.Value)); }
+        catch (Exception) { return null; }
+    }
+    static string Written(object value) {
+        if (value is int || value is uint || value is long || value is ulong) return "0x" + ((IFormattable)value).ToString("x",Inv);
+        return value is byte[] ? "" : (Convert.ToString(value,Inv) ?? "").Trim();
+    }
+    internal static string FaultText(IEnumerable<object> given) {
         try {
-            var values = record.Properties.Select(p => p.Value is byte[] ? "" : (Convert.ToString(p.Value,Inv) ?? "").Trim()).ToList();
+            var values = given.Select(Written).ToList();
             if (values.Count < 9) return null;
             return "app: " + values[0] + "\nmodule: " + values[3] + " " + values[4] + "\nexception: " + values[6] + "\noffset: " + values[7]
                 + "\npid: " + values[8] + (values.Count > 11 ? "\nmodule path: " + values[11] : "");
+        } catch (Exception) { return null; }
+    }
+    static string StopText(EventRecord record) {
+        try { return StopText(record.Properties.Select(p => p.Value)); }
+        catch (Exception) { return null; }
+    }
+    static string NameOnly(string value) { return Plain(value.Substring(value.LastIndexOfAny(new[]{ '\\', '/' }) + 1),96); }
+    static string FastFail(ulong reason) {
+        switch (reason) {
+            case 2: return " (damaged stack guard)";
+            case 3: return " (corrupt list)";
+            case 5: return " (invalid parameter)";
+            case 7: return " (the program ended itself)";
+            case 10: return " (refused indirect call)";
+            default: return "";
+        }
+    }
+    internal static string StopText(IEnumerable<object> given) {
+        try {
+            var values = given.Select(Written).ToList();
+            if (values.Count < 14) return null;
+            bool guarded = values[2] == "BEX64" || values[2] == "BEX";
+            if (!guarded && values[2] != "APPCRASH") return null;
+            ulong code, offset, reason;
+            if (!HexValue(values[guarded ? 12 : 11],out code) || !HexValue(values[guarded ? 11 : 12],out offset)) return null;
+            string text = "event: " + values[2] + "\napp: " + NameOnly(values[5]) + "\nmodule: " + NameOnly(values[8]) + " " + Plain(values[9],40)
+                + "\noffset: 0x" + offset.ToString("x",Inv) + "\nexception: 0x" + code.ToString("x8",Inv);
+            if (!guarded || !HexValue(values[13],out reason)) return text;
+            return text + (code == FastFailed ? "\nreason: " + reason.ToString(Inv) + FastFail(reason) : "\ndata: 0x" + reason.ToString("x",Inv));
         } catch (Exception) { return null; }
     }
     static string Field(string text,string name) {
@@ -150,6 +216,10 @@ internal static partial class WindowsEvents {
     static bool Ours(string text) {
         string app = Field(text,"app");
         return app != null && Product.EngineNames.Any(n => String.Equals(app,n,StringComparison.OrdinalIgnoreCase));
+    }
+    static bool Told(Event e) {
+        if (Is(e.Provider,Faulting)) return Ours(e.Text);
+        return !Is(e.Provider,Reporting) || (e.Text ?? "").IndexOf("LiveKernelEvent",StringComparison.OrdinalIgnoreCase) >= 0 || Ours(e.Text);
     }
     static bool HexValue(string text,out ulong value) {
         value = 0;
@@ -195,8 +265,7 @@ internal static partial class WindowsEvents {
 
     internal static Found Describe(IEnumerable<Event> read,DateTime moment,string why,DiagnosticPrivacy privacy,IEnumerable<string> notes = null) {
         moment = Utc(moment);
-        var events = (read ?? new Event[0]).Where(e => e != null && (!Is(e.Provider,Reporting) || (e.Text ?? "").IndexOf("LiveKernelEvent",StringComparison.OrdinalIgnoreCase) >= 0)
-                && (!Is(e.Provider,Faulting) || Ours(e.Text)))
+        var events = (read ?? new Event[0]).Where(e => e != null && Told(e))
             .Select((e,i) => new { Event = e, Time = Utc(e.Time), Order = i }).OrderBy(x => x.Time).ThenBy(x => x.Order).ToList();
         var found = new Found();
         var kinds = new List<string>();
@@ -208,18 +277,19 @@ internal static partial class WindowsEvents {
             times[kind[0]]++;
             if (kind[1] != null && TokenForm.IsMatch(kind[1]) && !found.Tokens.Contains(kind[1]) && found.Tokens.Count < TokensMost) found.Tokens.Add(kind[1]);
         }
-        var said = kinds.Take(SummaryMost).Select(k => k + " at " + first[k].ToString("HH:mm:ss'Z'",Inv)
+        var said = kinds.Take(SummaryMost).Select(k => k + " at " + first[k].ToString(first[k].Date == moment.Date ? "HH:mm:ss'Z'" : "yyyy-MM-dd HH:mm:ss'Z'",Inv)
             + (times[k] > 1 ? " (x" + times[k].ToString(Inv) + ")" : "")).ToList();
         if (kinds.Count > SummaryMost) said.Add("and " + (kinds.Count - SummaryMost).ToString(Inv) + " more");
         var kept = events.Count <= Most ? events
-            : events.OrderBy(x => Math.Abs((x.Time - moment).Ticks)).ThenBy(x => x.Time).ThenBy(x => x.Order).Take(Most)
+            : events.OrderBy(x => Restart(x.Event) ? 0 : 1).ThenBy(x => Math.Abs((x.Time - moment).Ticks)).ThenBy(x => x.Time).ThenBy(x => x.Order).Take(Most)
                 .OrderBy(x => x.Time).ThenBy(x => x.Order).ToList();
         found.Count = kept.Count;
         var text = new StringBuilder();
         text.Append("summary: ").Append(said.Count == 0 ? "none" : String.Join("; ",said)).Append('\n');
         text.Append(Window(moment,why)).Append('\n');
-        text.Append("read: System (").Append(String.Join(", ",Drivers)).Append("), Application (").Append(Reporting).Append(" 1001, LiveKernelEvent only; ")
-            .Append(Faulting).Append(" 1000, the engine only)\n");
+        text.Append("read: System (").Append(String.Join(", ",Drivers)).Append("), Application (").Append(Reporting).Append(" 1001, LiveKernelEvent and the engine only; ")
+            .Append(Faulting).Append(" 1000, the engine only); the restarts of the PC without a clean shutdown until ").Append(Iso(moment + Restarted))
+            .Append(", System (").Append(Power).Append(" 41, ").Append(Shutdowns).Append(" 6008, ").Append(BlueScreen).Append(" 1001)\n");
         text.Append("header: ").Append(found.Header ?? "none").Append('\n');
         foreach (string note in notes ?? new string[0]) text.Append(Plain(note,200)).Append('\n');
         text.Append("events: ").Append(kept.Count.ToString(Inv));
@@ -257,6 +327,10 @@ internal static partial class WindowsEvents {
             return new[]{ "fault " + Plain(module,64), stem.Length > 0 && Char.IsLetter(stem[0]) ? "fault-" + stem : "fault" };
         }
         if (Is(provider,Reporting)) {
+            if (Ours(e.Text)) {
+                string why = Field(e.Text,"reason"), module = (Field(e.Text,"module") ?? "").Split(' ')[0].ToLowerInvariant();
+                return new[]{ Plain(("stop " + Field(e.Text,"exception") + (why == null ? "" : " reason " + why.Split(' ')[0]) + " " + module),160), null };
+            }
             string code = KernelCode(e.Text);
             return code != null ? new[]{ "lke " + code, "lke-" + code } : new[]{ "lke", "lke" };
         }
@@ -311,21 +385,34 @@ internal static partial class WindowsEvents {
         return value == null ? null : HeaderOf(value.Split(',').Select(t => t.Trim()));
     }
 
+    internal static DateTime? Began(string mark) {
+        var m = Start.Match(mark ?? "");
+        return m.Success ? new DateTime(1970,1,1,0,0,0,DateTimeKind.Utc).AddSeconds(Int64.Parse(m.Groups[1].Value,Inv)) : (DateTime?)null;
+    }
     internal static DateTime Moment(string home,IEnumerable<string> crashReports,out string why) {
+        DateTime? began = null;
         try {
+            began = Began(Shell.UnfinishedSession(home));
+            if (began > DateTime.UtcNow) began = null;
+            Func<DateTime?,bool> fits = t => t.HasValue && (!began.HasValue || t.Value >= began.Value);
             DateTime? best = null;
             foreach (string path in crashReports ?? new string[0]) {
                 DateTime? time = FromFile(path,CrashTime);
                 if (time.HasValue && (!best.HasValue || time.Value > best.Value)) best = time;
             }
-            if (best.HasValue) { why = "the newest crash report's time"; return best.Value; }
+            if (fits(best)) { why = "the newest crash report's time"; return best.Value; }
             if (!String.IsNullOrEmpty(home)) {
                 DateTime? ended = FromFile(Path.Combine(home,"launcher.log"),SessionEnd);
-                if (ended.HasValue) { why = "the end of the last session in launcher.log"; return ended.Value; }
+                if (fits(ended)) { why = "the end of the last session in launcher.log"; return ended.Value; }
                 string engine = Path.Combine(home,"engine.log");
-                if (File.Exists(engine)) { Files.NoLinks(engine); why = "engine.log's last write"; return File.GetLastWriteTimeUtc(engine); }
+                if (File.Exists(engine)) {
+                    Files.NoLinks(engine);
+                    DateTime last = File.GetLastWriteTimeUtc(engine);
+                    if (fits(last)) { why = began.HasValue ? "engine.log's last write, in a session that did not end" : "engine.log's last write"; return last; }
+                }
             }
         } catch (Exception) {}
+        if (began.HasValue) { why = "the start of a session that did not end"; return began.Value; }
         why = "now: no crash report or session end found";
         return DateTime.UtcNow;
     }

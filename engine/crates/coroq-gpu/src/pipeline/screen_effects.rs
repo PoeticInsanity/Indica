@@ -104,58 +104,7 @@ fn names(bits: u8) -> String {
     keys.join(" ")
 }
 
-#[cfg(test)]
-thread_local! {
-    static TEST_LEFT_OUT: std::cell::Cell<Option<u8>> = const { std::cell::Cell::new(None) };
-}
-
-#[cfg(test)]
-pub(crate) fn with_start_choice<R>(bits: u8, f: impl FnOnce() -> R) -> R {
-    let was = TEST_LEFT_OUT.replace(Some(bits));
-    let r = f();
-    TEST_LEFT_OUT.set(was);
-    r
-}
-
-#[cfg(test)]
-fn test_entry(effect: Effect, code: &[u8], at: usize) -> &'static [table::Edits] {
-    let console = u32::from_le_bytes(code[at..at + 4].try_into().expect("a word"));
-    let sites: &'static [table::Site] = Box::leak(Box::new([table::guard(at, console)]));
-    Box::leak(Box::new([table::Edits {
-        effect,
-        len: code.len(),
-        fnv: coroq_shader::emit::code_key(code),
-        sites,
-    }]))
-}
-
-#[cfg(test)]
-pub(crate) fn with_listed_guard<R>(
-    effect: Effect,
-    code: &[u8],
-    at: usize,
-    f: impl FnOnce() -> R,
-) -> R {
-    let was = table::TEST_EDITS.replace(Some(test_entry(effect, code, at)));
-    let r = f();
-    table::TEST_EDITS.set(was);
-    r
-}
-
-#[cfg(test)]
-pub(crate) fn list_guard_everywhere(effect: Effect, code: &[u8], at: usize) {
-    assert!(
-        table::TEST_EDITS_EVERYWHERE
-            .set(test_entry(effect, code, at))
-            .is_ok()
-    );
-}
-
 fn left_out() -> u8 {
-    #[cfg(test)]
-    if let Some(bits) = TEST_LEFT_OUT.get() {
-        return bits;
-    }
     *DECIDED.get_or_init(|| {
         let out = decide(ASKED.load(Relaxed), switch);
         if out != 0 {

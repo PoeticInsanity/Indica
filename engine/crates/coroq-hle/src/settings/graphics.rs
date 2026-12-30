@@ -1,5 +1,9 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
+// IndicaFX and CandyBody integration adapted from Candy v1.5.1 source stand
+// be98f993ba31daf14b76654d35b8aee0ebde0852 (archive SHA-256
+// 82321c38155c4743efe7db6423adbe64db52c33305745cf5e59459c7e6652936). Candy credits its
+// Candy-LARP build, larp-more-better v0.8.1 and Beer by Foxhound via larp-more-better.
 
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -7,10 +11,15 @@ use std::time::Instant;
 
 use coroq_game::settings::{PLAYER_OPTIONS, TakesEffect, Target, unpack_size};
 use coroq_gpu::presentation::display::Config;
+use coroq_gpu::presentation::framegen::dlssfg::Generator;
+use coroq_gpu::presentation::framegen::losses;
+use coroq_gpu::presentation::framegen::swap_maker::{self, Picked};
+use coroq_gpu::presentation::middle_image::{Generated, Generates, GivesWay, RECONSTRUCTION, Start, generated_by, neural_by, unsupported_by};
+use coroq_gpu::presentation::upscale::fsr;
 use serde_json::{Map, Value};
 
 use super::graphics_live::{Key, RETIRED, Tally};
-use super::{Opt, Pick, State, editor, lang, parse};
+use super::{Opt, Pick, State, editor, lang, moved, parse};
 
 pub fn select_console(command_line: Option<coroq_gpu::device::console::Console>) {
     use coroq_gpu::device::console::{self, Console};
@@ -29,7 +38,12 @@ pub fn select_console(command_line: Option<coroq_gpu::device::console::Console>)
 
 pub fn configure_display() {
     coroq_gpu::presentation::display::on_switch(display_switched);
+    coroq_gpu::presentation::display::on_f11(neural_key);
     coroq_gpu::presentation::display::configure(display_in(&read_fields().unwrap_or_default()));
+}
+
+pub fn try_other_screen() {
+    coroq_gpu::try_other_screen(|| display_in(&read_fields().unwrap_or_default()));
 }
 
 fn display_in(fields: &Map<String, Value>) -> Config {
@@ -156,6 +170,19 @@ pub(super) fn display(mut d: Map<String, Value>) -> Config {
             None => skipped("display.hdr_black", &v),
         }
     }
+    if let Some(v) = d.remove("color_filter") {
+        let percent = v.as_u64().and_then(|n| u32::try_from(n).ok());
+        match percent.filter(|n| coroq_gpu::presentation::color_filter::PERCENTS.contains(n)) {
+            Some(percent) => config.color_filter = Some(percent),
+            None => skipped("display.color_filter", &v),
+        }
+    }
+    if let Some(v) = d.remove("hdr_look") {
+        match v.as_str().and_then(coroq_gpu::presentation::hdr::Look::of_word) {
+            Some(look) => config.hdr_look = Some(look),
+            None => skipped("display.hdr_look", &v),
+        }
+    }
     let aspect = d.remove("aspect").and_then(|v| {
         let aspect = v.as_str().and_then(Aspect::of_word);
         if aspect.is_none() {
@@ -181,6 +208,26 @@ fn hdr_mode(word: &str) -> Option<coroq_gpu::presentation::hdr::Mode> {
     coroq_gpu::presentation::hdr::Mode::ALL.into_iter().find(|m| m.word().eq_ignore_ascii_case(word.trim()))
 }
 
+/// F11, on the window's thread: the file is written on another one, as for the window's mode.
+fn neural_key() {
+    let spawned = std::thread::Builder::new().name("coroq-dlss5-key".into()).spawn(|| {
+        if let Some(s) = super::state().as_mut() {
+            super::menu::neural_switched(s);
+        }
+    });
+    if let Err(e) = spawned {
+        tracing::warn!("settings: DLSS 5 not switched by F11 ({e})");
+    }
+}
+
+/// Calls the same function pointer registered with `display::on_f11` in a test without a
+/// shown window. The GPU crate keeps the registered callback in a private `OnceLock` and only
+/// invokes it from its window message handler; this seam covers our side of that link.
+#[cfg(test)]
+pub(super) fn f11_callback_for_test() {
+    neural_key();
+}
+
 fn display_switched(mode: coroq_gpu::presentation::display::Mode) {
     let spawned = std::thread::Builder::new().name("coroq-display-mode".into()).spawn(move || {
         let mut guard = super::state();
@@ -198,6 +245,7 @@ fn display_switched(mode: coroq_gpu::presentation::display::Mode) {
 }
 
 static FRAME_WARP_AT_START: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static WARP_SHAPE_AT_START: OnceLock<(u32, crate::framewarp::Edges)> = OnceLock::new();
 static XESS_AT_START: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -224,16 +272,26 @@ pub fn more_than_2x_at_start() -> bool {
     MORE_THAN_2X_AT_START.load(Ordering::Relaxed)
 }
 
-fn more_than_2x_of(fields: Option<&Map<String, Value>>, generation: Option<&str>) -> bool {
+fn times_of(word: &str) -> u64 {
+    let word = word.trim().to_ascii_lowercase();
+    let times = word.strip_suffix('x').and_then(|times| times.parse().ok());
+    match &*word {
+        "0" => 0,
+        "dynamic" => u64::MAX,
+        _ => times.or_else(|| word.parse::<u64>().ok().map(|generated| generated + 1)).unwrap_or(0),
+    }
+}
+
+fn more_than(most: u64, fields: Option<&Map<String, Value>>, generation: Option<&str>) -> bool {
     if let Some(word) = generation.filter(|w| generation_env_word(w).is_some()) {
-        return !matches!(word.trim().to_ascii_lowercase().as_str(), "0" | "off" | "1" | "2x");
+        return times_of(word) > most;
     }
     let Some(fields) = fields else { return false };
     let Some(word) = fields.get("frame_generation").and_then(Value::as_str) else { return false };
     if word.trim().eq_ignore_ascii_case("on") {
-        return fields.get("frame_generation_multiplier").and_then(Value::as_u64).is_some_and(|n| n > 2);
+        return fields.get("frame_generation_multiplier").and_then(Value::as_u64).is_some_and(|n| n > most);
     }
-    generation_field_word(word) && !matches!(word.trim(), "1" | "2x")
+    generation_field_word(word) && times_of(word) > most
 }
 
 fn generation_env_word(word: &str) -> Option<bool> {
@@ -248,19 +306,18 @@ fn generation_field_word(word: &str) -> bool {
     word.trim().eq_ignore_ascii_case("on") || generation_env_word(word).unwrap_or(false)
 }
 
-fn generator_env_word(word: &str) -> Option<bool> {
+fn generator_env_word(word: &str) -> Option<Generator> {
     match word.trim().to_ascii_lowercase().as_str() {
-        "1" | "dlss" => Some(true),
-        "2" | "fsr" | "3" | "xess" => Some(false),
+        "1" | "dlss" => Some(Generator::Dlss),
+        "2" | "fsr" => Some(Generator::Fsr),
+        "3" | "xess" => Some(Generator::Xess),
         _ => None,
     }
 }
 
-fn generator_field_word(word: &str) -> Option<bool> {
-    match word.trim().to_ascii_lowercase().as_str() {
-        "auto" => Some(true),
-        w => generator_env_word(w).filter(|_| !w.chars().all(|c| c.is_ascii_digit())),
-    }
+fn generator_named(fields: Option<&Map<String, Value>>, generator: Option<&str>) -> Option<Generator> {
+    let field = || fields?.get("frame_generator")?.as_str().filter(|word| !word.trim().chars().all(|c| c.is_ascii_digit()));
+    generator.and_then(generator_env_word).or_else(|| field().and_then(generator_env_word))
 }
 
 fn dlss_fg_of(fields: Option<&Map<String, Value>>, generation: Option<&str>, generator: Option<&str>) -> Option<DlssFgAtStart> {
@@ -270,19 +327,69 @@ fn dlss_fg_of(fields: Option<&Map<String, Value>>, generation: Option<&str>, gen
     if !on {
         return Some(DlssFgAtStart::Off);
     }
-    let dlss = generator.and_then(generator_env_word).or_else(|| {
-        fields.and_then(|f| f.get("frame_generator")).and_then(Value::as_str).and_then(generator_field_word)
-    });
-    Some(if dlss == Some(false) { DlssFgAtStart::OtherGenerator } else { DlssFgAtStart::Asked })
+    let other = generator_named(fields, generator).is_some_and(|by| by != Generator::Dlss);
+    Some(if other { DlssFgAtStart::OtherGenerator } else { DlssFgAtStart::Asked })
+}
+
+pub(super) fn extra_frames_at_start(fields: Option<&Map<String, Value>>) -> Start {
+    start_of(fields, |env| std::env::var(env).ok())
+}
+
+fn start_of(fields: Option<&Map<String, Value>>, var: impl Fn(&str) -> Option<String>) -> Start {
+    let plain = |word: &str| word.trim().to_ascii_lowercase();
+    let by_hand = |env: &str| var(env).map(|word| plain(&word)).filter(|word| !word.is_empty());
+    let field = |key: &str| fields.and_then(|fields| fields.get(key));
+    let word = |env: &str, key: &str| by_hand(env).or_else(|| field(key).and_then(Value::as_str).map(plain));
+    let on = |env: &str, key: &str| match by_hand(env).as_deref() {
+        None | Some("auto") => field(key) == Some(&Value::Bool(true)),
+        Some(word) => word == "1",
+    };
+    let [generation, generator] = ["COROQ_FRAME_GENERATION", "COROQ_FRAME_GENERATOR"].map(&var);
+    let [generation, generator] = [&generation, &generator].map(Option::as_deref);
+    let at_start = dlss_fg_of(fields, generation, generator);
+    let generating = matches!(at_start, Some(DlssFgAtStart::Asked | DlssFgAtStart::OtherGenerator));
+    let generates = generating
+        .then(|| Generates { by: generator_named(fields, generator), twice: !more_than(2, fields, generation) });
+    let upscaler = word("COROQ_UPSCALER", "upscaler").unwrap_or_default();
+    let rays_off = !rays_and_light(fields)[0];
+    let rebuilt = !rays_off && matches!(&*upscaler, "dlss" | "auto") && on("COROQ_DLSS_RR", editor::DLSS_RR);
+    let without = |upscaler: &str| unsupported_by(upscaler, &var);
+    let fsr = fsr::named_by(word("COROQ_FSR_VERSION", "fsr_version").as_deref());
+    let upscaled = upscaler == "xess" && without("xess");
+    let neural = word("COROQ_DLSS_NR", "dlss_nr").is_some_and(|mode| !matches!(&*mode, "0" | "off")) && !neural_by(&var);
+    let apart = rebuilt && without(RECONSTRUCTION);
+    let warped = on("COROQ_FRAME_WARP", editor::FRAME_WARP) && generated_by(&var) != Generated::Always;
+    let gives_way = [
+        (upscaled, GivesWay::Upscaler),
+        (neural, GivesWay::Neural),
+        (apart, GivesWay::Reconstruction),
+        (warped, GivesWay::FrameWarp),
+    ];
+    let gives_way = gives_way.into_iter().find_map(|(held, by)| held.then_some(by));
+    let regenerates = !rays_off && matches!(&*upscaler, "fsr" | "auto") && on("COROQ_FSR_RR", editor::FSR_RR);
+    let always = field("middle_image").and_then(Value::as_str).is_some_and(|word| plain(word) == "on");
+    Start {
+        always,
+        gives_way,
+        generates,
+        upscaler_by_card: upscaler == "auto",
+        by_fsr: upscaler == "fsr",
+        fsr,
+        regenerates,
+        rays_off,
+        ..Start::default()
+    }
+}
+
+fn unless_paused(asked: DlssFgAtStart, generator: Option<Generator>, paused: impl FnOnce(Picked) -> bool) -> DlssFgAtStart {
+    if asked != DlssFgAtStart::Off && paused(generator.into()) { DlssFgAtStart::Off } else { asked }
 }
 
 pub fn read_route_setting() {
     let mut fields = read_fields();
-    let dlss = dlss_fg_of(
-        fields.as_ref(),
-        std::env::var("COROQ_FRAME_GENERATION").ok().as_deref(),
-        std::env::var("COROQ_FRAME_GENERATOR").ok().as_deref(),
-    );
+    let [generation, generator] = ["COROQ_FRAME_GENERATION", "COROQ_FRAME_GENERATOR"].map(|name| std::env::var(name).ok());
+    let dlss = dlss_fg_of(fields.as_ref(), generation.as_deref(), generator.as_deref())
+        .map(|asked| unless_paused(asked, generator_named(fields.as_ref(), generator.as_deref()), losses::holds_at_start));
     DLSS_FG_AT_START.store(
         match dlss {
             Some(DlssFgAtStart::Asked) => 1,
@@ -293,7 +400,7 @@ pub fn read_route_setting() {
         Ordering::Relaxed,
     );
     MORE_THAN_2X_AT_START.store(
-        more_than_2x_of(fields.as_ref(), std::env::var("COROQ_FRAME_GENERATION").ok().as_deref()),
+        more_than(2, fields.as_ref(), std::env::var("COROQ_FRAME_GENERATION").ok().as_deref()),
         Ordering::Relaxed,
     );
     let on = fields.as_mut().and_then(|fields| fields.remove("dlss_fg_rtx2030")).and_then(|v| v.as_bool());
@@ -306,10 +413,10 @@ pub fn read_route_setting() {
         .and_then(|fields| fields.get("frame_generator"))
         .and_then(Value::as_str)
         .is_some_and(|word| word.trim().eq_ignore_ascii_case("xess"));
-    use coroq_gpu::presentation::framegen::{swap_maker, xefg};
+    use coroq_gpu::presentation::framegen::xefg;
     xefg::choose(xess);
     let generating = matches!(dlss, Some(DlssFgAtStart::Asked | DlssFgAtStart::OtherGenerator));
-    let takes = xefg::chosen() && swap_maker::Start::of(swap_maker::Picked::Xess, generating, warp).maker() == swap_maker::Maker::Xess;
+    let takes = xefg::chosen() && swap_maker::Start::of(Picked::Xess, generating, warp).maker() == swap_maker::Maker::Xess;
     XESS_AT_START.store(takes, Ordering::Relaxed);
 }
 
@@ -319,6 +426,10 @@ pub fn xess_at_start() -> bool {
 
 pub fn frame_warp_at_start() -> bool {
     FRAME_WARP_AT_START.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+pub(super) fn warp_shape_at_start() -> (u32, crate::framewarp::Edges) {
+    *WARP_SHAPE_AT_START.get_or_init(|| (crate::framewarp::reach(), crate::framewarp::edges()))
 }
 
 pub fn read_start_settings() {
@@ -382,7 +493,7 @@ pub(super) fn read_fields() -> Option<Map<String, Value>> {
             return None;
         }
     };
-    let fields =
+    let mut fields =
         match serde_json::from_str::<Map<String, Value>>(text.trim_start_matches('\u{feff}')) {
             Ok(fields)
                 if fields.get("format").and_then(Value::as_str).is_some_and(|f| f == "coroq-graphics") =>
@@ -401,6 +512,10 @@ pub(super) fn read_fields() -> Option<Map<String, Value>> {
                 return None;
             }
         };
+    moved::into_place(&mut fields);
+    if let Err(e) = super::later::graphics_over(&mut fields) {
+        tracing::warn!("graphics: a choice that waits is not applied over {}: {e}", path.display());
+    }
     Some(fields)
 }
 
@@ -417,10 +532,12 @@ pub(super) fn load(opts: &mut [Opt]) {
         read_into(opts, fields, true);
     }
     coroq_gpu::raytracing::absent::configure_light(!editor::startup().light_off);
+    let _ = WARP_SHAPE_AT_START.set((crate::framewarp::reach(), crate::framewarp::edges()));
 }
 
 pub(super) fn reread(s: &mut State, at_once: bool) {
-    let Some(before) = editor::shared().look(Instant::now(), at_once, editor::stamp) else {
+    let stamp = if at_once { editor::stamp } else { editor::last_stamp };
+    let Some(before) = editor::shared().look(Instant::now(), at_once, stamp) else {
         return;
     };
     let fresh = match read_again() {
@@ -473,10 +590,12 @@ pub(super) fn picks_of(opts: &[Opt], fields: &Map<String, Value>) -> Vec<Pick> {
 
 fn read_again() -> Result<Map<String, Value>, String> {
     let text = std::fs::read_to_string(editor::path()).map_err(|e| e.to_string())?;
-    let fields = serde_json::from_str::<Map<String, Value>>(text.trim_start_matches('\u{feff}')).map_err(|e| e.to_string())?;
+    let mut fields = serde_json::from_str::<Map<String, Value>>(text.trim_start_matches('\u{feff}')).map_err(|e| e.to_string())?;
     if !fields.get("format").and_then(Value::as_str).is_some_and(|f| f == editor::FORMAT) {
         return Err("expected coroq-graphics".into());
     }
+    moved::into_place(&mut fields);
+    super::later::graphics_over(&mut fields).map_err(|e| e.to_string())?;
     Ok(fields)
 }
 
@@ -667,6 +786,12 @@ fn changes(s: &mut State, fields: &Map<String, Value>, changed: &[String]) -> Ta
         if has("display.hdr_paper_white") {
             hdr::ask_ui_white(Some(config.hdr_paper_white.unwrap_or(hdr::DEFAULT_PAPER)));
         }
+    }
+    if has("display.hdr_look") {
+        coroq_gpu::presentation::hdr::set_look(screen::next().hdr_look.unwrap_or_default());
+    }
+    if has("display.color_filter") {
+        coroq_gpu::presentation::color_filter::set(screen::next().color_filter.unwrap_or(0));
     }
     if has("display.mode") || has("display.aspect") {
         let config = screen::next();
@@ -882,7 +1007,7 @@ fn word<'a>(
     default
 }
 
-fn text_of(v: &Value) -> Option<String> {
+pub(super) fn text_of(v: &Value) -> Option<String> {
     v.as_str().map(|s| s.trim().to_owned()).or_else(|| v.as_u64().map(|n| n.to_string()))
 }
 
@@ -898,7 +1023,7 @@ fn number(fields: &mut Map<String, Value>, key: &str, choices: &[u64], default: 
 }
 
 fn frame_cap_values(offered: bool) -> &'static [u64] {
-    if offered { &[0, 20, 30, 40, 60, 75, 90, 120, 144] } else { &[0, 30, 40, 60, 75, 90, 120, 144] }
+    if offered { &[0, 20, 30, 40, 60, 75, 80, 90, 120, 144] } else { &[0, 30, 40, 60, 75, 80, 90, 120, 144] }
 }
 
 fn anti_lag(v: Option<&Value>) {
@@ -1446,7 +1571,9 @@ fn apply(opts: &mut [Opt], mut fields: Map<String, Value>, launch: bool) {
 
 #[cfg(test)]
 mod start_tests {
-    use super::{DlssFgAtStart, dlss_fg_of, more_than_2x_of, rays_and_light};
+    use super::{DlssFgAtStart, Picked, dlss_fg_of, more_than, rays_and_light, start_of, unless_paused};
+    use coroq_gpu::presentation::framegen::dlssfg::Generator;
+    use coroq_gpu::presentation::middle_image::{FSR4, FSR4_LIGHT, Generates, GivesWay, RECONSTRUCTION, unsupported};
     use serde_json::{Map, Value, json};
 
     fn file(generation: Option<&str>, generator: Option<&str>) -> Map<String, Value> {
@@ -1469,6 +1596,168 @@ mod start_tests {
         assert_eq!(of(r#"{"ray_tracing_mode":null,"rt_off_light":null}"#), [true; 2]);
         assert_eq!(of(r#"{"ray_tracing_mode":" Off "}"#), [false, true]);
         assert_eq!(of(r#"{"ray_tracing_mode":"off","rt_off_light":"off"}"#), [false, false]);
+    }
+
+    #[test]
+    fn the_extra_frames_know_what_the_game_starts_with() {
+        let start = |fields: Value, var: Option<(&str, &str)>| {
+            let var = |env: &str| var.filter(|&(name, _)| name == env).map(|(_, word)| word.to_owned());
+            let start = start_of(fields.as_object(), var);
+            (start.gives_way.is_some(), start.rays_off)
+        };
+        for plain in [
+            Value::Null,
+            json!({}),
+            json!({ "frame_generation": "off", "upscaler": "dlss", "dlss_nr": "off", "dlss_rr": false, "frame_warp": false }),
+            json!({ "upscaler": "auto" }),
+            json!({ "upscaler": "off", "dlss_rr": true }),
+            json!({ "dlss_rr": true }),
+            json!({ "dlss_nr": "on" }),
+            json!({ "dlss_nr": "auto" }),
+            json!({ "frame_generation": "2x" }),
+            json!({ "frame_generation": "dynamic", "frame_generator": "xess", "upscaler": "fsr" }),
+            json!({ "frame_generation": "6x", "frame_generator": "dlss", "upscaler": "dlss", "dlss_rr": true }),
+        ] {
+            assert_eq!(start(plain.clone(), None), (false, false), "{plain}");
+        }
+        for apart in [
+            json!({ "frame_generation": "2x", "frame_warp": true }),
+            json!({ "frame_warp": true }),
+        ] {
+            assert_eq!(start(apart.clone(), None), (true, false), "{apart}");
+        }
+        let by = |fields: Value| start_of(fields.as_object(), |env| (env == "COROQ_NR_ASYNC").then(|| "1".to_owned())).gives_way;
+        assert_eq!(by(json!({ "frame_warp": true })), Some(GivesWay::FrameWarp));
+        assert_eq!(by(json!({ "dlss_nr": "on" })), Some(GivesWay::Neural));
+        assert_eq!(by(json!({ "dlss_nr": "on", "frame_warp": true })), Some(GivesWay::Neural), "one is named, the first");
+        let generates = |fields: Value, var: Option<(&str, &str)>| {
+            let var = |env: &str| var.filter(|&(name, _)| name == env).map(|(_, word)| word.to_owned());
+            start_of(fields.as_object(), var).generates
+        };
+        let (dlss, fsr, xess) = (Some(Generator::Dlss), Some(Generator::Fsr), Some(Generator::Xess));
+        let doubled = json!({ "frame_generation": "2x", "frame_generator": "dlss" });
+        for (fields, var, asked) in [
+            (Value::Null, None, None),
+            (json!({ "frame_generation": "off", "frame_generator": "dlss" }), None, None),
+            (json!({ "frame_generation": "2x" }), None, Some((None, true))),
+            (json!({ "frame_generation": "on", "frame_generator": "auto" }), None, Some((None, true))),
+            (json!({ "frame_generation": "on", "frame_generation_multiplier": 4 }), None, Some((None, false))),
+            (json!({ "frame_generation": "6x", "frame_generator": "dlss" }), None, Some((dlss, false))),
+            (json!({ "frame_generation": "dynamic", "frame_generator": "dlss" }), None, Some((dlss, false))),
+            (json!({ "frame_generation": "2x", "frame_generator": "fsr" }), None, Some((fsr, true))),
+            (json!({ "frame_generation": "4x", "frame_generator": "xess" }), None, Some((xess, false))),
+            (json!({ "frame_generation": "2x", "frame_generator": "2" }), None, Some((None, true))),
+            (doubled.clone(), None, Some((dlss, true))),
+            (doubled.clone(), Some(("COROQ_FRAME_GENERATION", "5")), Some((dlss, false))),
+            (doubled.clone(), Some(("COROQ_FRAME_GENERATION", "0")), None),
+            (doubled.clone(), Some(("COROQ_FRAME_GENERATOR", "2")), Some((fsr, true))),
+            (doubled.clone(), Some(("COROQ_FRAME_GENERATOR", "3")), Some((xess, true))),
+            (doubled, Some(("COROQ_FRAME_GENERATOR", "nis")), Some((dlss, true))),
+            (Value::Null, Some(("COROQ_FRAME_GENERATION", "4")), Some((None, false))),
+        ] {
+            assert_eq!(generates(fields.clone(), var), asked.map(|(by, twice)| Generates { by, twice }), "{fields}, {var:?}");
+        }
+        for upscaler in ["dlss", "auto"] {
+            let rebuilt = json!({ "upscaler": upscaler, "dlss_rr": true });
+            assert_eq!(start(rebuilt.clone(), None), (unsupported(RECONSTRUCTION), false), "{rebuilt}");
+            for (word, apart) in [("1", false), ("on", false), ("0", true), (" off ", true)] {
+                let told = Some(("COROQ_MIDDLE_IMAGE_RR", word));
+                assert_eq!(start(rebuilt.clone(), told), (apart, false), "{rebuilt}, {word}");
+            }
+        }
+        assert_eq!(start(json!({ "upscaler": "xess" }), None), (unsupported("xess"), false));
+        assert_eq!(start(json!({ "upscaler": "fsr" }), None), (false, false), "the card says which FSR");
+        for (version, fsr) in [
+            (json!("auto"), None),
+            (Value::Null, None),
+            (json!("3.1"), Some("fsr")),
+            (json!("4"), Some(FSR4)),
+            (json!("v4.1.2"), Some(FSR4)),
+            (json!("4-light"), Some(FSR4_LIGHT)),
+        ] {
+            for upscaler in ["fsr", "auto", "dlss"] {
+                let fields = json!({ "upscaler": upscaler, "fsr_version": version });
+                let start = start_of(fields.as_object(), |_| None);
+                let seen = (start.gives_way.is_some(), start.by_fsr, start.upscaler_by_card, start.fsr);
+                assert_eq!(seen, (false, upscaler == "fsr", upscaler == "auto", fsr), "{fields}");
+            }
+        }
+        assert_eq!(start(json!({ "ray_tracing_mode": "off", "upscaler": "dlss", "dlss_rr": true }), None), (false, true), "nothing to rebuild");
+        for (env, word, apart) in [
+            ("COROQ_UPSCALER", "XeSS", unsupported("xess")),
+            ("COROQ_DLSS_NR", "1", false),
+            ("COROQ_DLSS_RR", "1", unsupported(RECONSTRUCTION)),
+            ("COROQ_FRAME_WARP", "1", true),
+            ("COROQ_FRAME_WARP", "", false),
+        ] {
+            assert_eq!(start(json!({ "upscaler": "dlss" }), Some((env, word))).0, apart, "{env}={word}");
+        }
+        for (switch, word, apart) in [
+            ("COROQ_MIDDLE_IMAGE_NEURAL", "1", false),
+            ("COROQ_MIDDLE_IMAGE_NEURAL", "", false),
+            ("COROQ_MIDDLE_IMAGE_NEURAL", "0", true),
+            ("COROQ_MIDDLE_IMAGE_NEURAL", "off", true),
+            ("COROQ_NR_ASYNC", "1", true),
+            ("COROQ_NR_ASYNC", "0", false),
+        ] {
+            for neural in ["on", "auto"] {
+                assert_eq!(start(json!({ "dlss_nr": neural }), Some((switch, word))).0, apart, "DLSS 5 {neural}, {switch}=\"{word}\"");
+            }
+        }
+        let warped = json!({ "frame_warp": true });
+        assert_eq!(start(warped.clone(), Some(("COROQ_FRAME_WARP", "0"))), (false, false), "the variable goes first");
+        assert_eq!(start(warped.clone(), Some(("COROQ_FRAME_WARP", "auto"))), (true, false), "the setting decides");
+        for (word, gives_way) in [("1", false), ("dlss", true), ("0", true), ("", true)] {
+            let both = Some(("COROQ_MIDDLE_IMAGE_GENERATED", word));
+            assert_eq!(start(warped.clone(), both).0, gives_way, "Frame Warp and the extra frames, asked for by \"{word}\"");
+        }
+        for (word, always) in [(json!("on"), true), (json!(" On "), true), (json!("auto"), false), (json!("off"), false), (Value::Null, false)] {
+            assert_eq!(start_of(json!({ "middle_image": word }).as_object(), |_| None).always, always, "{word}");
+        }
+        let by_card = |fields: Value, word: Option<&str>| {
+            let var = |env: &str| word.filter(|_| env == "COROQ_UPSCALER").map(str::to_owned);
+            start_of(fields.as_object(), var).upscaler_by_card
+        };
+        assert!(by_card(json!({ "upscaler": "auto" }), None) && by_card(json!({ "upscaler": "dlss" }), Some("Auto")));
+        for chosen in [Value::Null, json!({}), json!({ "upscaler": "off" }), json!({ "upscaler": "dlss" })] {
+            assert!(!by_card(chosen.clone(), None), "{chosen}");
+        }
+        assert!(!by_card(json!({ "upscaler": "auto" }), Some("dlss")), "the variable goes first");
+        let regenerates = |fields: Value, var: Option<(&str, &str)>| {
+            let var = |env: &str| var.filter(|&(name, _)| name == env).map(|(_, word)| word.to_owned());
+            start_of(fields.as_object(), var).regenerates
+        };
+        for upscaler in ["fsr", "auto"] {
+            assert!(regenerates(json!({ "upscaler": upscaler, "fsr_rr": true }), None), "{upscaler}");
+        }
+        for without in [
+            json!({ "upscaler": "fsr" }),
+            json!({ "upscaler": "fsr", "fsr_rr": false }),
+            json!({ "upscaler": "dlss", "fsr_rr": true }),
+            json!({ "upscaler": "xess", "fsr_rr": true }),
+            json!({ "upscaler": "fsr", "fsr_rr": true, "ray_tracing_mode": "off" }),
+        ] {
+            assert!(!regenerates(without.clone(), None), "{without}");
+        }
+        assert!(regenerates(json!({ "upscaler": "fsr" }), Some(("COROQ_FSR_RR", "1"))));
+        assert!(!regenerates(json!({ "upscaler": "fsr", "fsr_rr": true }), Some(("COROQ_FSR_RR", "0"))));
+        for (setting, asked) in [(json!(true), true), (json!(false), false), (Value::Null, false)] {
+            let fields = json!({ "upscaler": "fsr", "fsr_rr": setting });
+            assert_eq!(regenerates(fields.clone(), Some(("COROQ_FSR_RR", " Auto "))), asked, "{fields}");
+        }
+    }
+
+    #[test]
+    fn generation_paused_after_lost_cards_takes_no_route_at_the_start() {
+        use DlssFgAtStart::*;
+        let picks = [(None, Picked::Auto), (Some(Generator::Dlss), Picked::Dlss), (Some(Generator::Fsr), Picked::Fsr), (Some(Generator::Xess), Picked::Xess)];
+        for (generator, picked) in picks {
+            for asked in [Asked, OtherGenerator] {
+                assert_eq!(unless_paused(asked, generator, |by| by == picked), Off, "{picked:?}");
+                assert_eq!(unless_paused(asked, generator, |by| by != picked), asked, "{picked:?}: another generator is paused");
+            }
+            assert_eq!(unless_paused(Off, generator, |_| unreachable!("off: nothing is read")), Off);
+        }
     }
 
     #[test]
@@ -1496,27 +1785,39 @@ mod start_tests {
     }
 
     #[test]
-    fn a_start_beyond_2x_is_told_from_the_file_or_the_environment() {
-        let more = |word: &str| more_than_2x_of(Some(&file(Some(word), None)), None);
-        for word in ["3x", "4x", "8x", "dynamic"] {
-            assert!(more(word), "{word}");
+    fn a_start_beyond_2x_or_4x_is_told_from_the_file_or_the_environment() {
+        for (word, beyond) in [
+            ("off", [false; 2]),
+            ("2x", [false; 2]),
+            ("on", [false; 2]),
+            ("bad", [false; 2]),
+            ("3x", [true, false]),
+            ("4x", [true, false]),
+            ("5x", [true; 2]),
+            ("8x", [true; 2]),
+            ("dynamic", [true; 2]),
+        ] {
+            assert_eq!([2, 4].map(|most| more_than(most, Some(&file(Some(word), None)), None)), beyond, "{word}");
         }
-        for word in ["off", "2x", "on", "bad"] {
-            assert!(!more(word), "{word}");
+        for (word, beyond) in [("0", [false; 2]), ("1", [false; 2]), ("2", [true, false]), ("3", [true, false]), ("4", [true; 2])] {
+            assert_eq!([2, 4].map(|most| more_than(most, None, Some(word))), beyond, "as many generated as {word}");
         }
-        let mut older = file(Some("on"), None);
-        older.insert("frame_generation_multiplier".into(), json!(3));
-        assert!(more_than_2x_of(Some(&older), None));
-        assert!(more_than_2x_of(Some(&file(Some("2x"), None)), Some("2")));
-        assert!(!more_than_2x_of(Some(&file(Some("4x"), None)), Some("2x")));
-        assert!(more_than_2x_of(Some(&file(Some("4x"), None)), Some("bad")));
-        assert!(!more_than_2x_of(None, None));
+        let older = |many: u32| {
+            let mut older = file(Some("on"), None);
+            older.insert("frame_generation_multiplier".into(), json!(many));
+            [2, 4].map(|most| more_than(most, Some(&older), None))
+        };
+        assert_eq!([2, 3, 4, 6].map(older), [[false; 2], [true, false], [true, false], [true; 2]]);
+        assert!(more_than(2, Some(&file(Some("2x"), None)), Some("2")));
+        assert!(!more_than(2, Some(&file(Some("4x"), None)), Some("2x")));
+        assert!(more_than(2, Some(&file(Some("4x"), None)), Some("bad")));
+        assert!(!more_than(2, None, None));
     }
 }
 
 #[cfg(test)]
 mod older_files {
-    use super::{Opt, apply};
+    use super::{Opt, RETIRED, apply};
     use coroq_game::settings::PLAYER_OPTIONS;
     use serde_json::{Value, json};
     use std::sync::{Arc, Mutex};
@@ -1561,7 +1862,9 @@ mod older_files {
 
     #[test]
     fn settings_that_are_gone_are_left_out_without_a_warning() {
-        assert_eq!(read(json!({ "manual_mip_bias": "-1", "grass_lod": "2" })), (vec!["grass_lod"], Vec::new()));
+        let gone = RETIRED.iter().filter_map(|path| path.strip_prefix("title_settings.")).map(|key| (key, json!("ultra")));
+        let title: Value = gone.chain([("lod_scale", json!("2"))]).collect();
+        assert_eq!(read(title), (vec!["lod_scale"], Vec::new()));
         let unknown = || read(json!({ "no_such_setting": "1" }));
         unknown();
         let (asked, said) = unknown();

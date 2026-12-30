@@ -9,8 +9,8 @@ use windows::Win32::Graphics::Direct3D12::{
 };
 
 use super::{
-    ACCESS_COPY_DEST, ACCESS_COPY_SOURCE, ACCESS_SHADER_RESOURCE, ACCESS_UNORDERED_ACCESS,
-    SYNC_ALL_SHADING, SYNC_COMPUTE_SHADING, SYNC_COPY,
+    ACCESS_COMMON, ACCESS_COPY_DEST, ACCESS_COPY_SOURCE, ACCESS_SHADER_RESOURCE, ACCESS_UNORDERED_ACCESS,
+    SYNC_ALL, SYNC_ALL_SHADING, SYNC_COMPUTE_SHADING, SYNC_COPY,
 };
 
 const SYNC_DRAW: u32 = 0x2;
@@ -139,24 +139,64 @@ pub(crate) fn after_copy(
     barriers
 }
 
-pub(crate) fn on_compute(list: &ID3D12GraphicsCommandList7) -> bool {
-    unsafe { list.GetType() == D3D12_COMMAND_LIST_TYPE_COMPUTE }
+pub(crate) fn before_copies(
+    compute: bool,
+    sources: &[*mut core::ffi::c_void],
+    read_before: &[*mut core::ffi::c_void],
+) -> Vec<BufferBarrier> {
+    let scopes = Scopes::of(compute);
+    let kept = read_before.iter().map(|&constants| {
+        BufferBarrier::on(constants, [scopes.readers, SYNC_COPY], [VIEW_READS, ACCESS_COPY_DEST])
+    });
+    let read = sources.iter().map(|&source| {
+        BufferBarrier::on(source, [scopes.writers, SYNC_COPY], [CARD_WRITES, ACCESS_COPY_SOURCE])
+    });
+    kept.chain(read).collect()
 }
 
-pub(crate) fn record(list: &ID3D12GraphicsCommandList7, barriers: &CopyBarriers) {
-    let entries = barriers.as_slice();
-    if entries.is_empty() {
-        return;
-    }
-    let group = D3D12_BARRIER_GROUP {
+pub(crate) fn after_copies(
+    compute: bool,
+    sources: &[*mut core::ffi::c_void],
+    written: &[*mut core::ffi::c_void],
+) -> Vec<BufferBarrier> {
+    let scopes = Scopes::of(compute);
+    let kept = written.iter().map(|&constants| {
+        BufferBarrier::on(constants, [SYNC_COPY, scopes.readers], [ACCESS_COPY_DEST, VIEW_READS])
+    });
+    let read = sources.iter().map(|&source| {
+        BufferBarrier::on(source, [SYNC_COPY, scopes.writers], [ACCESS_COPY_SOURCE, CARD_WRITES])
+    });
+    kept.chain(read).collect()
+}
+
+pub(crate) fn given_back(written: *mut core::ffi::c_void) -> BufferBarrier {
+    BufferBarrier::on(written, [SYNC_COPY, SYNC_ALL], [ACCESS_COPY_DEST, ACCESS_COMMON])
+}
+
+pub(super) fn group(entries: &[BufferBarrier]) -> D3D12_BARRIER_GROUP {
+    D3D12_BARRIER_GROUP {
         Type: D3D12_BARRIER_TYPE_BUFFER,
         NumBarriers: entries.len() as u32,
         Anonymous: D3D12_BARRIER_GROUP_0 {
             pBufferBarriers: entries.as_ptr().cast(),
         },
-    };
+    }
+}
+
+pub(crate) fn on_compute(list: &ID3D12GraphicsCommandList7) -> bool {
+    unsafe { list.GetType() == D3D12_COMMAND_LIST_TYPE_COMPUTE }
+}
+
+pub(crate) fn record(list: &ID3D12GraphicsCommandList7, barriers: &CopyBarriers) {
+    record_all(list, barriers.as_slice());
+}
+
+pub(crate) fn record_all(list: &ID3D12GraphicsCommandList7, entries: &[BufferBarrier]) {
+    if entries.is_empty() {
+        return;
+    }
     crate::diag::card_time::waited(list, || true);
-    unsafe { list.Barrier(&[group]) };
+    unsafe { list.Barrier(&[group(entries)]) };
 }
 
 pub(crate) fn scoped() -> bool {
@@ -175,4 +215,26 @@ pub(crate) fn scoped() -> bool {
 
 fn scoped_of(value: Option<&str>) -> bool {
     value.map(str::trim) != Some("0")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn copies_together_wait_as_one_alone_does_and_once_for_each_buffer() {
+        let [source, other, slab, next] = [8, 16, 24, 32].map(|at: usize| at as *mut core::ffi::c_void);
+        for compute in [false, true] {
+            for readable in [false, true] {
+                let read_before = &[slab][..usize::from(readable)];
+                let alone = before_copy(compute, Some(source), slab, readable);
+                assert_eq!(before_copies(compute, &[source], read_before), alone.as_slice());
+            }
+            let alone = after_copy(compute, Some(source), slab);
+            assert_eq!(after_copies(compute, &[source], &[slab]), alone.as_slice());
+            let of = |barriers: Vec<BufferBarrier>| barriers.iter().map(|barrier| barrier.resource).collect::<Vec<_>>();
+            assert_eq!(of(before_copies(compute, &[source, other], &[slab])), [slab, source, other]);
+            assert_eq!(of(after_copies(compute, &[source, other], &[slab, next])), [slab, next, source, other]);
+        }
+    }
 }

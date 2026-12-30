@@ -22,6 +22,7 @@ use super::entries::{by_record, bytes_word};
 use super::listing::program_of;
 use super::readable::{Readiness, answer_validity, readable};
 use super::record_census::{Cause, Timer};
+use super::sheet::StageReads;
 use super::{Root, State};
 
 mod by_need;
@@ -41,7 +42,7 @@ mod straight;
 
 pub(super) use list_reads::on_now as lists_as_read_now;
 pub(crate) use list_reads::{ListReads, reads_wanted};
-pub(super) use one_pass::{OwnSlots, on_now as lists_in_one_pass_now};
+pub(super) use one_pass::{OnePass, OwnSlots, TableRead, on_now as lists_in_one_pass_now};
 #[cfg(test)]
 pub(super) use one_pass::{IN_ONE_PASS, MADE_IN_ONE_PASS};
 use one_pass::Passed;
@@ -50,7 +51,6 @@ use pending::Pending;
 use raw_counters::Counters;
 #[cfg(test)]
 pub(crate) use raw_counters::counters as ray_counters_for_test;
-pub(super) use raw_counters::of as ray_counters;
 use room::Place;
 pub(super) use room::Room;
 pub(super) use stage_words::StageWords;
@@ -244,7 +244,6 @@ struct Program<'a> {
     host: &'a HostShader,
     tables: &'a [TablePlan],
     reads: Option<&'a ListReads>,
-    way: Way,
     counters: Option<Counters>,
     direct_rows: bool,
     #[cfg(feature = "diagnostics")]
@@ -345,10 +344,9 @@ impl State {
     pub(super) fn table_lists(
         &mut self,
         list: &HostList,
-        (t, plan): (&crate::pipeline::Translated, &crate::pipeline::host::Plan),
+        stage: StageReads<'_>,
         compute: bool,
         way: Way,
-        counters: Option<Counters>,
         made: &mut Vec<(u8, u32)>,
     ) -> Option<D3D12_GPU_DESCRIPTOR_HANDLE> {
         #[cfg(test)]
@@ -356,23 +354,33 @@ impl State {
             as_read: way.as_read && !list_reads::WHOLE.get(),
             one_pass: way.one_pass && one_pass::IN_ONE_PASS.get(),
         };
-        let program = Program {
-            host: &t.host,
-            tables: &plan.tables,
-            reads: if way.as_read || way.one_pass { t.lists_read() } else { None },
-            way,
-            counters,
-            direct_rows: plan.direct_rows,
-            #[cfg(feature = "diagnostics")]
-            translated: Some(t),
+        let apart = stage.stage();
+        let counters = if compute && stage.stands_in() {
+            raw_counters::of(&apart.shader.hash, &apart.translated().host)
+        } else {
+            None
         };
-        self.program_lists(list, program, compute, made)
+        let program = || {
+            let (t, plan) = (apart.translated(), &apart.plan);
+            Program {
+                host: &t.host,
+                tables: &plan.tables,
+                reads: if way.as_read { t.lists_read() } else { None },
+                counters,
+                direct_rows: plan.direct_rows,
+                #[cfg(feature = "diagnostics")]
+                translated: Some(t),
+            }
+        };
+        let pass = (way.one_pass && counters.is_none()).then(|| stage.one_pass()).flatten();
+        self.program_lists(list, program, (way, pass), compute, made)
     }
 
-    fn program_lists(
+    fn program_lists<'p>(
         &mut self,
         list: &HostList,
-        program: Program<'_>,
+        program: impl Fn() -> Program<'p>,
+        (way, pass): (Way, Option<OnePass<'_>>),
         compute: bool,
         made: &mut Vec<(u8, u32)>,
     ) -> Option<D3D12_GPU_DESCRIPTOR_HANDLE> {
@@ -383,11 +391,10 @@ impl State {
         let _timed = crate::diag::submit_zones::record(crate::diag::submit_zones::RecordZone::TableLists);
         let stage_time = Timer::start();
         self.scratch.direct.clear();
-        self.scratch.direct.resize(program.host.direct_cbvs.len(), 0);
         self.scratch.direct_rows = 0;
-        if program.way.one_pass {
-            let recipe = program.reads.filter(|_| program.counters.is_none()).and_then(|reads| reads.recipe(program.tables));
-            match recipe.map_or(Passed::Refused, |recipe| self.in_one_pass(list, &program, recipe, compute, made)) {
+        if way.one_pass {
+            self.scratch.direct.resize(pass.map_or(0, |pass| pass.constants.into()), 0);
+            match pass.map_or(Passed::Refused, |pass| self.in_one_pass(list, &program, pass, compute, made)) {
                 Passed::Made(handle) => {
                     stage_time.end(Cause::Stage);
                     return Some(handle);
@@ -401,7 +408,8 @@ impl State {
                 Passed::Refused => crate::submission::tablefill::add(crate::submission::tablefill::N::PassRefused, 1),
             }
         }
-        let program = Program { reads: program.reads.filter(|_| program.way.as_read), ..program };
+        let program = program();
+        self.scratch.direct.resize(program.host.direct_cbvs.len(), 0);
         let mut words = std::mem::take(&mut self.scratch.words);
         let mut starts = std::mem::take(&mut self.scratch.starts);
         let mut selected = std::mem::take(&mut self.scratch.selected);

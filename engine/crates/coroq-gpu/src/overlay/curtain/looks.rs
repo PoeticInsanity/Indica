@@ -12,6 +12,7 @@ use super::{Look, read};
 mod tests;
 
 const SWITCH: &str = "COROQ_CURTAIN_LOOK_LATER";
+const BESIDE: &str = "COROQ_CURTAIN_LOOK_GENERATES";
 const PAUSE: Duration = Duration::from_millis(1);
 const MOST: Duration = Duration::from_secs(2);
 
@@ -44,6 +45,28 @@ fn on() -> bool {
 
 pub(crate) fn later() -> bool {
     on() && !NO_READER.load(Ordering::Relaxed)
+}
+
+fn beside_generation() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = asked(std::env::var(BESIDE).ok().as_deref());
+        tracing::info!(
+            on,
+            "world curtain: when it looks at a picture under the loading card, the generator that presents by itself (DLSS \
+             through Streamline, XeSS, AMD's swap chain) {} ({BESIDE})",
+            if on { "goes on" } else { "is off for that present, as before" }
+        );
+        on
+    })
+}
+
+const fn stops_when(later: bool, another_generates: bool, beside: bool) -> bool {
+    !(later && another_generates && beside)
+}
+
+pub(crate) fn stops_generation(another_generates: bool) -> bool {
+    stops_when(later(), another_generates, beside_generation())
 }
 
 pub(super) fn in_flight() -> bool {

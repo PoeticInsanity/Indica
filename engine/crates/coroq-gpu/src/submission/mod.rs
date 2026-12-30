@@ -6,6 +6,7 @@ pub(crate) mod barriers;
 pub mod clear_part;
 pub mod descriptor;
 pub(crate) mod draw;
+pub use draw::shading_rate::offered as shading_rates;
 pub(crate) mod fills_at_close;
 pub mod frame;
 pub(crate) mod indirect;

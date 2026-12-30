@@ -90,7 +90,7 @@ internal static class GraphicsPresets {
         return BuiltIn.Where(p => Offered(p,pc)).Concat((files ?? new Presets.Preset[0]).Select(OwnOf)).ToList();
     }
 
-    static bool Counts(string key) { return !MenuMap.Kept(key) && key != "frame_generation_multiplier"; }
+    static bool Counts(string key) { return !MenuMap.Kept(key) && !MenuMap.Retired.Contains(key) && key != "frame_generation_multiplier"; }
     internal static bool Holds(GraphicsPreset p,string key) {
         if (!Counts(key)) return false;
         string row = MenuMap.RowOf(key);

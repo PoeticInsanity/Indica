@@ -1,25 +1,86 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 
 namespace Coroq {
-internal sealed partial class Shell {
-    internal const string RunningMark = "session-running.txt";
-    internal const string LostCardMark = "dred-next-session.txt";
-    internal static string LostCardSession(string home) {
+internal sealed class LostCard {
+    internal const string Mark = "dred-next-session.txt", ByItself = "COROQ_DRED_SESSIONS", LeftForLater = "COROQ_AFTER_LOSS";
+    const string Ours = "ours: ";
+    static readonly char[] Between = { ' ' };
+    internal string Line;
+    internal bool Flow = true, Shaders = true;
+    internal static LostCard Read(string home) {
         if (String.IsNullOrEmpty(home) || GpuMarkers.EngineRuns()) return null;
-        string path = Path.Combine(home,LostCardMark);
+        string path = Path.Combine(home,Mark);
+        string[] lines;
         try {
             if (!File.Exists(path)) return null;
             Files.NoLinks(path);
-            string line = (File.ReadLines(path).FirstOrDefault() ?? "").Trim();
-            if (line.Length > 120) line = line.Substring(0,120);
-            return line.Length > 0 ? line : "(empty)";
+            lines = File.ReadLines(path).Take(2).Select(l => l.Trim()).ToArray();
         } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; return null; }
+        string line = lines.FirstOrDefault() ?? "";
+        if (line.Contains(", traced ") && !line.EndsWith(", traced 0",StringComparison.Ordinal)) return null;
+        var lost = new LostCard { Line = line.Length == 0 ? "(empty)" : line.Length > 120 ? line.Substring(0,120) : line };
+        if (lines.Length > 1 && lines[1].StartsWith(Ours,StringComparison.Ordinal)) {
+            var ran = lines[1].Substring(Ours.Length).Split(Between,StringSplitOptions.RemoveEmptyEntries);
+            if (ran.Length > 0 && ran.All(w => w == "flow" || w == "shaders" || w == "none")) { lost.Flow = ran.Contains("flow"); lost.Shaders = ran.Contains("shaders"); }
+        }
+        return lost;
     }
-    internal static bool MarkersAfterLoss(string home) { return LostCardSession(home) != null; }
+    internal static bool TracedAnyway(Gpu card) { return card != null && card.vendor == 0x8086; }
+    internal static void LeaveForLater(ProcessStartInfo start) {
+        if (String.IsNullOrEmpty(start.EnvironmentVariables[LeftForLater])) start.EnvironmentVariables[LeftForLater] = "0";
+    }
+}
+internal sealed partial class Shell {
+    string lostCardAnswered;
+    bool LossGate(GameEntry g,bool playNow,BenchRun run) {
+        if (demo || run != null || CliRun != null || overlay == null || prefs.cardDiagnostics || Product.CleanEngineEnvironment
+            || !String.IsNullOrEmpty(Environment.GetEnvironmentVariable(LostCard.ByItself))) return false;
+        var lost = LostCard.Read(home);
+        var card = SettingsGpu;
+        if (lost == null || lost.Line == lostCardAnswered || LostCard.TracedAnyway(card)) return false;
+        bool flow = lost.Flow && GraphicsSettings.Load(TitleHome(g)).SwitchWord(SwitchKeys.MiddleImage) == "auto"
+            && !ExtraFramesLostTwice(home,card == null ? null : card.driver);
+        AskAfterLoss(flow,lost.Shaders,GenerationPaused(home,card,GraphicsSettings.Load(TitleHome(g))),traced => {
+            lostCardAnswered = lost.Line;
+            if (traced) { prefs.cardDiagnostics = true; Persist(); }
+            if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"The last session lost the graphics card (" + lost.Line + "): the player chose "
+                + (traced ? "one session with diagnostics" : "to play normally"));
+            Launch(g,playNow,run);
+        });
+        return true;
+    }
+    void AskAfterLoss(bool flow,bool shaders,bool generation,Action<bool> answer) {
+        var paused = new[]{ flow ? M("menu.sw.middle_image") : null, shaders ? T("lostCardShaders") : null }.Where(s => s != null).ToArray();
+        string body = T("lostCardBody");
+        if (paused.Length > 0) body = T("lostCardPaused",String.Join(Comma,paused)) + "\n" + body;
+        if (generation) body = T("pair",M("panel.frame_generation"),M("menu.fg_lost")) + "\n" + body;
+        Ask(T("lostCardTitle"),body,T("lostCardPlay"),() => answer(false),false,() => answer(true),T("lostCardTrace"),null,false,560);
+    }
+    internal const string RunningMark = "session-running.txt";
+    internal const string ExtraFramesMark = "extra-frames-lost.txt", GenerationMark = "generation-lost.txt";
+    internal static bool ExtraFramesLostTwice(string home,string driver) { return LostTwice(home,driver,ExtraFramesMark,"COROQ_MIDDLE_IMAGE_LOSSES",""); }
+    internal static bool GenerationPaused(string home,Gpu card,GraphicsSettings g) {
+        return card != null && g.FrameGeneration != "off" && LostTwice(home,card.driver,GenerationMark,"COROQ_FG_LOSSES",", with " + (g.FrameGenerator ?? "auto"));
+    }
+    static bool LostTwice(string home,string driver,string mark,string variable,string with) {
+        int lost, enough;
+        if (!Int32.TryParse((Environment.GetEnvironmentVariable(variable) ?? "").Trim(),out enough) || enough < 0) enough = 2;
+        if (String.IsNullOrEmpty(home) || String.IsNullOrEmpty(driver) || enough == 0) return false;
+        string path = Path.Combine(home,mark);
+        try {
+            if (!File.Exists(path)) return false;
+            Files.NoLinks(path);
+            string line = (File.ReadLines(path).FirstOrDefault() ?? "").Trim(), pc = "coroq " + Product.Version + ", driver " + driver + ", lost ";
+            if (!line.StartsWith(pc,StringComparison.Ordinal) || !line.EndsWith(with,StringComparison.Ordinal)) return false;
+            string times = with.Length > 0 ? line.Substring(pc.Length).Split(',')[0] : line.Substring(pc.Length);
+            return Int32.TryParse(times,out lost) && lost >= Math.Max(2,enough);
+        } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; return false; }
+    }
     string unfinishedSaid;
     internal static string UnfinishedSession(string home) {
         if (String.IsNullOrEmpty(home) || GpuMarkers.EngineRuns()) return null;
@@ -40,41 +101,13 @@ internal sealed partial class Shell {
         unfinishedSaid = line;
         Diagnostics.LauncherLog(home,"The last session did not end cleanly (" + RunningMark + ": " + line
             + "): its engine.1.log and gpu-markers-previous.txt go with the next report");
-        if (atStart) Toast(T("lastSessionUnfinished"),null,"info",Btn(T("reportIssue"),delegate { ShowReport(null,true); },"Button",GlyphOf(0xE9D9)));
+        if (!atStart) return;
+        string advice = TimeoutAdvice(PcReadiness.Timeouts(),locale);
+        Toast(T("lastSessionUnfinished"),advice,"info",Btn(T("reportIssue"),delegate { ShowReport(null,true); },"Button",GlyphOf(0xE9D9)),advice != null);
     }
-}
-
-internal static class P0ReportChecks {
-    internal static void Run(string root) {
-        Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("p0Reports: " + what); };
-        string home = Path.Combine(root,"p0-home"), data = Path.Combine(root,"p0-data");
-        Directory.CreateDirectory(home); Directory.CreateDirectory(data);
-        var p = new Preferences { language = "en", data = data, cache = Path.Combine(root,"p0-cache") };
-        GpuMarkers.EngineProbe = () => false;
-        try {
-            need(Diagnostics.Parts.Of("logs/stalls.log") == "engine" && Diagnostics.Parts.Of("logs/benchmark/stalls.log") == "benchmark"
-                && Diagnostics.Parts.Of("logs/" + Shell.RunningMark) == "engine","the parts of stalls.log and the session's mark");
-            int engine = Diagnostics.Available(home,p)["engine"];
-            File.WriteAllText(Path.Combine(data,"stalls.log"),"stall: frame 14183 not begun for 10027 ms; every thread's stack follows\n");
-            need(Diagnostics.Available(home,p)["engine"] == engine + 1,"the game's stalls.log not joined");
-            string run = Path.Combine(Benchmark.Runs(home),"20261210-020000");
-            Directory.CreateDirectory(Path.Combine(run,"data"));
-            int bench = Diagnostics.Available(home,p)["benchmark"];
-            File.WriteAllText(Path.Combine(run,"data","stalls.log"),"stall: frame 900 not begun for 5015 ms\n");
-            need(Diagnostics.Available(home,p)["benchmark"] == bench + 1,"the benchmark's stalls.log not joined");
-            need(Shell.UnfinishedSession(home) == null,"a mark read where there is none");
-            string mark = Path.Combine(home,Shell.RunningMark);
-            File.WriteAllText(mark,"unix time 1796851200, process 12345, coroq 0.3.1\n");
-            need(Shell.UnfinishedSession(home) == "unix time 1796851200, process 12345, coroq 0.3.1","the mark's line");
-            need(Diagnostics.Available(home,p)["engine"] == engine + 2,"the mark not joined");
-            GpuMarkers.EngineProbe = () => true;
-            need(Shell.UnfinishedSession(home) == null,"an engine runs: the mark is its own session's");
-            need(File.Exists(mark),"the mark touched");
-            var t0 = new DateTime(2026,12,10,2,0,0,DateTimeKind.Utc);
-            need(!Shell.PicturesStalled(t0,t0.AddSeconds(Shell.PicturesStallSeconds - 0.1)) && Shell.PicturesStalled(t0,t0.AddSeconds(Shell.PicturesStallSeconds)),"the pictures' watch");
-            foreach (string code in Locale.Codes) need(new Locale(code).T("lastSessionUnfinished").Length > 0,"the notice in " + code);
-        } finally { GpuMarkers.EngineProbe = null; }
-        Console.WriteLine("p0Reports: stalls.log joined (game and benchmark), the unfinished session's mark read and joined, never touched; the pictures' watch at " + Shell.PicturesStallSeconds + " s");
+    internal static string TimeoutAdvice(PcFacts facts,Locale l) {
+        var row = PcReadiness.Rows(facts,l,null,null,new string[0]).FirstOrDefault(r => r.Key == "tdr");
+        return row == null ? null : row.Advice;
     }
 }
 }

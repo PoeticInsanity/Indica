@@ -7,6 +7,8 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 use std::time::Duration;
 use windows_sys::Win32::System::SystemInformation::SYSTEM_CPU_SET_INFORMATION_0_0 as CpuSet;
 
+pub(crate) use crate::platform::own_threads::ids as our_threads;
+use crate::platform::processors::slower::{self, Slower};
 use crate::platform::processors::speed::Speed;
 
 mod load;
@@ -18,6 +20,7 @@ const PERIOD: Duration = Duration::from_secs(2);
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Mode {
     Low,
+    Slower,
     Off,
     Abreast,
 }
@@ -25,8 +28,33 @@ pub(super) enum Mode {
 pub(super) fn mode_of(value: Option<&str>) -> Mode {
     match value.map(|v| v.trim().to_ascii_lowercase()) {
         Some(v) if v == "low" || v == "1" => Mode::Low,
+        Some(v) if v == "slower" => Mode::Slower,
         _ => Mode::Off,
     }
+}
+
+fn possible(asked: Mode, slower: impl FnOnce() -> bool) -> Mode {
+    if asked == Mode::Slower && !slower() { Mode::Off } else { asked }
+}
+
+fn rule_of(value: Option<&str>) -> Mode {
+    possible(mode_of(value), || slower_processors().is_some())
+}
+
+fn slower_processors() -> Option<&'static Slower> {
+    static SAID: std::sync::Once = std::sync::Once::new();
+    let here = slower::here();
+    if here.is_none() {
+        SAID.call_once(|| {
+            tracing::warn!(
+                target: "coroq_gpu::host",
+                "driver background threads: COROQ_DRIVER_BG_THREADS=slower does nothing here, it needs an Intel \
+                 processor with {} logical processors or more that are slower than the others; they are left as they are",
+                slower::AT_LEAST
+            );
+        });
+    }
+    here
 }
 
 fn mode() -> Mode {
@@ -76,7 +104,7 @@ fn mode_in(preparation: bool, value: Option<&str>) -> Mode {
     if preparation {
         Mode::Off
     } else {
-        mode_of(value)
+        rule_of(value)
     }
 }
 
@@ -88,7 +116,7 @@ pub(crate) fn set_quiet(on: bool) {
 
 fn game_rule() -> Mode {
     static RULE: OnceLock<Mode> = OnceLock::new();
-    *RULE.get_or_init(|| mode_of(std::env::var("COROQ_DRIVER_BG_THREADS").ok().as_deref()))
+    *RULE.get_or_init(|| rule_of(std::env::var("COROQ_DRIVER_BG_THREADS").ok().as_deref()))
 }
 
 pub(crate) fn beside_the_workers() -> bool {
@@ -123,10 +151,6 @@ fn abreast_of(value: Option<&str>) -> bool {
 
 pub(super) fn is_background(name: &str) -> bool {
     name.starts_with(PREFIX)
-}
-
-pub(super) fn ours(entries: &[(u32, u32)], pid: u32) -> Vec<u32> {
-    entries.iter().filter(|&&(owner, _)| owner == pid).map(|&(_, thread)| thread).collect()
 }
 
 pub(super) fn last_processors(mask: usize) -> Vec<u32> {
@@ -170,10 +194,14 @@ static SET: AtomicU64 = AtomicU64::new(0);
 
 pub(crate) fn said() -> String {
     match placement() {
-        Mode::Off => "left as they are (COROQ_DRIVER_BG_THREADS: off by default, low places them)".to_owned(),
+        Mode::Off => "left as they are (COROQ_DRIVER_BG_THREADS: off by default, low or slower places them)".to_owned(),
         Mode::Abreast => format!("{} set to the priority of the workers since the start ({ABREAST}=0: left idle)", SET.load(Relaxed)),
         Mode::Low => format!(
             "{} set to the idle priority on the last logical processors since the start (COROQ_DRIVER_BG_THREADS=low)",
+            SET.load(Relaxed)
+        ),
+        Mode::Slower => format!(
+            "{} kept on the slower processors since the start, their priority as it was (COROQ_DRIVER_BG_THREADS=slower)",
             SET.load(Relaxed)
         ),
     }
@@ -185,7 +213,11 @@ pub(super) fn start() {
         let first = placement();
         let measure = load::enabled(std::env::var("COROQ_DRIVER_BG_LOAD").ok().as_deref());
         let work = load::work_on(std::env::var("COROQ_DRIVER_WORK_LOG").ok().as_deref());
-        let policy = if first == Mode::Low { "low" } else { "off" };
+        let policy = match first {
+            Mode::Low => "low",
+            Mode::Slower => "slower",
+            Mode::Off | Mode::Abreast => "off",
+        };
         tracing::info!(
             target: "coroq_gpu::host",
             "driver background settings: COROQ_DRIVER_BG_THREADS={policy} COROQ_DRIVER_BG_LOAD={} \
@@ -248,7 +280,7 @@ fn minute_pass(threads: &[u32]) {
 }
 
 struct Watch {
-    done: Option<HashMap<u32, i32>>,
+    done: Option<HashMap<u32, Option<i32>>>,
     done_as: Mode,
     sampler: Option<load::Sampler>,
 }
@@ -260,7 +292,7 @@ impl Watch {
         }
         let sampled = load::enabled(std::env::var("COROQ_DRIVER_BG_LOAD").ok().as_deref());
         Some(Self {
-            done: (placement == Mode::Low).then(HashMap::new),
+            done: matches!(placement, Mode::Low | Mode::Slower).then(HashMap::new),
             done_as: placement,
             sampler: sampled.then(load::Sampler::default),
         })
@@ -287,6 +319,7 @@ impl Watch {
         let placed = match self.done.as_mut() {
             Some(done) if placement == Mode::Low => place(done, &threads),
             Some(done) if placement == Mode::Abreast => abreast(done, &threads),
+            Some(done) if placement == Mode::Slower => slower_processors().map_or(0, |at| keep(done, &threads, at)),
             Some(done) => {
                 give_back(done);
                 0
@@ -303,7 +336,7 @@ impl Watch {
     }
 }
 
-fn place(done: &mut HashMap<u32, i32>, threads: &[u32]) -> usize {
+fn place(done: &mut HashMap<u32, Option<i32>>, threads: &[u32]) -> usize {
     done.retain(|t, _| threads.contains(t));
     let processors = chosen_processors(allowed_mask());
     let sets = cpu_set_ids(&processors);
@@ -312,8 +345,8 @@ fn place(done: &mut HashMap<u32, i32>, threads: &[u32]) -> usize {
         if done.contains_key(&thread) {
             continue;
         }
-        if let Some(before) = set(thread, windows_sys::Win32::System::Threading::THREAD_PRIORITY_IDLE, &sets) {
-            done.insert(thread, before);
+        if let Some(before) = set(thread, Some(windows_sys::Win32::System::Threading::THREAD_PRIORITY_IDLE), &sets) {
+            done.insert(thread, Some(before));
             now += 1;
         }
     }
@@ -337,7 +370,7 @@ fn place(done: &mut HashMap<u32, i32>, threads: &[u32]) -> usize {
     now
 }
 
-fn abreast(done: &mut HashMap<u32, i32>, threads: &[u32]) -> usize {
+fn abreast(done: &mut HashMap<u32, Option<i32>>, threads: &[u32]) -> usize {
     use windows_sys::Win32::System::Threading::THREAD_PRIORITY_NORMAL;
     done.retain(|t, _| threads.contains(t));
     let mut now = 0;
@@ -345,8 +378,8 @@ fn abreast(done: &mut HashMap<u32, i32>, threads: &[u32]) -> usize {
         if done.contains_key(&thread) {
             continue;
         }
-        if let Some(before) = set(thread, THREAD_PRIORITY_NORMAL, &[]) {
-            done.insert(thread, before);
+        if let Some(before) = set(thread, Some(THREAD_PRIORITY_NORMAL), &[]) {
+            done.insert(thread, Some(before));
             now += 1;
         }
     }
@@ -361,27 +394,32 @@ fn abreast(done: &mut HashMap<u32, i32>, threads: &[u32]) -> usize {
     now
 }
 
-fn our_threads() -> Vec<u32> {
-    use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
-    use windows_sys::Win32::System::Diagnostics::ToolHelp::{
-        CreateToolhelp32Snapshot, TH32CS_SNAPTHREAD, THREADENTRY32, Thread32First, Thread32Next,
-    };
-    use windows_sys::Win32::System::Threading::GetCurrentProcessId;
-    let mut entries = Vec::new();
-    unsafe {
-        let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
-        if snapshot == INVALID_HANDLE_VALUE || snapshot.is_null() {
-            return Vec::new();
+fn keep(done: &mut HashMap<u32, Option<i32>>, threads: &[u32], at: &Slower) -> usize {
+    done.retain(|t, _| threads.contains(t));
+    let mut now = 0;
+    for &thread in threads {
+        if !done.contains_key(&thread) && set(thread, None, &at.sets).is_some() {
+            done.insert(thread, None);
+            now += 1;
         }
-        let mut entry = THREADENTRY32 { dwSize: size_of::<THREADENTRY32>() as u32, ..std::mem::zeroed() };
-        let mut more = Thread32First(snapshot, &mut entry) != 0;
-        while more {
-            entries.push((entry.th32OwnerProcessID, entry.th32ThreadID));
-            more = Thread32Next(snapshot, &mut entry) != 0;
-        }
-        CloseHandle(snapshot);
-        ours(&entries, GetCurrentProcessId())
     }
+    if now > 0 && SET.fetch_add(now as u64, Relaxed) == 0 {
+        tracing::info!(
+            target: "coroq_gpu::host",
+            threads = now,
+            processors = ?at.processors,
+            cpu_sets = ?at.sets,
+            "driver background threads: {now} threads named \"{PREFIX} N\" kept on the slower logical processors {:?}, \
+             their priority as it was (COROQ_DRIVER_BG_THREADS=slower; off by default leaves them as they are)",
+            at.processors
+        );
+    }
+    now
+}
+
+pub(crate) fn ticks_of_each(known: Option<Vec<u32>>) -> Vec<(u32, u64)> {
+    let threads = known.unwrap_or_else(our_threads);
+    threads.into_iter().filter_map(|id| Some((id, load::read(id)?.ticks()))).collect()
 }
 
 fn allowed_mask() -> usize {
@@ -449,7 +487,7 @@ fn read_cpu_sets() -> Vec<Logical> {
     sets
 }
 
-fn set(thread: u32, priority: i32, sets: &[u32]) -> Option<i32> {
+fn set(thread: u32, priority: Option<i32>, sets: &[u32]) -> Option<i32> {
     use windows_sys::Win32::Foundation::CloseHandle;
     use windows_sys::Win32::System::Threading::{
         GetThreadPriority, OpenThread, SetThreadPriority, SetThreadSelectedCpuSets, THREAD_PRIORITY_NORMAL,
@@ -465,7 +503,9 @@ fn set(thread: u32, priority: i32, sets: &[u32]) -> Option<i32> {
             p => p,
         });
         if before.is_some() {
-            SetThreadPriority(handle, priority);
+            if let Some(priority) = priority {
+                SetThreadPriority(handle, priority);
+            }
             if !sets.is_empty() {
                 SetThreadSelectedCpuSets(handle, sets.as_ptr(), sets.len() as u32);
             }
@@ -475,7 +515,7 @@ fn set(thread: u32, priority: i32, sets: &[u32]) -> Option<i32> {
     }
 }
 
-fn give_back(done: &mut HashMap<u32, i32>) -> usize {
+fn give_back(done: &mut HashMap<u32, Option<i32>>) -> usize {
     use windows_sys::Win32::Foundation::CloseHandle;
     use windows_sys::Win32::System::Threading::{
         OpenThread, SetThreadPriority, SetThreadSelectedCpuSets, THREAD_SET_LIMITED_INFORMATION,
@@ -487,7 +527,9 @@ fn give_back(done: &mut HashMap<u32, i32>) -> usize {
             if handle.is_null() {
                 continue;
             }
-            SetThreadPriority(handle, before);
+            if let Some(before) = before {
+                SetThreadPriority(handle, before);
+            }
             SetThreadSelectedCpuSets(handle, std::ptr::null(), 0);
             CloseHandle(handle);
         }
@@ -527,7 +569,9 @@ unsafe fn name(handle: windows_sys::Win32::Foundation::HANDLE) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{Mode, Watch, abreast_of, last_cores, last_processors, load, mode_of, placement_in};
+    use super::{
+        Mode, Slower, Watch, abreast_of, give_back, keep, last_cores, last_processors, load, mode_of, placement_in, possible,
+    };
     use std::collections::HashMap;
 
     #[test]
@@ -537,6 +581,64 @@ mod tests {
         assert!(mode_of(Some("off")) == Mode::Off);
         assert!(mode_of(Some(" LOW ")) == Mode::Low);
         assert!(mode_of(Some("1")) == Mode::Low);
+        assert!(mode_of(Some(" Slower ")) == Mode::Slower);
+    }
+
+    #[test]
+    fn slower_is_off_where_no_processor_is_and_the_others_do_not_ask() {
+        assert!(possible(Mode::Slower, || true) == Mode::Slower);
+        assert!(possible(Mode::Slower, || false) == Mode::Off);
+        for mode in [Mode::Low, Mode::Off, Mode::Abreast] {
+            assert!(possible(mode, || unreachable!()) == mode);
+        }
+        for (mode, places) in [(Mode::Low, true), (Mode::Slower, true), (Mode::Off, false)] {
+            assert_eq!(Watch::new(mode, true).expect("a watch").done.is_some(), places);
+        }
+        assert!(Watch::new(Mode::Off, false).is_none());
+    }
+
+    #[test]
+    fn the_drivers_threads_kept_on_some_processors_keep_their_own_priority() {
+        use windows_sys::Win32::System::Threading::{
+            GetCurrentThread, GetCurrentThreadId, GetThreadPriority, GetThreadSelectedCpuSets, SetThreadPriority,
+            THREAD_PRIORITY_BELOW_NORMAL, THREAD_PRIORITY_IDLE,
+        };
+        let (tell, told) = std::sync::mpsc::channel();
+        let (look, looked) = std::sync::mpsc::channel::<(i32, std::sync::mpsc::Sender<(i32, Vec<u32>)>)>();
+        let driver = std::thread::Builder::new()
+            .name(format!("{} 8", super::PREFIX))
+            .spawn(move || {
+                let me = unsafe { GetCurrentThread() };
+                unsafe { SetThreadPriority(me, THREAD_PRIORITY_IDLE) };
+                tell.send(unsafe { GetCurrentThreadId() }).unwrap();
+                while let Ok((next, answer)) = looked.recv() {
+                    let (mut sets, mut count) = (vec![0u32; 256], 0u32);
+                    assert!(unsafe { GetThreadSelectedCpuSets(me, sets.as_mut_ptr(), 256, &mut count) } != 0);
+                    sets.truncate(count as usize);
+                    sets.sort_unstable();
+                    answer.send((unsafe { GetThreadPriority(me) }, sets)).unwrap();
+                    unsafe { SetThreadPriority(me, next) };
+                }
+            })
+            .unwrap();
+        let thread = told.recv().unwrap();
+        let seen_then = |next: i32| {
+            let (answer, answered) = std::sync::mpsc::channel();
+            look.send((next, answer)).unwrap();
+            answered.recv().unwrap()
+        };
+        let mut sets: Vec<u32> = super::cpu_sets().iter().take(2).map(|set| set.id).collect();
+        sets.sort_unstable();
+        assert!(!sets.is_empty());
+        let at = Slower { processors: vec![0, 1], sets: sets.clone() };
+        let (mut done, other) = (HashMap::new(), unsafe { GetCurrentThreadId() });
+        assert_eq!(keep(&mut done, &[thread, other], &at), 1);
+        assert_eq!(seen_then(THREAD_PRIORITY_BELOW_NORMAL), (THREAD_PRIORITY_IDLE, sets));
+        assert_eq!(keep(&mut done, &[thread, other], &at), 0);
+        assert_eq!(give_back(&mut done), 1);
+        assert_eq!(seen_then(THREAD_PRIORITY_IDLE), (THREAD_PRIORITY_BELOW_NORMAL, Vec::new()));
+        drop(look);
+        driver.join().unwrap();
     }
 
     #[test]
@@ -559,7 +661,7 @@ mod tests {
         assert_eq!(listed(watch(true, false), Mode::Off, false), 0);
         assert_eq!(listed(watch(false, false), Mode::Off, true), 1);
         assert_eq!(listed(watch(false, true), Mode::Off, false), 1);
-        for placement in [Mode::Low, Mode::Abreast] {
+        for placement in [Mode::Low, Mode::Slower, Mode::Abreast] {
             assert_eq!(listed(watch(true, false), placement, false), 1);
             assert_eq!(listed(watch(true, true), placement, true), 1);
         }

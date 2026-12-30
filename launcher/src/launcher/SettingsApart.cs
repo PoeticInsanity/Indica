@@ -58,7 +58,7 @@ internal static class SettingsApart {
     static Dictionary<string,object> Json(string text) {
         if (String.IsNullOrWhiteSpace(text)) return new Dictionary<string,object>();
         var read = GraphicsSettings.FromText(text);
-        return read.Corrupt || read.ReadOnly ? null : Files.Json.Deserialize<Dictionary<string,object>>(text);
+        return read.Corrupt || read.ReadOnly ? null : MenuMap.IntoPlace(Files.Json.Deserialize<Dictionary<string,object>>(text));
     }
     static string Graphics(string start,string kept,string now,bool later) {
         if (now == null) return kept;

@@ -461,35 +461,33 @@ pub(crate) fn line() -> String {
 
 #[cfg(test)]
 mod tests {
-    use windows::Win32::Graphics::Direct3D::D3D_FEATURE_LEVEL_11_0;
     use windows::Win32::Graphics::Direct3D12::*;
     use windows::Win32::Graphics::Dxgi::Common::*;
     use windows::Win32::Graphics::Dxgi::*;
-    use windows::core::Interface;
+    use windows::core::{HRESULT, Interface};
 
     use super::super::refused::{Free, free_in};
-    use super::super::{BLOCK, HOW_AHEAD, HOW_MADE, coroq_d3d12ma_create, coroq_d3d12ma_on_create, coroq_d3d12ma_texture};
+    use super::super::{
+        BLOCK, HOW_AHEAD, HOW_MADE, coroq_d3d12ma_create, coroq_d3d12ma_heap_maker, coroq_d3d12ma_on_create,
+        coroq_d3d12ma_texture,
+    };
     use super::*;
 
     struct Rig {
-        device: ID3D12Device,
         allocator: Allocator,
+        device: crate::host::SoftwareDevice,
     }
 
     impl Rig {
         fn new() -> Self {
             unsafe {
-                let factory: IDXGIFactory4 = CreateDXGIFactory2(DXGI_CREATE_FACTORY_FLAGS(0)).expect("factory");
-                let adapter: IDXGIAdapter = factory.EnumWarpAdapter().expect("WARP");
-                let mut device: Option<ID3D12Device> = None;
-                D3D12CreateDevice(&adapter, D3D_FEATURE_LEVEL_11_0, &mut device).expect("WARP device");
-                let device = device.expect("WARP device");
+                let device = crate::host::software_device();
                 let mut heaps = std::ptr::null_mut();
                 let blocks = [BLOCK, BLOCK, BLOCK, 0, 0];
-                coroq_d3d12ma_create(device.as_raw(), adapter.as_raw(), blocks.as_ptr(), 0, None, &mut heaps)
+                coroq_d3d12ma_create(device.as_raw(), device.adapter.as_raw(), blocks.as_ptr(), 0, None, &mut heaps)
                     .ok()
                     .expect("allocator");
-                Self { device, allocator: Allocator(heaps) }
+                Self { allocator: Allocator(heaps), device }
             }
         }
 
@@ -579,6 +577,39 @@ mod tests {
         assert!(BUSY.load(Relaxed) >= 1);
         assert_eq!(free_in(&rig.allocator, 0), Free::Bytes(3 * (BLOCK / 4)));
         drop(all);
+    }
+
+    #[test]
+    fn the_allocator_places_in_the_heaps_it_is_given_and_makes_those_it_is_not() {
+        use std::ffi::c_void;
+        use windows::Win32::Foundation::{E_NOTIMPL, S_OK};
+        static GIVEN: std::sync::Mutex<Vec<usize>> = std::sync::Mutex::new(Vec::new());
+        static FOR: AtomicU64 = AtomicU64::new(0);
+        extern "C" fn give(device: *mut c_void, desc: *const D3D12_HEAP_DESC, heap: *mut *mut c_void) -> HRESULT {
+            if FOR.load(Relaxed) != device as u64 {
+                return E_NOTIMPL;
+            }
+            unsafe {
+                let mut made: Option<ID3D12Heap> = None;
+                let device = ID3D12Device::from_raw_borrowed(&device).expect("a device");
+                device.CreateHeap(desc, &mut made).expect("a heap");
+                let made = made.expect("a heap").into_raw();
+                GIVEN.lock().unwrap().push(made as usize);
+                heap.write(made);
+            }
+            S_OK
+        }
+        let rig = Rig::new();
+        unsafe { coroq_d3d12ma_heap_maker(Some(give)) };
+        let (first, made) = rig.quarters(1);
+        assert_eq!((made, rig.heaps(), GIVEN.lock().unwrap().len()), (vec![HOW_MADE], (1, false), 0), "refused: its own");
+        FOR.store(rig.device.as_raw() as u64, Relaxed);
+        assert_eq!(make(&rig.allocator, 0), Some(true));
+        assert_eq!((rig.heaps(), GIVEN.lock().unwrap().len()), ((2, true), 1));
+        let (rest, made) = rig.quarters(4);
+        assert_eq!((made, rig.heaps()), (vec![0, 0, 0, HOW_AHEAD], (2, false)));
+        unsafe { coroq_d3d12ma_heap_maker(None) };
+        drop((first, rest));
     }
 
     #[test]

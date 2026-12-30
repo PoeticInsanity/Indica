@@ -80,7 +80,7 @@ internal sealed class BenchPacing {
                 || !Int32.TryParse(cells[passAt],NumberStyles.None,CultureInfo.InvariantCulture,out pass) || hz <= 0 || !measured(pass)) continue;
             List<Picture> chain;
             if (!chains.TryGetValue(cells[chainAt],out chain)) chains[cells[chainAt]] = chain = new List<Picture>();
-            chain.Add(new Picture { Ms = ticks * 1000.0 / hz, Generated = cells[madeAt] == "1", Pass = pass });
+            chain.Add(new Picture { Ms = ticks * 1000.0 / hz, Generated = Benchmark.Inserted(cells[madeAt]), Pass = pass });
         }
         return chains.Values.OrderByDescending(c => c.Count(p => p.Generated)).ThenByDescending(c => c.Count).Select(c => c.OrderBy(p => p.Ms).ToList()).FirstOrDefault();
     }

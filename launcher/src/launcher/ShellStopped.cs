@@ -11,10 +11,12 @@ using System.Windows.Media;
 namespace Coroq {
 internal sealed partial class Shell {
     static readonly TimeSpan EarlyStop = TimeSpan.FromMinutes(2);
+    const int LogLines = 40;
     void BuildStopped(Crash crash) {
         if (!demo) crash.LookForFault();
-        bool fallback = crash.MfgFallback != null || crash.RouteFallback != null || crash.Fsr4Fallback != null;
-        var found = crash.Duration < EarlyStop && !fallback && crash.Rule == null ?
+        bool fallback = crash.MfgFallback != null || crash.RouteFallback != null || crash.Fsr4Fallback != null || crash.MfgGivenUp != null;
+        bool open = crash.Rule == null || (crash.Engine == null && crash.Rule.Steps.Contains("crashStepDriver"));
+        var found = crash.Duration < EarlyStop && !fallback && open ?
             StartObstacle.Behind(StopWords.Cause(crash.Summary),crash.Unsupported,StartChecks(),CheckedCache,SystemDrive,EngineCheckedAt()) : null;
         var said = StopWords.Of(crash,found,locale);
         Sheet sheet = null;
@@ -30,10 +32,6 @@ internal sealed partial class Shell {
         if (crash.Rule != null) {
             StopLine(sheet.Body,T(crash.Rule.Cause,crash.Rule.Subject ?? ""),"Muted",4);
             foreach (string step in crash.Rule.Steps) StopLine(sheet.Body,T(step),"Ink",8);
-            if (crash.Rule.Page != null) {
-                var page = Small(Btn(T("crashOpenWindowsSettings"),delegate { Open(crash.Rule.Page); },"Button"));
-                page.HorizontalAlignment = HorizontalAlignment.Left; page.Margin = new Thickness(0,10,0,0); sheet.Body.Children.Add(page);
-            }
         }
         foreach (string hint in crash.Hints) {
             var memory = hint == "pagefile" ? CommitRow(CommitAdvice.SessionBytes) : null;
@@ -48,11 +46,12 @@ internal sealed partial class Shell {
             sheet.Body.Children.Add(RouteFallbackNote(crash));
         if (crash.Fsr4Fallback != null && (demo || crash.Game == null || crash.Game.fsr4Fallback != null))
             sheet.Body.Children.Add(Fsr4FallbackNote(crash));
+        if (crash.MfgGivenUp != null) sheet.Body.Children.Add(MfgGivenUpNote(crash));
         if (!crash.Unsupported && (demo || (Product.Enabled("COROQ_SAVE_HISTORY") && Product.Enabled("COROQ_SAVE_SNAPSHOTS")))) StopLine(sheet.Body,T("crashSaves"),"Muted",12);
 
         Button play = null;
-        if (CrashRules.WithoutModsFirst(crash.ModsLoaded,crash.Unsupported,crash.Game != null)) play = Btn(T("playWithoutMods"),delegate { sheet.Close(); PlayWithoutMods(crash.Game); },"Primary");
-        else if (!crash.Unsupported && crash.Game != null) play = Btn(T("relaunch"),delegate { sheet.Close(); if (!demo) Launch(crash.Game); },"Primary");
+        if (CrashRules.WithoutModsFirst(crash.ModsLoaded,crash.Unsupported,crash.Game != null)) play = Btn(T("playWithoutMods"),delegate { sheet.Close(); PlayAgain(delegate { PlayWithoutMods(crash.Game); }); },"Primary");
+        else if (!crash.Unsupported && crash.Game != null) play = Btn(T("relaunch"),delegate { sheet.Close(); if (!demo) PlayAgain(delegate { Launch(crash.Game); }); },"Primary");
         if (fix != null) { fix.Style = S("Primary"); if (play != null) play.Style = S("Button"); }
         var tell = Btn(T("reportIssue"),report,fix == null && play == null ? "Primary" : "Button");
         bool full = fix != null && play != null;
@@ -74,6 +73,7 @@ internal sealed partial class Shell {
         var note = new StackPanel { Margin = new Thickness(0,12,0,0) };
         if (name != null) note.Children.Add(Words(name,14,21,P("Ink"),600,true));
         var line = Words(text,14,21,P("Ink"),400,true); note.Children.Add(line);
+        if (back == null) return note;
         Button again = null;
         again = Small(Btn(T("mfgReactivate"),delegate { back(); line.Text = T(done); again.IsEnabled = false; },"Button"));
         again.HorizontalAlignment = HorizontalAlignment.Left; again.Margin = new Thickness(0,10,0,0); note.Children.Add(again);
@@ -88,9 +88,10 @@ internal sealed partial class Shell {
         if (crash.Named != null && crash.Named.Module != null) fact(T(crash.Named.Code == CrashRules.Heap ? "crashDamageModule" : "crashFaultModule",crash.Named.Line));
         if (crash.Explained != null) fact(T("crashReportSummary",crash.Explained));
         fact(crash.ReportPath == null ? T("crashNoReport") : T("crashReportAt",Product.Shown(crash.ReportPath)));
-        var tail = LogTail(crash,8);
+        var tail = LogTail(crash,LogLines);
         var log = new TextBox { Text = tail.Length == 0 ? T("crashNoLog") : String.Join("\n",tail), IsReadOnly = true, BorderThickness = new Thickness(0), Background = Brushes.Transparent, Foreground = P("Ink"),
-            FontFamily = Mono, FontSize = 11.5, TextWrapping = TextWrapping.Wrap, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, MaxHeight = 190 };
+            FontFamily = Mono, FontSize = 11.5, TextWrapping = TextWrapping.Wrap, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = 190 };
+        log.SizeChanged += delegate { log.ScrollToEnd(); };
         AutomationProperties.SetName(log,T("crashLog"));
         fold.Children.Add(new Border { CornerRadius = Theme.Round("field"), Background = P("Field"), Padding = new Thickness(12,10,12,10), Child = log });
         var checks = new StackPanel();

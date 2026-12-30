@@ -29,8 +29,15 @@ internal sealed partial class Shell {
                 .Turn(M("off"),M("on"),held ? forced == "1" : n.G.TearingAllowed,on => { n.G.AllowTearing(on); SaveGraphics(n.G); },true);
         };
         all["display.monitor"] = MonitorLine;
+        all["display.color_filter"] = ColorFilterLine;
         all["display.hdr"] = n => KeyedLine(n,"display.hdr","menu.hdr").Segments(GraphicsSettings.HdrModes.Select(x => M(x == "auto" ? "menu.hdr.auto" : x)).ToArray(),
             Array.IndexOf(GraphicsSettings.HdrModes,n.G.DisplayHdr),i => { n.G.SetHdr(GraphicsSettings.HdrModes[i]); SaveGraphics(n.G); },Array.IndexOf(GraphicsSettings.HdrModes,"off")).First(M("off"),M("on"));
+        all["display.hdr_look"] = n => {
+            if (!n.Hdr) return null;
+            var words = GraphicsSettings.HdrLooks; string forced = GraphicsSettings.HdrLookOf(Environment.GetEnvironmentVariable(GraphicsSettings.HdrLookVariable));
+            return KeyedLine(n,"display.hdr_look","menu.hdr_look").Locked(forced == null ? null : ForcedBy(GraphicsSettings.HdrLookVariable))
+                .Named(words.Select(w => M("menu.hdr_look." + w)).ToArray(),Array.IndexOf(words,forced ?? n.G.DisplayHdrLook),i => { n.G.SetHdrLook(words[i]); SaveGraphics(n.G); },0);
+        };
         all["display.hdr_peak"] = n => !n.Hdr ? null : KeyedLine(n,"display.hdr_peak","menu.hdr_peak").Turns(GraphicsSettings.HdrPeaks.Select(x => x == 0 ? M("menu.hdr_peak.screen") : Nits(x.ToString(locale.Culture))).ToArray(),
             Array.IndexOf(GraphicsSettings.HdrPeaks,n.G.DisplayHdrPeak),i => { n.G.SetHdrPeak(GraphicsSettings.HdrPeaks[i]); SaveGraphics(n.G); },Array.IndexOf(GraphicsSettings.HdrPeaks,0));
         all["display.hdr_paper_white"] = n => !n.Hdr ? null : KeyedLine(n,"display.hdr_paper_white","menu.hdr_paper_white").Steps(GraphicsSettings.HdrPaperWhites.Select(x => Nits(x.ToString(locale.Culture))).ToArray(),
@@ -38,6 +45,26 @@ internal sealed partial class Shell {
         all["display.hdr_black"] = n => !n.Hdr ? null : KeyedLine(n,"display.hdr_black","menu.hdr_black").Turns(GraphicsSettings.HdrBlacks.Select(x => x == 0 ? M("menu.hdr_peak.screen") : Nits((x / 10000.0).ToString("0.####",locale.Culture))).ToArray(),
             Array.IndexOf(GraphicsSettings.HdrBlacks,n.G.DisplayHdrBlack),i => { n.G.SetHdrBlack(GraphicsSettings.HdrBlacks[i]); SaveGraphics(n.G); },Array.IndexOf(GraphicsSettings.HdrBlacks,0));
         foreach (string key in HdrTitleKeys) { var s = Setting(key); all[key] = n => n.Hdr ? CatalogueLine(n,s) : null; }
+    }
+    string filterHeld; bool filterWatched;
+    SettingRow ColorFilterLine(RowsNow n) {
+        var steps = GraphicsSettings.ColorFilters; int? forced = GraphicsSettings.ColorFilterForced(); int now = forced ?? n.G.DisplayColorFilter;
+        bool here = now != 0 && playing && playGame == n.Game;
+        filterHeld = here ? ColorFilterWhyNot(n.Caps) : null;
+        filterWatched = here;
+        return KeyedLine(n,"display.color_filter","menu.color_filter").Locked(forced == null ? null : ForcedBy(GraphicsSettings.ColorFilterVariable))
+            .Steps(steps.Select(p => p == 0 ? M("off") : GameMenu.Format(M("panel.percent"),p.ToString(locale.Culture))).ToArray(),
+                Array.IndexOf(steps,now),i => { n.G.SetColorFilter(steps[i]); SaveGraphics(n.G); },0).Warns(filterHeld);
+    }
+    string ColorFilterWhyNot(Dictionary<string,object> caps) {
+        string word = caps == null || CapabilitiesStale() ? null : ConfigReasons.ColorFilterHeld(caps);
+        return word == null ? null : M("menu.color_filter." + word);
+    }
+    bool ColorFilterTurned() {
+        string why = filterWatched ? ColorFilterWhyNot(EngineCapabilities()) : filterHeld;
+        if (why == filterHeld) return false;
+        filterHeld = why;
+        return true;
     }
     string Nits(string value) { return GameMenu.Format(M("menu.hdr.nits"),value); }
 
@@ -47,7 +74,8 @@ internal sealed partial class Shell {
         bool shaped = stage != null, wideLines = shaped && OutputShapes.WideLinesWanted();
         var row = Line(n,"resolution",GameMenu.Label(s,locale.Code,false),CatalogueHelp(s),SettingRow.Next).Locked(MenuLock(s));
         if (shaped && !wideLines) row.Locked(GameMenu.Format(M("resolution.screen"),M("menu.shape." + n.Shape.Replace(":","_"))));
-        var own = stage ?? OutputShapes.ScreenFit(console,mw,mh); var filled = stage ?? OutputShapes.ShapeOutput(n.Shape,mw,mh);
+        var own = stage ?? OutputShapes.ScreenFit(console,mw,mh); var filled = OutputShapes.ShapeOutput(n.Shape,mw,mh);
+        Func<int[],bool> shown = size => OutputShapes.Offered(size[0],size[1],stage,n.Shape) || filled != null && OutputShapes.Offered(size[0],size[1],filled,n.Shape);
         var names = new List<string>(); var picks = new List<Action>(); var sizes = new List<int[]>(); var off = new List<string>();
         Action<int[],string,string,Action> add = (size,name,refused,pick) => { sizes.Add(size); names.Add(name); off.Add(refused); picks.Add(pick); };
         if (wideLines) {
@@ -63,14 +91,15 @@ internal sealed partial class Shell {
         if (OutputShapes.ChosenSize && n.Screen != null)
             foreach (var one in new[]{new[]{mw,mh}}.Concat(n.Screen.Sizes.Select(z => new[]{z.Key,z.Value}))) {
                 var size = one; bool native = size[0] == mw && size[1] == mh;
-                if (OutputShapes.Offered(size[0],size[1],filled) && !sizes.Any(z => z.SequenceEqual(size))) add(size,SizeText(size),null,() => OutputShapes.ChooseDisplay(g,size,native));
+                if (shown(size) && !sizes.Any(z => z.SequenceEqual(size))) add(size,SizeText(size),null,() => OutputShapes.ChooseDisplay(g,size,native));
             }
-        int[] now = plan.Selected || shaped && !wideLines ? plan.Size : wideLines ? OutputShapes.WideAt(stage,OutputShapes.LinesOf(g) ?? OutputShapes.UnchosenLines(stage,mw,mh,g.Resolution) ?? stage[1]) : OutputShapes.Parse(g.Resolution) ?? own;
+        int[] now = plan.Selected || shaped ? plan.Size : OutputShapes.Parse(g.Resolution) ?? own;
         if (!sizes.Any(z => z.SequenceEqual(now))) add(now,SizeText(now),null,null);
         var order = Enumerable.Range(0,sizes.Count).OrderBy(i => (long)sizes[i][0] * sizes[i][1]).ToArray();
         row.Drops(order.Select(i => sizes[i][0] == mw && sizes[i][1] == mh ? GameMenu.Format(M("menu.size.native"),names[i]) : names[i]).ToArray(),
             Array.FindIndex(order,i => sizes[i].SequenceEqual(now)),i => { var pick = picks[order[i]]; if (pick == null) return; pick(); SaveGraphics(g); }).Without(order.Select(i => off[i]).ToArray());
         row.Set = OutputShapes.Chosen(g);
+        if (!row.Set && row.Lock == null && mw > 0 && mh > 0) row.Note(T("chosenForPc"));
         row.Clear = delegate { OutputShapes.ChooseNone(g); SaveGraphics(g); };
         row.Fact(M("ui.render_scale"),SizeText(OutputShapes.RenderOf(plan.Scene,g,console)),true).Fact(T("benchCfgOutput"),SizeText(now));
         if (n.Screen != null) row.Note(T("displayDetails",n.Screen.Refresh,n.Screen.Dpi * 100 / 96,n.Screen.Aspect));

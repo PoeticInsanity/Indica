@@ -3,6 +3,8 @@
 
 pub mod antilag;
 pub(crate) mod asked_again;
+pub(crate) mod between;
+pub mod color_filter;
 pub mod display;
 pub mod lead;
 pub mod low_latency;
@@ -16,4 +18,6 @@ pub mod framegen;
 pub mod framewarp;
 pub(crate) mod keep_alive;
 pub(crate) mod library;
+pub(crate) mod picture_looks;
+pub mod middle_image;
 pub mod upscale;

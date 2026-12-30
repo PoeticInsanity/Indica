@@ -161,7 +161,9 @@ internal static class AgentPolicy {
         if (heavy != null) return Tuple.Create(Cli.Refused,"heavy_instrumentation",heavy + " is set: a measure with it measures itself; unset it first");
         var power = PowerNow();
         if (power.OnBattery == true) return Tuple.Create(Cli.Refused,"on_battery","this PC runs on its battery: plug it in first");
-        if (FullScreen(NotificationState())) return Tuple.Create(Cli.Busy,"player_busy_fullscreen","a program is in full screen: the player is busy");
+        int? state = NotificationState();
+        if (LocalBenchmark.Active ? LocalBenchmark.Blocked(state,LocalBenchmark.ClearDesktop) : FullScreen(state))
+            return Tuple.Create(Cli.Busy,"player_busy_fullscreen",LocalBenchmark.Active ? "the display is busy or could not be verified" : "a program is in full screen: the player is busy");
         if (SessionLocked()) return Tuple.Create(Cli.Refused,"session_locked","the Windows session is locked: no one can answer");
         var busy = BusyElsewhere();
         if (busy.HasValue && busy.Value > BusyShare)
@@ -173,7 +175,7 @@ internal static class AgentPolicy {
         internal string Kind = "bench", Game, Summary, Profile, DetailKey;
         internal object[] DetailArgs = new object[0];
         internal int Seconds = ConsentSeconds;
-        internal List<string> Changes = new List<string>();
+        internal List<string> Changes = new List<string>(), Notes = new List<string>(), Needs = new List<string>();
         internal int Games, Minutes;
         internal int Allowed;
         internal bool WindowCloses;

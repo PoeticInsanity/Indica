@@ -16,13 +16,13 @@ use crate::diag::capture::{self, Texels};
 use crate::diag::snaps::{self, Writer};
 use crate::host::transition;
 
-const IN_A_ROW: u64 = 2;
-const IN_FLIGHT: u64 = 4;
+const LONGEST_ROW: u64 = 16;
 
 struct Setup {
     folder: PathBuf,
     every: Duration,
     most: u64,
+    in_a_row: u64,
 }
 
 fn setup() -> Option<&'static Setup> {
@@ -35,6 +35,7 @@ fn setup() -> Option<&'static Setup> {
             };
             let every = Duration::from_millis(number("COROQ_FG_INPUT_SNAPS_MS", 1000).max(100));
             let most = number("COROQ_FG_INPUT_SNAPS_MAX", 40);
+            let in_a_row = number("COROQ_FG_INPUT_SNAPS_ROW", 2).clamp(2, LONGEST_ROW);
             if let Err(e) = std::fs::create_dir_all(&folder) {
                 tracing::warn!(error = %e, folder = %folder.display(), "generation snapshots: no folder; none taken");
                 return None;
@@ -44,10 +45,11 @@ fn setup() -> Option<&'static Setup> {
                 folder = %folder.display(),
                 every_ms = every.as_millis() as u64,
                 most,
-                "generation snapshots: what DLSS frame generation is given (picture, motion vectors, depth, camera) beside what \
-                 it makes, two generations in a row each time, from the world's first frame (COROQ_FG_INPUT_SNAPS)"
+                in_a_row,
+                "generation snapshots: what DLSS or FSR is given to generate from (picture, motion vectors, depth, camera) beside \
+                 what it makes, some in a row each time, from the world's first frame (COROQ_FG_INPUT_SNAPS, and _MS, _MAX and _ROW)"
             );
-            Some(Setup { folder, every, most })
+            Some(Setup { folder, every, most, in_a_row })
         })
         .as_ref()
 }
@@ -64,11 +66,11 @@ static FLYING: AtomicU64 = AtomicU64::new(0);
 pub(crate) fn due() -> bool {
     let Some(setup) = setup() else { return false };
     let taken = TAKEN.load(Relaxed);
-    if !capture::scene_shown() || taken >= setup.most || FLYING.load(Relaxed) >= IN_FLIGHT {
+    if !capture::scene_shown() || taken >= setup.most || FLYING.load(Relaxed) >= 2 * setup.in_a_row {
         return false;
     }
     let last = LAST.load(Relaxed);
-    !taken.is_multiple_of(IN_A_ROW)
+    !taken.is_multiple_of(setup.in_a_row)
         || last == 0
         || (base().elapsed().as_nanos() as u64).saturating_sub(last) >= setup.every.as_nanos() as u64
 }

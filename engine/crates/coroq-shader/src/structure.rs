@@ -456,40 +456,50 @@ impl Bools {
         go(self, b, gone, &mut Map::default())
     }
 
-    pub(crate) fn decided(&mut self, b: Bool, known: Bool) -> Bool {
-        self.given(b, known)
-    }
-
-    fn never(&self, b: Bool, v: u32, value: bool, seen: &mut Set<Bool>) -> bool {
-        if b == Bool::FALSE {
-            return true;
-        }
-        let (bv, lo, hi) = self.nodes[b.0 as usize];
-        if bv > v {
-            return false;
-        }
-        if bv == v {
-            return (if value { hi } else { lo }) == Bool::FALSE;
-        }
-        if seen.contains(&b) {
-            return true;
-        }
-        let never = self.never(lo, v, value, seen) && self.never(hi, v, value, seen);
-        if never {
-            seen.insert(b);
-        }
-        never
-    }
-
-    fn given(&mut self, mut b: Bool, known: Bool) -> Bool {
-        for v in self.vars(b) {
-            if self.never(known, v, false, &mut Set::default()) {
+    pub(crate) fn given(&mut self, mut b: Bool, known: Bool, settled: &mut Settled) -> Bool {
+        let vars = self.vars(b);
+        if known == Bool::FALSE {
+            for v in vars {
                 b = self.restrict(b, v, true, &mut Map::default());
-            } else if self.never(known, v, true, &mut Set::default()) {
-                b = self.restrict(b, v, false, &mut Map::default());
+            }
+            return b;
+        }
+        settled.learn(self, known);
+        for v in vars {
+            if let Some(value) = settled.value(known, v) {
+                b = self.restrict(b, v, value, &mut Map::default());
             }
         }
         b
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct Settled {
+    of: Map<Bool, Box<[(u32, bool)]>>,
+}
+
+impl Settled {
+    fn learn(&mut self, s: &Bools, b: Bool) {
+        if b == Bool::FALSE || b == Bool::TRUE || self.of.contains_key(&b) {
+            return;
+        }
+        let (v, lo, hi) = s.nodes[b.0 as usize];
+        self.learn(s, lo);
+        self.learn(s, hi);
+        let below = |x: Bool| self.of.get(&x).map_or(&[][..], |values| &values[..]);
+        let (low, high) = (below(lo), below(hi));
+        let values = match (lo, hi) {
+            (Bool::FALSE, _) => std::iter::once((v, true)).chain(high.iter().copied()).collect(),
+            (_, Bool::FALSE) => std::iter::once((v, false)).chain(low.iter().copied()).collect(),
+            _ => low.iter().filter(|one| high.binary_search(one).is_ok()).copied().collect(),
+        };
+        self.of.insert(b, values);
+    }
+
+    fn value(&self, known: Bool, v: u32) -> Option<bool> {
+        let values = self.of.get(&known)?;
+        values.binary_search_by_key(&v, |one| one.0).ok().map(|at| values[at].1)
     }
 }
 
@@ -896,6 +906,7 @@ impl<'a> Lanes<'a> {
         cond: &[Bool],
     ) -> Result<Structured, ShaderError> {
         let phi_joins = std::mem::take(&mut self.phi_joins);
+        let mut settled = Settled::default();
         let mut phi_masks = HashMap::with_capacity(phi_joins.len());
         let sites = crate::ir::left(self.p);
         let mut joined: Vec<(Value, usize, Vec<Bool>)> = Vec::new();
@@ -912,7 +923,7 @@ impl<'a> Lanes<'a> {
                     if !sites.is_empty() {
                         brought.push(self.b.and(m, e));
                     }
-                    self.b.given(m, e)
+                    self.b.given(m, e, &mut settled)
                 })
                 .collect();
             if !sites.is_empty() {
@@ -926,6 +937,7 @@ impl<'a> Lanes<'a> {
             .iter()
             .enumerate()
             .map(|(n, block)| {
+                let mut met: Vec<(Bool, Option<Bool>)> = Vec::new();
                 block
                     .insts
                     .iter()
@@ -935,8 +947,14 @@ impl<'a> Lanes<'a> {
                         | (_, Fields::Sop { .. } | Fields::Sopp { .. } | Fields::Smem { .. }) => {
                             None
                         }
-                        (&Some(e), _) if b.implies(cond[n], e) => None,
-                        (&Some(e), _) => Some(b.given(e, cond[n])),
+                        (&Some(e), _) => match met.iter().rev().find(|m| m.0 == e) {
+                            Some(m) => m.1,
+                            None => {
+                                let guard = (!b.implies(cond[n], e)).then(|| b.given(e, cond[n], &mut settled));
+                                met.push((e, guard));
+                                guard
+                            }
+                        },
                     })
                     .collect()
             })
@@ -949,7 +967,7 @@ impl<'a> Lanes<'a> {
                 Exit::End => LaneExit::End,
                 Exit::Indirect => LaneExit::Indirect,
                 Exit::Branch { taken, not_taken } => LaneExit::Branch {
-                    when: b.given(self.when[n].unwrap_or(Bool::FALSE), cond[n]),
+                    when: b.given(self.when[n].unwrap_or(Bool::FALSE), cond[n], &mut settled),
                     taken,
                     not_taken,
                 },
@@ -1036,7 +1054,7 @@ impl<'a> Lanes<'a> {
                     leaks.insert(site.block);
                 }
             }
-            left.insert(site.block, self.b.given(gone, cond[site.block]));
+            left.insert(site.block, self.b.given(gone, cond[site.block], &mut settled));
         }
         if !sites.is_empty() && self.b.overflow {
             return Err(TOO_LARGE);
@@ -1433,7 +1451,7 @@ impl<'a> Lanes<'a> {
                     && let Some((m, true)) = self.operand(inst, a)
                 {
                     let e = exec.unwrap_or(Bool::TRUE);
-                    let own = self.b.given(m, e);
+                    let own = self.b.given(m, e, &mut Settled::default());
                     if self.b.implies(m, e)
                         && self.b.support(own).iter().all(|a| matches!(a, Atom::Uniform(_)))
                     {
@@ -1652,7 +1670,7 @@ mod tests {
                 0 => b.and(f, g),
                 1 => b.xor(f, g),
                 2 => b.ite(f, g, h),
-                3 => b.given(f, g),
+                3 => b.given(f, g, &mut Settled::default()),
                 4 => b.forget(f, a as usize, &mut Map::default()),
                 _ => b.with(f, Atom::Lane(Value(a)), step % 12 == 5),
             };
@@ -1713,7 +1731,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "recherche des voies qui se souvient (578d459c) : le tronc retient une condition sans voie à coût nul, et `meet_within` répond « aucune voie » là où la recherche refaite abandonne (contrat écrit dans sa doc)"]
+    #[ignore = "a condition without a way of cost zero is remembered as one without any, where the search made anew gives up"]
     fn a_search_that_remembers_answers_as_one_made_anew() {
         let mut b = Bools::new();
         let mut state = 0x9E37_79B9_7F4A_7C15_u64;
@@ -2114,7 +2132,7 @@ mod given_tests {
         let known = s.and(first, second);
         let known = s.and(known, third);
         let before = s.nodes.len();
-        assert_eq!(s.given(b, known), b);
+        assert_eq!(s.given(b, known, &mut Settled::default()), b);
         assert_eq!(s.nodes.len(), before);
         assert_eq!(given_by_building(&mut s, b, known), b);
         assert!(s.nodes.len() > before);
@@ -2133,17 +2151,20 @@ mod given_tests {
         };
         let mut pool = [x.clone(), vec![Bool::FALSE, Bool::TRUE]].concat();
         let (mut changed, mut kept) = (0, 0);
+        let mut settled = Settled::default();
         for step in 0..3000 {
             let (f, g) = (pool[next(pool.len())], pool[next(pool.len())]);
             let literal = x[next(x.len())];
             let known = s.and(g, literal);
-            for (v, &atom) in x.iter().enumerate() {
-                let not = s.not(atom);
-                assert_eq!(s.never(known, v as u32, false, &mut Set::default()), s.implies(known, atom), "step {step}");
-                assert_eq!(s.never(known, v as u32, true, &mut Set::default()), s.implies(known, not), "step {step}");
+            settled.learn(&s, known);
+            for (v, &atom) in x.iter().enumerate().filter(|_| known != Bool::FALSE) {
+                let (not, value) = (s.not(atom), settled.value(known, v as u32));
+                assert_eq!(value == Some(true), s.implies(known, atom), "step {step}");
+                assert_eq!(value == Some(false), s.implies(known, not), "step {step}");
             }
             let built = given_by_building(&mut s, f, known);
-            assert_eq!(s.given(f, known), built, "step {step}");
+            assert_eq!(s.given(f, known, &mut Settled::default()), built, "step {step}");
+            assert_eq!(s.given(f, known, &mut settled), built, "step {step}");
             *(if built == f { &mut kept } else { &mut changed }) += 1;
             let made = match step % 4 {
                 0 => s.and(f, g),

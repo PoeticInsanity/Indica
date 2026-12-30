@@ -94,11 +94,11 @@ fn asked() -> Option<bool> {
         let asked = asked_by(std::env::var(SWITCH).ok().as_deref());
         tracing::info!(
             "low latency: under a frame limit an image {} ({SWITCH}: 1 always, 0 never, else while the layer \
-             generates frames)",
+             adds frames)",
             match asked {
                 Some(false) => "waits for its turn once drawn",
                 Some(true) => "is started late enough to be done just before its turn",
-                None => "is started late enough to be done just before its turn, while the layer generates frames",
+                None => "is started late enough to be done just before its turn, while the layer adds frames",
             }
         );
         asked
@@ -130,7 +130,7 @@ impl Limit {
             return None;
         }
         let turns = recent::take_turns();
-        self.on = may_hold && asked().unwrap_or_else(super::layer_generates) && TURNS.on();
+        self.on = may_hold && asked().unwrap_or_else(super::images_added) && TURNS.on();
         let sum = &mut sums()[usize::from(self.on)];
         turns.iter().for_each(|turn| sum.add(turn));
         let period = self.period(turns);

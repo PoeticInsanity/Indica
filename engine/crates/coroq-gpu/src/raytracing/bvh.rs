@@ -85,6 +85,10 @@ pub(crate) fn structure_view(view: &crate::submission::descriptor::View) -> Opti
     (at != 0).then_some(at)
 }
 
+pub(crate) fn structure_read_by_a_program(view: &crate::submission::descriptor::View) -> Option<u64> {
+    structure_view(view).map(crate::memory::fed_heap::look_alikes::read_by_a_program)
+}
+
 pub extern "system" fn prebuild(this: usize, inputs: *const u8, stream: *const u8, info: *mut u8) {
     let _zone = coroq_telemetry::zone!("ray tracing: the title asks a structure's sizes");
     match crate::raytracing::structures::answer_prebuild(inputs as u64, stream as u64) {
@@ -260,7 +264,7 @@ pub(crate) fn report(frames: f64) {
 }
 
 #[cfg(feature = "diagnostics")]
-const WALKER_NAMES: [(&str, &str); 13] = [
+const WALKER_NAMES: [(&str, &str); 15] = [
     ("0873f80dd84a3c5c", "RaytraceShadows_Mixed"),
     ("17829ac71aab4e8d", "RTDistantShadowTraceTemporalUpsample4X32_Tiled"),
     ("32ed072b9f845048", "LaserLightShadowRaytracing"),
@@ -270,7 +274,9 @@ const WALKER_NAMES: [(&str, &str); 13] = [
     ("6d7fe7745ab9c6d8", "RaytraceVBuffer_RayBinning_ShaderBinning_Mixed_WithFar"),
     ("a1b20bc47e3c9597", "RTDistantShadowTrace32_Tiled"),
     ("afeea48bbb9913ad", "RTDistantShadowTraceLeakPlugTemporalUpsample4X32_Tiled"),
+    ("b0f711280e298008", "RTDistantLODLightShadow"),
     (super::irradiance::GATHER_WITH_FAR, "IrradianceCache_GatherVBuffer_WithFar"),
+    ("caf96a3229145fa6", "CollisionRaytraced"),
     ("e8c962358d862e3f", "RTDistantShadowTraceLeakPlug32_Tiled"),
     ("f22a76fcb967ee59", "ScreenProbes_TraceRays_RayBinning_BVH_Mixed_ShaderBinning_WithFar"),
     ("f607780aa8e502d0", "IrradianceCache_ShadowTrace_WithFar"),

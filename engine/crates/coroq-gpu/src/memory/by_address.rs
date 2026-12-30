@@ -13,6 +13,7 @@ use crate::host::{HostList, host};
 use crate::memory::shadow::Shadow;
 
 pub(crate) const DIRECTORY: u64 = MEMORY_PAGES as u64 * 8;
+pub(crate) const REACH: u64 = (MEMORY_PAGES as u64 - 1) * PAGE;
 const COPIES: u32 = 1023;
 const CELL: u64 = 4 << 20;
 const PAGE: u64 = 1 << 16;
@@ -61,6 +62,7 @@ const IDLE_FRAMES: u64 = 8;
 
 static GIVEN_BACK: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 static NO_NUMBER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static RAN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 static WHOLE: [std::sync::atomic::AtomicU64; 5] = [const { std::sync::atomic::AtomicU64::new(0) }; 5];
 const W_LISTS: usize = 0;
@@ -425,6 +427,10 @@ pub(crate) fn report(frames: f64) {
     );
 }
 
+pub(crate) fn ran() -> u64 {
+    RAN.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 pub(crate) fn ready(
     list: &HostList,
     heap: &HostHeap,
@@ -432,6 +438,7 @@ pub(crate) fn ready(
     constants: &[u32],
     writes: bool,
 ) -> Option<Ready> {
+    RAN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let mut guard = memory();
     if guard.is_none() {
         *guard = Memory::new();
@@ -519,7 +526,7 @@ pub(crate) fn ready(
             } else if c.shadow.uploaded() {
                 crate::memory::buffer_objects::directory_declared();
             } else {
-                c.shadow.gpu_writes(list, start, len);
+                c.shadow.gpu_may_write(list, start, len);
             }
         }
     }

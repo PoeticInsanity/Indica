@@ -16,12 +16,14 @@ namespace Coroq {
 internal static class VramFit {
     internal const long MinimumVram = 7680L << 20;
     const long OnePassUpTo = 8192;
-    internal static readonly string[] Trims = { "neural_rendering", "ray_reconstruction", "frame_warp", "dlss_preset", "frame_generation" };
+    internal static readonly string[] Trims = { "neural_rendering", "ray_reconstruction", "frame_warp", "dlss_preset", "frame_generation", Mode, Rays };
+    internal const string Mode = "upscaler_mode", Rays = "ray_tracing";
+    internal static bool InThePicture(string trim) { return trim == Mode || trim == Rays; }
     internal const string ModelFile = "vram-model.json", ObservedFile = "vram-observed.json";
     internal const double Spread = 0.3, SpreadMeasured = 0.15;
 
     internal sealed class Model {
-        internal long ReservePercent, ReserveMin, ReserveMax, Split, OutputMin, OutputMax, InternalMin, InternalMax, Int8Discount, AlternateGenerator;
+        internal long ReservePercent, ReserveMin, ReserveMax, Split, RaysS, RaysX, OutputMin, OutputMax, InternalMin, InternalMax, Int8Discount, AlternateGenerator;
         internal long NeuralBase, Warp, WarpWithFg, StreamDivisor, StreamCapMib, StreamX, StreamS, StreamMin, StreamMax, KeptDivisor, KeptMin, KeptMax;
         internal long MarginDivisor, MarginMin, Over;
         internal double OutputPixels, InternalPixels, OutputRate, InternalRate, FeatureRate, NeuralRate, WarpRate, StreamPercent, KeptPercent;
@@ -41,7 +43,7 @@ internal static class VramFit {
                 return values;
             };
             var m = new Model {
-                ReservePercent = whole("reserve_percent"), ReserveMin = whole("reserve_min"), ReserveMax = whole("reserve_max"), Split = whole("split"),
+                ReservePercent = whole("reserve_percent"), ReserveMin = whole("reserve_min"), ReserveMax = whole("reserve_max"), Split = whole("split"), RaysS = whole("rays_s"), RaysX = whole("rays_x"),
                 OutputMin = whole("output_min"), OutputMax = whole("output_max"), InternalMin = whole("internal_min"), InternalMax = whole("internal_max"),
                 Int8Discount = whole("int8_discount"), AlternateGenerator = whole("alternate_generator"), NeuralBase = whole("neural_base"),
                 Warp = whole("warp"), WarpWithFg = whole("warp_with_fg"), StreamDivisor = whole("stream_divisor"), StreamCapMib = whole("stream_cap_mib"),
@@ -67,6 +69,7 @@ internal static class VramFit {
             long available = observed > 0 ? observed : Math.Max(0,dedicated - reserve);
             return cap > 0 ? Math.Min(available,cap) : available;
         }
+        internal long RaysOn(bool x) { return x ? RaysX : RaysS; }
         internal long Margin(long budget) { return Math.Max(budget / MarginDivisor,MarginMin); }
         internal double AutoStream(long budget,long dedicatedBytes,bool x) {
             double physical = dedicatedBytes == 0 ? budget : dedicatedBytes / 1048576.0;
@@ -90,17 +93,20 @@ internal static class VramFit {
 
     internal sealed class Choice {
         internal string Upscaler, DlssMode, DlssPreset, FrameGeneration, FrameGenerator;
-        internal bool RayReconstruction, FrameWarp, NeuralRendering, ProDetail;
+        internal bool RayTracing = true, RayReconstruction, FrameWarp, NeuralRendering, ProDetail;
+        internal int? RenderScale;
+        internal int[] Render;
         internal int TextureDetail;
         internal double NeuralScale = 1;
         internal int NeuralPasses = 1;
         internal static Choice Of(GraphicsSettings g,Gpu gpu) {
             return new Choice { Upscaler = g.Upscaler, DlssMode = g.DlssMode, DlssPreset = g.DlssPreset, FrameGeneration = g.FrameGeneration,
-                FrameGenerator = g.FrameGenerator, RayReconstruction = g.RayReconstruction, FrameWarp = g.FrameWarp,
+                RenderScale = g.RenderScale, RayTracing = g.RayTracingMode != "off" && (gpu == null || gpu.Dxr11),
+                FrameGenerator = g.FrameGenerator, RayReconstruction = g.ReconstructsRays, FrameWarp = g.FrameWarp,
                 NeuralRendering = g.SwitchWord("dlss_nr") != "off" && Dlss5.Offered(gpu), TextureDetail = g.TextureDetail,
                 NeuralScale = Int32.Parse(g.SwitchWord("dlss_nr_scale"),CultureInfo.InvariantCulture) / 100.0,
                 NeuralPasses = Int32.Parse(g.SwitchWord("dlss_nr_passes"),CultureInfo.InvariantCulture),
-                ProDetail = Ultra(g,"bvh_quality") && Ultra(g,"vehicle_max_texture_quality") };
+                ProDetail = Ultra(g,"bvh_quality") && Ultra(g,"vehicle_texture_quality") };
         }
         static bool Ultra(GraphicsSettings g,string key) { object v; return g.TitleSettings.TryGetValue(key,out v) && v as string == "ultra"; }
         internal Choice Copy() { return (Choice)MemberwiseClone(); }
@@ -140,6 +146,7 @@ internal static class VramFit {
         internal string Arch, Console;
         internal int Width, Height, RenderWidth, RenderHeight;
         internal long CardBudget, StreamMib, ObservedBudget;
+        internal Func<string,int[]> RenderAt;
         internal Seen Last;
     }
     internal sealed class Result {
@@ -206,7 +213,7 @@ internal static class VramFit {
         var render = OutputShapes.RenderOf(output,g,console);
         var card = new Card { Vram = gpu.vram, Rtx = gpu.Rtx, Vendor = gpu.vendor, Arch = GpuFamily.Architecture(gpu.name), Console = console,
             Width = output[0], Height = output[1], RenderWidth = render == null ? 0 : render[0], RenderHeight = render == null ? 0 : render[1],
-            CardBudget = cardBudget > 0 ? cardBudget : g.VramLimit };
+            CardBudget = cardBudget > 0 ? cardBudget : g.VramLimit, RenderAt = mode => OutputShapes.ModeRender(output,g,mode) };
         card.StreamMib = StreamTarget(Calibrated,card,g.Field("texture_budget") as string,asked,gpu.budget,ram);
         return card;
     }
@@ -224,7 +231,7 @@ internal static class VramFit {
         int tier = r.Budget >= m.Split ? 1 : 0;
         double output = Pixels(c.Width,c.Height);
         double outMp = (output > 0 ? output : m.OutputPixels) / 1e6;
-        double rendered = Pixels(c.RenderWidth,c.RenderHeight) / 1e6;
+        double rendered = (g.Render != null ? Pixels(g.Render[0],g.Render[1]) : Pixels(c.RenderWidth,c.RenderHeight)) / 1e6;
         if (rendered <= 0) { var ratio = ScaleOf(m,c,g,enabled); rendered = outMp * (ratio[0] / ratio[1]) * (ratio[0] / ratio[1]); }
         double delta = outMp - m.OutputPixels / 1e6;
         long outputCost = Clamp(Round(delta * m.OutputRate),m.OutputMin,m.OutputMax);
@@ -235,7 +242,9 @@ internal static class VramFit {
         if (g.TextureDetail == 2) baseCost -= m.TextureTwo[tier];
         double target = c.StreamMib > 0 ? c.StreamMib : (x ? m.StreamX : m.StreamS);
         baseCost += Clamp(Round((target - m.AutoStream(r.Budget,c.Vram,x)) * m.StreamPercent / 100),m.StreamMin,m.StreamMax);
-        add("console",baseCost + (g.ProDetail && x ? m.Pro[tier] : 0));
+        long rays = m.RaysOn(x);
+        add("console",baseCost - rays + (g.ProDetail && x ? m.Pro[tier] : 0));
+        if (g.RayTracing) add(Rays,rays);
         add("resolution",Math.Max(outputCost,0));
         add("upscaler_mode",Math.Max(internalCost,0));
         long extra = Math.Max(0,Round(delta * m.FeatureRate));
@@ -264,21 +273,44 @@ internal static class VramFit {
     }
     internal static Result Measure(Card c,Choice g) {
         var r = Estimate(c,g);
-        r.BelowMinimum = r.Verdict == "over" && c.Vram > 0 && c.Vram < MinimumVram && Reduce(c,g.Copy()).Count == 0;
+        if (r.Verdict == "over" && c.Vram > 0 && c.Vram < MinimumVram) {
+            var least = g.Copy();
+            Reduce(c,least);
+            r.BelowMinimum = Estimate(c,least).Verdict == "over";
+        }
         return r;
     }
     internal static List<string> Reduce(Card c,Choice g) {
         var done = new List<string>();
+        string mode = g.DlssMode;
         var r = Estimate(c,g);
         foreach (string trim in Trims) {
             if (r.Verdict == "fits") break;
             if (r.Verdict != "over" && trim != "dlss_preset") continue;
             if (!r.Flagged.Contains(trim)) continue;
-            Trim(g,trim);
+            if (trim != Mode) Trim(g,trim); else if (!DrawSmaller(c,g)) continue;
             done.Add(trim);
             r = Estimate(c,g);
         }
+        if (done.Contains(Mode) && done.Contains(Rays)) {
+            g.DlssMode = mode; g.Render = null;
+            if (Estimate(c,g).Verdict != "over") done.Remove(Mode); else DrawSmaller(c,g);
+        }
         return done;
+    }
+    static bool DrawSmaller(Card c,Choice g) {
+        if (!GraphicsSettings.Upscales(g.Upscaler)) return false;
+        bool six = c.Vram > 0 && Hardware.GiB(c.Vram) < 7 && Product.Enabled(Tuning.SixGbSwitch), smaller = false;
+        float now = OutputShapes.ModePart(g.DlssMode,g.RenderScale);
+        foreach (string mode in ScalingAdvice.ModesAt(c.Width,c.Height,six ? ScalingAdvice.LeastLinesSixGb : ScalingAdvice.LeastLines)) {
+            float part = OutputShapes.ModePart(mode,null);
+            if (part > now - 0.001f) continue;
+            g.DlssMode = mode;
+            g.Render = c.RenderAt != null ? c.RenderAt(mode) : GraphicsSettings.RenderSizeAt(c.Width,c.Height,part);
+            smaller = true;
+            if (Estimate(c,g).Verdict != "over") break;
+        }
+        return smaller;
     }
     internal static void Trim(Choice g,string trim) {
         switch (trim) {
@@ -287,15 +319,18 @@ internal static class VramFit {
             case "frame_warp": g.FrameWarp = false; break;
             case "dlss_preset": g.DlssPreset = "default"; break;
             case "frame_generation": g.FrameGeneration = "off"; break;
+            case Rays: g.RayTracing = g.RayReconstruction = false; break;
         }
     }
-    internal static void Apply(GraphicsSettings g,string trim) {
+    internal static void Apply(GraphicsSettings g,string trim,Choice least) {
         switch (trim) {
             case "neural_rendering": g.SetSwitch("dlss_nr","off"); break;
             case "ray_reconstruction": g.RayReconstruction = false; break;
             case "frame_warp": g.FrameWarp = false; break;
             case "dlss_preset": g.DlssPreset = "default"; break;
             case "frame_generation": g.FrameGeneration = "off"; break;
+            case Mode: g.ChooseMode(least.DlssMode); break;
+            case Rays: g.RayTracingMode = "off"; break;
         }
     }
     static string FieldOf(string trim) {
@@ -308,16 +343,20 @@ internal static class VramFit {
     internal sealed class Before {
         readonly List<string> trims;
         readonly Dictionary<string,object> fields = new Dictionary<string,object>();
-        readonly string frameGeneration;
-        internal Before(GraphicsSettings g,IEnumerable<string> trims) {
+        readonly string frameGeneration, mode, rayTracing;
+        internal readonly string Drawn;
+        internal Before(GraphicsSettings g,IEnumerable<string> trims,Choice least) {
             this.trims = trims.ToList();
-            frameGeneration = g.FrameGeneration;
-            foreach (string trim in this.trims) if (trim != "frame_generation") fields[FieldOf(trim)] = g.Field(FieldOf(trim));
+            frameGeneration = g.FrameGeneration; rayTracing = g.RayTracingMode; Drawn = least.DlssMode;
+            mode = g.Field("dlss_mode") == null && g.DlssMode == g.ModeAtRest() ? null : g.DlssMode;
+            foreach (string trim in this.trims) if (trim != "frame_generation" && !InThePicture(trim)) fields[FieldOf(trim)] = g.Field(FieldOf(trim));
         }
         internal IList<string> Trims { get { return trims; } }
         internal void Restore(GraphicsSettings g) {
             foreach (string trim in trims) {
                 if (trim == "frame_generation") g.FrameGeneration = frameGeneration;
+                else if (trim == Mode) g.ChooseMode(mode);
+                else if (trim == Rays) g.RayTracingMode = rayTracing;
                 else g.SetField(FieldOf(trim),fields[FieldOf(trim)]);
             }
         }
@@ -335,6 +374,7 @@ internal static class VramFit {
             {"frameGeneration", g.FrameGeneration ?? "off"},
             {"frameGenerator", g.FrameGenerator ?? "default"},
             {"textureDetail", details[Math.Max(0,Math.Min(2,g.TextureDetail))]},
+            {"rayTracing", word(g.RayTracingMode != "off")},
             {"rayReconstruction", word(g.RayReconstruction)},
             {"frameWarp", word(g.FrameWarp)},
             {"neuralRendering", word(g.SwitchWord("dlss_nr") != "off")},
@@ -412,6 +452,7 @@ internal sealed partial class Shell {
             case "console": return ConsoleName(c.Console);
             case "resolution": return SizeText(new[]{c.Width,c.Height});
             case "upscaler_mode": return GameMenu.Label(Setting("upscaler_mode"),locale.Code,false);
+            case VramFit.Rays: return M("menu.rt");
             case "ray_reconstruction": return M("menu.dlss_rr");
             case "neural_rendering": return M("menu.sw.dlss_nr");
             case "frame_warp": return M("menu.frame_warp");
@@ -434,10 +475,10 @@ internal sealed partial class Shell {
         if (fit.Last == null) return null;
         return T(fit.Last.Calm ? "vramFitLast_calm" : "vramFitLast_pressure",FitGb(fit.Last.PeakUsedMb / 1024.0),FitGb(fit.Budget / 1024.0));
     }
-    void ReduceToFit(GraphicsSettings g,List<string> trims) {
+    void ReduceToFit(GraphicsSettings g,List<string> trims,VramFit.Choice least) {
         if (g.ReadOnly) return;
-        var before = new VramFit.Before(g,trims);
-        foreach (string trim in trims) VramFit.Apply(g,trim);
+        var before = new VramFit.Before(g,trims,least);
+        foreach (string trim in trims) VramFit.Apply(g,trim,least);
         LogImage("reduced to fit in video memory (" + String.Join(", ",trims) + ")",g);
         SaveGraphics(g);
         if (trims.Contains("frame_generation")) MfgConfigWritten(g);
@@ -448,9 +489,10 @@ internal sealed partial class Shell {
             SaveGraphics(now);
             if (trims.Contains("frame_generation")) MfgConfigWritten(now);
         },"Button",GlyphOf(0xE7A7));
-        Toast(T("vramFitReduced"),TrimWords(trims),"success",undo);
+        Toast(T("vramFitReduced"),TrimWords(trims,least.DlssMode),"success",undo);
     }
-    string TrimWords(IEnumerable<string> trims) { return Listed(trims.Select(t => T("vramFitTrim_" + t))); }
+    string TrimWords(IEnumerable<string> trims,string mode) { return Listed(trims.Select(t => T("vramFitTrim_" + t,M("choice." + (mode ?? "quality"))))); }
+    string ReduceTells(List<string> trims,VramFit.Choice least) { return trims.Any(VramFit.InThePicture) ? T("vramFitReduceTells",TrimWords(trims,least.DlssMode)) : null; }
     GraphicsSettings CurrentGraphicsFor(GraphicsSettings g) { return demo ? g : CurrentGraphics(); }
 
     readonly HashSet<string> vramClosed = new HashSet<string>();
@@ -458,7 +500,7 @@ internal sealed partial class Shell {
     VramTrim vramTrim;
     static string FitSignature(VramFit.Card c,VramFit.Choice g) {
         return String.Join("|",new object[]{ c.Vram, c.Rtx, c.Arch, c.Console, c.Width, c.Height, c.RenderWidth, c.RenderHeight, c.CardBudget, c.StreamMib, c.ObservedBudget,
-            g.Upscaler, g.DlssMode, g.DlssPreset, g.FrameGeneration, g.FrameGenerator ?? "", g.RayReconstruction, g.FrameWarp, g.NeuralRendering, g.TextureDetail, g.ProDetail }
+            g.Upscaler, g.DlssMode, g.DlssPreset, g.FrameGeneration, g.FrameGenerator ?? "", g.RayTracing, g.RayReconstruction, g.FrameWarp, g.NeuralRendering, g.TextureDetail, g.ProDetail }
             .Select(o => Convert.ToString(o,CultureInfo.InvariantCulture)));
     }
     FrameworkElement VramStrip(GameEntry g) {
@@ -476,8 +518,9 @@ internal sealed partial class Shell {
         var trims = VramFit.Reduce(card,least);
         if (trimmed == null && prefs.seriesXKept && card.Console != "series-s" && SeriesXPast(SettingsGpu) && VramFit.Measure(card,least).Verdict == "over") return null;
         string title = trimmed != null ? T("vramFitReduced") : T("vramFitOver",FitRange(fit),FitGb(fit.Budget / 1024.0));
-        string detail = trimmed != null ? TrimWords(trimmed.Before.Trims) : fit.BelowMinimum ? T("vramFitMinimum") : LastRunWords(fit);
+        string detail = trimmed != null ? TrimWords(trimmed.Before.Trims,trimmed.Before.Drawn) : fit.BelowMinimum ? T("vramFitMinimum",M("choice.performance")) : LastRunWords(fit);
         bool free = !Held(g) && !settings.ReadOnly;
+        if (trimmed == null && free) title = locale.Sentences(new[]{ title, ReduceTells(trims,least) }.Where(said => said != null));
         Action close = delegate { vramClosed.Add(game + "|" + signature); vramTrim = null; RenderPage(false); };
         FrameworkElement strip;
         if (trimmed != null) strip = Warning(title,free ? T("vramFitUndo") : null,delegate {
@@ -496,8 +539,8 @@ internal sealed partial class Shell {
                 Guard(delegate {
                     var now = GraphicsFor(g);
                     if (now.ReadOnly) return;
-                    var before = new VramFit.Before(now,trims);
-                    foreach (string trim in trims) VramFit.Apply(now,trim);
+                    var before = new VramFit.Before(now,trims,least);
+                    foreach (string trim in trims) VramFit.Apply(now,trim,least);
                     SaveFor(g,now);
                     if (trims.Contains("frame_generation")) MfgConfigWrittenIn(TitleHome(g),now);
                     LogImage("reduced to fit in video memory (" + String.Join(", ",trims) + ")",now);

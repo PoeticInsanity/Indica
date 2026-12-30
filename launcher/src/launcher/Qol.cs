@@ -21,7 +21,7 @@ internal sealed class QolSelection {
     internal bool Active { get { return AdapterHook != null || NativeMods.Count > 0; } }
 }
 
-// Hidden QoL launch composition and live-store enforcement (A1 core).
+// Hidden QoL launch composition and live-store enforcement.
 //
 // Store root: %LOCALAPPDATA%\Indica\qol (Product.Local when isolated by COROQ_PROFILE_DIR):
 //   live\       ONLY files of enabled, verified live plugins (FairRaces.asi/.ini, Kerosene.asi + Kerosene\,

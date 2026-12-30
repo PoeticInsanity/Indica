@@ -11,6 +11,7 @@ use windows::Win32::Graphics::Direct3D12::*;
 use crate::host::{Host, HostList};
 use crate::textures::resource::HostTexture;
 
+pub(crate) mod beside;
 pub mod buffers;
 pub(crate) mod item;
 pub(crate) mod origin;
@@ -33,6 +34,7 @@ pub(crate) fn writes(state: u32) -> bool {
 pub(crate) enum Back {
     Texture(Arc<buffers::Kept>, Arc<HostTexture>, u64),
     Item(item::Pending),
+    Beside(Arc<beside::Ticket>),
 }
 
 const MAP_READ: usize = 0;
@@ -134,8 +136,9 @@ pub(crate) fn behind(
     host: &Host,
     runs: &[&HostList],
     number: u64,
+    (late, queue): (bool, usize),
     moved: &mut Vec<usize>,
-) -> Option<ID3D12CommandList> {
+) -> Option<(ID3D12CommandList, Option<beside::Waiting>)> {
     let last = runs.last()?;
     let kept = buffers::written(runs);
     let buffer_copies = readbacks::copies(host, runs, number);
@@ -160,9 +163,15 @@ pub(crate) fn behind(
         from.extend(back);
     }
     let graphics = to.iter().any(crate::submission::barriers::compute_side::moves_graphics_layout);
+    let lines: Vec<_> = kept.iter().map(|(k, _)| k.lines()).collect();
+    let plan = if late { beside::plan(host, &lines) } else { None };
+    if plan.is_none() {
+        let queue = if late { queue } else { crate::submission::queue::host_queues::GRAPHICS };
+        beside::straight(host, queue, kept.len());
+    }
     let list = last.record_behind(graphics, |list| {
         crate::submission::barriers::record_textures(list, &to);
-        buffers::record(list, &kept);
+        buffers::record(list, &kept, plan.as_ref().map(|plan| (&plan.buffer, &plan.at[..])));
         crate::submission::barriers::record_textures(list, &from);
         readbacks::record(list, &buffer_copies);
     });
@@ -174,14 +183,19 @@ pub(crate) fn behind(
     readbacks::recorded(last, buffer_copies, frame);
     buffers::sent(&kept, frame);
     if !kept.is_empty() {
-        last.defer_texture_backs(kept.into_iter().map(|(k, copy)| Back::Texture(k, copy, frame)).collect());
+        let beside = plan.as_ref().map(|plan| Back::Beside(plan.ticket()));
+        let copies = kept.into_iter().map(|(k, copy)| Back::Texture(k, copy, frame));
+        last.defer_texture_backs(beside.into_iter().chain(copies).collect());
     }
-    Some(list)
+    Some((list, plan.map(beside::Plan::waits)))
 }
 
 pub(crate) fn ran(backs: Vec<Back>, given_up: bool) {
+    let mut over = true;
     for back in backs {
         match back {
+            Back::Beside(ticket) => over = ticket.lands(),
+            Back::Texture(k, ..) if !over => std::mem::forget(k),
             Back::Texture(k, _source, sent) => buffers::ran(&k, sent),
             Back::Item(copy) if !given_up => copy.complete(),
             Back::Item(_) => {}

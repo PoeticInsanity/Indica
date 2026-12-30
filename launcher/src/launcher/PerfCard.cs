@@ -16,7 +16,7 @@ namespace Coroq {
 internal sealed partial class Shell {
     sealed class ProgressCard {
         internal BenchRun Run;
-        internal TextBlock Line, Rate, Slow, Made;
+        internal TextBlock Line, Rate, RateOf, Slow, Made;
         internal Decorator Waits, Steps;
         internal WrapPanel Figures;
         internal FrameworkElement MadeBox;
@@ -68,6 +68,7 @@ internal sealed partial class Shell {
         card.Steps = new Decorator(); inside.Children.Add(card.Steps);
         card.Figures = new WrapPanel { Margin = new Thickness(0,18,0,-4), Visibility = Visibility.Collapsed };
         card.Rate = CardFigure(card.Figures,T("perfRenderedNow"),FpsUnit);
+        card.RateOf = (TextBlock)((StackPanel)card.Figures.Children[0]).Children[1];
         card.Slow = CardFigure(card.Figures,T("perfSlow"),null);
         card.Made = CardFigure(card.Figures,T("perfMadeNow"),null);
         card.MadeBox = (FrameworkElement)card.Figures.Children[2];
@@ -136,6 +137,7 @@ internal sealed partial class Shell {
         if (!run.Rate.HasValue && run.Slow == 0) { card.Figures.Visibility = Visibility.Collapsed; return; }
         card.Figures.Visibility = Visibility.Visible;
         card.Rate.Text = run.Rate.HasValue ? Rate(run.Rate) : Rate(0);
+        card.RateOf.Text = T("perfRenderedNow") + FlowBeside(run.Flow);
         card.Slow.Text = Whole(run.Slow);
         card.Made.Text = Whole(run.Made);
         card.MadeBox.Visibility = run.Made > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -153,7 +155,7 @@ internal sealed partial class Shell {
         Task.Run(() => { run.Frames.Follow(windows); return BenchPipelines.CompiledSoFar(run.Folder,run.Plan); }).ContinueWith(t => {
             run.Reading = false;
             if (t.Status != TaskStatus.RanToCompletion || bench != run) return;
-            run.Rate = run.Frames.Rate; run.Slow = run.Frames.Slow; run.Made = t.Result;
+            run.Rate = run.Frames.Rate; run.Flow = run.Frames.Flow; run.Slow = run.Frames.Slow; run.Made = t.Result;
             Guard(CardFigures);
         },TaskScheduler.FromCurrentSynchronizationContext());
     }

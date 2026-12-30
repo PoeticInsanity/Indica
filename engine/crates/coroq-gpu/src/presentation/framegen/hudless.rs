@@ -167,13 +167,17 @@ struct Pool {
 static POOL: Mutex<Option<Pool>> = Mutex::new(None);
 static POOLED: AtomicBool = AtomicBool::new(false);
 
+fn kept_longer() -> usize {
+    window::retained() + usize::from(super::dlssfg::serves_the_middle())
+}
+
 fn free_picture(size: [u32; 2], format: DXGI_FORMAT) -> Option<Arc<Picture>> {
     let made_for = (size, format.0);
     let mut pool = held(&POOL);
     if pool.as_ref().is_none_or(|p| p.made_for != made_for) {
         *pool = Some(Pool { made_for, pictures: Vec::new() });
     }
-    let retained = window::retained() + super::dlssfg::held_longer();
+    let retained = kept_longer() + super::dlssfg::held_longer() + crate::presentation::framewarp::held_longer();
     pool.as_mut()?.acquire(retained, window::room, |desc| super::dlssfg::texture(desc, REST))
 }
 

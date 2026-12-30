@@ -202,11 +202,14 @@ internal sealed partial class Shell {
     }
     void PickPreset(GameEntry game,GraphicsPreset p) {
         Action write = delegate {
+            bool gone = false;
             ChangePreset(game,"preset \"" + (p.Own ? p.Name : p.Id) + "\" picked",g => {
-                var pc = PcFor(g);
+                var pc = PcFor(g); string look = PictureLook.Of(g);
                 GraphicsPresets.Pick(p,g,PresetsFor(pc),pc);
+                gone = look == PictureLook.Pc && PictureLook.Of(g) != look;
                 if (p.Console != null) { MoveTo(game,p.Console); g.ConsoleRequest = AskedFor(game,p.Console); }
             });
+            if (gone) Toast(T("pictureLook"),T("pictureLookGone",PresetTitle(p)),"info");
         };
         if (p.Console != null && game.console != p.Console && game.shaders != "never" && !game.ReadyOn(p.Console) && !demo)
             Ask(T("goalConsoleAsk",PresetTitle(p)),T("goalConsoleBody",ConsoleName(p.Console)),T("goalApply"),write);
@@ -383,14 +386,20 @@ internal sealed partial class Shell {
             return;
         }
         if (!writeHomes) return;
+        EachUnplayed(g => {
+            GraphicsPresets.Write(p,g,PcFor(g));
+            if (hardware != null && ArcRt.OffByDefault(hardware.Preferred) && g.RayTracingMode == "dxr") g.RayTracingMode = "off";
+        });
+    }
+    void EachUnplayed(Action<GraphicsSettings> write,bool safeFirstPreset = true) {
+        if (demo) { write(demoGraphics ?? (demoGraphics = GraphicsSettings.Defaults())); return; }
         foreach (string where in AllSettingsHomes().ToList()) {
             var game = GameOfHome(where);
             if (game != null && game.lastPlayed != 0) continue;
-            if (!SafeFirstPresetHome(where)) continue;
+            if (safeFirstPreset && !SafeFirstPresetHome(where)) continue;
             var g = GraphicsSettings.Ensure(where,prefs.language);
             if (g.ReadOnly) continue;
-            GraphicsPresets.Write(p,g,PcFor(g));
-            if (hardware != null && ArcRt.OffByDefault(hardware.Preferred) && g.RayTracingMode == "dxr") g.RayTracingMode = "off";
+            write(g);
             try { g.Save(where,"launcher"); } finally { SharedWritten(); }
         }
     }

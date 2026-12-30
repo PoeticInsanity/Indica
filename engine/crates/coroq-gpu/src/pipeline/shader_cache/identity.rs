@@ -3,6 +3,7 @@
 
 use std::sync::OnceLock;
 
+use super::super::generation::{self, Kept};
 use super::super::translator::{self, Translator};
 use super::policy;
 use coroq_shader::emit::key;
@@ -31,27 +32,50 @@ fn tables_asked() -> bool {
     std::env::var(SWITCH).map_or(true, |v| v.trim() != "0")
 }
 
+fn build_supported(translator: Translator) -> bool {
+    key::release_build()
+        && !cfg!(feature = "diagnostics")
+        && translator == Translator::Current
+        && !translator.counts_sites()
+}
+
+fn card_supported() -> bool {
+    crate::host::made_adapter()
+        .is_some_and(|(vendor, device, name)| policy::translation_supported(vendor, device, &name))
+}
+
+pub(super) fn profile_before(kept: &'static Kept) -> Option<u16> {
+    static PROFILE: OnceLock<Option<u16>> = OnceLock::new();
+    *PROFILE.get_or_init(|| {
+        let table = key::manifest().filter(|table| table.sources == kept.package.tables)?;
+        let profile = table.profiles.iter().position(|profile| profile.signature == kept.form.was)?;
+        let usable = tables_asked() && build_supported(translator::chosen()) && card_supported();
+        tracing::info!(
+            profile = key::PROFILES.get(profile).copied().unwrap_or("none"),
+            usable,
+            "shader cache: the tables of the version kept name its translations"
+        );
+        usable.then(|| u16::try_from(profile).ok()).flatten()
+    })
+}
+
 pub(super) fn identity() -> &'static Identity {
     static IDENTITY: OnceLock<Identity> = OnceLock::new();
     IDENTITY.get_or_init(|| {
+        generation::kept();
         let translator = translator::chosen();
         super::announce(translator);
-        let source = super::build_for(translator);
         let settings = key::effective_settings();
+        let source = super::build_with(settings.promote_bindings);
         let signature = key::signature_of(&settings);
         let card = crate::host::made_adapter();
-        let supported = card.as_ref().is_some_and(|(vendor, device, name)| policy::translation_supported(*vendor, *device, name));
-        let host_custom = policy::host_switches().iter().any(|name| std::env::var_os(name).is_some());
+        let supported = card_supported();
+        let host_custom = policy::host_custom();
         let table = key::manifest();
         let profile = table.and_then(|t| t.profile_for(sources_digest(), &signature, &settings.text()));
         let reason = if !tables_asked() {
             "switched off"
-        } else if !key::release_build()
-            || cfg!(feature = "diagnostics")
-            || translator != Translator::Current
-            || translator.counts_sites()
-            || !supported
-        {
+        } else if !build_supported(translator) || !supported {
             "host or build"
         } else if settings.diagnostics || settings.custom() || host_custom {
             "custom settings"

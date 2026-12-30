@@ -5,10 +5,21 @@ mod build_key;
 mod compact;
 mod disk_cache;
 mod drain;
+pub mod facts;
 mod measured;
 mod program;
 mod reading;
+pub(super) mod renewed;
 mod sources;
+mod stuck;
+#[cfg(test)]
+mod fades_tests;
+#[cfg(test)]
+mod makers_tests;
+#[cfg(test)]
+mod stuck_tests;
+#[cfg(test)]
+mod switches_tests;
 #[cfg(test)]
 mod waiting_tests;
 mod windows_cache;
@@ -24,14 +35,21 @@ use std::time::Instant;
 
 use super::manifest::{self, Manifest};
 use super::blobs::{self, Left};
+use super::driver_cache::places::{self, Before};
+use super::generation::{self, Receipt};
 use super::{created, host::HostPipeline, make, pressure};
 use crate::raytracing::structures::first_builds::{self, Ahead};
 use anyhow::{Context, Result, ensure};
+use coroq_shader::emit::{self, key, was};
 pub use crate::diag::start_memory::driver_files;
 pub use crate::host::adapter::cards_present;
 pub use build_key::installed as build_key;
+pub use build_key::exact as exact_key;
+pub use build_key::by_maker as keys_by_maker;
+#[cfg(test)]
+pub(super) use build_key::of_every_card as key_of;
 use coroq_base::logging::PRECOMPILE;
-pub use measured::{maximum, set_maximum, shared_between};
+pub use measured::{keep_for_the_pc, kept_for_the_pc, maximum, set_maximum, shared_between};
 pub use sources::Counts;
 
 static THREAD_CAP: AtomicUsize = AtomicUsize::new(0);
@@ -78,6 +96,10 @@ pub fn set_role(role: Role) {
         }
     }
     let _ = ROLE.set(role);
+}
+
+pub(super) fn preparing() -> bool {
+    ROLE.get().is_some()
 }
 
 pub fn settle_guard() {
@@ -464,6 +486,10 @@ pub struct AtWork {
 }
 
 impl AtWork {
+    pub fn held_by_memory(&self) -> bool {
+        three_quarters_at_most(self.allowed, working(self.cap, self.started).min(logical()))
+    }
+
     fn with_card(self, card: Option<super::guard::CardCap>, uncapped: usize) -> AtWork {
         let Some(card) = card else { return self };
         let bound = if self.bound == Bound::Cores && self.allowed == card.cap && uncapped > card.cap {
@@ -480,6 +506,10 @@ impl AtWork {
             ..self
         }
     }
+}
+
+fn three_quarters_at_most(allowed: usize, could: usize) -> bool {
+    allowed * 4 <= could * 3
 }
 
 fn at_work_of(memory: usize, floor: usize, free_mb: u64, started: usize, cap: usize) -> AtWork {
@@ -532,6 +562,7 @@ pub fn hurried(stop: &AtomicBool) -> bool {
 struct Stop<'a> {
     asked: &'a AtomicBool,
     wait: Option<std::time::Duration>,
+    rest: Option<std::time::Duration>,
 }
 
 const SAY_EVERY: std::time::Duration = std::time::Duration::from_secs(30);
@@ -606,6 +637,18 @@ pub fn free_memory_mb() -> u64 {
     free_mb()
 }
 
+pub fn total_memory_mb() -> u64 {
+    total_mb()
+}
+
+pub fn private_memory_mb() -> u64 {
+    private_mb()
+}
+
+pub fn memory_left_to_reserve_mb() -> u64 {
+    memory_status().map_or(u64::MAX, |m| m.ullAvailPageFile) >> 20
+}
+
 fn free_mb() -> u64 {
     let emulated = super::make::emulated_mb();
     let private = if emulated.is_some() { private_mb() * measured::processes() as u64 } else { 0 };
@@ -613,10 +656,13 @@ fn free_mb() -> u64 {
 }
 
 fn available_mb() -> u64 {
+    memory_status().map_or(u64::MAX, |m| m.ullAvailPhys) >> 20
+}
+
+fn memory_status() -> Option<windows_sys::Win32::System::SystemInformation::MEMORYSTATUSEX> {
     use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
-    let mut m: MEMORYSTATUSEX = unsafe { std::mem::zeroed() };
-    m.dwLength = size_of::<MEMORYSTATUSEX>() as u32;
-    if unsafe { GlobalMemoryStatusEx(&mut m) } != 0 { m.ullAvailPhys >> 20 } else { u64::MAX >> 20 }
+    let mut m = MEMORYSTATUSEX { dwLength: size_of::<MEMORYSTATUSEX>() as u32, ..Default::default() };
+    (unsafe { GlobalMemoryStatusEx(&mut m) } != 0).then_some(m)
 }
 
 fn total_mb() -> u64 {
@@ -656,43 +702,87 @@ use sources::Token;
 static CONTEXT: OnceLock<Option<String>> = OnceLock::new();
 
 pub(super) fn context() -> Option<&'static str> {
-    CONTEXT.get_or_init(|| {
-        let mut h = blake3::Hasher::new();
-        h.update(crate::host::adapter_identity()?.as_bytes());
-        h.update(blobs::entries()?.file_name()?.as_encoded_bytes());
-        crate::submission::descriptor::host::probe_view_limit();
-        let translator = super::translator::chosen();
-        h.update(&translator.view_heap_limit().to_le_bytes());
-        h.update(&translator.view_title_limit().to_le_bytes());
-        for name in translator.switches() {
-            h.update(name.as_bytes());
-            if let Some(value) = std::env::var_os(name) {
-                h.update(value.as_encoded_bytes());
+    CONTEXT
+        .get_or_init(|| match generation::kept() {
+            Some(kept) => Some(kept.context().to_owned()),
+            None => context_with(&card_here()?, None, super::shader_cache::build()),
+        })
+        .as_deref()
+}
+
+pub(super) fn context_of_now(direct: bool) -> Option<String> {
+    context_with(&card_here()?, None, &super::shader_cache::build_with(direct))
+}
+
+pub(super) fn context_before(package: &generation::Package, form: &generation::Form) -> Option<String> {
+    let card = card_here()?;
+    was::before(|| context_with(&card, Some(package), &form.source))
+}
+
+fn card_here() -> Option<Vec<u8>> {
+    let mut card = crate::host::adapter_identity()?.into_bytes();
+    card.extend_from_slice(blobs::entries()?.file_name()?.as_encoded_bytes());
+    Some(card)
+}
+
+fn context_with(card: &[u8], before: Option<&generation::Package>, source: &[u8; 32]) -> Option<String> {
+    let mut h = blake3::Hasher::new();
+    h.update(card);
+    crate::submission::descriptor::host::probe_view_limit();
+    let translator = super::translator::chosen();
+    h.update(&translator.view_heap_limit().to_le_bytes());
+    h.update(&translator.view_title_limit().to_le_bytes());
+    let names: Vec<&str> = match before {
+        Some(package) => package.switches.iter().map(String::as_str).collect(),
+        None => translator.switches().to_vec(),
+    };
+    for name in names {
+        h.update(name.as_bytes());
+        if let Some(value) = std::env::var_os(name) {
+            h.update(value.as_encoded_bytes());
+        }
+        h.update(&[0]);
+    }
+    h.update(source);
+    super::translator::terrain::feed_context(&mut h);
+    super::translator::temporal::feed_context(&mut h);
+    super::rr_strip::feed_context(&mut h);
+    super::amd::feed_context(&mut h, translator);
+    super::host::mesh_fold::feed_context(&mut h);
+    super::translator::shadow_tiles::feed_context(&mut h);
+    super::shader_replace::wave64::feed_context(&mut h);
+    h.update(&was::digest(&super::code_digest::PIPELINE_HOST));
+    h.update(&was::digest(&super::code_digest::PIPELINE_PATH));
+    super::host::emulated::feed_context(&mut h);
+    program::feed_context(&mut h);
+    if let Some(lists) = was::digest_if_counted(key::lists(emit::host_vendor())) {
+        h.update(&lists);
+    }
+    if super::sampler_order::on() {
+        h.update(b"static sampler table ");
+        h.update(super::sampler_table::version().as_bytes());
+        h.update(&was::digest(&super::code_digest::SAMPLER_TABLE));
+        h.update(&was::digest(&super::code_digest::SAMPLER_ORDER));
+        h.update(places::mark().as_bytes());
+    }
+    match before {
+        Some(package) => {
+            let cards = package.cards_with(crate::host::vendor_profile::card())?;
+            feed_replacements(&mut h);
+            for (path, digest) in &cards.files {
+                h.update(Path::new(path).file_name()?.as_encoded_bytes());
+                h.update(digest);
             }
-            h.update(&[0]);
         }
-        h.update(super::shader_cache::build());
-        super::translator::terrain::feed_context(&mut h);
-        super::translator::temporal::feed_context(&mut h);
-        super::rr_strip::feed_context(&mut h);
-        super::amd::feed_context(&mut h, translator);
-        super::host::mesh_fold::feed_context(&mut h);
-        super::translator::shadow_tiles::feed_context(&mut h);
-        super::shader_replace::wave64::feed_context(&mut h);
-        h.update(&super::code_digest::PIPELINE_HOST);
-        h.update(&super::code_digest::PIPELINE_PATH);
-        super::host::emulated::feed_context(&mut h);
-        program::feed_context(&mut h);
-        if super::sampler_order::on() {
-            h.update(b"static sampler table ");
-            h.update(super::sampler_table::version().as_bytes());
-            h.update(&super::code_digest::SAMPLER_TABLE);
-            h.update(&super::code_digest::SAMPLER_ORDER);
-        }
-        hash_replacements(&mut h, &super::shader_replace::folder().ok()?)?;
-        Some(h.finalize().to_hex()[..32].to_owned())
-    })
-    .as_deref()
+        None => hash_replacements(&mut h, &super::shader_replace::folder().ok()?)?,
+    }
+    Some(h.finalize().to_hex()[..32].to_owned())
+}
+
+fn feed_replacements(h: &mut blake3::Hasher) {
+    h.update(b"effective replacements v1\0");
+    h.update(&[u8::from(coroq_shader::shadow_atlas::enabled())]);
+    h.update(&[u8::from(super::shader_replace::wide_tiles())]);
 }
 
 fn hash_replacements(h: &mut blake3::Hasher, dir: &Path) -> Option<()> {
@@ -716,9 +806,7 @@ pub(super) fn hash_replacements_with(
     paths.sort();
     if std::env::var("COROQ_PREP_VARIANT_RECEIPTS").as_deref() != Ok("0") {
         select(dir, &mut paths);
-        h.update(b"effective replacements v1\0");
-        h.update(&[u8::from(coroq_shader::shadow_atlas::enabled())]);
-        h.update(&[u8::from(super::shader_replace::wide_tiles())]);
+        feed_replacements(h);
     }
     for path in paths {
         h.update(path.file_name()?.as_encoded_bytes());
@@ -737,13 +825,16 @@ struct Entry {
     blob: String,
     path: PathBuf,
     stamp: Option<String>,
+    start: Option<u64>,
     ready: OnceLock<bool>,
 }
 
 impl Entry {
     fn verified(&self) -> bool {
         self.blob == NO_BLOB
-            || self.stamp.as_deref().is_some_and(|stamp| blobs::stamp_matches(&self.blob, &self.path, stamp))
+            || self.stamp.as_deref().is_some_and(|stamp| {
+                fits_today(self.start) && blobs::stamp_matches(&self.blob, &self.path, stamp)
+            })
     }
 
     fn ready(&self) -> bool {
@@ -752,12 +843,29 @@ impl Entry {
         }
         *self.ready.get_or_init(|| match self.stamp {
             Some(_) => self.verified(),
-            None => blobs::on_disk_at(&self.blob, &self.path),
+            None => fits_today(None) && blobs::on_disk_at(&self.blob, &self.path),
         })
     }
 }
 
 const NO_BLOB: &str = "no-blob";
+
+fn fits_today(start: Option<u64>) -> bool {
+    fits(start, places::today(), places::before())
+}
+
+fn fits(start: Option<u64>, today: Option<u64>, before: Before) -> bool {
+    match (start, today) {
+        (_, None) => true,
+        (None, Some(_)) => before != Before::Elsewhere,
+        (Some(start), Some(today)) => start == today,
+    }
+}
+
+fn journal_line(key: &str, host: &str, blob: &str, stamp: &str, start: Option<u64>) -> String {
+    let start = start.map_or_else(String::new, |start| format!(" {start:016x}"));
+    format!("{key} {host} {blob} {stamp}{start}\n")
+}
 
 fn is_name(text: &str) -> bool {
     text.len() == 32 && text.bytes().all(|c| c.is_ascii_hexdigit())
@@ -777,6 +885,7 @@ fn parse(text: &str, host: &str, entries: &Path) -> HashMap<String, Entry> {
             blob: blob.to_owned(),
             path: blobs::path_of(entries, blob),
             stamp: fields.next().map(str::to_owned),
+            start: fields.next().and_then(|start| u64::from_str_radix(start, 16).ok()),
             ready: OnceLock::new(),
         };
         keys.insert(key.to_owned(), entry);
@@ -797,7 +906,11 @@ fn keys() -> &'static HashMap<String, Entry> {
         {
             held_to_context(path, text, host);
         }
-        parse(text.as_deref().unwrap_or_default(), host, &entries)
+        let mut keys = parse(text.as_deref().unwrap_or_default(), host, &entries);
+        if let Some(kept) = generation::kept().filter(|kept| !kept.preparing()) {
+            keys.extend(kept.receipts_in_play().map(|(key, made)| (key.to_owned(), renewed::entry(made, &entries))));
+        }
+        keys
     })
 }
 
@@ -869,6 +982,13 @@ pub fn scope() -> Scope {
     *SCOPE.get_or_init(|| Scope::of(std::env::var("COROQ_PRECOMPILE_SCOPE").ok().as_deref()))
 }
 
+const EVERY_COMPUTE: &str = "COROQ_ESSENTIAL_COMPUTE";
+
+fn every_compute() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| std::env::var(EVERY_COMPUTE).as_deref().map(str::trim) != Ok("0"))
+}
+
 pub const MANIFEST_VAR: &str = "COROQ_PIPELINE_MANIFEST";
 
 pub fn manifest_path(named: Option<&Path>) -> Option<PathBuf> {
@@ -934,6 +1054,10 @@ pub(super) fn complete() -> bool {
     {
         return false;
     }
+    let (saved, start) = sources::start_of(&saved);
+    if !fits_today(start) {
+        return false;
+    }
     let source = borrowed_list(dir).unwrap_or_else(|| dir.to_owned());
     let shipped = manifest_path(None).and_then(|p| std::fs::read(p).ok()).map(|bytes| digest(&bytes));
     context().zip(created::list_stamp(&source)).is_some_and(|(host, stamp)| {
@@ -984,6 +1108,25 @@ pub struct Essential {
     pub scope: Scope,
     pub total: usize,
     pub made: usize,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Again {
+    pub left: usize,
+    pub work_ms: u64,
+    pub longest_ms: u32,
+}
+
+impl Again {
+    const UNKNOWN_MS: u32 = super::time_left::FAST_PRIOR_MS as u32;
+
+    fn of(costs: impl Iterator<Item = u32>) -> Again {
+        costs.map(|cost| if cost > 0 { cost } else { Again::UNKNOWN_MS }).fold(Again::default(), |all, cost| Again {
+            left: all.left + 1,
+            work_ms: all.work_ms + u64::from(cost),
+            longest_ms: all.longest_ms.max(cost),
+        })
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -1198,11 +1341,13 @@ const WORKER_LINE: &str = "precompile-worker";
 pub enum Told<'a> {
     Counts(usize, usize),
     Leaves(&'a mut Built),
+    Stuck(&'a mut Built),
 }
 
 enum Step {
     Made(usize, Result<Left, Failure>),
     Leaves(usize),
+    Stuck(stuck::Stuck),
 }
 
 const LEAVE_FLUSH: std::time::Duration = std::time::Duration::from_secs(20);
@@ -1226,6 +1371,45 @@ fn leave(
         stop_wait().unwrap_or_default().as_secs()
     );
     progress(Told::Leaves(built))?;
+    Ok(())
+}
+
+pub const STUCK_EXIT: u32 = 0xc000_0194;
+
+pub fn end_now(code: u32) -> ! {
+    use windows_sys::Win32::System::Threading::{GetCurrentProcess, TerminateProcess};
+    unsafe { TerminateProcess(GetCurrentProcess(), code) };
+    std::process::abort()
+}
+
+fn leave_stuck(
+    built: &mut Built,
+    found: &stuck::Stuck,
+    began: Instant,
+    progress: &mut impl FnMut(Told<'_>) -> io::Result<()>,
+) -> Result<()> {
+    super::guard::journal_stuck(&found.name);
+    super::guard::journal_stop();
+    let written = blobs::flush_packs(LEAVE_FLUSH);
+    built.seconds = began.elapsed().as_secs_f64();
+    let left = built.total.saturating_sub(built.done);
+    built.left[Cause::Removed as usize] += left;
+    built.removed = Some(format!("the making of {} does not end ({})", found.name, found.why));
+    tracing::warn!(
+        target: PRECOMPILE,
+        pipeline = %found.name,
+        left,
+        written,
+        "precompile: the making of {} does not end ({}): this process ends here, the next one makes it alone, then sets it \
+         aside if it does not end either ({}: the seconds the processor may rest while one is made, {} when not set, \
+         {} times as many while it works, 0 for no limit)",
+        found.name,
+        found.why,
+        stuck::SWITCH,
+        stuck::REST_S,
+        stuck::TIMES_AT_WORK
+    );
+    progress(Told::Stuck(built))?;
     Ok(())
 }
 
@@ -1497,6 +1681,7 @@ pub struct Plan {
     source: PathBuf,
     essential: Option<Essential>,
     without: Option<u64>,
+    renewed: Option<renewed::Renewed>,
 }
 
 impl Plan {
@@ -1555,13 +1740,23 @@ impl Plan {
             read.iter().filter(|(key, _)| quads.contains(key)).filter_map(|(_, targets)| targets.as_ref()).collect();
         let prewarm = make::quad_prewarm::mode();
         if prewarm != make::quad_prewarm::Mode::Recorded {
+            let listed_as_drawn = match (prewarm, &known) {
+                (make::quad_prewarm::Mode::Listed(games), Some(known)) => known.drawn_in(games),
+                _ => HashSet::new(),
+            };
             let added: Vec<String> = list
                 .iter()
                 .zip(&read)
                 .filter(|(_, (key, set))| {
                     !quads.contains(key)
-                        && (prewarm == make::quad_prewarm::Mode::All || make::drawn_here(key))
-                        && set.as_ref().is_some_and(|s| prewarm == make::quad_prewarm::Mode::All || targets.contains(s))
+                        && set.as_ref().is_some_and(|set| {
+                            make::quad_prewarm::prepared(
+                                prewarm,
+                                targets.contains(set),
+                                || make::drawn_here(key),
+                                || listed_as_drawn.contains(key.as_str()),
+                            )
+                        })
                 })
                 .filter(|(item, _)| item.graphics().is_some_and(|g| g.takes_quad_mask()))
                 .map(|(_, (key, _))| key.clone())
@@ -1569,11 +1764,14 @@ impl Plan {
             if !added.is_empty() {
                 tracing::info!(
                     target: PRECOMPILE,
+                    recorded = quads.len(),
                     added = added.len(),
+                    not_drawn_here = added.iter().filter(|key| !make::drawn_here(key)).count(),
                     ?prewarm,
                     "precompile: the quad mask variants the game makes ahead join the quad mask keys: those of the \
-                     pipelines this PC drew that can take the mask, on render targets a variant was drawn on \
-                     (COROQ_QUAD_PREWARM)"
+                     pipelines this PC drew that can take the mask, on render targets a variant was drawn on; with \
+                     COROQ_QUAD_PREWARM=listed, or listed:<n> for those met in at least n of its games, also those of \
+                     the pipelines the shipped list knows as drawn"
                 );
             }
             quads.extend(added);
@@ -1586,6 +1784,7 @@ impl Plan {
         let mut jobs = Vec::new();
         let mut seen = HashSet::new();
         let mut done = Vec::new();
+        let mut renewed = renewed::Renewed::of(&list);
         let absent = left_out(&list);
         for (record, (key, set)) in read.iter().enumerate() {
             if absent.contains(&record) {
@@ -1596,7 +1795,8 @@ impl Plan {
                 .chain(quad.then(|| (make::quad_key(key), true)))
             {
                 if seen.insert(key.clone()) {
-                    if verified(&key) || kept_by_the_game(&key) {
+                    let again = renewed.as_mut().and_then(|renewed| renewed.made(record, &key));
+                    if again.unwrap_or_else(|| verified(&key) || kept_by_the_game(&key)) {
                         done.push(Job { record, key, quad, cost: 0 });
                     } else {
                         jobs.push(Job { record, key, quad, cost: 0 });
@@ -1604,6 +1804,7 @@ impl Plan {
                 }
             }
         }
+        let waits = |job: &Job| renewed.as_ref().is_some_and(|renewed| renewed.waits(job.record, &job.key));
         let mut order = manifest::play::Order::new(dir, known.as_ref(), &quads);
         let scope = if known.is_none() && scope() == Scope::Needed { Scope::Essential } else { scope() };
         if let Some(known) = known.as_ref().filter(|_| make::needed::on() || scope == Scope::Needed) {
@@ -1619,6 +1820,7 @@ impl Plan {
         }
         let essential = (scope != Scope::Complete).then(|| {
             let held_ms = make::undispatched_hold_ms();
+            let every_compute = every_compute();
             let keeps = |job: &Job| {
                 let base = job.quad.then(|| read[job.record].0.as_str());
                 if scope == Scope::Needed {
@@ -1627,16 +1829,16 @@ impl Plan {
                 match order.of(&job.key, base).0 {
                     manifest::play::Class::Slow | manifest::play::Class::Drawn => true,
                     _ => {
-                        held_ms > 0
-                            && !job.quad
-                            && u64::from(order.cost(&job.key)) >= held_ms
+                        let held = held_ms > 0 && u64::from(order.cost(&job.key)) >= held_ms;
+                        !job.quad
+                            && (every_compute || held)
                             && list[job.record].shaders.iter().any(|(stage, _)| *stage == "compute")
                     }
                 }
             };
-            jobs.retain(|job| keeps(job));
-            let made = done.iter().filter(|job| keeps(job)).count();
-            let e = Essential { scope, total: jobs.len() + made, made };
+            jobs.retain(|job| keeps(job) || waits(job));
+            let [left, made] = [&jobs, &done].map(|jobs| jobs.iter().filter(|job| keeps(job)).count());
+            let e = Essential { scope, total: left + made, made };
             if scope == Scope::Needed {
                 tracing::info!(
                     target: PRECOMPILE,
@@ -1653,10 +1855,12 @@ impl Plan {
                     pipelines = e.total,
                     made_already = e.made,
                     to_make = jobs.len(),
+                    every_compute,
                     undispatched_hold_ms = held_ms,
                     "precompile: the essential scope (COROQ_PRECOMPILE_SCOPE=essential): the start's set (drawn, \
-                     dispatched, quad mask keys and their variants) and the never dispatched compute pipelines the menu's \
-                     hold waits for; the rest is the complete scope's"
+                     dispatched, quad mask keys and their variants) and the compute pipelines no run dispatched, which \
+                     the game would make behind its first session (COROQ_ESSENTIAL_COMPUTE=0: only those the menu's \
+                     hold waits for); the rest is the complete scope's"
                 );
             }
             e
@@ -1708,7 +1912,7 @@ impl Plan {
                 );
             }
         }
-        if !jobs.is_empty() {
+        if jobs.iter().any(|job| !waits(job)) {
             match std::fs::remove_file(dir.join(COMPLETE)) {
                 Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e.into()),
                 _ => {}
@@ -1720,7 +1924,20 @@ impl Plan {
             Taken::Refused { digest } => Some((digest.to_owned(), false)),
         };
         let without = if absent.is_empty() { None } else { crate::raytracing::absent::left_out_set() };
-        Ok(Self { list, jobs, waiting: Vec::new(), stamp, own, manifest, containers, source, essential, without })
+        Ok(Self { list, jobs, waiting: Vec::new(), stamp, own, manifest, containers, source, essential, without, renewed })
+    }
+
+    pub fn renewed(&self) -> Option<Again> {
+        let renewed = self.renewed.as_ref()?;
+        let costs = self.jobs.iter().filter(|job| renewed.waits(job.record, &job.key)).map(|job| job.cost);
+        Some(Again::of(costs))
+    }
+
+    pub fn settle(&self) -> Result<()> {
+        match &self.renewed {
+            Some(renewed) => renewed.settle().map(drop).context("the renewed programs' journal"),
+            None => Ok(()),
+        }
     }
 
     pub fn essential(&self) -> Option<Essential> {
@@ -1899,7 +2116,7 @@ impl Plan {
         pass_begins(which.iter().map(|&i| self.jobs[i].cost));
         let mut workers = vec![created::Resolution::default(); threads];
         let walk = Instant::now();
-        let (stop, mut wait) = (stop.asked, stop.wait);
+        let (stop, mut wait, mut watch) = (stop.asked, stop.wait, stuck::Watch::new(stop.rest));
         let passed = std::thread::scope(|scope| -> Result<()> {
             let (send, results) = std::sync::mpsc::sync_channel(threads);
             for (n, resolution) in workers.iter_mut().enumerate() {
@@ -1978,8 +2195,14 @@ impl Plan {
                     let under_way = busy.load(Ordering::Acquire);
                     if !one_came && under_way > 0 && wait.is_some_and(|most| since >= most) {
                         wait = None;
+                        if let Some(found) = watch.before_a_stop() {
+                            super::guard::journal_stopped(&found.name);
+                        }
                         each(Step::Leaves(under_way))?;
                     }
+                }
+                if let Some(found) = watch.look() {
+                    each(Step::Stuck(found))?;
                 }
                 if say_due(said.elapsed(), false) {
                     say_at_work(busy.load(Ordering::Relaxed), threads);
@@ -2059,11 +2282,22 @@ impl Plan {
             "precompile: making the pipelines with no blob verified for this host and translation"
         );
         say_floor(built.threads);
+        let mut note = |job: &Job, blob: &str, receipt: Option<Receipt<'_>>| -> io::Result<()> {
+            let renewed = self.renewed.as_ref();
+            if let Some((renewed, line)) = renewed.and_then(|r| Some((r, r.line(job.record, &job.key, blob, receipt)?))) {
+                return renewed.write(&line);
+            }
+            let line = match receipt {
+                Some(Receipt { stamp, start }) => journal_line(&job.key, host, blob, stamp, start),
+                None => format!("{} {host} {blob}\n", job.key),
+            };
+            journal.write_all(line.as_bytes())
+        };
         let mut journaled = |job: &Job, left: Left| -> Result<Result<Kept, Failure>> {
-            let blob = match left {
-                Left::Entry(blob) => blob,
+            let (blob, start) = match left {
+                Left::Entry { name, start } => (name, start),
                 Left::NoBlob => {
-                    journal.write_all(format!("{} {host} {NO_BLOB}\n", job.key).as_bytes())?;
+                    note(job, NO_BLOB, None)?;
                     return Ok(Ok(Kept::NoBlob));
                 }
             };
@@ -2073,12 +2307,12 @@ impl Plan {
                     detail: format!("its entry {blob} is not on disk after its receipt"),
                 }));
             };
-            journal.write_all(format!("{} {host} {blob} {stamp}\n", job.key).as_bytes())?;
+            note(job, &blob, Some(Receipt { stamp: &stamp, start }))?;
             Ok(Ok(Kept::Blob))
         };
         let gone = AtomicBool::new(false);
         let attempt = |job: &Job, resolution: &mut created::Resolution| self.attempt(job, containers, resolution);
-        let halt = Stop { asked: stop, wait: stop_wait() };
+        let halt = Stop { asked: stop, wait: stop_wait(), rest: stuck::rest() };
 
         let settle = |built: &mut Built, cause: Cause| {
             built.causes[cause as usize] += 1;
@@ -2096,6 +2330,7 @@ impl Plan {
             let (i, outcome) = match step {
                 Step::Made(i, outcome) => (i, outcome),
                 Step::Leaves(under_way) => return leave(&mut built, under_way, began, &mut progress),
+                Step::Stuck(found) => return leave_stuck(&mut built, &found, began, &mut progress),
             };
             tried[i] = true;
             let job = &self.jobs[i];
@@ -2150,6 +2385,7 @@ impl Plan {
                 let (i, outcome) = match step {
                     Step::Made(i, outcome) => (i, outcome),
                     Step::Leaves(under_way) => return leave(&mut built, under_way, began, &mut progress),
+                    Step::Stuck(found) => return leave_stuck(&mut built, &found, began, &mut progress),
                 };
                 tried[i] = true;
                 let job = &self.jobs[i];
@@ -2222,7 +2458,9 @@ impl Plan {
         );
         let host = context().context("cannot identify the pipeline cache host")?;
         let tmp = dir.join(format!("{COMPLETE}.{}.tmp", std::process::id()));
-        let complete = sources::completion(&sources::without(host, self.without), stamp, self.token());
+        let host = sources::without(host, self.without);
+        let start = places::today().filter(|_| !places::found_elsewhere_since());
+        let complete = sources::completion(&sources::since(&host, start), stamp, self.token());
         if std::fs::read_to_string(dir.join(COMPLETE)).ok().as_ref() == Some(&complete) {
             return Ok(());
         }

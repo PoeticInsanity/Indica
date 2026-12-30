@@ -10,6 +10,9 @@ use super::Mode;
 pub const SWITCH: &str = "COROQ_DOLBY_VISION";
 pub const HOLD_SWITCH: &str = "COROQ_DOLBY_VISION_HOLD";
 pub const METADATA_SWITCH: &str = "COROQ_DOLBY_VISION_HDR10_METADATA";
+pub const MONITOR_SWITCH: &str = "COROQ_DOLBY_VISION_MONITOR";
+
+const WINDOWS_11: u32 = 22000;
 
 pub const DEFAULT_MODE: Mode = Mode::Auto;
 
@@ -54,6 +57,17 @@ pub fn hold_asked() -> bool {
 pub fn metadata_kept() -> bool {
     static KEPT: OnceLock<bool> = OnceLock::new();
     *KEPT.get_or_init(|| flag(std::env::var(METADATA_SWITCH).ok().as_deref()).unwrap_or(false))
+}
+
+fn asks_the_monitor(value: Option<&str>, build: u32) -> bool {
+    flag(value).unwrap_or(build >= WINDOWS_11)
+}
+
+fn monitor_asked() -> bool {
+    static ASKED: OnceLock<bool> = OnceLock::new();
+    *ASKED.get_or_init(|| {
+        asks_the_monitor(std::env::var(MONITOR_SWITCH).ok().as_deref(), crate::platform::windows().build)
+    })
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -143,7 +157,7 @@ fn target_of(name: &str) -> Option<Target> {
 }
 
 fn read(target: Option<Target>) -> windows::core::Result<Vec<(bool, Sink)>> {
-    runtime::screens(target)
+    runtime::screens(target, monitor_asked())
 }
 
 mod runtime {
@@ -278,7 +292,7 @@ mod runtime {
         }
     }
 
-    pub(super) fn screens(target: Option<Target>) -> Result<Vec<(bool, Sink)>> {
+    pub(super) fn screens(target: Option<Target>, monitor: bool) -> Result<Vec<(bool, Sink)>> {
         type Create = unsafe extern "system" fn(*mut c_void, u32, *mut *mut c_void) -> HRESULT;
         unsafe {
             let statics = statics()?;
@@ -303,7 +317,8 @@ mod runtime {
                     });
                     let format = needed(&path, slot::WIRE_FORMAT)?;
                     let wire = Wire::of(value(&format, slot::EOTF)?, value(&format, slot::HDR_METADATA)?);
-                    all.push((own, Sink { declared: declared(&screen), wire }));
+                    let declared = if monitor { declared(&screen) } else { None };
+                    all.push((own, Sink { declared, wire }));
                 }
             }
             Ok(all)
@@ -676,6 +691,36 @@ mod tests {
         assert_eq!(mode_of(Some("0")), Some(Mode::Off));
         assert_eq!(mode_of(Some("lldv")), None);
         assert_eq!(mode_of(None), None);
+    }
+
+    #[test]
+    fn the_monitor_is_asked_from_windows_11_on() {
+        assert!(!asks_the_monitor(None, 19045));
+        assert!(!asks_the_monitor(Some("auto"), 19045));
+        assert!(asks_the_monitor(None, WINDOWS_11));
+        assert!(asks_the_monitor(Some("1"), 19045));
+        assert!(!asks_the_monitor(Some("0"), 26100));
+    }
+
+    #[test]
+    #[ignore = "asks the Windows of this machine about its screens"]
+    fn what_windows_sends_a_screen_is_read_without_its_monitor() {
+        use crate::submission::draw::title_for_test::{in_a_process_of_its_own, is_the_child};
+        use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+        use windows::core::w;
+        if !is_the_child() {
+            let name = "what_windows_sends_a_screen_is_read_without_its_monitor";
+            return in_a_process_of_its_own(module_path!(), name, false);
+        }
+        let loaded = || unsafe { GetModuleHandleW(w!("Windows.Graphics.dll")) }.is_ok();
+        assert!(!loaded(), "loaded before anything was asked");
+        let without = runtime::screens(None, false).expect("the Windows Runtime's description of the screens");
+        assert!(!without.is_empty() && without.iter().all(|s| s.1.declared.is_none()), "{without:?}");
+        assert!(!loaded(), "the monitor was asked: {without:?}");
+        let with = runtime::screens(None, true).expect("the Windows Runtime's description of the screens");
+        println!("without the monitor: {without:?}; with it: {with:?}");
+        assert!(loaded(), "the monitor is described by another library here");
+        assert!(without.iter().zip(&with).all(|(a, b)| a.1.wire == b.1.wire));
     }
 
     #[test]

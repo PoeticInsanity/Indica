@@ -1,11 +1,14 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use windows::Win32::Graphics::Direct3D12::{ID3D12CommandSignature, ID3D12Resource};
+use windows::Win32::Graphics::Direct3D12::{D3D12_GPU_DESCRIPTOR_HANDLE, ID3D12CommandSignature, ID3D12Resource};
 
 use super::indirect::find_signature;
 use super::{State, fixed_states};
+use crate::device::object::This;
 use crate::host::HostList;
+use crate::submission::descriptor::{DynamicRun, heap};
+use crate::submission::indirect::emulated::once::{self, Views};
 use crate::submission::indirect::emulated::{DRAW, DRAW_STRIDE, draws_of};
 use crate::submission::indirect::unwritten;
 
@@ -43,7 +46,8 @@ impl State {
         } else {
             0
         };
-        let (draws, at, computed) = draws_of(list, (corners, watched), spec, records)?;
+        let views = if once::on() && self.heaps[0] != 0 { Some(&mut *self as &mut dyn Views) } else { None };
+        let (draws, at, computed) = draws_of(list, (corners, watched), spec, records, views)?;
         if computed {
             self.host_pipeline = 0;
             self.host_roots[1] = 0;
@@ -54,6 +58,31 @@ impl State {
     pub(super) fn draw_groups(&mut self, list: &HostList, corners: u32, groups: u32) {
         self.pose_triangles(list);
         list.list.draw(corners, groups, 0, 0);
+    }
+}
+
+impl Views for State {
+    fn heap(&self) -> usize {
+        self.heaps[0]
+    }
+
+    fn places(&mut self, list: &HostList, many: u32) -> Option<(u32, D3D12_GPU_DESCRIPTOR_HANDLE)> {
+        let host = heap(self.heaps[0] as This).host()?;
+        if list.pass_state_left() {
+            self.set_again(list);
+        }
+        if !self.heaps_set(list) {
+            return None;
+        }
+        let first = host.dynamic(many)?;
+        self.dynamic.push(DynamicRun::new(self.heaps[0], host, first, many));
+        (first..first + many).for_each(|place| host.null_raw_at(place));
+        Some((first, host.gpu_handle(first)))
+    }
+
+    fn shows(&mut self, place: u32, buffer: &ID3D12Resource, from: u64, bytes: u64) -> bool {
+        let host = heap(self.heaps[0] as This).host();
+        host.is_some_and(|host| self.raw_at_list(host, place, buffer, None, from, bytes).is_some())
     }
 }
 

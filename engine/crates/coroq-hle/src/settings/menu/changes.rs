@@ -9,12 +9,14 @@ use coroq_gpu::presentation::{
 };
 use serde_json::{Value, json};
 
-use super::super::{State, editor, frame_warp_at_start};
-use super::model::{self, Item, card, choices, sharpening, tell, tr};
+use super::super::{State, editor, frame_warp_at_start, graphics::warp_shape_at_start};
+use super::model::{self, Item, card, choices, input_rows, sharpening, tell, tr};
 use super::pick::{self, Change};
 use super::{Question, placement};
+use crate::framewarp::{Edges, REACHES};
 
 const NAMED: usize = 6;
+const OFF: usize = 0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Act {
@@ -188,12 +190,14 @@ fn running(s: &State, item: Item) -> Option<Change> {
         Item::TextureBudget => WORDS.iter().position(|&word| word == start.texture_budget.word())?,
         Item::AliasShare => start.alias_share,
         Item::DlssFgRoute => usize::from(start.fg_route),
-        Item::XefgMfg => usize::from(!start.xefg_mfg_off),
+        Item::XefgMfg => usize::from(start.xefg_mfg),
         Item::FrameWarp => usize::from(frame_warp_at_start()),
+        Item::FrameWarpReach => REACHES.iter().position(|&reach| reach == warp_shape_at_start().0)?,
+        Item::FrameWarpEdges => Edges::ALL.iter().position(|&edges| edges == warp_shape_at_start().1)?,
         Item::RayTracing => usize::from(!start.rt_off),
         Item::RtOffLight => usize::from(!start.light_off),
         Item::ScreenEffect(at) => usize::from(!start.effects_off[usize::from(at)]),
-        Item::MfgUnlocker => usize::from(!start.mfg_unlocker_off),
+        Item::MfgUnlocker => usize::from(start.mfg_unlocker),
         Item::Cores => start.placement,
         Item::Ecores => start.ecores,
         Item::PipelineWorkers => start.workers,
@@ -227,6 +231,10 @@ fn discard(s: &mut State) {
     if done && waiting.launch.iter().any(|item| matches!(item, Item::Dlc | Item::DlcAddon(_))) {
         let start = crate::modules::online::xstore::dlc_at_start();
         pick::edit_profile(s, |p| p.dlc = start);
+    }
+    let pads: Vec<_> = waiting.launch.iter().filter_map(|item| if let Item::Input(row) = item { Some(*row) } else { None }).collect();
+    if done && !pads.is_empty() {
+        pick::edit_profile(s, |p| pads.iter().for_each(|&row| input_rows::pick(p, row, OFF)));
     }
     s.menu.undo = None;
 }

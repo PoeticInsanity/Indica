@@ -90,7 +90,7 @@ fn what_was_custom_changes_places_with_what_comes_back() {
     let first = overlaid(&standing_on("quality", &pc), &fields(json!({ "crowd_density": 50 })));
     assert_eq!((in_use_of(&first, &pc, &[]).changed, first.get(CUSTOM)), (1, None));
     let tried = pick("console", &first, &pc, &[]);
-    let second = overlaid(&tried, &fields(json!({ "draw_distance": 200, "title_settings": { "water_quality": "ultra" } })));
+    let second = overlaid(&tried, &fields(json!({ "draw_distance": 200, "title_settings": { "water_simulation_quality": "ultra" } })));
     let again = back(&second, &pc, &[]).unwrap();
     assert_eq!(unlike(&again, &first, &pc), Vec::<String>::new());
     assert_eq!(in_use_of(&again, &pc, &[]), InUse { from: Name::Built("quality"), changed: 1 });
@@ -161,6 +161,23 @@ fn it_stands_after_the_built_in_presets_as_long_as_it_would_change_something() {
 }
 
 #[test]
+fn settings_that_are_gone_are_no_change_and_bring_nothing_back() {
+    let pc = pc(Tier::Rtx40, 16., 1440);
+    let gone = |word: &str| -> Fields {
+        graphics_live::RETIRED.iter().filter(|path| path.starts_with("title_settings.")).map(|&path| (path.to_owned(), json!(word))).collect()
+    };
+    let now = overlaid(&standing_on("quality", &pc), &gone("ultra"));
+    assert_eq!(in_use_of(&now, &pc, &[]), InUse { from: Name::Built("quality"), changed: 0 });
+    let mut kept = now.clone();
+    kept.insert(CUSTOM.into(), json!({ "settings": nested(gone("low").iter()) }));
+    assert!(back(&kept, &pc, &[]).is_none(), "a block that only holds settings that are gone");
+    let mine = [Own { name: "Evening".into(), settings: overlaid(&gone("low"), &fields(json!({ "crowd_density": 50 }))) }];
+    let evening = pick("Evening", &now, &pc, &mine);
+    assert_eq!(evening.get("crowd_density"), Some(&json!(50)));
+    assert_eq!(in_use_of(&overlaid(&evening, &gone("high")), &pc, &mine), InUse { from: Name::Own("Evening".into()), changed: 0 });
+}
+
+#[test]
 fn a_damaged_block_offers_nothing() {
     let pc = pc(Tier::Rtx40, 16., 1440);
     let start = standing_on("quality", &pc);
@@ -169,4 +186,102 @@ fn a_damaged_block_offers_nothing() {
         now.insert(CUSTOM.into(), block.clone());
         assert!(back(&now, &pc, &[]).is_none(), "{block}");
     }
+}
+
+fn back_to_the_old_keys(fields: &mut Map<String, Value>) {
+    for mark in [RECORD, CUSTOM] {
+        let Some(kept) = fields.get_mut(mark).and_then(Value::as_object_mut) else { continue };
+        if let Some(settings) = kept.get_mut("settings").and_then(Value::as_object_mut) {
+            back_to_the_old_keys(settings);
+        }
+        back_to_the_old_keys(kept);
+    }
+    let Some(title) = fields.get_mut("title_settings").and_then(Value::as_object_mut) else { return };
+    let name = |path: &str| path.strip_prefix("title_settings.").unwrap().to_owned();
+    for (from, rule) in contract()["moved"].as_object().unwrap() {
+        let to = rule["to"].as_str().unwrap();
+        let Some(level) = title.remove(&name(to)) else { continue };
+        let words = rule["words"].as_object().unwrap();
+        if words.is_empty() {
+            // No old level maps to this one (the contract drops it when reading an old file).
+            title.insert(name(to), level);
+            continue;
+        }
+        let before = words.iter().find(|(_, now)| **now == level);
+        let was = before.map(|(word, _)| json!(word)).or_else(|| level.is_null().then_some(Value::Null));
+        title.insert(name(from), was.unwrap_or_else(|| panic!("{to} {level}: no level gave that picture before")));
+    }
+}
+
+#[test]
+fn a_file_from_before_a_setting_got_another_key_still_follows_its_preset() {
+    for pc in machines().into_iter().chain([top()]) {
+        let start = overlaid(&standing_on("quality", &pc), &fields(json!({ "crowd_density": 50 })));
+        for one in Built::all().filter(|built| built.offered(&pc)) {
+            let now = pick(one.id(), &start, &pc, &[]);
+            assert!(now[CUSTOM]["preset"]["settings"].is_object() && now[RECORD]["settings"].is_object());
+            let mut file = nested(now.iter());
+            back_to_the_old_keys(&mut file);
+            moved::into_place(&mut file);
+            assert_eq!(editor::flat(&file), now, "{}, {}", pc.name, one.id());
+        }
+    }
+}
+
+#[test]
+fn a_file_that_is_no_preset_is_left_out() {
+    let folder = std::env::temp_dir().join(format!("coroq-not-presets-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let named = |settings: Value| json!({ "format": FORMAT, "name": "Theirs", "settings": settings });
+    let files = [json!([]), json!("text"), json!(5), json!({}), named(json!([])), json!({ "format": "another", "name": "A", "settings": {} })];
+    for (i, file) in files.iter().enumerate() {
+        std::fs::write(folder.join(format!("{i}.json")), file.to_string()).unwrap();
+    }
+    std::fs::write(folder.join("good.json"), named(json!({ "upscaler": "dlss" })).to_string()).unwrap();
+    let found = read_own(&folder);
+    std::fs::remove_dir_all(&folder).unwrap();
+    assert_eq!(found, [Own { name: "Theirs".into(), settings: fields(json!({ "upscaler": "dlss" })) }]);
+}
+
+#[test]
+fn a_preset_leaves_the_box_of_mfg_unlocker_as_it_is_unless_it_names_it() {
+    let folder = std::env::temp_dir().join(format!("coroq-presets-and-the-box-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    for (name, settings) in [
+        ("Silent", json!({ "upscaler": "dlss", "frame_generation": "4x" })),
+        ("Null", json!({ "upscaler": "dlss", "frame_generation": "4x", "mfg_unlocker": null })),
+        ("Ticked", json!({ "upscaler": "dlss", "frame_generation": "2x", "mfg_unlocker": true })),
+        ("Unticked", json!({ "upscaler": "dlss", "frame_generation": "4x", "mfg_unlocker": false })),
+    ] {
+        let file = json!({ "format": FORMAT, "name": name, "settings": settings });
+        std::fs::write(folder.join(format!("{name}.json")), file.to_string()).unwrap();
+    }
+    let mine = read_own(&folder);
+    std::fs::remove_dir_all(&folder).unwrap();
+    let pc = pc(Tier::Rtx40, 16., 1440);
+    let ticked = |name: &str, generation: &str, given: Option<bool>| {
+        let mut file = json!({ "upscaler": "dlss", "frame_generation": generation }).as_object().unwrap().clone();
+        if let Some(given) = given {
+            file.insert("mfg_unlocker".into(), json!(given));
+        }
+        moved::into_place(&mut file);
+        let mut file = nested(pick(name, &editor::flat(&file), &pc, &mine).iter());
+        moved::box_written(&mut file);
+        moved::into_place(&mut file);
+        file.get("mfg_unlocker") == Some(&json!(true))
+    };
+    for name in ["Silent", "Null"] {
+        for generation in ["off", "2x"] {
+            assert!(!ticked(name, generation, None), "{name} over {generation}");
+            assert!(!ticked(name, generation, Some(false)), "{name} over {generation}, not ticked");
+            assert!(ticked(name, generation, Some(true)), "{name} over {generation}, ticked");
+        }
+        assert!(!ticked(name, "4x", Some(false)) && ticked(name, "4x", None), "{name} over 4x");
+    }
+    for given in [None, Some(false), Some(true)] {
+        assert!(ticked("Ticked", "2x", given) && !ticked("Unticked", "2x", given), "{given:?}");
+    }
+    let now = pick("Ticked", &fields(json!({ "upscaler": "dlss" })), &pc, &mine);
+    assert_eq!(in_use_of(&now, &pc, &mine).changed, 0);
+    assert_eq!(in_use_of(&overlaid(&now, &fields(json!({ "mfg_unlocker": false }))), &pc, &mine).changed, 1);
 }

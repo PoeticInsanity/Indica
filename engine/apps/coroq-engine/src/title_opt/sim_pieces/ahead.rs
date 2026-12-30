@@ -15,6 +15,7 @@ pub(super) const SWITCH: &str = "COROQ_UPDATE_AHEAD";
 
 const MOST: u32 = 8;
 const SHARES: u32 = 8;
+const ROOM_FROM: usize = 24;
 
 pub(super) const WITH_PARTS: usize = 0x0008_eee0;
 const WITH_BONES: usize = 0x0007_92d0;
@@ -53,6 +54,10 @@ impl AddAssign for Seen {
         self.with_bones += more.with_bones;
         self.wide += more.wide;
     }
+}
+
+pub(in crate::title_opt) fn wanted(asked: Option<bool>, cut_in_pieces: bool, processors: usize) -> bool {
+    asked.unwrap_or(!cut_in_pieces && processors < ROOM_FROM)
 }
 
 fn share(left: u32) -> u32 {

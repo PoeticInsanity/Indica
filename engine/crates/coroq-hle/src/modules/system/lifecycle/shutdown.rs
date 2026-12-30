@@ -436,6 +436,7 @@ fn begin(why: Quit) {
     if why.suspends() {
         crate::modules::input::gameinput::leave_menu::before_exit();
     }
+    crate::modules::media::quiet_exit::begin();
     coroq_gpu::presentation::window::hide_for_quit();
     crate::modules::input::gameinput::release_pads();
     crate::settings::keep_choices_for_next_start();
@@ -764,9 +765,9 @@ mod profile_tests {
     #[test]
     fn a_profile_file_merges_with_m_or_without_the_variable() {
         assert!(profile_merges(None));
-        assert!(profile_merges(Some(OsStr::new("D:/runs/coroq-%m.profraw"))));
-        assert!(profile_merges(Some(OsStr::new("D:/runs/coroq-%p-%4m.profraw"))));
-        assert!(!profile_merges(Some(OsStr::new("D:/runs/coroq-%p.profraw"))));
-        assert!(!profile_merges(Some(OsStr::new("D:/runs/coroq.profraw"))));
+        assert!(profile_merges(Some(OsStr::new("C:/runs/coroq-%m.profraw"))));
+        assert!(profile_merges(Some(OsStr::new("C:/runs/coroq-%p-%4m.profraw"))));
+        assert!(!profile_merges(Some(OsStr::new("C:/runs/coroq-%p.profraw"))));
+        assert!(!profile_merges(Some(OsStr::new("C:/runs/coroq.profraw"))));
     }
 }

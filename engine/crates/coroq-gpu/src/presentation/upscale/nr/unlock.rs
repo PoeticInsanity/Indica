@@ -2,11 +2,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 mod builds;
-mod compiler;
-mod fatbin;
+pub(in crate::presentation::upscale) mod compiler;
+pub(in crate::presentation::upscale) mod fatbin;
 mod kernels;
 mod swap;
-mod zstd;
+pub(in crate::presentation::upscale) mod zstd;
 
 use std::ffi::CString;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -188,7 +188,7 @@ fn give_back(module: &mut impl Module, build: &'static Build, way: Way) -> bool 
     emptied && gates && disguise
 }
 
-fn load(path: &Path) -> Result<usize, String> {
+pub(in crate::presentation::upscale) fn load(path: &Path) -> Result<usize, String> {
     use std::os::windows::ffi::OsStrExt;
     use windows_sys::Win32::System::LibraryLoader::LoadLibraryExW;
     let wide: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
@@ -196,7 +196,7 @@ fn load(path: &Path) -> Result<usize, String> {
     if module.is_null() { Err(std::io::Error::last_os_error().to_string()) } else { Ok(module as usize) }
 }
 
-fn let_go(base: usize) {
+pub(in crate::presentation::upscale) fn let_go(base: usize) {
     unsafe { windows_sys::Win32::Foundation::FreeLibrary(base as _) };
 }
 
@@ -277,7 +277,7 @@ fn threads_of(processors: usize) -> usize {
     (processors / 4).clamp(1, 4)
 }
 
-fn options(generation: u32, threads: usize) -> [CString; 4] {
+pub(in crate::presentation::upscale) fn options(generation: u32, threads: usize) -> [CString; 4] {
     ["--gpu-name", &format!("sm_{generation}"), "--set-texmode-raw=true", &format!("--split-compile={threads}")]
         .map(|option| CString::new(option).unwrap_or_default())
 }

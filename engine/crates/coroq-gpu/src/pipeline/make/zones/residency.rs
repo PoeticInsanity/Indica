@@ -2,6 +2,7 @@ use super::atlas::{Atlas, Key, Seen};
 use super::map::{self, View};
 use super::{BUDGET, BUILT, DRAW, EVICTED, HELD_BYTES, IDLE_MS, OUTSTANDING, USED};
 use crate::pipeline::make::{self, HostPipeline, Pending};
+use crate::submission::draw::sheet::Sheet;
 use std::ops::Deref;
 use std::sync::atomic::{
     AtomicBool, AtomicU8, AtomicU64,
@@ -10,15 +11,26 @@ use std::sync::atomic::{
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
 
 pub(crate) enum Lease<'a> {
-    Permanent(&'a HostPipeline),
+    Permanent(&'a HostPipeline, &'a Pending),
     Pinned(Arc<HostPipeline>),
+    Own(&'a HostPipeline),
+}
+
+impl Lease<'_> {
+    #[inline]
+    pub(crate) fn sheet(&self) -> Option<&Sheet> {
+        match self {
+            Self::Permanent(program, pending) => pending.sheet(program),
+            Self::Pinned(_) | Self::Own(_) => None,
+        }
+    }
 }
 
 impl Deref for Lease<'_> {
     type Target = HostPipeline;
     fn deref(&self) -> &Self::Target {
         match self {
-            Self::Permanent(p) => p,
+            Self::Permanent(p, _) | Self::Own(p) => p,
             Self::Pinned(p) => p,
         }
     }
@@ -72,7 +84,7 @@ impl Pending {
 
     pub(in crate::pipeline) fn acquire(self: &Arc<Self>) -> Option<Lease<'_>> {
         if !super::observing() || self.live {
-            return make::ready(self).map(Lease::Permanent);
+            return make::ready(self).map(|host| Lease::Permanent(host, self));
         }
         let track = self.track();
         let movable = super::releasing() && !self.computes();
@@ -96,7 +108,7 @@ impl Pending {
                 .clone()
                 .map(Lease::Pinned);
         }
-        host.map(Lease::Permanent)
+        host.map(|host| Lease::Permanent(host, self))
     }
 
     pub(in crate::pipeline::make) fn publish(&self, made: Option<HostPipeline>) {

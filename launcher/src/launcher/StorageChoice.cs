@@ -41,7 +41,7 @@ internal static class StorageChoice {
             string full = Files.Full(dest);
             foreach (string folder in new[]{Product.Base,Environment.GetFolderPath(Environment.SpecialFolder.Windows),
                     Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86)}) {
-                if (!String.IsNullOrEmpty(folder) && Files.Within(full,Files.Full(folder))) throw new Problem("storageProgram");
+                if (!String.IsNullOrEmpty(folder) && Files.Within(full,Files.Full(folder)) && !PortableMode.Holds(full)) throw new Problem("storageProgram");
             }
             Files.Separate(dest,cache ? original.cache : original.data);
             if (FolderPath.Enabled) Files.Separate(dest,cache ? original.data : original.cache);

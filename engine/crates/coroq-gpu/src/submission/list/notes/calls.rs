@@ -189,6 +189,7 @@ extern "system" fn clear_dsv(this: This, handle: u64, flags: u32, depth: f32, st
 #[derive(Clone, Copy)]
 struct FilledTable {
     compute: bool,
+    phase: u16,
     slot: u32,
     handle: u64,
     layout: u64,
@@ -197,7 +198,7 @@ struct FilledTable {
 
 unsafe fn play_table(this: This, at: *const u8) -> usize {
     let table: FilledTable = unsafe { read(at) };
-    again::keep(&playing().player.looks, table.handle, table.layout, table.seen);
+    again::keep(&playing().player.looks, table.handle, table.layout, table.seen, table.phase);
     tablefill::recall((table.handle, table.layout));
     if table.compute {
         state::compute_table(this, table.slot, table.handle);
@@ -210,7 +211,7 @@ unsafe fn play_table(this: This, at: *const u8) -> usize {
 fn table(notes: &Notes, compute: bool, slot: u32, handle: u64) {
     let layout = tablefill::noted(handle).unwrap_or(0);
     let seen = again::one_in_a_few(handle, layout);
-    notes.tape.write(play_table, FilledTable { compute, slot, handle, layout, seen });
+    notes.tape.write(play_table, FilledTable { compute, phase: again::phase_of(seen), slot, handle, layout, seen });
 }
 
 extern "system" fn compute_table(this: This, slot: u32, handle: u64) {
@@ -230,6 +231,7 @@ extern "system" fn graphics_table(this: This, slot: u32, handle: u64) {
 #[derive(Clone, Copy)]
 struct Block {
     compute: bool,
+    phase: u16,
     slot: u32,
     address: u64,
     seen: again::Seen,
@@ -237,7 +239,7 @@ struct Block {
 
 unsafe fn play_block(this: This, at: *const u8) -> usize {
     let block: Block = unsafe { read(at) };
-    again::keep(&playing().player.looks, block.address, again::BLOCK, block.seen);
+    again::keep(&playing().player.looks, block.address, again::BLOCK, block.seen, block.phase);
     if block.compute {
         state::compute_view(this, block.slot, block.address);
     } else {
@@ -248,7 +250,7 @@ unsafe fn play_block(this: This, at: *const u8) -> usize {
 
 fn block(notes: &Notes, compute: bool, slot: u32, address: u64) {
     let seen = again::one_in_a_few(address, again::BLOCK);
-    notes.tape.write(play_block, Block { compute, slot, address, seen });
+    notes.tape.write(play_block, Block { compute, phase: again::phase_of(seen), slot, address, seen });
 }
 
 extern "system" fn compute_view(this: This, slot: u32, address: u64) {

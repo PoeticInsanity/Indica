@@ -21,7 +21,7 @@ internal sealed partial class Shell {
         bool still = Motion.Still; Motion.Still = true;
         try {
             var shell = new Shell(root,new Preferences { onboarded = true, language = "en", lastVersion = Product.Version, whatsNewSeen = Product.Version },false);
-            var g = new GameEntry { path = @"D:\Games\Stand-in\title.exe", title = "Stand-in" };
+            var g = new GameEntry { path = @"C:\Games\Stand-in\title.exe", title = "Stand-in" };
             shell.prefs.library = new List<GameEntry> { g }; shell.current = g; shell.page = "details"; shell.Draw();
             using (var over = new ManualResetEvent(false)) {
                 bool ended = false;

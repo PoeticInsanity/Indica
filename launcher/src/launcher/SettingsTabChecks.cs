@@ -21,12 +21,17 @@ internal sealed partial class Shell {
         shell.current = p.library[0]; shell.page = "details"; shell.detailsTab = "settings";
         return shell;
     }
+    internal static Shell RowsWindow(string home,string code) {
+        UndrawnForTests = true;
+        try { return SettingsWindow(home,code); } finally { UndrawnForTests = false; }
+    }
     internal void CardIs(string name,int vendor,long gib,Dictionary<string,object> caps,GraphicsSettings g) {
         hardware = Hardware.Sample();
         hardware.gpus[0].name = name; hardware.gpus[0].vendor = vendor; hardware.gpus[0].vram = gib << 30;
         demoCapabilities = caps; demoGraphics = g;
     }
-    internal SettingRow RowNow(string id) { return MakeRow(id,RowsFor(current)); }
+    static int rowsRead;
+    internal SettingRow RowNow(string id) { rowsRead++; return MakeRow(id,RowsFor(current)); }
     internal string RowRefuses(string id,string label) {
         var row = RowNow(id);
         if (row == null || row.Labels.Contains(label)) return null;
@@ -135,10 +140,48 @@ internal sealed partial class Shell {
                 need(!shell.RowWaits("dlss_nr") && says("live"),where + ", on at the start: turned off at once");
                 shell.playing = false; shell.playGame = null; shell.launchedNext = null;
             }
+            {
+                string where = code + ": the lighter DLSS";
+                Action start = delegate { shell.playing = true; shell.playGame = shell.current; shell.launchedNext = NextLaunch.Of(shell.CurrentGraphics(),shell.OverlayText()); };
+                Func<string,bool> says = when => shell.RowSaid("dlss_int8").Contains(shell.M("menu.when." + when)) && !shell.RowSaid("dlss_int8").Contains(shell.M(when == "live" ? "menu.when.launch" : "menu.when.live"));
+                shell.CardIs("NVIDIA GeForce RTX 3070",0x10de,8,null,GraphicsSettings.Defaults());
+                start();
+                shell.RowChoose("dlss_int8",1);
+                need(shell.RowWaits("dlss_int8") && says("launch"),where + ", off at the start: turned on, it waits");
+                shell.RowChoose("dlss_int8",0);
+                need(!shell.RowWaits("dlss_int8"),where + ": back to off, no mark");
+                shell.RowChoose("dlss_int8",1);
+                start();
+                shell.RowChoose("dlss_int8",2);
+                need(!shell.RowWaits("dlss_int8") && says("live"),where + ", on at the start: it changes at once");
+                shell.RowChoose("dlss_int8",0);
+                need(!shell.RowWaits("dlss_int8") && says("live"),where + ", on at the start: turned off at once");
+                shell.playing = false; shell.playGame = null; shell.launchedNext = null;
+            }
+            FlowBadges(shell,code,need);
         }
         Console.WriteLine("nextBadge: a mark only on what waits for the next start, for a change made during the game, until it ends or comes back, in " + Locale.Codes.Length + " languages");
     }
 
+    static void FlowBadges(Shell shell,string code,Action<bool,string> need) {
+        const string Row = "middle_image"; const int Off = 0, On = 1, Auto = 2;
+        Func<string,bool> says = when => shell.RowSaid(Row).Contains(shell.M("menu.when." + when)) && !shell.RowSaid(Row).Contains(shell.M(when == "live" ? "menu.when.launch" : "menu.when.live"));
+        foreach (var start in new[]{ Tuple.Create(Auto,(bool?)null,true), Tuple.Create(On,(bool?)null,true), Tuple.Create(Off,(bool?)null,false),
+            Tuple.Create(Auto,(bool?)true,true), Tuple.Create(Auto,(bool?)false,false), Tuple.Create(Off,(bool?)false,false) }) {
+            var caps = start.Item2 == null ? null : new Dictionary<string,object> { {Row,new Dictionary<string,object> { {"ready",start.Item2.Value} }} };
+            shell.CardIs("NVIDIA GeForce RTX 5080",0x10de,16,caps,GraphicsSettings.Defaults());
+            shell.RowChoose(Row,start.Item1);
+            need(!shell.RowWaits(Row) && says("live"),code + ": Indica Flow, no game: no mark");
+            shell.playing = true; shell.playGame = shell.current; shell.launchedNext = NextLaunch.Of(shell.CurrentGraphics(),shell.OverlayText());
+            foreach (int now in new[]{start.Item1,Off,On,Auto,Off,Auto,On}) {
+                shell.RowChoose(Row,now);
+                string where = code + ": Indica Flow, started with " + start.Item1 + ", ready " + (start.Item2 == null ? "not told" : start.Item2.Value.ToString()) + ", now " + now;
+                need(shell.RowWaits(Row) == (!start.Item3 && now != Off && now != start.Item1),where + ": the mark");
+                need(says(start.Item3 ? "live" : "launch"),where + ": when it applies");
+            }
+            shell.playing = false; shell.playGame = null; shell.launchedNext = null;
+        }
+    }
     internal static void NarrowRowsChecks(string home) {
         UiContext();
         Motion.Still = true;

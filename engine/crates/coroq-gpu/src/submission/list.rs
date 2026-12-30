@@ -8,7 +8,9 @@ use std::mem::offset_of;
 use crate::device::object::{
     self, ALLOCATOR, E_INVALIDARG, HRESULT, Iid, LIST, Object, S_OK, Table, This, guid,
 };
+use crate::host::compute_queue::copy_rows::{self, Copied};
 use crate::memory::fed_heap::frame_pages::{self, Way};
+use crate::raytracing::structures::one_lot;
 use crate::submission::draw::drops;
 use crate::submission::queue::Written;
 use crate::submission::split_proof;
@@ -18,7 +20,19 @@ use crate::textures::resource::PAGEABLE_IIDS;
 pub(crate) mod compute_tests;
 #[cfg(test)]
 pub(crate) mod missing_tests;
+#[cfg(test)]
+mod constant_rows_tests;
+#[cfg(test)]
+mod constants_kept_tests;
+#[cfg(test)]
+mod held_tests;
+#[cfg(test)]
+mod together_tests;
+#[cfg(test)]
+mod whole_tests;
 pub mod notes;
+#[cfg(test)]
+pub(crate) mod parts_tests;
 mod readback_order;
 pub(crate) mod rooms;
 
@@ -106,6 +120,7 @@ struct List {
     notes: Option<std::sync::Arc<notes::Notes>>,
     uploads: std::sync::Mutex<Vec<crate::tape::Room>>,
     host: Option<Box<crate::host::HostList>>,
+    due: Option<Box<one_lot::Due>>,
     state: std::sync::Mutex<Box<crate::submission::draw::State>>,
     earlier: Vec<Part>,
     gate: Vec<ValueWait>,
@@ -126,7 +141,7 @@ const _: () = assert!(offset_of!(List, pipeline_shadow) + 32 == 0x560);
 
 pub(crate) fn with_state(this: This, f: impl FnOnce(&crate::host::HostList, &mut crate::submission::draw::State)) {
     notes::done(this);
-    let Some(list) = host_list(this) else { return };
+    let Some(list) = host_list(this) else { return crate::submission::indirect::whole::left_out() };
     if crate::host::arc::commands::units() > 0 && !crate::host::arc::commands::by_call() {
         list.list.spent().add(1);
     }
@@ -189,6 +204,9 @@ pub(crate) fn claim_or_drop(lists: &[This]) -> Option<Vec<This>> {
             dropped.push(this);
         }
     }
+    if !dropped.is_empty() {
+        crate::submission::indirect::whole::left_out();
+    }
     kept
 }
 
@@ -202,7 +220,48 @@ pub(crate) fn host_list<'a>(this: This) -> Option<&'a crate::host::HostList> {
     }
     #[cfg(any(test, feature = "diagnostics"))]
     notes::check(this);
+    builds_first(this);
     unsafe { (*this.cast::<List>()).host.as_deref() }
+}
+
+#[inline(always)]
+fn builds_first(this: This) {
+    if unsafe { (*this.cast::<List>()).due.is_some() } {
+        builds_due(this);
+    }
+}
+
+#[cold]
+fn builds_due(this: This) {
+    let due = unsafe { &mut *std::ptr::addr_of_mut!((*this.cast_mut().cast::<List>()).due) };
+    if let Some(due) = due.take() {
+        one_lot::recorded(this, *due);
+    }
+}
+
+fn one_of_ours(this: This) -> bool {
+    if this.is_null() {
+        return false;
+    }
+    let table = unsafe { this.cast::<*const ()>().read() };
+    let ours = [&LIST_FUNCTIONS, &NEWER_LIST_FUNCTIONS, &notes::LIST_FUNCTIONS, &notes::NEWER_LIST_FUNCTIONS];
+    ours.iter().any(|functions| table == functions.0.as_ptr().cast())
+}
+
+pub(crate) fn due<'a>(this: This) -> Option<&'a mut Option<Box<one_lot::Due>>> {
+    if !one_of_ours(this) {
+        return None;
+    }
+    notes::done(this);
+    let list = unsafe { &mut *this.cast_mut().cast::<List>() };
+    list.host.is_some().then_some(&mut list.due)
+}
+
+pub(crate) fn with_nothing_due(this: This) {
+    if one_of_ours(this) {
+        notes::done(this);
+        builds_first(this);
+    }
 }
 
 pub(crate) fn host_lists_of<'a>(this: This) -> Vec<&'a crate::host::HostList> {
@@ -217,15 +276,11 @@ pub(crate) fn with_recording<R>(
     this: This,
     f: impl FnOnce(&crate::host::HostList, &mut crate::submission::draw::State) -> R,
 ) -> Option<R> {
-    if this.is_null() {
-        return None;
-    }
-    let table = unsafe { this.cast::<*const ()>().read() };
-    let ours = [&LIST_FUNCTIONS, &NEWER_LIST_FUNCTIONS, &notes::LIST_FUNCTIONS, &notes::NEWER_LIST_FUNCTIONS];
-    if ours.iter().all(|functions| table != functions.0.as_ptr().cast()) {
+    if !one_of_ours(this) {
         return None;
     }
     notes::done(this);
+    builds_first(this);
     let list = unsafe { &*this.cast::<List>() };
     let host = list.host.as_deref()?;
     list.pristine.store(false, std::sync::atomic::Ordering::Release);
@@ -242,6 +297,16 @@ pub(crate) struct Detached {
 impl Detached {
     pub(crate) fn host(&self) -> &crate::host::HostList {
         &self.host
+    }
+
+    pub(crate) fn slots_out(&mut self, runs: &mut Vec<crate::submission::descriptor::DynamicRun>) {
+        if let Some(state) = &mut self._state {
+            state.slots_out(runs);
+        }
+    }
+
+    pub(crate) fn slots_of(&self, ring: u64) -> u32 {
+        self._state.as_ref().map_or(0, |state| state.slots_of(ring))
     }
 }
 
@@ -484,6 +549,7 @@ fn cut(this: This, wait: ValueWait) {
     if this.is_null() {
         return;
     }
+    builds_first(this);
     let list = unsafe { &mut *this.cast_mut().cast::<List>() };
     let Some(current) = list.host.as_ref() else {
         return;
@@ -520,11 +586,15 @@ fn cut(this: This, wait: ValueWait) {
 }
 
 fn begin_part(host: &crate::host::HostList, before: Option<&Part>) {
-    if let Some(part) = before {
-        host.goes_on_from(&part.host);
+    begin_after(host, before.map(|part| &*part.host));
+}
+
+fn begin_after(host: &crate::host::HostList, before: Option<&crate::host::HostList>) {
+    if let Some(before) = before {
+        host.goes_on_from(before);
     }
     if crate::submission::record_workers::wide() {
-        host.list.begin_direct(crate::diag::gpu_markers::on());
+        host.list.begin_direct(crate::diag::gpu_markers::on() || crate::host::arc::traces::title_records());
     }
 }
 
@@ -563,6 +633,7 @@ impl WaitedPlaces {
 
 fn end_at_write(this: This, address: u64, what: Written, bytes: usize) {
     use crate::submission::queue::host_queues::{WRITE_ENDED, WRITE_JOINED, WRITE_NO_LIST, write};
+    builds_first(this);
     let list = unsafe { &mut *this.cast_mut().cast::<List>() };
     let Some(current) = list.host.as_ref() else {
         return;
@@ -621,12 +692,13 @@ pub(crate) fn cut_when_long(this: This, units: u64) {
     if limit == 0 || this.is_null() {
         return;
     }
+    builds_first(this);
     let list = unsafe { &mut *this.cast_mut().cast::<List>() };
     let Some(current) = list.host.as_ref() else {
         return;
     };
     let so_far = current.list.spent().units();
-    let counted = if crate::host::arc::commands::by_call() { 0 } else { units };
+    let counted = crate::host::arc::commands::counted(units);
     if !crate::host::arc::commands::goes_on(limit, so_far, units) || current.untouched() {
         current.list.spent().add(counted);
         return;
@@ -663,13 +735,14 @@ fn cut_before(this: This, units: u64) {
     }
 }
 
-fn group_clamps(this: This, kind: u32, max: u32, counted: bool) {
+fn group_clamps(this: This, kind: u32, max: u32, counted: bool, record: u64) {
+    builds_first(this);
     let list = unsafe { &mut *this.cast_mut().cast::<List>() };
     let Some(current) = list.host.as_deref() else {
         return;
     };
     if crate::submission::indirect::group::accepting(current)
-        || !list.state.lock().unwrap_or_else(|e| e.into_inner()).clamps_in_parts(kind, max, counted)
+        || !list.state.lock().unwrap_or_else(|e| e.into_inner()).clamps_in_parts(kind, max, counted, record)
     {
         return;
     }
@@ -740,6 +813,51 @@ pub(crate) fn direct_part(this: This, why: Direct) -> bool {
         crate::submission::query::take_over(host, open);
     }
     true
+}
+
+pub(crate) struct Between {
+    apart: Box<crate::host::HostList>,
+    after: Box<crate::host::HostList>,
+    gone_on: std::cell::Cell<bool>,
+}
+
+impl Between {
+    pub(crate) fn apart(&self) -> &crate::host::HostList {
+        &self.apart
+    }
+
+    pub(crate) fn goes_on(&self, from: &crate::host::HostList, state: &mut crate::submission::draw::State) -> &crate::host::HostList {
+        if !self.gone_on.replace(true) {
+            self.apart.goes_on_from(from);
+            begin_after(&self.after, Some(&self.apart));
+            state.replay(&self.after);
+        }
+        &self.after
+    }
+}
+
+pub(crate) fn room_between(this: This) -> Option<Between> {
+    host_list(this)?;
+    let apart = fresh_list(false)?;
+    let Some(after) = fresh_list(false) else {
+        apart.close();
+        return None;
+    };
+    Some(Between { apart, after, gone_on: Default::default() })
+}
+
+pub(crate) fn goes_between(this: This, between: Between) {
+    let list = unsafe { &mut *this.cast_mut().cast::<List>() };
+    let Some(current) = list.host.as_deref() else { return };
+    between.goes_on(current, &mut list.state.lock().unwrap_or_else(|e| e.into_inner()));
+    crate::submission::indirect::group::stop(current);
+    let open = crate::submission::query::hand_over(current);
+    current.close();
+    between.apart.close();
+    crate::submission::query::take_over(&between.after, open);
+    let waits = std::mem::take(&mut list.gate);
+    list.earlier.extend(list.host.replace(between.after).map(|host| Part { waits, host }));
+    list.earlier.push(Part { waits: Vec::new(), host: between.apart });
 }
 
 fn waits_in(list: &List) -> bool {
@@ -973,9 +1091,9 @@ fn new_list(
             Ok(list) => {
                 crate::host::list_fence::title_list_opened(&list, false);
                 if kind == 2 {
-                    list.list.begin(crate::diag::gpu_markers::on());
+                    list.list.begin(crate::diag::gpu_markers::on() || crate::host::arc::traces::title_records());
                 } else {
-                    list.list.begin_direct(crate::diag::gpu_markers::on());
+                    list.list.begin_direct(crate::diag::gpu_markers::on() || crate::host::arc::traces::title_records());
                 }
                 Some(Box::new(list))
             }
@@ -998,6 +1116,7 @@ fn new_list(
         pristine: std::sync::atomic::AtomicBool::new(false),
         recorded: Default::default(),
         compute,
+        due: None,
     });
     notes::belongs(&list);
     object::hand_out(LIST, list, iid, &LIST_IIDS, out)
@@ -1029,8 +1148,11 @@ extern "system" fn close(this: This) -> HRESULT {
     if unsafe { (*this.cast::<List>()).notes.is_none() } {
         recorded(this).closed();
     }
+    if crate::submission::draw::depth_again::on() {
+        with_state(this, |host, state| state.depth_map_at_close(host));
+    }
     if let Some(host) = host_list(this) {
-        host.close();
+        host.close_to_be_sent();
         crate::host::list_fence::title_list_closed_empty(host);
         rooms::closed(unsafe { &(*this.cast::<List>()).state });
     }
@@ -1051,6 +1173,7 @@ fn emptied(this: This) {
     crate::presentation::framegen::dlssfg::discard_recording(this);
     let list = unsafe { &mut *this.cast_mut().cast::<List>() };
     list.recorded.opened();
+    list.due = None;
     list.uploads.lock().unwrap_or_else(|e| e.into_inner()).clear();
     list.earlier.clear();
     list.gate.clear();
@@ -1072,9 +1195,9 @@ fn opened(this: This, pipeline: This, fenced: bool) {
             crate::host::list_fence::title_list_opened(host, false);
         }
         if list_type(this) == 2 {
-            host.list.begin(crate::diag::gpu_markers::on());
+            host.list.begin(crate::diag::gpu_markers::on() || crate::host::arc::traces::title_records());
         } else {
-            host.list.begin_direct(crate::diag::gpu_markers::on());
+            host.list.begin_direct(crate::diag::gpu_markers::on() || crate::host::arc::traces::title_records());
         }
         host.list.marked(|| crate::diag::card_time::own(host, crate::diag::card_time::GUEST_LIST_OPENING));
         if pristine {
@@ -1206,8 +1329,34 @@ fn moves_graphics_state(b: &Barrier) -> bool {
     b.kind == 0 && takes_graphics(b.first, [(b.second >> 32) as u32, b.last as u32].map(state_layout))
 }
 
+fn orders_buffers(b: &Barrier) -> bool {
+    let of_a_buffer = || crate::textures::resource::buffer_bytes(b.first).is_some();
+    match b.kind {
+        0 => of_a_buffer(),
+        2 => b.first.is_null() || of_a_buffer(),
+        _ => false,
+    }
+}
+
+fn barriers_after_the_builds(this: This, count: u32, barriers: *const Barrier) -> bool {
+    if this.is_null() || barriers.is_null() {
+        return false;
+    }
+    let Some(due) = (unsafe { &mut *this.cast_mut().cast::<List>() }).due.as_deref_mut() else { return false };
+    let barriers = unsafe { std::slice::from_raw_parts(barriers, count as usize) };
+    if !barriers.iter().all(orders_buffers) {
+        return false;
+    }
+    split_proof::transitions(this, || barriers.iter().filter_map(Barrier::moves));
+    due.then_waits();
+    true
+}
+
 extern "system" fn barrier(this: This, count: u32, barriers: *const Barrier) -> u32 {
     let _zone = coroq_telemetry::zone_fine!("list: barrier");
+    if barriers_after_the_builds(this, count, barriers) {
+        return 0;
+    }
     if on_compute(this)
         && !barriers.is_null()
         && unsafe { std::slice::from_raw_parts(barriers, count as usize) }.iter().any(moves_graphics_state)
@@ -1271,6 +1420,9 @@ fn buffer_range(buffer: This, offset: u64, len: u64) -> Option<*mut u8> {
 
 fn copy_owned(list: &crate::host::HostList, dst: u64, src: u64, len: u64) -> bool {
     let n = len as usize;
+    if crate::raytracing::rested::asked() {
+        crate::raytracing::rested::copied(dst, src, len);
+    }
     crate::memory::buffer_objects::destination(dst as usize, n);
     let owned_side = crate::memory::regions::owned(dst as usize, n)
         || crate::memory::regions::owned(src as usize, n)
@@ -1300,11 +1452,6 @@ fn copy_owned(list: &crate::host::HostList, dst: u64, src: u64, len: u64) -> boo
         crate::memory::regions::refused(crate::memory::regions::Refused::Copy, dst as usize, n);
         return true;
     }
-    from.refresh(list, src, len, crate::diag::refresh_asks::Ask::sized(crate::diag::refresh_asks::Who::CopySource, len));
-    to.refresh(list, dst, len, crate::diag::refresh_asks::Ask::sized(crate::diag::refresh_asks::Who::CopyDest, len));
-    to.gpu_writes(list, dst, len);
-    list.copies_into(&to.buffer);
-    let (at, into) = (from.offset(src), to.offset(dst));
     #[cfg(feature = "diagnostics")]
     if owned_side {
         crate::memory::regions::on_card(dst as usize, src as usize, n);
@@ -1312,28 +1459,64 @@ fn copy_owned(list: &crate::host::HostList, dst: u64, src: u64, len: u64) -> boo
     } else {
         list.note_op(|| format!("title copy {src:#x} -> {dst:#x} ({len:#x} bytes) on the card, from a buffer object's copy"));
     }
-    crate::submission::barriers::wait(list, crate::submission::barriers::Wait::CopyBefore);
-    if std::sync::Arc::ptr_eq(&from, &to) {
-        use windows::Win32::Graphics::Direct3D12::{D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_COPY_SOURCE};
-        let Some(through) = transient_copy_buffer(host, len) else {
-            crate::memory::regions::refused(crate::memory::regions::Refused::Copy, dst as usize, n);
-            return true;
-        };
-        crate::diag::card_time::title_work(list, crate::diag::card_time::TITLE_BUFFER_COPIES);
-        list.list.copy_buffer(&through, 0, &from.buffer, at, len);
-        list.list.transition_buffer(&through, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_COPY_SOURCE);
-        crate::submission::barriers::wait(list, crate::submission::barriers::Wait::CopyBetween);
-        crate::diag::card_time::title_work(list, crate::diag::card_time::TITLE_BUFFER_COPIES);
-        list.list.copy_buffer(&to.buffer, into, &through, 0, len);
-        list.keep(&through);
-    } else {
-        use windows::Win32::Graphics::Direct3D12::{D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_COPY_DEST};
-        crate::diag::card_time::title_work(list, crate::diag::card_time::TITLE_BUFFER_COPIES);
-        list.list.copy_buffer(&to.buffer, into, &from.buffer, at, len);
-        list.list.transition_buffer(&to.buffer, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_COMMON);
+    if !copied_on_the_card(list, host, [(&to, dst), (&from, src)], len) {
+        crate::memory::regions::refused(crate::memory::regions::Refused::Copy, dst as usize, n);
     }
+    true
+}
+
+type OnTheCard<'a> = (&'a std::sync::Arc<crate::memory::shadow::Shadow>, u64);
+
+pub(crate) fn copied_on_the_card(
+    list: &crate::host::HostList,
+    host: &crate::host::Host,
+    [(to, dst), (from, src)]: [OnTheCard<'_>; 2],
+    len: u64,
+) -> bool {
+    use crate::diag::refresh_asks::{Ask, Who};
+    use windows::Win32::Graphics::Direct3D12::{D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_COPY_SOURCE};
+    from.refresh(list, src, len, Ask::sized(Who::CopySource, len));
+    list.follows_a_read(from);
+    to.refresh(list, dst, len, Ask::sized(Who::CopyDest, len));
+    to.gpu_writes(list, dst, len);
+    list.copies_into(&to.buffer);
+    list.note_copied(src, len);
+    let (at, into) = (from.offset(src), to.offset(dst));
+    if !std::sync::Arc::ptr_eq(from, to) {
+        copied_at_once(list, &Copied { to: (&to.buffer, into), from: (&from.buffer, at), title: [dst, src], bytes: len });
+        return true;
+    }
+    crate::submission::barriers::wait(list, crate::submission::barriers::Wait::CopyBefore);
+    let Some(through) = transient_copy_buffer(host, len) else { return false };
+    crate::diag::card_time::title_work(list, crate::diag::card_time::TITLE_BUFFER_COPIES);
+    list.list.copy_buffer(&through, 0, &from.buffer, at, len);
+    list.list.transition_buffer(&through, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_COPY_SOURCE);
+    crate::submission::barriers::wait(list, crate::submission::barriers::Wait::CopyBetween);
+    crate::diag::card_time::title_work(list, crate::diag::card_time::TITLE_BUFFER_COPIES);
+    list.list.copy_buffer(&to.buffer, into, &through, 0, len);
+    list.keep(&through);
     crate::submission::barriers::wait(list, crate::submission::barriers::Wait::CopyAfter);
     true
+}
+
+pub(crate) fn copied_at_once(list: &crate::host::HostList, copy: &Copied) {
+    use crate::submission::barriers::{Wait, wait};
+    use windows::Win32::Graphics::Direct3D12::{D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_COPY_DEST};
+    let rows = copy_rows::asked();
+    if rows && list.list.copy_joins(copy, Wait::CopyAfter.as_barrier()) {
+        #[cfg(feature = "diagnostics")]
+        list.note_op(|| "  in the row of the copy before it: no wait between them".to_owned());
+        return;
+    }
+    let ((to, into), (from, at)) = (copy.to, copy.from);
+    wait(list, Wait::CopyBefore);
+    crate::diag::card_time::title_work(list, crate::diag::card_time::TITLE_BUFFER_COPIES);
+    list.list.copy_buffer(to, into, from, at, copy.bytes);
+    list.list.transition_buffer(to, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_COMMON);
+    wait(list, Wait::CopyAfter);
+    if rows {
+        list.list.copy_begins(copy);
+    }
 }
 
 extern "system" fn copy_buffer_region(
@@ -1346,15 +1529,34 @@ extern "system" fn copy_buffer_region(
 ) {
     let _zone = coroq_telemetry::zone_fine!("list: copy buffer region");
     split_proof::plain(this, split_proof::COPY, || [(0, dst as u64), (0, src as u64), (0, len + 1)]);
+    if size_after_the_builds(this, (dst, dst_offset), (src, src_offset), len) {
+        return;
+    }
     cut_before(this, crate::host::arc::commands::COPY);
     if let Some(list) = host_list(this)
         && let Some(to) = buffer_range(dst, dst_offset, len)
         && let Some(from) = buffer_range(src, src_offset, len)
-        && !crate::raytracing::structures::size_copied(list, to as usize, from as usize, len)
+    {
+        copied(list, to, from, len);
+    }
+}
+
+pub(crate) fn copied(list: &crate::host::HostList, to: *mut u8, from: *mut u8, len: u64) {
+    crate::diag::sky_watch::copied(to as u64, from as u64, len);
+    if !crate::raytracing::structures::size_copied(list, to as usize, from as usize, len)
         && !copy_owned(list, to as u64, from as u64, len)
     {
         list.defer_copy(to, from, len as usize, crate::host::StepFrom::CopyRegion);
     }
+}
+
+fn size_after_the_builds(this: This, dst: (This, u64), src: (This, u64), len: u64) -> bool {
+    if this.is_null() || len != one_lot::SIZE {
+        return false;
+    }
+    let Some(due) = (unsafe { &mut *this.cast_mut().cast::<List>() }).due.as_deref_mut() else { return false };
+    let [to, from] = [dst, src].map(|(buffer, offset)| buffer_range(buffer, offset, len));
+    to.zip(from).is_some_and(|(to, from)| due.then_copies(to, from))
 }
 
 fn unlike(dst: This, src: This) -> bool {
@@ -1407,6 +1609,7 @@ extern "system" fn copy_resource(this: This, dst: This, src: This) {
         list.list.guard_sensitive([windows::core::Interface::as_raw(to)]);
         let (to, from) = (to.clone(), from.clone());
         crate::diag::card_time::title_work(list, crate::diag::card_time::TITLE_TEXTURE_COPIES);
+        let _once = crate::host::middle::onto_what_is_filled_once(list, dst);
         list.list.call(move |l| unsafe { l.CopyResource(&to, &from) });
     } else if let (Some((to, a)), Some((from, b))) = (
         crate::textures::resource::buffer_bytes(dst),
@@ -1521,6 +1724,7 @@ extern "system" fn copy_texture_region(
         return;
     }
     let mut from = src;
+    let mut from_the_card = false;
     let _upload;
     #[cfg(feature = "diagnostics")]
     let mut read = None;
@@ -1535,6 +1739,7 @@ extern "system" fn copy_texture_region(
             let Some(placed) = owned_footprint_source(list, host, data as u64, bytes) else {
                 return;
             };
+            from_the_card = true;
             placed
         } else {
             let Some(source) = list.footprint_source(host, bytes, src.footprint.row_pitch()) else {
@@ -1603,7 +1808,30 @@ extern "system" fn copy_texture_region(
         assert!(size_of::<[u32; 6]>() == size_of::<D3D12_BOX>());
     };
     crate::diag::card_time::title_work(list, crate::diag::card_time::TITLE_TEXTURE_COPIES);
+    let _once = crate::host::middle::onto_what_is_filled_once(list, dst.resource);
     unsafe { list.list.copy_texture((&raw const to_location).cast(), [x, y, z], (&raw const from).cast(), host_box) };
+    if from_the_card {
+        crate::submission::barriers::wait(list, crate::submission::barriers::Wait::CopyAfter);
+        copied_from_the_card(to);
+    }
+}
+
+fn copied_from_the_card(to: &windows::Win32::Graphics::Direct3D12::ID3D12Resource) {
+    static COPIES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let copies = COPIES.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+    if copies <= 32 || copies.is_power_of_two() {
+        let of = unsafe { to.GetDesc() };
+        tracing::info!(
+            target: "coroq_gpu::host",
+            copies,
+            "copies: a texture of {}x{}x{}, format {}, filled from a buffer the graphics card writes; what writes that buffer next waits \
+             for the copy (the first 32, then each power of two)",
+            of.Width,
+            of.Height,
+            of.DepthOrArraySize,
+            of.Format.0
+        );
+    }
 }
 
 fn owned_footprint_source(
@@ -2102,6 +2330,7 @@ extern "system" fn resolve(
         crate::textures::host_copies::host_written(dst);
         #[cfg(feature = "diagnostics")]
         list.note_op(|| format!("resolve {src:?} to {dst:?} format {format}"));
+        let _once = crate::host::middle::onto_what_is_filled_once(list, dst);
         unsafe {
             let format = if crate::textures::resource::stands_in(dst) { a.Format } else { DXGI_FORMAT(format as i32) };
             if let ResolveDispatch::Full = dispatch {
@@ -2182,6 +2411,7 @@ extern "system" fn clear_rtv(
     crate::diag::card_time::title_work(list, crate::diag::card_time::TITLE_CLEARS);
     let (texture, desc, color) = (texture.clone(), record.desc(), *color);
     let rects: Option<Vec<windows::Win32::Foundation::RECT>> = rects.map(<[_]>::to_vec);
+    let _once = crate::host::middle::onto_what_is_filled_once(list, record.resource);
     list.list.call(move |l| {
         let Some(host) = crate::host::host() else { return };
         let rtv = host.rtv(0, Some(&texture), desc.as_ref());
@@ -2257,11 +2487,22 @@ extern "system" fn clear_dsv(
     crate::diag::card_time::title_work(list, crate::diag::card_time::TITLE_CLEARS);
     let (texture, desc) = (texture.clone(), record.depth_desc());
     let rects: Option<Vec<windows::Win32::Foundation::RECT>> = rects.map(<[_]>::to_vec);
+    let (once, again) = crate::host::middle::onto_a_depth_cleared(list, record.resource, record.word(), rects.as_deref());
+    list.twin_held.changes(windows::core::Interface::as_raw(&texture) as usize);
+    let slices = (!again.is_empty()).then(|| (texture.clone(), desc));
     list.list.call(move |l| {
         let Some(host) = crate::host::host() else { return };
         let dsv = host.dsv(&texture, desc.as_ref());
         unsafe { l.ClearDepthStencilView(dsv, D3D12_CLEAR_FLAGS(clear_flags), depth, stencil, rects.as_deref()) };
     });
+    drop(once);
+    if let Some((texture, desc)) = slices {
+        list.list.call(move |l| {
+            let Some(host) = crate::host::host() else { return };
+            let of = (host.dsv(&texture, desc.as_ref()), D3D12_CLEAR_FLAGS(clear_flags));
+            crate::host::middle::clears_again(l, of, (depth, stencil), &again);
+        });
+    }
 }
 
 extern "system" fn copy_memory(this: This, dst: u64, src: u64, len: u64, _flags: u32) {
@@ -2526,13 +2767,19 @@ mod state {
     pub(super) extern "system" fn heaps(this: This, count: u32, heaps: *const This) {
         with_state(this, |_, s| s.set_heaps(items(heaps, count)));
     }
+    fn table_set(this: This, compute: bool, slot: u32, handle: u64) {
+        with_state(this, |list, s| {
+            s.set_table(compute, slot, handle);
+            list.note_table(handle, s.described(compute, slot));
+        });
+    }
     pub(super) extern "system" fn compute_table(this: This, slot: u32, handle: u64) {
         let _zone = coroq_telemetry::zone_fine!("list: table");
-        with_state(this, |_, s| s.set_table(true, slot, handle));
+        table_set(this, true, slot, handle);
     }
     pub(super) extern "system" fn graphics_table(this: This, slot: u32, handle: u64) {
         let _zone = coroq_telemetry::zone_fine!("list: table");
-        with_state(this, |_, s| s.set_table(false, slot, handle));
+        table_set(this, false, slot, handle);
     }
     pub(super) extern "system" fn compute_constant(this: This, slot: u32, value: u32, offset: u32) {
         with_state(this, |_, s| s.set_constants(true, slot, &[value], offset));
@@ -2736,7 +2983,7 @@ mod state {
         if !super::direct_part(this, super::Direct::Draw) {
             return;
         }
-        super::cut_when_long(this, crate::host::arc::commands::MESH);
+        super::cut_when_long(this, crate::host::arc::commands::mesh());
         with_state(this, |list, s| s.dispatch_mesh(list, x));
     }
     pub(super) extern "system" fn dispatch_mesh_x(
@@ -2757,7 +3004,7 @@ mod state {
         if !super::direct_part(this, super::Direct::Draw) {
             return;
         }
-        super::cut_when_long(this, crate::host::arc::commands::MESH);
+        super::cut_when_long(this, crate::host::arc::commands::mesh());
         with_state(this, |list, s| s.dispatch_mesh(list, x));
     }
     pub(super) extern "system" fn draw_indexed(
@@ -2824,7 +3071,7 @@ extern "system" fn execute_indirect(
     }
     count_draw();
     let Some((stride, args)) = crate::device::signature::layout(signature) else {
-        return;
+        return crate::submission::indirect::whole::left_out();
     };
     let offset = match crate::textures::resource::buffer_bytes(arguments) {
         Some((base, _)) if frame_pages::some_in_card() => frame_pages::offset_given(base as u64, offset),
@@ -2848,10 +3095,10 @@ extern "system" fn execute_indirect(
         if kind != DISPATCH && !direct_part(this, Direct::Draw) {
             return;
         }
-        let units = if kind == MESH { crate::host::arc::commands::MESH } else { crate::host::arc::commands::WORK };
+        let units = if kind == MESH { crate::host::arc::commands::mesh() } else { crate::host::arc::commands::WORK };
         cut_when_long(this, units);
         if crate::submission::indirect::group::opens() {
-            group_clamps(this, kind, max, counter.is_some());
+            group_clamps(this, kind, max, counter.is_some(), address);
         }
         with_state(this, |list, s| {
             ran = s.execute_indirect(list, (kind, stride, max), address, counter, address.wrapping_sub(offset));
@@ -2881,6 +3128,9 @@ extern "system" fn execute_indirect(
         read_state(this, |s| left_out = Some(s.count_dropped()));
     } else {
         drops::note(drops::Why::Numbers);
+        if matches!(args, [[2 | 105, ..]]) {
+            crate::submission::indirect::whole::left_out();
+        }
     }
     let on_purpose = left_out == Some(drops::Why::OnPurpose);
     static LAST_ON_PURPOSE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
@@ -3053,12 +3303,28 @@ extern "system" fn wait_value64(this: This, address: u64, comparison: u32, refer
     wait_for(this, address, comparison, reference, None);
 }
 
+fn groups_after_the_builds(this: This, count: u32, groups: *const u8) -> bool {
+    if this.is_null() {
+        return false;
+    }
+    let Some(due) = (unsafe { &mut *this.cast_mut().cast::<List>() }).due.as_deref_mut() else { return false };
+    if !one_lot::goes_on_past_groups() {
+        return false;
+    }
+    let Some(after_copies) = crate::submission::barriers::turns_answers_after_copies(count, groups) else { return false };
+    due.then_waits_by_group(after_copies);
+    true
+}
+
 extern "system" fn barrier_groups(this: This, count: u32, groups: *const u8) {
     let _zone = coroq_telemetry::zone_fine!("list: barrier groups");
     split_proof::groups(this, count, groups);
     #[cfg(feature = "diagnostics")]
     if count > 0 {
         crate::diag::copy_counts::add(crate::diag::copy_counts::C::WaitsForGroups, 1);
+    }
+    if groups_after_the_builds(this, count, groups) {
+        return;
     }
     let early = crate::presentation::upscale::rr::early_armed();
     if count > 0

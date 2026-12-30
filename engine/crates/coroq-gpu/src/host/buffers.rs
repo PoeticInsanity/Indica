@@ -11,6 +11,20 @@ fn copy_flags(pool: Pool, width: u64) -> D3D12_RESOURCE_FLAGS {
     if pool == Pool::Copies { crate::memory::heaps::copy_flags(0, width) } else { D3D12_RESOURCE_FLAG_NONE }
 }
 
+static REFUSED_BY_A_LOST_CARD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+fn refused(error: &windows::core::Error, size: u64, what: &'static str) {
+    if !worth_saying(&REFUSED_BY_A_LOST_CARD, error.code()) {
+        return;
+    }
+    let after = if super::removal::card_gone(error.code()) { " (the card is lost, said once)" } else { "" };
+    tracing::warn!(target: "coroq_gpu::host", error = %error, size, "host buffers: {what}{after}");
+}
+
+fn worth_saying(said: &std::sync::atomic::AtomicBool, code: windows::core::HRESULT) -> bool {
+    !super::removal::card_gone(code) || !said.swap(true, std::sync::atomic::Ordering::Relaxed)
+}
+
 impl Host {
     #[track_caller]
     pub(crate) fn read_back_buffer(&self, pool: Pool, size: u64) -> Option<ID3D12Resource> {
@@ -60,7 +74,7 @@ impl Host {
                 note_buffer("read-back", b, size);
             }),
             Err(e) => {
-                tracing::warn!(target: "coroq_gpu::host", error = %e, size, "host buffers: no read-back buffer");
+                refused(&e, size, "no read-back buffer");
                 None
             }
         }
@@ -161,7 +175,7 @@ impl Host {
             }
             Err(e) => {
                 arc::upload_failed(&self.device);
-                tracing::warn!(target: "coroq_gpu::host", error = %e, size, "host buffers: no upload buffer");
+                refused(&e, size, "no upload buffer");
                 None
             }
         }
@@ -262,7 +276,7 @@ impl Host {
                 data.cast(),
             )),
             Err(e) => {
-                tracing::warn!(target: "coroq_gpu::host", error = %e, size, "host buffers: no shared buffer");
+                refused(&e, size, "no shared buffer");
                 None
             }
         }
@@ -346,7 +360,7 @@ impl Host {
                 note_buffer("unordered access", b, size);
             }),
             Err(e) => {
-                tracing::warn!(target: "coroq_gpu::host", error = %e, size, "host buffers: no unordered-access buffer");
+                refused(&e, size, "no unordered-access buffer");
                 None
             }
         }
@@ -657,7 +671,11 @@ pub(crate) const FILL_ON_CPU: usize = 0;
 pub(crate) const FILL_WAITED: usize = 1;
 
 pub(crate) fn fill_way(how: usize) {
-    FILL_WAYS[how].fetch_add(1, Ordering::Relaxed);
+    fill_ways(how, 1);
+}
+
+pub(crate) fn fill_ways(how: usize, times: u64) {
+    FILL_WAYS[how].fetch_add(times, Ordering::Relaxed);
 }
 
 pub(crate) fn fill_line() {
@@ -672,8 +690,9 @@ pub(crate) fn fill_line() {
     let [cpu, waited] = FILL_WAYS.each_ref().map(|c| c.swap(0, Ordering::Relaxed));
     tracing::info!(
         target: "coroq_gpu::host",
-        "scratch fills over the last {:.0} s: on the CPU={cpu} waited={waited}; {}",
+        "scratch fills over the last {:.0} s: on the CPU={cpu} waited={waited}{}; {}",
         (now - from).as_secs_f64(),
+        super::deferred::fills_line(),
         super::scratch::copy_sources(),
     );
 }
@@ -681,6 +700,19 @@ pub(crate) fn fill_line() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_lost_card_refuses_buffers_in_one_line_and_leaves_the_rest_of_the_log() {
+        use windows::Win32::Foundation::E_OUTOFMEMORY;
+        use windows::Win32::Graphics::Dxgi::{DXGI_ERROR_DEVICE_HUNG, DXGI_ERROR_DEVICE_REMOVED, DXGI_ERROR_DEVICE_RESET};
+        let said = std::sync::atomic::AtomicBool::new(false);
+        assert!(worth_saying(&said, E_OUTOFMEMORY));
+        assert!(worth_saying(&said, DXGI_ERROR_DEVICE_REMOVED));
+        for code in [DXGI_ERROR_DEVICE_REMOVED, DXGI_ERROR_DEVICE_HUNG, DXGI_ERROR_DEVICE_RESET] {
+            assert!(!worth_saying(&said, code), "{code:?}");
+        }
+        assert!(worth_saying(&said, E_OUTOFMEMORY), "a refusal for want of memory is still said each time");
+    }
 
     #[test]
     fn a_buffer_of_zeros_is_one_whatever_its_memory_held() {

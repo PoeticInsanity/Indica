@@ -190,7 +190,11 @@ pub(super) fn texts(s: &State, item: Item) -> (Vec<String>, Vec<String>) {
             });
             labels.push(label);
             others.push(placement::path(s, item));
-            let own = if let Item::Setting(i) = item { Some(s.opts[i].def.key.to_owned()) } else { None };
+            let own = match item {
+                Item::Setting(i) => Some(s.opts[i].def.key.to_owned()),
+                Item::Together(at) => Some(placement::table().together[usize::from(at)].name.to_owned()),
+                _ => None,
+            };
             for key in own.into_iter().chain(keys) {
                 let words = locale::get(spoken, &format!("search.{key}")).filter(|words| !words.is_empty());
                 others.extend(words.map(str::to_owned));

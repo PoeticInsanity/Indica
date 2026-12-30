@@ -5,8 +5,9 @@ use std::cell::RefCell;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use coroq_shader::HwStage;
-use coroq_shader::emit::HostShader;
+use coroq_shader::{HwStage, UsedResource};
+use coroq_shader::emit::sites::SLOT_RTAS;
+use coroq_shader::emit::{HostShader, UserData};
 use coroq_shader::emit::emulated::samples::{Meshes, Pixels};
 use windows::Win32::Graphics::Direct3D12::*;
 use windows::Win32::Graphics::Dxgi::Common::DXGI_SAMPLE_DESC;
@@ -52,7 +53,7 @@ const CALLS: [(u32, u32, Record); 8] = [
 
 const AS_VERTICES: [[u32; 4]; 2] = [[6, 0, 0, 0], [6, 129, 0, 0]];
 
-const EVERYTHING: GlobalBarrier = GlobalBarrier { sync: [SYNC_ALL; 2], access: [ACCESS_COMMON; 2] };
+pub(super) const EVERYTHING: GlobalBarrier = GlobalBarrier { sync: [SYNC_ALL; 2], access: [ACCESS_COMMON; 2] };
 
 struct Seen {
     back: ID3D12Resource,
@@ -77,21 +78,50 @@ pub(crate) fn read_instead(list: &HostList, records: &ID3D12Resource, at: u64) -
 }
 
 pub(crate) fn program(number: u64) -> Arc<Shader> {
-    let source = "[numthreads(1, 1, 1)] void main() {}";
+    program_with(number, Vec::new())
+}
+
+pub(super) fn program_with(number: u64, user_data: Vec<UserData>) -> Arc<Shader> {
+    program_of(number, "[numthreads(1, 1, 1)] void main() {}", user_data)
+}
+
+pub(crate) fn program_of(number: u64, source: &str, user_data: Vec<UserData>) -> Arc<Shader> {
+    program_that_uses(number, source, user_data, Vec::new())
+}
+
+pub(crate) fn program_that_uses(number: u64, source: &str, user_data: Vec<UserData>, used: Vec<UsedResource>) -> Arc<Shader> {
+    program_that_reads(number, source, (user_data, Vec::new()), used, Vec::new())
+}
+
+pub(crate) fn program_that_reads_blocks(number: u64, used: Vec<UsedResource>, reads: Vec<(u8, u32, u32, u32)>) -> Arc<Shader> {
+    program_that_reads(number, "[numthreads(1, 1, 1)] void main() {}", (Vec::new(), Vec::new()), used, reads)
+}
+
+pub(crate) fn program_that_walks(number: u64) -> Arc<Shader> {
+    program_that_reads(number, "[numthreads(1, 1, 1)] void main() {}", (Vec::new(), vec![SLOT_RTAS]), Vec::new(), Vec::new())
+}
+
+fn program_that_reads(
+    number: u64,
+    source: &str,
+    (user_data, root_srvs): (Vec<UserData>, Vec<u8>),
+    used: Vec<UsedResource>,
+    constant_reads: Vec<(u8, u32, u32, u32)>,
+) -> Arc<Shader> {
     let host = HostShader {
         stage: HwStage::Cs,
         dxil: crate::host::compile(source, s!("main"), s!("cs_5_1")).expect("a program"),
-        user_data: Vec::new(),
+        user_data,
         samplers: Vec::new(),
         static_samplers: Vec::new(),
         root_cbvs: Vec::new(),
-        root_srvs: Vec::new(),
+        root_srvs,
         root_uavs: Vec::new(),
         root_indexed_views: Vec::new(),
         half_views: Vec::new(),
         half_accesses: 0,
         lds_meetings: [0; 2],
-        constant_reads: Vec::new(),
+        constant_reads,
         slot_views: Vec::new(),
         direct_cbvs: Vec::new(),
         promoted_cbvs: Vec::new(),
@@ -103,10 +133,10 @@ pub(crate) fn program(number: u64) -> Arc<Shader> {
         raw_uav_shift_base: 0,
         packed_shifts: false,
     };
-    Shader::of_host_for_test("compute", number, host, Vec::new(), true)
+    Shader::of_host_for_test("compute", number, host, used, true)
 }
 
-fn title_buffer() -> u64 {
+pub(super) fn title_buffer() -> u64 {
     let at = unsafe { VirtualAlloc(std::ptr::null(), BYTES as usize, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE) } as u64;
     assert_ne!(at, 0);
     let desc = D3D12_RESOURCE_DESC {

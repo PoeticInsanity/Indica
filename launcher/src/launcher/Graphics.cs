@@ -26,7 +26,7 @@ internal sealed partial class GraphicsSettings {
     internal static bool TearingOffered {
         get { return (Environment.GetEnvironmentVariable("COROQ_DISPLAY_TEARING") ?? "").Trim() != "0"; }
     }
-    internal static readonly int[] Caps = Frame20 ? new[]{20,30,40,60,75,90,120,144,0} : new[]{30,40,60,75,90,120,144,0};
+    internal static readonly int[] Caps = Frame20 ? new[]{20,30,40,60,75,80,90,120,144,0} : new[]{30,40,60,75,80,90,120,144,0};
     internal static readonly string[] Qualities = {"performance","balanced","quality"};
     internal static readonly string[] Upscalers = {"off","dlss","fsr","xess"};
     internal static readonly string[] DlssModes = {"dlaa","quality","balanced","performance","ultra_performance","custom"};
@@ -228,6 +228,18 @@ internal sealed partial class GraphicsSettings {
     internal static readonly int[] HdrPeaks = {0,400,600,800,1000,1500,2000,4000};
     internal string DisplayHdr { get { string v = (DisplayValue("hdr") as string ?? "").Trim(); return HdrModes.FirstOrDefault(x => x.Equals(v,StringComparison.OrdinalIgnoreCase)) ?? "off"; } }
     internal int DisplayHdrPeak { get { object v = DisplayValue("hdr_peak"); long? n = v is int ? (int)v : v is long ? (long?)(long)v : null; return n.HasValue && HdrPeaks.Any(p => p == n.Value) ? (int)n.Value : 0; } }
+    internal static readonly string[] HdrLooks = {"original","soft","contrast"};
+    internal const string HdrLookVariable = "COROQ_HDR_LOOK";
+    internal static string HdrLookOf(object v) { string w = (v as string ?? "").Trim(); return HdrLooks.FirstOrDefault(x => x.Equals(w,StringComparison.OrdinalIgnoreCase)); }
+    internal string DisplayHdrLook { get { return HdrLookOf(DisplayValue("hdr_look")) ?? HdrLooks[0]; } }
+    internal static readonly int[] ColorFilters = {0,25,50,75,100};
+    internal const string ColorFilterVariable = "COROQ_COLOR_FILTER";
+    internal static int? ColorFilterForced() {
+        int n;
+        return Int32.TryParse(Environment.GetEnvironmentVariable(ColorFilterVariable),NumberStyles.Integer,CultureInfo.InvariantCulture,out n) && ColorFilters.Contains(n) ? (int?)n : null;
+    }
+    internal int DisplayColorFilter { get { object v = DisplayValue("color_filter"); long? n = v is int ? (int)v : v is long ? (long?)(long)v : null; return n.HasValue && ColorFilters.Any(p => p == n.Value) ? (int)n.Value : 0; } }
+    internal void SetColorFilter(int percent) { SetDisplay("color_filter",percent == 0 ? null : (object)percent); }
     internal static readonly int[] HdrPaperWhites = {80,100,120,150,180,200,250,300,400,500};
     internal static readonly int[] HdrBlacks = {0,1,10,50,100,500,1000};
     internal int DisplayHdrPaperWhite { get { object v = DisplayValue("hdr_paper_white"); long? n = v is int ? (int)v : v is long ? (long?)(long)v : null; return n.HasValue && HdrPaperWhites.Any(p => p == n.Value) ? (int)n.Value : 200; } }
@@ -236,6 +248,7 @@ internal sealed partial class GraphicsSettings {
     internal void SetHdrBlack(int units) { SetDisplay("hdr_black",units == 0 ? null : (object)units); }
     internal void SetHdr(string mode) { SetDisplay("hdr",mode == "off" ? null : mode); }
     internal void SetHdrPeak(int nits) { SetDisplay("hdr_peak",nits == 0 ? null : (object)nits); }
+    internal void SetHdrLook(string look) { SetDisplay("hdr_look",look == HdrLooks[0] ? null : look); }
     Dictionary<string,object> DisplayObject() {
         var d = PanelField("display") as Dictionary<string,object>;
         return d != null ? new Dictionary<string,object>(d) : new Dictionary<string,object>();
@@ -393,6 +406,7 @@ internal sealed partial class GraphicsSettings {
         get { return (bool)Setting("dlss_rr"); }
         set { SetField("dlss_rr",value); }
     }
+    internal bool ReconstructsRays { get { return RayReconstruction && RayTracingMode != "off"; } }
 
     internal string DlssPreset {
         get { return (string)Setting("dlss_preset"); }
@@ -523,12 +537,12 @@ internal sealed partial class GraphicsSettings {
         object format;
         if (raw == null || !raw.TryGetValue("format",out format) || !object.Equals(format,Format)) { s.Corrupt = true; return s; }
         s.Text = text;
-        s.Take(raw);
+        s.Take(BoxLeft(raw,true));
         return s;
     }
     void Take(Dictionary<string,object> fields) {
         rateChosen = modeChosen = false; modeLeft = null;
-        raw = fields; Exists = true;
+        raw = MenuMap.IntoPlace(fields,MenuMap.Moved); Exists = true;
         object version, value;
         ReadOnly = (fields.TryGetValue("version",out version) && version is int ? (int)version : Version) > Version;
         Refused.Clear();
@@ -559,7 +573,7 @@ internal sealed partial class GraphicsSettings {
         passesSeen = new Dictionary<string,string>(Passes);
         titleSeen = new Dictionary<string,object>(TitleSettings);
     }
-    static bool AtDefault(object v) {
+    internal static bool AtDefault(object v) {
         var word = v as string;
         return v == null || word != null && word.Trim().Equals("default",StringComparison.OrdinalIgnoreCase);
     }
@@ -622,7 +636,7 @@ internal sealed partial class GraphicsSettings {
             else title["frame_rate"] = TitleFrameRate;
         }
         if (title != null) next["title_settings"] = title;
-        return next;
+        return BoxLeft(next,false);
     }
     void SaveHeld(string home,string by,Action<Dictionary<string,object>> last) {
         var current = LoadFile(PathIn(home));

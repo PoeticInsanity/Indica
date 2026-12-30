@@ -21,6 +21,19 @@ internal sealed partial class Shell {
         AgentPolicy.LockedProbe = () => false;
         AgentPolicy.BusyProbe = () => 0.02;
         EnginePidsProbe = () => new int[0];
+        var horizontal = new System.Drawing.Rectangle(0,0,3840,2160);
+        var vertical = new System.Drawing.Rectangle(-2160,-464,2160,3840);
+        var screens = new[]{horizontal,vertical};
+        need(LocalBenchmark.Covers(horizontal,screens) && LocalBenchmark.Covers(vertical,screens)
+            && LocalBenchmark.Covers(System.Drawing.Rectangle.Union(horizontal,vertical),screens)
+            && !LocalBenchmark.Covers(new System.Drawing.Rectangle(0,0,3840,2112),screens),"full client on either screen, not a normal window");
+        foreach (int? notice in new int?[]{null,1,2,3,4,5,6,7}) {
+            need(LocalBenchmark.Blocked(notice,() => false),"a covering window or failed probe always blocks");
+            need(LocalBenchmark.Blocked(notice,() => true) == (notice != 2 && notice != 5),"only busy or available with clear screens");
+        }
+        var local = Req(LocalBenchmark.Arguments().Skip(1).ToArray());
+        need(local.Agent && local.Command == "bench" && local.Game == "Grand Theft Auto VI" && !local.Warm && local.Zones.SequenceEqual(new[]{2,6})
+            && !local.Matrixed && local.Sweep == null && local.Profile == null && !LocalBenchmark.Active,"fixed benchmark, no general opt-in");
         var lines = new List<string>();
         Cli.Sink = lines.Add; Cli.AsJson = true;
         string previous = Environment.GetEnvironmentVariable("COROQ_MCP");
@@ -36,7 +49,7 @@ internal sealed partial class Shell {
                 case "agentStaDialog": case "agentStaBanner": case "agentStaLegacy":
                     AgentStaWindowChecks(suite,root,home,need,lines); break;
                 case "cliAgentPolicy": PolicyChecks(root,home,need,lines); break;
-                case "cliMatrix": MatrixChecks(root,home,need,lines); break;
+                case "cliMatrix": RouteChecks(root,need,lines); MatrixChecks(root,home,need,lines); break;
                 case "cliStop": StopChecks(root,home,need,lines); break;
                 case "cliYield": YieldChecks(root,home,need,lines); break;
                 case "cliSteamYield": SteamChecks(root,home,need,lines); break;
@@ -198,6 +211,46 @@ internal sealed partial class Shell {
         Console.WriteLine("cliAgentPolicy: on by default, off outside the testers' channel, the player's bounds, battery, full screen, locked session, busy PC and heavy variables refused, the environment cleaned, the consent refused, timed out and granted (audited, the job's state said), the window busy, a preparation, another job, the preparation incomplete, an engine variable and a plan over the bounds refused without a question");
     }
 
+    static void RouteChecks(string root,Action<bool,string> need,List<string> lines) {
+        string error, home = Directory.CreateDirectory(Path.Combine(root,"route-home")).FullName, before = Environment.GetEnvironmentVariable(Benchmark.RouteVariable), tracksBefore = Benchmark.TracksForTests;
+        var routeBefore = Benchmark.RouteForTests;
+        try {
+            Benchmark.RouteForTests = null;
+            Benchmark.TracksForTests = Path.Combine(root,"route-" + Benchmark.TracksFile);
+            File.WriteAllText(Benchmark.TracksForTests,BenchChecks.Fixture(BenchChecks.CameraFixture));
+            GameEntry g;
+            var shell = AgentShell(root,home,new Preferences { onboarded = true, language = "en" },out g);
+            shell.hardware = Hardware.Sample(); Benchmark.SupportsProbe = x => x == g;
+            need(shell.CliBenchRefused(g) == null,"a game the benchmark can fly: " + shell.CliBenchRefused(g));
+            const string number = "1";
+            var played = new List<int>();
+            shell.CliBenchProbe = job => { played.Add(job.Plan.Count); return Task.FromResult(new CliRunEnd { Folder = job.Folder, Result = CliChecksResult(job.Plan,60,48) }); };
+            var asked = new[]{ new[]{ "bench", number, "--json" }, new[]{ "bench", number, "--sweep", "reflex", "--json" }, new[]{ "bench", number, "--matrix", "reflex=off,on", "--json" } };
+            Environment.SetEnvironmentVariable(Benchmark.RouteVariable,"virage-nothing");
+            foreach (var words in asked) {
+                lines.Clear();
+                var refused = shell.CliBenchCommand(Cli.Parse(words,out error));
+                need(refused.Wait(TimeSpan.FromSeconds(30)) && refused.Result == Cli.Usage && played.Count == 0 && !Directory.Exists(Benchmark.Runs(home)),
+                    "a route this package does not have: refused before any game (" + String.Join(" ",words) + ", " + played.Count + " played)");
+                NoRoute(need,lines);
+            }
+            shell.prefs.Write(home);
+            lines.Clear();
+            need(CliSend.DryRun(Cli.Parse(new[]{ "bench", number, "--matrix", "reflex=off,on", "--dry-run", "--json" },out error),home,new string[0]) == Cli.Usage,"--dry-run refuses it too: " + String.Join(" ",lines));
+            NoRoute(need,lines);
+            Environment.SetEnvironmentVariable(Benchmark.RouteVariable,"atlantic");
+            lines.Clear();
+            var flown = shell.CliBenchCommand(Cli.Parse(asked[0],out error));
+            need(flown.Wait(TimeSpan.FromSeconds(30)) && flown.Result == Cli.Ok && played.Count == 1 && Docs(lines)[0]["event"] as string == "start" && Docs(lines)[0]["route"] as string == "atlantic",
+                "a route it has: flown, and named by the first line: " + String.Join(" ",lines));
+        } finally { Benchmark.SupportsProbe = null; Benchmark.TracksForTests = tracksBefore; Benchmark.RouteForTests = routeBefore; Environment.SetEnvironmentVariable(Benchmark.RouteVariable,before); }
+    }
+    static void NoRoute(Action<bool,string> need,List<string> lines) {
+        var said = Docs(lines).Single();
+        string message = said.Get("message") as string ?? "";
+        need(said["event"] as string == "error" && said["error_code"] as string == "usage.unknown-route" && said["reason_id"] as string == "not_found"
+            && new[]{ "virage-nothing", Benchmark.BuiltinRoute + ", " + Benchmark.DefaultRoute + ", atlantic, atlantic-day-night" }.All(message.Contains),"the route asked for and those of this package: " + message);
+    }
     static void MatrixChecks(string root,string home,Action<bool,string> need,List<string> lines) {
         string error, reason;
         var spec = CliMatrix.Parse("upscaler=dlss,fsr;dlss_mode=quality,performance",null,out error,out reason);
@@ -272,6 +325,11 @@ internal sealed partial class Shell {
         need(values.Single(v => (string)((Dictionary<string,object>)v["changes"])["taa"] == "2")["verdict"] as string == CliBench.Effect
             && values.Single(v => (string)((Dictionary<string,object>)v["changes"])["taa"] == "0")["verdict"] as string == CliBench.NoEffect,"taa 2 an effect, taa 0 within the noise");
         string session = Directory.GetDirectories(Benchmark.Runs(home),"*-sweep").Single();
+        Func<Dictionary<string,object>,bool> spoiled = x => x.Get("status") as string == "complete" && Math.Abs(Convert.ToDouble(x["fps"],CultureInfo.InvariantCulture) - 60.2) < 0.01;
+        var replaced = ((ArrayList)result["replaced"]).Cast<Dictionary<string,object>>().ToList();
+        need(replaced.Count == 1 && spoiled(replaced[0]) && replaced[0]["reason"] as string == "driver_busy","the game played twice: its first figures kept beside the ones that count");
+        var written = Confined.ReadJson(home,Path.Combine(session,CliResults.MatrixFile),AgentStore.MostResults);
+        need(((ArrayList)written["measures"]).Cast<Dictionary<string,object>>().Count(x => x["replaced"] != null && spoiled((Dictionary<string,object>)x["replaced"])) == 1,"and in matrix.json");
         var marks = Confined.ReadJson(home,Path.Combine(session,"step-1",CliResults.MarksFile),4096);
         need(marks != null && (bool)marks["throwaway"] && (bool)marks["automated"] && marks["origin"] as string == "cli","the throwaway marked, the run automated");
         var results = Confined.ReadJson(home,Path.Combine(session,"step-2","results.json"),AgentStore.MostResults);
@@ -283,14 +341,36 @@ internal sealed partial class Shell {
         var probe = shell.CliBenchProbe;
         bool failedOnce = false;
         shell.CliBenchProbe = job => { if (job.Step == 3 && !failedOnce) { failedOnce = true; return Task.FromResult(new CliRunEnd { Folder = job.Folder }); } return probe(job); };
-        CliRun = Req("bench","1","--set","upscaler=off","--matrix","taa=0,2","--throwaway","off","--json");
+        CliRun = Req("bench","1","--set","upscaler=off","--matrix","taa=0,2","--throwaway","off","--zones","2","--json");
         task = shell.CliMatrixRun(CliRun,g,"series-x",Benchmark.Builtin,null,GraphicsSettings.PathIn(shell.TitleHome(g)));
         need(task.Wait(TimeSpan.FromSeconds(60)) && task.Result == Cli.Failed,"a game without figures: the matrix fails, kept for --resume");
         session = Directory.GetDirectories(Benchmark.Runs(home),"*-sweep").Single();
         seen.Clear();
-        CliRun = Req("bench","--resume",AgentStore.IdOf(home,session),"--json");
-        task = shell.CliMatrixRun(CliRun,g,"series-x",Benchmark.Builtin,null,GraphicsSettings.PathIn(shell.TitleHome(g)));
-        need(task.Wait(TimeSpan.FromSeconds(60)) && task.Result == Cli.Ok && seen.Count == 2 && seen[0] == "2" && seen[1] == "default","resumed: the games left only (" + String.Join(",",seen) + ")");
+        Func<string[],string> flies = more => String.Join(",",CliBench.ZonesOf(Req(new[]{ "bench", "1", "--matrix", "taa=0,2" }.Concat(more).ToArray()),5));
+        need(flies(new string[0]) == "1,2" && flies(new[]{ "--zones", "2" }) == "2" && flies(new[]{ "--zones", "all" }) == "1,2,3,4,5","a matrix's zones: 1 and 2, those given, or all of them");
+        string begun = AgentStore.IdOf(home,session), routeBefore = Environment.GetEnvironmentVariable(Benchmark.RouteVariable);
+        var zonesFlown = new List<int>();
+        var stepProbe = shell.CliBenchProbe;
+        shell.CliBenchProbe = job => { zonesFlown.AddRange(job.Plan.Select(x => x.Zone)); return stepProbe(job); };
+        var hardwareBefore = shell.hardware; shell.hardware = Hardware.Sample();
+        Benchmark.SupportsProbe = x => x == g; g.shaders = "ready"; p.Write(home);
+        try {
+            Func<string,string[],int> goOn = (route,more) => {
+                Environment.SetEnvironmentVariable(Benchmark.RouteVariable,route);
+                lines.Clear();
+                CliRun = Req(new[]{ "bench", "--resume", begun, "--json" }.Concat(more).ToArray());
+                var resumed = shell.CliBenchCommand(CliRun);
+                need(resumed.Wait(TimeSpan.FromSeconds(60)),"the matrix resumed ends");
+                return resumed.Result;
+            };
+            need(goOn(Benchmark.WeatherRouteName,new string[0]) == Cli.Refused && Cli.LastReason == "not_comparable" && seen.Count == 0
+                && new[]{ Benchmark.BuiltinRoute, Benchmark.WeatherRouteName }.All((Docs(lines).Last()["message"] as string ?? "").Contains),"resumed on another route: refused before any game, both named (" + String.Join(" ",lines) + ")");
+            need(goOn(Benchmark.BuiltinRoute,new[]{ "--zones", "1" }) == Cli.Refused && goOn(Benchmark.BuiltinRoute,new[]{ "--zones", "all" }) == Cli.Refused && goOn(Benchmark.BuiltinRoute,new[]{ "--console", "series-s" }) == Cli.Refused && seen.Count == 0,"resumed with other zones or another console: refused");
+            lines.Clear();
+            need(CliSend.DryRun(Req("bench","--resume",begun,"--dry-run","--zones","1","--json"),home,new string[0]) == Cli.Refused,"--dry-run says it too");
+            need(goOn(Benchmark.BuiltinRoute,new string[0]) == Cli.Ok && seen.Count == 2 && seen[0] == "2" && seen[1] == "default" && zonesFlown.Count == 2 && zonesFlown.All(z => z == 2),
+                "resumed: the games left only, on the matrix's own zones (" + String.Join(",",seen) + "; " + String.Join(",",zonesFlown) + ")");
+        } finally { shell.hardware = hardwareBefore; Benchmark.SupportsProbe = null; Environment.SetEnvironmentVariable(Benchmark.RouteVariable,routeBefore); }
         AgentPolicy.Ask asked = null;
         AgentPolicy.ConsentProbe = ask => { asked = ask; return "granted"; };
         int launched = 0;
@@ -319,7 +399,7 @@ internal sealed partial class Shell {
             cap = planned + 1;
         }
         AgentPolicy.ConsentProbe = null;
-        Console.WriteLine("cliMatrix: the spec's two forms, engine variables refused, the six rules as data, oat and grid, the locks, the throwaway, a reference every four, a random order by its seed, the bounds, the drift, a matrix played (the driver busy replayed once, verdicts, marks, origin in results.json, matrix.json) and resumed, an agent's matrix kept to the games and replays its consent dialog announced");
+        Console.WriteLine("cliMatrix: the spec's two forms, engine variables refused, the six rules as data, oat and grid, the locks, the throwaway, a reference every four, a random order by its seed, the bounds, the drift, a matrix played (the driver busy replayed once, verdicts, marks, origin in results.json, matrix.json) and resumed, an agent's matrix kept to the games and replays its consent dialog announced; a benchmark route the package does not have refused before any game, alone, swept, in a matrix and with --dry-run");
     }
 
     static void StopChecks(string root,string home,Action<bool,string> need,List<string> lines) {

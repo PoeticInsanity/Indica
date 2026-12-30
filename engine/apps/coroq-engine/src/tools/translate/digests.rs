@@ -9,22 +9,41 @@ use std::sync::{Mutex, OnceLock};
 
 use anyhow::{Context, Result, ensure};
 use coroq_game::sgd5;
+use coroq_hle::modules::graphics::d3d12x::offline::facts;
 use coroq_hle::modules::graphics::d3d12x::shader_cache::{self, Form, TranslationProfile};
-use coroq_shader::emit::key;
 use coroq_shader::emit::validator::Validator;
+use coroq_shader::emit::{key, was};
 use coroq_shader::{HwStage, ShaderError};
 
 use crate::tools::shader::{MAX_FILE, Source, sources};
+use crate::tools::shader_generation::PROGRAM;
+
+pub(crate) const AS_BEFORE: &str = "as_before";
+pub(crate) const SHARES: u8 = 8;
 
 static FIXTURE: OnceLock<(String, u32, u32)> = OnceLock::new();
 
-pub(crate) fn publish(profile: &str) -> Result<()> {
+pub(crate) fn translator_controls() -> impl Iterator<Item = &'static str> {
+    coroq_shader::SWITCHES.iter().chain(key::LATER_SWITCHES).copied().chain(key::makers_switches())
+}
+
+pub(crate) fn publish(profile: &str, direct: Option<bool>) -> Result<()> {
+    if direct.is_none() {
+        coroq_shader::emit::set_host_lists(true);
+        ensure!(
+            !coroq_shader::emit::global_promote_bindings_enabled(),
+            "the tables hold the programs that read their views through lists, not the others"
+        );
+    }
     let selected = TranslationProfile::parse(profile).context("unknown translation profile")?;
     for name in key::EMULATION {
         ensure!(std::env::var_os(name).is_none(), "unexpected {name}");
     }
-    shader_cache::stand_in_for(selected).map_err(anyhow::Error::msg)?;
     let f = selected.fixture();
+    match direct {
+        Some(direct) => facts::stand_in(PROGRAM, selected, direct, f.device_id).map_err(anyhow::Error::msg)?,
+        None => shader_cache::stand_in_for(selected).map_err(anyhow::Error::msg)?,
+    }
     FIXTURE
         .set((profile.into(), f.vendor_id, f.device_id))
         .map_err(|_| anyhow::anyhow!("profile already selected"))?;
@@ -45,7 +64,13 @@ pub(crate) struct Plan {
     pub validate: bool,
     pub covered: bool,
     pub reversed: bool,
+    pub as_before: bool,
+    pub share: Option<u8>,
     pub jobs: usize,
+}
+
+fn in_share(program: &[u8; 32], share: Option<u8>) -> bool {
+    share.is_none_or(|share| program[8] % SHARES == share)
 }
 
 pub(crate) fn title_files(paths: &[PathBuf]) -> Result<Vec<PathBuf>> {
@@ -180,7 +205,7 @@ fn validate_copy(dxil: &[u8], validate: impl FnOnce(&mut [u8]) -> Result<(), Str
 fn observe(
     c: &[u8],
     full: [u8; 32],
-    covered: bool,
+    Plan { covered, as_before, .. }: Plan,
     validator: &mut Option<Validator>,
     details: &mut BTreeMap<String, String>,
 ) -> Vec<Observation> {
@@ -189,7 +214,8 @@ fn observe(
         .iter()
         .map(|&form| {
             let _ = shader_cache::live_quads_fell_back();
-            let shader = shader_cache::translate_form(c, form);
+            let translate = || shader_cache::translate_form(c, form);
+            let shader = if as_before { was::as_it_was(translate) } else { translate() };
             let live_fallback = shader_cache::live_quads_fell_back();
             let mut row = Observation {
                 full,
@@ -261,7 +287,7 @@ fn nth<T>(list: &[T], n: usize, reversed: bool) -> Option<&T> {
 }
 
 pub(crate) fn collect(paths: &[PathBuf], plan: Plan) -> Result<Inventory> {
-    let Plan { validate, covered, reversed, jobs } = plan;
+    let Plan { validate, reversed, as_before, share, jobs, .. } = plan;
     ensure!(jobs > 0, "jobs must be positive");
     let (profile, vendor, device) = FIXTURE.get().context("missing profile")?;
     let dll = validate
@@ -308,12 +334,12 @@ pub(crate) fn collect(paths: &[PathBuf], plan: Plan) -> Result<Inventory> {
                         let mut seen = lock(&counts);
                         let n = seen.entry(full).or_default();
                         *n += 1;
-                        if *n > 1 {
+                        if *n > 1 || !in_share(&full, share) {
                             continue;
                         }
                     }
                     let observed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                        observe(&c, full, covered, &mut validator, &mut details)
+                        observe(&c, full, plan, &mut validator, &mut details)
                     }))
                     .map_err(|_| anyhow::anyhow!("translator panic for {}", hex(full)))?;
                     batch.extend(observed);
@@ -341,7 +367,7 @@ pub(crate) fn collect(paths: &[PathBuf], plan: Plan) -> Result<Inventory> {
     let occurrences = counts.values().sum::<u64>();
     let mut environment = blake3::Hasher::new();
     let host = shader_cache::host_switches();
-    for name in coroq_shader::SWITCHES.iter().chain(key::LATER_SWITCHES).chain(&host) {
+    for name in translator_controls().chain(host.iter().copied()) {
         if let Some(value) = std::env::var_os(name) {
             environment.update(name.as_bytes());
             environment.update(&[0]);
@@ -374,6 +400,9 @@ pub(crate) fn collect(paths: &[PathBuf], plan: Plan) -> Result<Inventory> {
         "fallbacks" => rows.iter().filter(|r| r.live_fallback).count(),
         "corpus" => corpus.finalize().to_hex(),
     );
+    if as_before {
+        facts.insert(AS_BEFORE.into(), as_before.to_string());
+    }
     meta.details.insert("sources".into(), shader_cache::sources_digest().into());
     meta.details.insert("settings_hash".into(), key::hex(&key::settings_hash(&settings)));
     meta.details.insert("jobs".into(), jobs.to_string());
@@ -382,10 +411,10 @@ pub(crate) fn collect(paths: &[PathBuf], plan: Plan) -> Result<Inventory> {
     Ok(Inventory { rows, meta })
 }
 
-pub(crate) fn run(paths: Vec<PathBuf>, out: &Path, profile: &str, plan: Plan) -> Result<()> {
+pub(crate) fn run(paths: Vec<PathBuf>, out: &Path, profile: &str, direct: Option<bool>, plan: Plan) -> Result<()> {
     ensure!(plan.jobs > 0, "jobs must be positive");
     let paths = title_files(&crate::default_paths(paths)?)?;
-    publish(profile)?;
+    publish(profile, direct)?;
     let inventory = collect(&paths, plan)?;
     inventory.write(out)?;
     ensure!(!inventory.rows.iter().any(|r| r.validation == Validation::Fail), "DXIL validation failed");
@@ -396,7 +425,16 @@ pub(crate) fn run(paths: Vec<PathBuf>, out: &Path, profile: &str, plan: Plan) ->
 mod tests {
     use super::*;
 
-    const PLAN: Plan = Plan { validate: false, covered: true, reversed: false, jobs: 0 };
+    const PLAN: Plan = Plan { validate: false, covered: true, reversed: false, as_before: false, share: None, jobs: 0 };
+
+    #[test]
+    fn each_program_is_in_one_share_and_in_the_whole() {
+        for byte in 0..=u8::MAX {
+            let program = std::array::from_fn(|at| if at == 8 { byte } else { 3 });
+            assert_eq!((0..SHARES).filter(|&share| in_share(&program, Some(share))).count(), 1);
+            assert!(in_share(&program, None));
+        }
+    }
 
     #[test]
     fn pixel_programs_have_four_forms_of_which_the_tables_hold_two() {
@@ -451,8 +489,8 @@ mod tests {
 
     #[test]
     fn bad_arguments_come_before_the_stand_in() {
-        assert!(run(vec![PathBuf::from("unused")], Path::new("unused"), "amd", PLAN).is_err());
-        assert!(publish("unknown").is_err());
+        assert!(run(vec![PathBuf::from("unused")], Path::new("unused"), "amd", None, PLAN).is_err());
+        assert!(publish("unknown", None).is_err());
         assert!(FIXTURE.get().is_none());
     }
 }

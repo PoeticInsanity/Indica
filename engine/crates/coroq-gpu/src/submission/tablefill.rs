@@ -158,6 +158,13 @@ pub(crate) fn names(described: Described, mut each: impl FnMut(u32, u32, u32)) {
     }
 }
 
+pub(crate) fn entry_words(described: Described) -> Option<([u32; 3], &'static [u8])> {
+    let layout = layout_of(described)?;
+    let runs = runs_of(described, layout);
+    let len = 4 * runs.iter().sum::<u32>() as usize;
+    Some((runs, unsafe { std::slice::from_raw_parts((layout + 24) as *const u8, len) }))
+}
+
 static OBJECT_LOCATION: [AtomicUsize; 5] = [const { AtomicUsize::new(0) }; 5];
 
 pub fn persistent_tables(array: usize, count: usize, made: usize, layout_at: usize, table_at: usize) {
@@ -337,9 +344,12 @@ pub(crate) enum N {
     StagesAtOnce,
     GivenAtOnce,
     GivenApart,
+    LongConstants,
+    SheetsRead,
+    SheetsLacking,
 }
 
-const COUNTER_COUNT: usize = N::GivenApart as usize + 1;
+const COUNTER_COUNT: usize = N::SheetsLacking as usize + 1;
 
 static GLOBAL_COUNTS: [AtomicU64; COUNTER_COUNT] = [const { AtomicU64::new(0) }; COUNTER_COUNT];
 
@@ -490,7 +500,9 @@ fn format_promoted(v: &[f64; COUNTER_COUNT]) -> String {
          them, {:.0} times found afresh (COROQ_STREAMED_READY), {:.0} times with {:.0} of its constants and bytes given \
          from their records in one loop and {:.0} looked for (COROQ_PROMOTED_AT_ONCE); {:.0} views shown again as the list had found them at \
          their place, {:.0} bundles bound where one of the same views stood (COROQ_VIEWS_BY_PLACE); programs set: {:.0} the \
-         one awaited after the two before it, {:.0} another (COROQ_PROGRAM_MEMORY_AHEAD)",
+         one awaited after the two before it, {:.0} another (COROQ_PROGRAM_MEMORY_AHEAD); programs bound from one block \
+         that holds what a bind reads of them: {:.0}, without such a block: {:.0} (COROQ_PROGRAM_SHEETS); {:.0} times \
+         constants of 16 KB or more shown to a program that reads them as a buffer (COROQ_LONG_CONSTANTS)",
         at(N::Bundles),
         at(N::BundleStaged),
         at(N::BundleRaw),
@@ -509,6 +521,9 @@ fn format_promoted(v: &[f64; COUNTER_COUNT]) -> String {
         at(N::BundlesAlike),
         at(N::ProgramsAwaited),
         at(N::ProgramsNotAwaited),
+        at(N::SheetsRead),
+        at(N::SheetsLacking),
+        at(N::LongConstants),
     )
 }
 

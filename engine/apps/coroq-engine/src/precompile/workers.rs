@@ -15,12 +15,15 @@ use anyhow::{Context, Result, bail, ensure};
 use coroq_base::logging::PRECOMPILE;
 use coroq_hle::modules::graphics::d3d12x::offline::{self, AtWork, Bound, Built, Plan};
 
+use super::held::Held;
+use super::room::Room;
+
 pub(super) const WORKER_VAR: &str = "COROQ_PRECOMPILE_WORKER";
 const PROCS_VAR: &str = "COROQ_PRECOMPILE_PROCS";
 const MORE_PROCS_VAR: &str = "COROQ_PRECOMPILE_MORE_PROCS";
 const DXCACHE_VAR: &str = "COROQ_PRECOMPILE_DISABLE_DXCACHE";
 const SHARES_VAR: &str = "COROQ_PRECOMPILE_SHARES";
-const HEADER: &str = "coroq precompile worker 2";
+const HEADER: &str = "coroq precompile worker 3";
 const FOLDER: &str = "precompile-workers";
 const AT_WORK: &str = "precompile-at-work";
 const JOBS_PER_WORKER: usize = 16;
@@ -128,7 +131,14 @@ pub(super) fn split(asked: usize) -> Option<Split> {
     let whole = if offline::all_cores() && most.is_none() { whole_processor(default, logical, ram, exact()) } else { 0 };
     WHOLE.store(unbounded(default, whole, exact()), Ordering::Relaxed);
     let wanted = if asked == 0 { whole } else { asked };
-    let chosen = shaped(procs_switch(set.as_deref()), default, wanted);
+    let set = procs_switch(set.as_deref());
+    let room = Room::now();
+    offline::keep_for_the_pc(room.map_or(0, |room| room.kept_mb));
+    let held = |split: Split| match room {
+        Some(room) if set.is_none() => room.held(split, split.threads.max(WHOLE.load(Ordering::Relaxed))),
+        _ => split,
+    };
+    let chosen = shaped(set, default, wanted).map(held).filter(|split| split.procs > 1);
     match chosen {
         Some(s) => tracing::info!(
             target: PRECOMPILE,
@@ -150,7 +160,8 @@ pub(super) fn split(asked: usize) -> Option<Split> {
             target: PRECOMPILE,
             most_compiles_on_the_pc = most,
             "precompile: one process makes the pipelines (COROQ_PRECOMPILE_PROCS=1, the launcher's count of one \
-             thread, or a card whose driver leaves this PC's memory room for a few compiles only)"
+             thread, a card whose driver leaves this PC's memory room for a few compiles only, or too little memory \
+             free for two workers with COROQ_PRECOMPILE_ALONE=1)"
         ),
     }
     chosen
@@ -165,13 +176,22 @@ pub(super) struct Worker {
     pub(super) tag: String,
     pub(super) workers: usize,
     pub(super) all: bool,
+    pub(super) kept_mb: u64,
     pub(super) disable_dxcache: bool,
     pub(super) keys: HashSet<String>,
 }
 
-fn worker_file(slot: usize, tag: &str, workers: usize, all: bool, disable_dxcache: bool, keys: &[String]) -> String {
+fn worker_file(
+    slot: usize,
+    tag: &str,
+    workers: usize,
+    all: bool,
+    kept_mb: u64,
+    disable_dxcache: bool,
+    keys: &[String],
+) -> String {
     let mut text = format!(
-        "{HEADER}\nslot {slot}\ntag {tag}\nworkers {workers}\nthreads {}\ndxcache {}\nkeys\n",
+        "{HEADER}\nslot {slot}\ntag {tag}\nworkers {workers}\nthreads {}\nkept {kept_mb}\ndxcache {}\nkeys\n",
         if all { "all" } else { "counted" },
         if disable_dxcache { "off" } else { "on" }
     );
@@ -196,6 +216,7 @@ fn parse_worker(text: &str) -> Option<Worker> {
         "counted" => false,
         _ => return None,
     };
+    let kept_mb = field("kept")?.parse().ok()?;
     let disable_dxcache = match field("dxcache")?.as_str() {
         "off" => true,
         "on" => false,
@@ -205,7 +226,7 @@ fn parse_worker(text: &str) -> Option<Worker> {
         return None;
     }
     let keys = lines.map(str::trim).filter(|k| !k.is_empty()).map(str::to_owned).collect();
-    Some(Worker { slot, tag, workers, all, disable_dxcache, keys })
+    Some(Worker { slot, tag, workers, all, kept_mb, disable_dxcache, keys })
 }
 
 pub(super) fn is_worker() -> bool {
@@ -434,7 +455,7 @@ pub(super) fn run(
         std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis())
     );
     let disable_dxcache = dxcache_switch(std::env::var(DXCACHE_VAR).ok().as_deref());
-    let all = offline::maximum();
+    let (all, kept_mb) = (offline::maximum(), offline::kept_for_the_pc());
     tracing::info!(
         target: PRECOMPILE,
         procs,
@@ -464,7 +485,7 @@ pub(super) fn run(
     for (slot, keys) in shares.iter().enumerate() {
         let path = folder.join(format!("worker-{slot}.keys"));
         let tag = format!("{run}-{slot}");
-        let spawned = std::fs::write(&path, worker_file(slot, &tag, procs, all, disable_dxcache, keys))
+        let spawned = std::fs::write(&path, worker_file(slot, &tag, procs, all, kept_mb, disable_dxcache, keys))
             .and_then(|()| spawn(&path, share_of(split.threads, procs, slot, exact())));
         files.push(path);
         let mut child = match spawned {
@@ -509,6 +530,7 @@ pub(super) fn run(
         (slots.iter().map(|s| s.done).sum::<usize>(), slots.iter().map(|s| s.failed).sum::<usize>())
     };
     let (mut reported, mut said) = (Instant::now(), Instant::now());
+    let (mut held, mut looked) = (Held::default(), Instant::now());
     let mut changed = false;
     let (mut asked_to_stop, mut patience) = (None::<Instant>, offline::stop_wait().map(|wait| wait + STOP_GRACE));
     while slots.iter().any(|s| !s.ended) {
@@ -545,15 +567,26 @@ pub(super) fn run(
             report(done, failed, together(slots.iter().filter_map(|s| s.at_work.as_ref())))?;
             (reported, changed) = (Instant::now(), false);
         }
+        if looked.elapsed() >= REPORT_EVERY {
+            let making = slots.iter().filter(|s| !s.ended && s.done < s.jobs);
+            held.look(together(making.filter_map(|s| s.at_work.as_ref())))?;
+            looked = Instant::now();
+        }
         if said.elapsed() >= SAY_EVERY {
             if let Some(w) = together(slots.iter().filter_map(|s| s.at_work.as_ref())) {
-                tracing::info!(target: PRECOMPILE, "{} (the {procs} workers together)", offline::at_work_line(&w));
+                tracing::info!(
+                    target: PRECOMPILE,
+                    "{} (the {procs} workers together); this process holds {} MB",
+                    offline::at_work_line(&w),
+                    offline::private_memory_mb()
+                );
             }
             said = Instant::now();
         }
     }
     close_inputs();
     PROCS.store(0, Ordering::Relaxed);
+    held.over()?;
     let finals: Vec<&str> = slots.iter().filter_map(|s| s.last.as_deref()).collect();
     let mut built = Built::of_workers(total, split.threads, finals);
     for (slot, s) in slots.iter_mut().enumerate() {
@@ -730,13 +763,15 @@ mod tests {
     fn a_worker_reads_back_what_its_parent_wrote() {
         let keys = vec!["0123456789abcdef0123456789abcdef".to_owned(), "fedcba9876543210fedcba9876543210".to_owned()];
         for (all, disable_dxcache) in [(true, false), (false, true)] {
-            let worker = parse_worker(&worker_file(2, "77-1700000000000-2", 4, all, disable_dxcache, &keys)).unwrap();
+            let kept_mb = if all { 4_069 } else { 0 };
+            let text = worker_file(2, "77-1700000000000-2", 4, all, kept_mb, disable_dxcache, &keys);
+            let worker = parse_worker(&text).unwrap();
             assert_eq!((worker.slot, worker.tag.as_str(), worker.workers), (2, "77-1700000000000-2", 4));
-            assert_eq!((worker.all, worker.disable_dxcache), (all, disable_dxcache));
+            assert_eq!((worker.all, worker.kept_mb, worker.disable_dxcache), (all, kept_mb, disable_dxcache));
             assert_eq!(worker.keys, keys.iter().cloned().collect::<HashSet<_>>());
         }
         assert!(parse_worker("something else\n").is_none());
-        assert!(parse_worker(&worker_file(0, "bad tag", 1, false, false, &[])).is_none());
+        assert!(parse_worker(&worker_file(0, "bad tag", 1, false, 0, false, &[])).is_none());
     }
 
     #[test]

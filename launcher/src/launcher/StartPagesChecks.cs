@@ -63,6 +63,13 @@ internal sealed partial class Shell {
                 need(said.SequenceEqual(want),"the first start on " + name + " in " + code + " says: " + String.Join(" | ",said));
                 shell.Close();
             };
+            var asked = new Shell(home,new Preferences { language = code },true) { view = PageSizes[0], displays = new List<Display>(), demoGraphics = GraphicsSettings.Defaults() };
+            asked.OpenSetup(); asked.Step(SetupIndex("look")); asked.Lay();
+            var looks = LogicalAll<RadioButton>(asked.stage).Where(b => b.Content as string == l.T("pictureLookConsole") || b.Content as string == l.T("pictureLookPc")).ToList();
+            need(looks.Count == 2 && looks[0].IsChecked == true && asked.setupMain.IsEnabled && PictureLook.Of(asked.demoGraphics) == PictureLook.Console,"the first start in " + code + ": the image look, as on console beforehand");
+            looks[1].IsChecked = true;
+            need(asked.prefs.firstLook == PictureLook.Pc && PictureLook.Of(asked.demoGraphics) == PictureLook.Pc && asked.setupMain.IsEnabled,"the first start in " + code + ": PC look picked");
+            asked.Close();
             card("NVIDIA GeForce GTX 1060 6GB",0x10de,6052,false,new[]{ series,six });
             card("NVIDIA GeForce RTX 3050 6GB",0x10de,5996,true,new[]{ series,six });
             card("AMD Radeon 780M Graphics",0x1002,512,true,new[]{ series,shared });

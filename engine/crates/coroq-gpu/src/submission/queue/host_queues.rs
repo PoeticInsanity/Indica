@@ -9,7 +9,7 @@ pub(crate) const COMPUTE: usize = 1;
 pub(crate) const COMPUTE_TYPE: D3D12_COMMAND_LIST_TYPE = D3D12_COMMAND_LIST_TYPE_DIRECT;
 
 pub(crate) fn host_queue_for(kind: u32) -> usize {
-    if kind == 2 { COMPUTE } else { GRAPHICS }
+    if kind == 2 && !crate::host::middle::asked() { COMPUTE } else { GRAPHICS }
 }
 
 pub(crate) const fn other(queue: usize) -> usize {

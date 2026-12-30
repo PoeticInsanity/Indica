@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #[cfg(test)]
-pub(super) mod bench;
+pub(crate) mod bench;
+pub mod beer;
 mod camera;
 pub(crate) mod denoise;
 mod guides;
@@ -10,6 +11,7 @@ pub(crate) mod hit;
 pub(crate) mod water;
 
 pub(super) use camera::cut;
+pub(super) use guides::depth_read;
 
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicU64, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -17,7 +19,9 @@ use std::time::Instant;
 
 use crate::device::object::This;
 use crate::presentation::asked_again::{self, Rest};
+use crate::presentation::between::CameraStep;
 use crate::presentation::framegen::dlssfg::Camera;
+use crate::presentation::upscale::refusal;
 
 pub(crate) const FEATURE: i32 = 13;
 pub(crate) const DENOISE_MODE_UNIFIED: i32 = 1;
@@ -134,6 +138,7 @@ pub enum Reason {
     Waiting,
     OffByPlayer,
     OffByEnv,
+    NotAsked,
     NoDlss,
     DriverOld,
     ModelMissing,
@@ -151,11 +156,12 @@ pub enum Reason {
 }
 
 impl Reason {
-    pub const ALL: [Reason; 18] = [
+    pub const ALL: [Reason; 19] = [
         Reason::On,
         Reason::Waiting,
         Reason::OffByPlayer,
         Reason::OffByEnv,
+        Reason::NotAsked,
         Reason::NoDlss,
         Reason::DriverOld,
         Reason::ModelMissing,
@@ -178,6 +184,7 @@ impl Reason {
             Reason::Waiting => "waiting",
             Reason::OffByPlayer => "off_by_player",
             Reason::OffByEnv => "off_by_env",
+            Reason::NotAsked => "not_asked",
             Reason::NoDlss => "no_dlss",
             Reason::DriverOld => "driver_old",
             Reason::ModelMissing => "model_missing",
@@ -201,6 +208,7 @@ impl Reason {
             Reason::Waiting => "Asked for: it starts at the title's next upscaler dispatch.",
             Reason::OffByPlayer => "Off: the player's choice.",
             Reason::OffByEnv => "Off: COROQ_DLSS_RR=0.",
+            Reason::NotAsked => "NGX has not answered in this run: what it offers is not known.",
             Reason::NoDlss => "DLSS is not there on this card.",
             Reason::DriverOld => "NVIDIA's driver is too old for it.",
             Reason::ModelMissing => "NVIDIA's model nvngx_dlssd.dll is not beside DLSS's.",
@@ -266,12 +274,26 @@ pub(crate) fn probed(probe: &Probe) -> String {
     )
 }
 
+pub(crate) fn dlss_refused(why: &str) {
+    let _ = SUPPORT.set(Err(refused_with_dlss(why)));
+}
+
+fn refused_with_dlss(why: &str) -> Reason {
+    if refusal::id_of(why) == refusal::DRIVER { Reason::DriverOld } else { Reason::NoDlss }
+}
+
 fn support() -> Result<(), Reason> {
-    SUPPORT.get().copied().unwrap_or(Err(Reason::NoDlss))
+    SUPPORT.get().copied().unwrap_or(Err(Reason::NotAsked))
 }
 
 pub(crate) fn offered_with_ngx() -> bool {
-    crate::presentation::upscale::dlss::start::expected() && asked() && model_there()
+    crate::presentation::upscale::dlss::start::expected()
+        && model_there()
+        && decide(&once_ngx_answers(conditions(true, HDR.load(Relaxed) != 1, false))).is_ok()
+}
+
+fn once_ngx_answers(now: Conditions) -> Conditions {
+    Conditions { support: Ok(()), ..now }
 }
 
 pub(crate) fn model_path() -> String {
@@ -339,6 +361,10 @@ pub(crate) fn footprint(render: [u32; 2], output: [u32; 2]) -> u64 {
 
 pub(crate) fn has_room(figures: Option<(u64, u64)>, need: u64) -> bool {
     figures.is_none_or(|(budget, used)| budget.saturating_sub(used) >= need.saturating_add(RESERVE))
+}
+
+fn short_of_room(there: bool, figures: impl FnOnce() -> Option<(u64, u64)>, need: u64) -> bool {
+    !there && !has_room(figures(), need)
 }
 
 fn card_figures() -> Option<(u64, u64)> {
@@ -446,6 +472,10 @@ pub(crate) fn expected() -> bool {
     WATCH.load(Relaxed)
         && crate::presentation::upscale::dlss::upscaler() == crate::presentation::upscale::dlss::DLSS
         && matches!(crate::raytracing::structures::standing(), crate::raytracing::structures::Standing::On)
+}
+
+pub fn relied_on() -> bool {
+    expected() && !idle()
 }
 
 pub(crate) fn early_guides_on() -> bool {
@@ -907,6 +937,33 @@ pub(crate) struct Matrices {
     pub(crate) forward: [f32; 3],
 }
 
+impl Matrices {
+    pub(crate) fn view_to_clip_after(&self, step: &CameraStep) -> [[f32; 4]; 4] {
+        let mut seen = self.view_to_clip;
+        for (n, by) in step.zoom.into_iter().enumerate() {
+            seen[n][n] = (f64::from(seen[n][n]) * by) as f32;
+        }
+        seen
+    }
+
+    pub(crate) fn world_to_view_after(&self, step: &CameraStep) -> [[f32; 4]; 4] {
+        use std::array::from_fn;
+        let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+        let was = self.world_to_view.map(|row| row.map(f64::from));
+        let axes: [[f64; 3]; 3] = from_fn(|k| from_fn(|n| was[n][k]));
+        let at: [f64; 3] = from_fn(|n| step.by[n] - (0..3).map(|k| was[3][k] * axes[k][n]).sum::<f64>());
+        let axes = axes.map(|axis| step.turned.map(|row| dot(row, axis)));
+        from_fn(|n| {
+            from_fn(|k| match (n, k) {
+                (3, 3) => 1.0,
+                (_, 3) => 0.0,
+                (3, _) => -dot(at, axes[k]) as f32,
+                _ => axes[k][n] as f32,
+            })
+        })
+    }
+}
+
 pub(crate) fn matrices(camera: &Camera, planes: [f32; 2], fov: f32, inverted: bool) -> Option<Matrices> {
     let m = camera.matrix;
     let axis = |i: usize| [f64::from(m[i][0]), f64::from(m[i][1]), f64::from(m[i][2])];
@@ -1054,6 +1111,15 @@ pub(crate) struct Ready {
     pub(crate) calm_water: bool,
 }
 
+pub(crate) fn without_beer(guides: &Result<Ready, Reason>) -> Option<&'static str> {
+    match guides {
+        Err(reason) => Some(reason.word()),
+        Ok(_) if beer::raw_now() => None,
+        Ok(ready) if ready.step == Step::Stale => Some("the last guides stand in"),
+        Ok(_) => Some("Ray Reconstruction has not settled yet"),
+    }
+}
+
 pub(crate) struct Dispatch {
     pub(crate) depth: This,
     pub(crate) vectors: This,
@@ -1064,6 +1130,7 @@ pub(crate) struct Dispatch {
     pub(crate) depth_inverted: bool,
     pub(crate) hdr: bool,
     pub(crate) running: bool,
+    pub(crate) kept: bool,
 }
 
 static LAST_MATRICES: Mutex<Option<Matrices>> = Mutex::new(None);
@@ -1100,6 +1167,7 @@ fn lets_go_at_once(reason: Reason) -> bool {
         reason,
         Reason::OffByPlayer
             | Reason::OffByEnv
+            | Reason::NotAsked
             | Reason::NoDlss
             | Reason::DriverOld
             | Reason::ModelMissing
@@ -1164,7 +1232,7 @@ fn ready_now(
         count_line();
         return Err(follow.cause.unwrap_or(Reason::GuidesMissing));
     }
-    if !d.running && !has_room(figures_without_the_one_made(), footprint(d.render, d.output)) {
+    if short_of_room(d.running || d.kept, figures_without_the_one_made, footprint(d.render, d.output)) {
         if SHORT_AT.swap(now.max(1), Relaxed) == 0 {
             tracing::info!(
                 need_mb = footprint(d.render, d.output) >> 20,
@@ -1434,6 +1502,11 @@ pub(crate) fn evaluated(ok: bool, result: u32) {
     }
 }
 
+#[cfg(test)]
+pub(crate) fn dispatches_for_test() -> [u64; 3] {
+    [FRESH, STALE, SUPER].map(|of| COUNTS[of].load(Relaxed))
+}
+
 pub(crate) fn answered_by_super(ok: bool) {
     if ok {
         ANSWERED_BY_SUPER.fetch_add(1, Relaxed);
@@ -1480,7 +1553,7 @@ fn preset_of(value: Option<&str>) -> Option<u32> {
 }
 
 pub(crate) fn preset_for(performance: bool) -> u32 {
-    let chosen = preset_for_with(preset(), performance);
+    let chosen = preset_for_with(preset(), performance || super::int8::asks_for_the_model_f());
     let driver = nvidia_driver_number();
     let preset = preset_for_driver(chosen, driver, preset_f_guard());
     if preset != chosen {
@@ -1495,6 +1568,10 @@ pub(crate) fn preset_for(performance: bool) -> u32 {
         }
     }
     preset
+}
+
+pub(super) fn may_run_the_model_f() -> bool {
+    matches!(preset(), None | Some(PRESET_F)) && preset_for_driver(PRESET_F, nvidia_driver_number(), preset_f_guard()) == PRESET_F
 }
 
 const PRESET_F_MIN_DRIVER: u32 = 580_00;
@@ -1536,6 +1613,7 @@ pub(crate) fn preset_label() -> &'static str {
 
 fn preset_label_of(preset: Option<u32>) -> &'static str {
     match preset {
+        None if super::int8::asks_for_the_model_f() => preset_name(PRESET_F),
         None => "e/f",
         Some(p) => preset_name(p),
     }
@@ -1555,10 +1633,13 @@ fn count_line() {
         return;
     }
     SINCE.store(0, Relaxed);
+    if let Some(line) = super::int8::line() {
+        tracing::info!("{line}");
+    }
     let [fresh, stale, sr, camera, gbuffer, layout, rebound, early, ahead, ahead_missed] = COUNTS.each_ref().map(|c| c.swap(0, Relaxed));
     let [sky_by_depth, passes] = guides::made_counts();
     let [water_kept, water_given, calm_water] = water::counts();
-    let [distances, distances_ahead, no_distance, water_distances] = hit::counts();
+    let [distances, distances_ahead, no_distance, water_distances, distances_in_the_middle] = hit::counts();
     tracing::info!(
         passes,
         sky_by_depth,
@@ -1569,10 +1650,12 @@ fn count_line() {
         distances_ahead,
         no_distance,
         water_distances,
+        distances_in_the_middle,
         "DLSS Ray Reconstruction: its last guides' passes (those with the sky found by its depth; the water surfaces \
          kept where the title traces its reflections, the dispatches given one, and those with the calm water's rule \
          alone; the dispatches given the reflections' hit distance recorded before them, after them, and none; the \
-         dispatches given the hit distance of the water's reflections)"
+         dispatches given the hit distance of the water's reflections; the lists that take the reflections' hit distance \
+         to where the image in the middle sees them)"
     );
     tracing::info!(
         fresh,
@@ -1599,7 +1682,7 @@ fn count_line() {
 pub struct Report {
     pub setting: bool,
     pub switch: Switch,
-    pub available: bool,
+    pub available: Option<bool>,
     pub running: bool,
     pub reason: Reason,
     pub version: Option<String>,
@@ -1628,7 +1711,7 @@ pub fn report() -> Report {
     Report {
         setting: setting(),
         switch: switch(),
-        available: support().is_ok(),
+        available: known(support()),
         running,
         reason,
         version: version(),
@@ -1642,8 +1725,12 @@ pub fn locked() -> Option<Reason> {
     decide(&c).err().filter(|&reason| locks(reason))
 }
 
+fn known(support: Result<(), Reason>) -> Option<bool> {
+    (support != Err(Reason::NotAsked)).then_some(support.is_ok())
+}
+
 fn locks(reason: Reason) -> bool {
-    !matches!(reason, Reason::NoCamera | Reason::GuidesMissing | Reason::AskedAgain)
+    !matches!(reason, Reason::NotAsked | Reason::NoCamera | Reason::GuidesMissing | Reason::AskedAgain)
 }
 
 #[cfg(test)]
@@ -1699,6 +1786,78 @@ mod hand_over_tests {
 }
 
 #[cfg(test)]
+mod support_tests {
+    use super::*;
+
+    #[test]
+    fn only_what_ngx_said_locks_ray_reconstruction() {
+        assert!(!locks(Reason::NotAsked));
+        assert_eq!([Err(Reason::NotAsked), Err(Reason::NoDlss), Ok(())].map(known), [None, Some(false), Some(true)]);
+        for (why, reason) in [
+            (refusal::DLSS_OLD_DRIVER, Reason::DriverOld),
+            (refusal::DLSS_NOT_HERE, Reason::NoDlss),
+            ("no NGX core (_nvngx.dll, nvngx.dll)", Reason::NoDlss),
+        ] {
+            assert_eq!(refused_with_dlss(why), reason, "{why}");
+            assert!(locks(reason) && lets_go_at_once(reason));
+        }
+    }
+
+    #[test]
+    fn while_ngx_starts_everything_else_still_decides() {
+        let starting = Conditions {
+            switch: Switch::Auto,
+            setting: true,
+            support: Err(Reason::NotAsked),
+            dlss: true,
+            rt: true,
+            hdr: true,
+            shared_pool: false,
+            early_guides: true,
+            stopped: None,
+        };
+        let then = |now: Conditions| decide(&once_ngx_answers(now));
+        assert_eq!(decide(&starting), Err(Reason::NotAsked));
+        assert_eq!(then(starting), Ok(()));
+        assert_eq!(then(Conditions { rt: false, ..starting }), Err(Reason::RtOff));
+        assert_eq!(then(Conditions { setting: false, ..starting }), Err(Reason::OffByPlayer));
+        assert_eq!(then(Conditions { hdr: false, ..starting }), Err(Reason::NotHdr));
+    }
+}
+
+#[cfg(test)]
+mod step_tests {
+    use super::*;
+
+    fn turned(angle: f64) -> [[f64; 3]; 3] {
+        let (s, c) = angle.sin_cos();
+        [[c, 0.0, s], [0.0, 1.0, 0.0], [-s, 0.0, c]]
+    }
+
+    fn seen_from(at: [f64; 3], turn: [[f64; 3]; 3]) -> Matrices {
+        let axes: [[f64; 3]; 3] = std::array::from_fn(|k| std::array::from_fn(|n| turn[n][k]));
+        let row = |v: [f64; 3], w: f32| [v[0] as f32, v[1] as f32, v[2] as f32, w];
+        let matrix = [row(axes[0], 0.0), row(axes[1], 0.0), row(axes[2], 0.0), row(at, 1.0)];
+        let camera = Camera { matrix, near: 0.05, far: 2000.0, fov_degrees: 50.0, aspect: 16.0 / 9.0 };
+        matrices(&camera, [2000.0, 0.05], 50f32.to_radians(), true).expect("a camera")
+    }
+
+    #[test]
+    fn half_a_step_on_it_looks_from_where_the_image_in_the_middle_does() {
+        let (at, by) = ([1200.5, -340.25, 78.0], [0.45, -0.1, 0.02]);
+        let (was, now) = (seen_from(at, turned(0.7)), seen_from(std::array::from_fn(|n| at[n] + by[n]), turned(0.73)));
+        let step = CameraStep { by, turned: turned(0.03), ..CameraStep::NONE };
+        let near = |a: [[f32; 4]; 4], b: [[f32; 4]; 4]| a.iter().flatten().zip(b.iter().flatten()).all(|(a, b)| (a - b).abs() < 1e-3);
+        assert!(near(was.world_to_view_after(&step), now.world_to_view), "{:?} {:?}", was.world_to_view_after(&step), now.world_to_view);
+        assert!(near(was.world_to_view_after(&CameraStep::NONE), was.world_to_view));
+        assert!(!near(was.world_to_view, now.world_to_view));
+        let closer = was.view_to_clip_after(&CameraStep { zoom: [1.02, 1.03], ..step });
+        assert_eq!([closer[0][0], closer[1][1]], [1.02 * was.view_to_clip[0][0], 1.03 * was.view_to_clip[1][1]]);
+        assert_eq!(was.view_to_clip_after(&step), was.view_to_clip);
+    }
+}
+
+#[cfg(test)]
 mod refusal_tests {
     use super::{give_up_after_of, gives_up};
 
@@ -1733,6 +1892,22 @@ mod preset_tests {
         assert_eq!(preset_for_with(preset_of(Some("f")), false), PRESET_F);
         assert_eq!(preset_of(Some("default")), Some(PRESET_DEFAULT));
         assert_eq!(preset_of(Some("zz")), None);
+    }
+}
+
+#[cfg(test)]
+mod room_tests {
+    use super::*;
+
+    const FULL: fn() -> Option<(u64, u64)> = || Some((7209 << 20, 6700 << 20));
+    const NEED: u64 = 166 << 20;
+
+    #[test]
+    fn the_room_is_asked_for_only_while_its_memory_is_not_there() {
+        assert!(short_of_room(false, FULL, NEED), "a first start waits for its room and the reserve");
+        assert!(!short_of_room(true, || unreachable!("asked although it is there"), NEED));
+        assert!(!short_of_room(false, || Some((7209 << 20, 6500 << 20)), NEED), "room for it and the reserve");
+        assert!(!short_of_room(false, || None, NEED), "no figures: nothing is held back");
     }
 }
 

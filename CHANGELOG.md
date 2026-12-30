@@ -1,10 +1,94 @@
-# Changelog
+## [0.4.0-rc.1] - 2026-12-30
 
-All notable changes to Indica are documented in this file.
+Public prerelease **Indica Classic 0.4.0 RC1** (package `0.4.0-rc.1`, display `0.4.0 RC.1`) on the complete
+Coroq 1.6.1 base (upstream 1.6.0 and 1.6.1), using the frozen verified optimized engine and watch from the
+internal 0.4.0 Alpha 1 preview (no new PGO profile or engine rebuild for RC1). Published as a GitHub
+prerelease and mirrored on GTAHub; no update feed carries it. **Indica 0.3.3 remains the current public stable
+release** and its signed stable update feed continues to offer 0.3.3. No stability or performance claim is
+made. The player-facing [What's New in Indica Classic 0.4.0 RC1](launcher/RELEASE_NOTES.md) is the reference
+for players, including install/update steps and disclosures.
 
-The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/), and Indica follows
-[Semantic Versioning](https://semver.org/). The player-facing notes of each release are in
-[`launcher/RELEASE_NOTES.md`](launcher/RELEASE_NOTES.md).
+### Added
+
+- **Indica Flow:** upstream 1.6.0's real-frame feature, shown as **Indica Flow** directly above **Frame
+  generation** in the launcher Graphics page and F10 Graphics. It draws one more real frame between two of
+  the game's frames (not frame generation), with Auto, On, Off, Minimum game frames and the F9 "Indica Flow in
+  F9" counter. Upstream memory, latency and frame-generation limits apply; see the guides and upstream known
+  problems below.
+- **Upstream 1.6.0 and 1.6.1 graphics and picture:** HDR look, Color filter, Sharp Ray Reconstruction
+  reflections, Reflection grain filter, Steadier bounced light, RCAS sharpening for DLSS, XeSS FG x3/x4
+  (unofficial, off by default), Lighter DLSS (unofficial, off by default), MFG Unlocker version choice
+  (1.7.3/1.8.1), 16:10 aspect, 80 FPS cap, plus 1.6.1 fixes for sky/ground squares with Dark screen edges off
+  and Heat haze off.
+- **Upstream controls, launcher and mods:** Focus key, DLSS 5 on/off key, expanded DualSense options, Portable
+  mode, `.asi` mods in the Mods tab, first-start Image look (As on console or PC look), F9 latency, FPS-only
+  simple view, Live performance view, mod CLI/MCP tools and the Game Mode shortcut. Indica Classic keeps its
+  two-choice Indica/Modern key layout; the upstream PC standard layout is not offered as a third choice and
+  existing PC layout files parse as Custom.
+- **F10 achievements on by default for RC builds:** achievements and notices default on, with explicit
+  environment (`COROQ_LAUNCHER_ACHIEVEMENTS=0`) and saved settings opt-outs honored; no VBS launcher is
+  required for the embedded launcher path.
+- **Embedded unlock chime:** the user-supplied 20,826-byte MP3 (SHA-256
+  `fc91ac82495869b191e70a3bf555f7f5b44ef63704da0bae4106414bb1f40bae`) is embedded unchanged in
+  `coroq-desktop.exe` as resource `indica-achievement-unlock.mp3` and played asynchronously once per confirmed
+  live unlock after the durable bridge acknowledgement. Its redistribution terms are unverified; no licence
+  is claimed for it, and a future non-prerelease public release requires clearing rights or replacing it.
+- **Public player-facing materials:** `README.md`, `launcher/RELEASE_NOTES.md`, `launcher/changelog.json`
+  (nine languages), release pages and site highlights now carry the public prerelease summary, install/update
+  instructions and disclosures.
+
+### Changed
+
+- Base moved from Coroq 1.5.1 to complete Coroq 1.6.1 (including upstream 1.6.0 and 1.6.1). Upstream 1.6.0
+  fixes about 200 MB of memory retained per game on affected PCs without Resizable BAR, several freeze and
+  crash causes, settings that had no effect (Water quality, Volumetrics quality, texture and density rows),
+  and save/audio issues; these are upstream notes, not new stability or performance claims.
+- All nine Classic language groups remain merged with key/placeholder parity; IndicaFX, CandyBody, the
+  curated six presets, QoL improvements, saves, backups, mods and launcher branding remain.
+- Launcher, CLI, package metadata and public materials report `0.4.0-rc.1` / `0.4.0 RC.1`. Only launcher
+  version metadata and public documentation changed after the frozen engine; the engine workspace and
+  engine/watch binaries are untouched.
+
+### Fixed
+
+- **Fresh-game unlock timing:** a genuine new game (no real save container in the active profile) seeds the
+  achievements store and skips the 60-second quiet catch-up so its first live 100% unlock is dated and noticed
+  honestly. Existing/imported saves and unknown or unreadable save states keep quiet sync; storage-only data
+  and settings-only containers do not count as existing saves.
+- **Restarts and duplicates:** restarts keep the persisted seeded state; duplicate reports and repeated
+  unlock events stay silent and never replay the unlock sound.
+- **Sound gating:** achievement or notice opt-outs, quiet catch-up, stale sessions, duplicates and failed
+  writes/acks stay silent; the visual notice stays independent.
+
+### Removed
+
+- The former movement bridge and its external script loader are removed from compiled code, menus, settings
+  rows, visible strings, guides, notices and credits. CandyBody, IndicaFX and their notices remain; no other
+  Indica feature is silently removed.
+
+### Preserved
+
+- F10 achievements capture, viewing, notices, pages, launcher bridges and translations; Classic curated
+  presets (Series S, Series X, PS5 Pro, Ultra, Ultrawide, Ultrawide Max); Indica and Modern key layouts;
+  IndicaFX, CandyBody; QoL OFF means not loaded; saves, backups, mods, launcher branding and nine languages.
+- External **TrueKeys** is not bundled or installed by Indica; when present in the game's folder it is
+  recognized on the next launch and can be switched to Indica keyboard and mouse handling.
+- **Download-only mods:** Leonida Motels 0.8.0 and Homestead 0.4.1 remain download-on-toggle, default off and
+  never bundled; Homestead is non-MIT with personal play/backup/sharing-link terms only, optional Christmas
+  pack excluded, settings never seeded and manual Controller shortcut Off guidance retained.
+
+### Known
+
+- The frozen optimized engine and watch binaries retain internal `0.4.0-alpha.1` version metadata while the
+  launcher, CLI, package and public materials report `0.4.0-rc.1` / `0.4.0 RC.1`. Engine SHA-256
+  `74249e84e809ce2e06bd271b931583940d5175efd4e39e86c7115096c1384844` and watch SHA-256
+  `c968d2b0c67703379e523ae1d5da49d6edb5bfdf46728b087b5f0a2e29c06768` are preserved byte-for-byte.
+- Unlock sound is launcher-side and plays after the engine report within about the 0.5-second bridge poll
+  interval; it requires the launcher process to remain running. The MP3 redistribution terms are unverified.
+- No new PGO profile, engine rebuild, live gameplay, audio output verification, live installer run or
+  update-feed validation is claimed; programs and installer carry no code certificate. Upstream 1.6.x known
+  problems remain (including Indica Flow, frame generation and ray tracing limits, and unverified AMD/Intel
+  paths).
 
 ## [0.3.3] - 2026-12-26
 
@@ -319,6 +403,964 @@ size guard passed). Upstream Coroq 1.5.0 attribution, copyright and GPL notices 
 ## [Unreleased]
 
 Nothing yet.
+
+
+## [1.6.1] - 2026-12-30
+
+### Fixed
+
+- **Picture:** Squares over the sky and the ground when "Dark screen edges" was off: fixed. They came with 1.6.0, and
+  several players reported them. One saw them appear and go with that setting, in play, and two say that
+  `COROQ_BY_HAND_SCREEN=0` was enough to take them away. That is now the default on every card: five compute programs of
+  our own leave their place to the game's, and `COROQ_BY_HAND_SCREEN=1` brings ours back. With the setting off, on an
+  RTX 5080, we saw them in play in 1.6.0 and no longer in this version. If you turned "Dark screen edges" back on because
+  of them, you can turn it off again.
+- **Picture:** Turning "Heat haze" off should work again too. One of these five programs drew the haze whatever the
+  setting said: this was read in the code, and one player sees a haze with the setting off. Nobody has checked this
+  repair in play yet.
+- **Settings:** If you set `COROQ_BY_HAND_SCREEN=0` against the squares, remove it: this version does without it. If you
+  used a PowerShell command, run
+  `[Environment]::SetEnvironmentVariable('COROQ_BY_HAND_SCREEN', [NullString]::Value, 'User')`, then quit Indica and
+  start it again. If you made a `.bat` file, start Indica without it, or delete its line with that name.
+
+### Known problems
+
+- Those of 1.6.0 remain: they are listed below, under that version.
+
+## [1.6.0] - 2026-12-29
+
+"Indica Flow", which renders one more real frame between two of the game's and helps most when the processor holds the
+game back; the light, the fog and the reflections of the scenery worked out about as often as on the console, and many
+steps of a frame that take less of the graphics card's time, with ray tracing on or off; "Sharp" reflections for DLSS
+Ray Reconstruction; "Color filter" and "HDR look"; a "PC standard" key layout; more for the DualSense; a portable mode;
+the latency in F9; `.asi` mods in the Mods tab; XeSS frame generation up to ×4 on NVIDIA and AMD cards and "Lighter
+DLSS" for RTX 20 and 30, both unofficial and off by default. Settings that changed little or nothing now have real
+levels, and the default picture stays the same. Fixes some 200 MB of memory that each game left taken on PCs without
+Resizable BAR since 1.5.1, and removes several causes of freezes and crashes. A drop to a few FPS after the pause menu
+on a card with too little memory, a sun drawn black, and the sky missing from water on Radeon cards without ray tracing
+should be fixed too. The shaders are prepared once more, at the first launch after the update. On a PC with 16 cores all
+at work, the shaders needed to play took 7 minutes, and all the shaders 11; a smaller processor takes longer. It is done
+once.
+
+**From 1.5.1 to 1.6.0, in the same places:** 59 FPS become 65 with ray tracing and DLSS Ray Reconstruction (DLSS
+Quality), and the slowest 1% go from 42 to 48; 58 become 65 with ray tracing and no upscaling; 65 become 70 without ray
+tracing. RTX 4090, Ryzen 9 7950X, displayed at 2560 × 1440, without Indica Flow, the city by day and a road by night
+together, on KernelBloom's own build of this version. Your PC may gain more or less.
+
+### Indica Flow
+
+Nobody has tried Indica Flow on a real 6-core processor, on a Radeon, on an Arc or on a GeForce GTX yet. On Auto it comes
+on there all the same, where the card has the memory for it: if something looks wrong, choose Off. On Auto, cards with
+8, 10 or 12 GB run it only where your settings leave enough memory. With ray tracing, a GeForce or a Radeon with 11 GB,
+or with less than 8 GB, does without it, even set to On.
+
+- **Launcher and in-game menu:** New setting, "Indica Flow", right above Frame generation: Auto, the default, On or Off.
+  The graphics card draws one more frame between two of the game's steps, shown half a step after the first, with or
+  without ray tracing. The game's own rendering draws it: this is not frame generation. The cost: the game computes
+  fewer frames of its own, Indica uses 1.1 to 1.3 GB more RAM on our PC, and with a controller what you do can show up to
+  15 milliseconds later, as measured on an RTX 5080 at 2560 × 1440 without upscaling. Off acts at once, and so do On and
+  Auto in a game that started with it; in one that started without it, they wait for the next launch. When it is not
+  running, F10 says why. On keeps it on all the time, except where it cannot run, where the frame rate limit or V-Sync
+  is too low for it, in menus and while loading. Once the graphics card has stopped responding twice with it, it stays
+  out until the next version of Indica or another graphics driver (`COROQ_MIDDLE_IMAGE`).
+- **Engine and performance:** What it brings depends on the processor. On a Ryzen 9 7950X held to six simulated cores,
+  with an RTX 4090, displayed at 2560 × 1440 with DLSS Quality, Ray Reconstruction and ray tracing: 43.3 FPS without it
+  and 75.2 with it, 38 of them the game's own, in the city by day and on a road by night together, on KernelBloom's own
+  build of this version. Without Indica Flow, 1.6.0 and 1.5.1 are level there. It is not a real 6-core processor: none
+  has tried it yet. With 16 fast cores and an RTX 5080, rendered and displayed at 2560 × 1440, with an earlier build of
+  this version: between 2% fewer frames and 2% more with ray tracing, in the city, on the coast and on the highway.
+- **Launcher and in-game menu:** On Auto, it comes on one second after the game shows its world, and pauses where it
+  leaves the game too few frames of its own. It rests too while the game already fills the screen by itself, with V-Sync
+  or a frame rate limit. On a screen whose refresh rate Windows does not say, from the third rest for the same reason,
+  it comes back at most once every five minutes, so that it does not keep turning on and off, unless it sees within
+  seconds that it rested by mistake; changing a setting or the screen starts the count again. That was found by
+  calculation and has not been seen in the game yet (`COROQ_MIDDLE_IMAGE_FEWER_RETURNS=0`: as before). "Minimum game
+  frames" sets how many: 20, 24, 30, 35 or 40 a second, 24 by default. Near that number it only stays where it shows
+  clearly more frames than the game alone. Where the graphics card is full, as in explosions, the extra frame takes the
+  place of one of the game's, and the pause gives it back. F9 and F10 say why it pauses.
+- **Memory and streaming:** On Auto, it turns on where it adds enough frames, on cards with 8 GB of VRAM or more, when
+  your settings leave enough memory. With ray tracing, 11 GB cards still have to wait. Elsewhere, it stays out and costs
+  nothing. Set to On, it runs there too, except with ray tracing on a GeForce or a Radeon with 11 GB, or with less than
+  8 GB, where it has not been tried yet. F10 and the launcher say which it is. With 8 GB, it was tried set to On, with
+  ray tracing and without frame generation, on an RTX 5080 limited to 8 GB, not on a real 8 GB card yet.
+- **Upscaling and frame generation:** It works with DLSS, DLSS Ray Reconstruction, FSR 3.1, FSR 4, FSR 4 Light and XeSS,
+  and without upscaling; not with AMD FSR Ray Regeneration yet. It also goes with DLSS 5: on an RTX 5080, rendered at
+  1712 × 960 and displayed at 2560 × 1440 (DLSS Quality) with ray tracing, 59 images a second in place of 44 on foot.
+  The game's own steps go from 44 to 30, so the controls may respond later.
+- **Upscaling and frame generation:** It goes on top of frame generation, where the card has the memory for both: DLSS
+  at any multiple on GeForce RTX 40 and 50, and FSR at 2x on every card; with XeSS, from 2x to 4x, set it to On. On Auto
+  it stays aside while XeSS generates frames: on an RTX 5080, with an earlier build of this version, both together
+  showed no more frames, and what you do showed later, 57 milliseconds from the mouse to the screen in one game, against
+  45 with XeSS 2x alone. In an earlier game, it was 65 with what makes the game answer sooner beside XeSS, and 115
+  without it (`COROQ_XEFG_MIDDLE_WAIT=0` and `COROQ_XEFG_MIDDLE_SOONER=0`: as before). With DLSS and FSR, Auto keeps it
+  only where no fewer frames are shown and the mouse answers no more than 5 ms later. Where a frame rate limit or the
+  screen shows no more, DLSS generates fewer frames than you chose, so that the game is not slowed: 6x becomes 3x, with
+  as many frames shown and twice as many of them drawn. Your setting does not change. With DLSS and FSR, while
+  "Automatic generation" has suspended frame generation, Indica Flow goes on alone until it resumes. Seen once, standing
+  still, on an RTX 5080 with DLSS 2x: three times out of three, it took over 103 to 121 milliseconds after the last
+  generated frame. That mode counts its frames too, which has not been seen in the game yet. DLSS frame generation rests
+  while F10 is open, and Indica Flow with it. Played on an RTX 5080: DLSS 2x, 3x, 4x and 6x, FSR 2x and XeSS 2x. Not
+  played yet: DLSS 5x and Dynamic, and XeSS at 3x and 4x. Never played on a Radeon or an Arc: on an RX 9000 with FSR 4,
+  Indica now shows the images FSR generates itself, as on the other cards, so that Indica Flow can go with them, but we
+  have not seen it on a real RX 9000. Not possible yet: DLSS frame generation on RTX 20 and 30. Indica Flow with frame
+  generation is not finished yet, whatever the mode: the picture may stutter, or the controls may respond later. If so,
+  set Indica Flow to Off.
+- **Engine and performance:** The mouse answers as fast as without it: 31.0 milliseconds from the hand to the screen
+  against 31.3 without, on an RTX 5080, rendered at 2560 × 1440 with DLAA and ray tracing, shown in a window of 1920 ×
+  1080. With DLSS 2x or 4x on RTX 40 and 50, or FSR 2x, it answers sooner than with that frame generation alone: 42
+  milliseconds against 49 and 48 with DLSS 2x, 50 against 53 with DLSS 4x, 44 against 49 with FSR 2x, rendered at 2560 ×
+  1440 with DLAA and ray tracing too. With Ray Reconstruction, Frame Warp, XeSS frame generation or another multiple,
+  the mouse is left as the game reads it, so it answers later (`COROQ_FRESH_CAMERA=0`: always so).
+- **Picture:** On foot, the picture follows fast turns of the mouse more evenly, since the game looks up to 40 degrees
+  beyond the side the view turns to: 42% less shake than before this was added, measured on an RTX 5080 at 2560 × 1440
+  with DLAA and ray tracing, with one quick gesture. It costs about 1% of the frames with that gesture
+  (`COROQ_VIEW_MARGIN_FAR=21` and `COROQ_VIEW_MARGIN_LATE=0`: without it).
+- **Engine and performance:** It follows the frame rate limit, the limit for variable-refresh screens and V-Sync. Both
+  images of a step count in the limit: at 138, the game computes 69 images a second and 138 are shown. Where the game
+  reaches the limit or the screen's rate alone, it stays out; on Auto, from nine tenths of it. It also stays out under a
+  limit that leaves the game fewer than 28.5 images of its own a second: set 60 FPS or more. That was found by
+  calculation and has not been seen in the game yet. V-Sync needs a screen of 58 Hz or more, and a faster one with frame
+  generation: F9 and F10 give the figure. Where Windows does not say the refresh rate of the screen, it runs too, unless
+  the screen turns out to be too slow; tried with the rate hidden on purpose, not on such a screen
+  (`COROQ_MIDDLE_IMAGE_LIMIT_ALONE=0`, `COROQ_MIDDLE_IMAGE_UNKNOWN_SCREEN=0` and `COROQ_MIDDLE_IMAGE_SEEN_SCREEN=0`:
+  without these rules).
+- **Performance panel and benchmark:** Its frames count in the FPS and the 1% low of F9 and of the benchmark, as every
+  rendered frame does. A switch, "Indica Flow in F9", Off by default, shows how many come from it, or why there are none.
+  Only the frames that Windows took are counted there, and F10 says when Windows or the graphics card refused them, or
+  when video memory was missing; that count has not been seen in the game yet.
+
+### Added
+
+- **Ray tracing:** "Ray Reconstruction reflections", in F10 and the launcher, has a new choice: "Sharp", off by default,
+  from the next launch. DLSS Ray Reconstruction then gets a ray for every pixel, as it was traced, on solid surfaces,
+  glass and water, in place of what the game filtered: reflections are sharper, water above all. It costs 0.18 to 0.27
+  milliseconds per frame and 72 MB of video memory, measured on a GeForce RTX 4090, displayed at 2560 × 1440 with DLSS
+  Quality. Dull floors and the underside of awnings can show some grain with it: the next setting is for that. The
+  method comes from other projects, thanked at the end of this version. "Reflection quality" is held at Ultra meanwhile,
+  and says so (`COROQ_RR_BEER=0`: off, whatever the setting says).
+- **Ray tracing:** "Reflection grain filter", off by default, in F10 and the launcher, in sight under "Ray
+  Reconstruction reflections" while that is at "Sharp". It acts at once, and takes much of the grain off dull floors,
+  and a little off the underside of an awning: each point gets a weighted average of the rays around it. Filmed at rest,
+  the grain falls from 6.4 to 1.7% of the light on a kitchen floor, and from 11.4 to 3.5% with Indica Flow; the game's
+  own filters leave 1.0 to 1.2%. Under an awning by day, without Indica Flow, there is 18% less. In return, reflections
+  on those surfaces are softer and lose some fine detail, the bright lines along the joints of a floor in a glare get
+  fainter, and small white dots remain where a floor is worn. Mirrors do not change. With Indica Flow, Sharp alone shows
+  such a floor 2 to 3% darker; with the filter it is as bright as without. It costs 0.16 milliseconds per frame and 6 MB
+  of video memory, measured on a GeForce RTX 4090, displayed at 2560 × 1440 with DLSS Quality. Nothing was measured in
+  movement, and no other card was tried (`COROQ_RR_BEER_AVERAGE=0`: off, whatever the setting says).
+- **Picture:** "Color filter", in Display, in the launcher and in F10: Off, the default, 25%, 50%, 75% or 100%. It
+  reduces the yellow tint of the game's image, in SDR and in HDR. Grays, blues and pure yellow do not change, and the
+  interface keeps its colors, except on Series S, where the game draws it into its image. The choice applies at once, to
+  generated images too. The formula comes from another project. Not seen in the game yet, and its cost is not measured
+  (`COROQ_COLOR_FILTER=0`: off, whatever the setting says).
+- **Picture:** "HDR look", in Display, in the launcher and in F10. Original, the default, shows the game's picture as it
+  is. Soft makes bright lights dazzle less, from 200 nits up, and keeps the detail in them. Contrast deepens the shadows
+  and brightens the lights, up to the brightest the game draws. The choice applies at once, to generated images too. Not
+  checked on an HDR screen yet.
+- **Picture:** On an HDR screen that peaks under 400 nits, the brightest lights end softly at its peak. What the screen
+  could not show was cut. Every other screen keeps the same picture. Not checked on such a screen yet
+  (`COROQ_HDR_ROLLOFF=0`: as before).
+- **Game (controls):** A third key layout, "PC standard", in Controls of the F10 menu and in the launcher. E gets you
+  into a vehicle or interacts, as F does, and is also the horn while you drive. M opens the map, next to V. The game
+  shows Space and Ctrl for the A and B buttons on foot, in place of Enter and Backspace. New players start with it. If
+  you have played before, your keys stay as they are: pick it under "Key layout" to try it. In a file of keys, `layout`
+  with `"pc"` asks for it. Getting in, the horn, the handbrake, the headlights and getting out were tried in a car, with
+  simulated keys. The first press of the headlights key after getting in can change nothing; the next ones do. The map
+  key, boats, motorcycles and aircraft were not tried.
+- **Game (controls):** In the list of keys, in F10 and in the launcher, each button of the controller now says what it
+  does: jump, take cover, handbrake, landing gear. For vehicles and boats, the launcher no longer shows the right mouse
+  button on the weapon wheel where it does nothing there. Not tried in a boat.
+- **Game (controls):** "Mouse sensitivity" and "Scope sensitivity" go down to 0.1×, with 0.1×, 0.15× and 0.2× before
+  0.25×, for a mouse of high DPI. The default stays 1×.
+- **Game (controls):** Focus has a key of its own: Caps Lock at first, in the list of keys, On foot. The game asks for
+  both sticks of a controller clicked together, and no key did both. A file that gives Caps Lock to something else keeps
+  it. "Reset all keys" in the launcher now also puts back the keys listed under the buttons, such as Focus, Sprint and
+  Walk.
+- **Game (controls):** DualSense: the five player lights can show the wanted stars ("Wanted stars", off by default).
+  DualSense and DualShock 4: "Light bar at rest" sets the color of the light bar while the game sends none, and "Light
+  brightness" dims it. Not tried on a real controller yet.
+- **Game (controls):** DualSense: phone calls, the police radio and the sounds the game marks for a controller can come
+  out of the controller's speaker, by USB, and the phone and the police radio over Bluetooth too. "Controller speaker",
+  in Controls, sends them to the controller and the PC, or to the controller alone, from the next launch. Experimental
+  and off by default. Not tried on a real controller yet.
+- **Game (controls):** DualSense: "PS5 haptics", still experimental and off by default, now gives the game's shakes, the
+  engine of a vehicle and the haptic sounds the strength of the PS5 version. "Trigger vibration", on by default, can
+  leave out the vibrations of L2 and R2 and keep their resistance. Over Bluetooth, a shake that came after a pause no
+  longer lasts twice its time. Not tried on a real controller yet. For the DualSense, we studied how other projects do
+  it. No code of theirs is in Indica.
+- **Game (controls):** DualSense: "Speed limiter on R2", experimental and off by default: while R2 stays before its
+  notch, the car drives at a normal speed for the road, as on the PS5; past the notch it goes as fast as it can.
+  DualSense and DualShock 4: "Map on the touchpad", off by default: on the game's map, one finger moves it and two
+  fingers zoom. Not tried on a real controller yet.
+- **Performance panel and launcher:** F9, in both of its views, and the Live view of the Performance tab now show the
+  latency: the time from the moment the game reads the controller, the keyboard or the mouse to the moment the frame
+  made with it goes to the screen. It is measured the same way on every brand of card. The controller's own delay and
+  the screen's are not in it.
+- **Launcher and performance panel:** "FPS only in simple view", off by default, leaves nothing but the FPS in F9: no
+  graph, no CPU and GPU times, no memory, no advice.
+- **Launcher and in-game menu:** Three settings of the game that neither menu had, under Lighting and atmosphere:
+  "Ambient lighting quality", "Particle lighting quality" and "Fog precision", with four levels each. They take effect
+  at the next launch. Until one is chosen, the game keeps its own level.
+- **Upscaling and frame generation:** The image of DLSS can now be sharpened by RCAS too, the filter of AMD's FSR,
+  beside NIS and CAS, in the "Sharpening" row. The same number sharpens as much as with FSR. NIS stays the default. It
+  takes 0.08 ms on an RTX 5080 at 2560 × 1440.
+- **Upscaling and frame generation:** New setting for NVIDIA and AMD cards, "XeSS FG ×3 and ×4" (unofficial and
+  experimental, off by default), under Advanced frame generation, shown while XeSS is the frame generator. XeSS then
+  adds up to three frames between two of the game's, instead of one. It takes about 170 MB more in 4K, by calculation,
+  and effect at the next launch. Intel Arc cards have ×3 and ×4 without it. Tried on an RTX 5080 only, never on a
+  Radeon.
+- **Launcher and in-game menu:** "MFG Unlocker version" chooses between 1.7.3 and 1.8.1 for DLSS frame generation on RTX
+  20, 30 and 40 cards. Auto, the default, takes 1.7.3 on RTX 40 and 1.8.1 on RTX 20 and 30. On every RTX card, 50
+  included, "Choose the file…" also takes a DLL of your own. Indica does not ship, download or check that file, and goes
+  back to Auto the first time the game crashes with it. MFG Unlocker is another project (see the `NOTICE` file). A file
+  of your own has not been tried in the game on RTX 40 or 50 yet.
+- **Upscaling and frame generation:** New setting for RTX 20 and 30 cards, "Lighter DLSS" (unofficial, off by default),
+  under Advanced upscaling. NVIDIA's newest models compute in FP8, which these cards do not have. With Precision or
+  Performance, DLSS Ray Reconstruction and DLSS models L and M then run with kernels in INT8 instead. It has not been
+  tried on a real RTX 20 or 30 card, and no gain in FPS has been measured. The kernels come from another project.
+- **Launcher and in-game menu:** The frame rate limit can also be 80 FPS, asked for by a player whose PC renders about
+  40: with ×2 frame generation, that is 80 shown.
+- **Launcher and in-game menu:** Aspect ratio has 16:10, on any screen. On a 16:10 screen the picture fills it; on a
+  16:9 or a wider one it has black bars on the sides. Only 16:10 sizes are then listed under Resolution, and a 16:10
+  screen goes on listing its own sizes after a wider one was chosen.
+- **Launcher:** Portable mode, in Settings > Shaders and storage: the settings, saves, shaders, mods, logs and
+  screenshots are then in a folder named `portable`, beside `Indica.exe`, and go with Indica to another drive, in FAT32 or
+  exFAT too, or another PC. Turning it on copies the files of this PC there, and leaves them where they are. The shaders
+  are prepared again on another PC, and with an NVIDIA card as soon as the folder changes. Not tried with the game yet.
+- **Mods:** `.asi` files can be added in a game's **Mods** tab like `.dll` files. Those that only their loader can start
+  (ScriptHook or another script loader) are not added: the tab says which one, and where to put them. When a mod needs a file that is not
+  on this PC, the tab names it, and it says why a mod did not load while the game still runs.
+- **Launcher:** The mods guide has a new part, step by step, for a first mod: which file to choose for ViceHook and
+  ScriptHook, where the mods made for them go, what to do when the game no longer starts, and how to take everything
+  out. We have not tried these mods; what the guide says about them comes from their authors' pages.
+- **Command line and AI agents:** A mod already on this PC can be checked, installed and followed from the command line
+  (`mods check`, `mods add`, `mods status`) and by an AI client, with a guide of its own. A different file of the same
+  name is never replaced without `--replace`. `mods enable` now turns on a script hook as a script hook.
+- **Launcher:** When Game Mode is off in Windows, "This PC" now has a button that opens its page in Windows Settings.
+  The launcher does not turn it on itself.
+- **Upscaling and frame generation:** When the graphics card is lost twice while frame generation runs, with the same
+  version of Indica, the same driver and the same generator, frame generation pauses, and the next games start without
+  it. F10 and the launcher say so, and what you had chosen is kept. It comes back with another version, driver or
+  generator, when you turn it off and on again in F10, or by itself if the card is lost without it. We do not know why
+  the card is lost there: this may only help you to go on playing. Tried on the software card, not in the game yet
+  (`COROQ_FG_LOSSES=0`: never pauses).
+- **Game (controls):** A key of your choice turns DLSS 5 on and off while you play: "DLSS 5 on or off", in the keyboard
+  keys of F10 and the launcher. It has no key until you choose one. The screen shows the new setting for three seconds.
+  DLSS 5 comes back in the mode you last had since the game started, otherwise in Auto. On a GeForce RTX 40 started
+  without DLSS 5, turning it on waits for the next launch, as in F10, and the screen says so. When DLSS 5 is turned on
+  but cannot run, because no upscaler is on, its file is missing or refused, or the driver is too old, the screen gives
+  the reason too. On our RTX 5080, the first press held the picture for about a quarter of a second. The row is grayed
+  out on the cards that do not have DLSS 5. The idea came from outside our team.
+- **Launcher:** The first start asks how the image should look: "As on console", chosen beforehand, or "PC look", which
+  turns motion blur and the vignette off. Nothing else changes. The same choice stands in each game's settings,
+  "Display", "Image look", which says "Mixed" when only one of the two is off. The first start never changes a game you
+  have already played, nor an effect you had turned on yourself. When picking a preset undoes "PC look", the launcher
+  says so. F10 has the two settings, not the choice that sets both.
+- **Ray tracing:** New choice, "Steadier bounced light", in F10 and the launcher, off by default, from the next launch,
+  for shops and other interiors: a clothes rack in a shop flickers much less, since the light that the rays bring is
+  kept longer from one frame to the next. In a surf shop, the light of a clothes rack swings by 2.6 to 3.9% with it and
+  by 14.0 to 15.4% without, with the camera still, on a GeForce RTX 4090, displayed at 2560 × 1440 with DLSS Quality and
+  "Sharp", which it does not need. In return, a light that changes comes in half a second to a second late, a car or
+  somebody who passes may leave a faint shade for a moment, and the graphics card takes about 0.4 milliseconds more per
+  frame on that card, the only one tried so far. A moving camera has hardly been tried. If trees flicker, turn it off:
+  in another project, a setting of the same family made far trees flicker for one player; with ours, the trees of one
+  street did not flicker, in fair weather, at noon and in the late afternoon, on an RTX 4090. No preset turns it on. The
+  rule comes from another project, thanked at the end of this version, with changes of our own (`COROQ_GI_HOLD=0`: off,
+  whatever the setting says).
+
+### Changed
+
+- **Engine and performance:** With ray tracing, the rays that gather the diffuse light and those of the reflections keep
+  the pace of the console, about 30 times a second, on every brand of card. In the frames between, programs of ours show
+  the result of the frame before where it now is. On an RTX 5080 at 2560 × 1440, a frame at rest takes 1.1 milliseconds
+  less of the card's time in the city and 0.8 on the highway for the light, 0.6 and 0.5 for the reflections; at 50 to 60
+  FPS, one frame in three to one in two rests. They run in every frame with Ray Reconstruction, while Indica Flow shows
+  frames, after a cut or a loading, and while the view changes fast. Not tried on a real Radeon or Arc yet
+  (`COROQ_CONSOLE_PACE=0`: everything in every frame, as before).
+- **Engine and performance:** The light probes, the fog and the light in the air are also worked out about as often as
+  on the console, with ray tracing on or off. With ray tracing, on an RTX 5080 at 2560 × 1440, the probes take 0.32
+  milliseconds less a frame in the city, 0.29 on the coast and 0.17 on the highway, and the fog 0.16 in the city and
+  0.23 on the highway. Same switch.
+- **Engine and performance:** GeForce RTX and GTX 16 cards draw trees, bushes and the sun's shadows with less work, and
+  the picture is the same: on an RTX 5080 at 2560 × 1440 with ray tracing, 0.4 milliseconds less a frame on the coast,
+  0.23 in the city and 0.24 on the highway (`COROQ_MESH_KEEP=0` and `COROQ_MESH_FOLD_FORKS=0`: as before).
+- **NVIDIA:** On a GeForce with 10 GB of video memory or more, in a PC with more than 12 logical processors, the scenery
+  and the grass are drawn another way, from lists of triangles that the card writes just before, and the picture is
+  meant to stay the same: pictures taken in the game with and without show no difference. On an RTX 5080 at 2560 × 1440
+  with ray tracing, the card takes 0.67 milliseconds less a frame on the coast, 0.51 on the island's road and 0.36 at
+  the port; little or nothing in the city. With Indica Flow, 1.1 less on the coast and 0.6 at the port for the game's
+  frame and the extra one together, and another 0.6 and 0.9 for small plants and objects drawn in several copies. No
+  other card has been measured. It takes 64 MB of video memory. Other cards and other PCs draw as before
+  (`COROQ_TRIANGLE_LISTS=1`: on there too, `COROQ_TRIANGLE_LISTS=0`: as before everywhere). None of them is made while
+  you play any more: the first game notes which ones it needs, and they are made while the next one loads. The gain
+  comes from the second game on (`COROQ_TRIANGLE_LISTS_IN_PLAY=1`: made during play).
+- **Engine and performance:** Explosions and fires take less of the graphics card on GeForce RTX and GTX 16, with
+  programs of our own: 0.5 milliseconds less in an explosion and 0.6 next to a fire, on an RTX 5080 at 2560 × 1440 with
+  ray tracing. No Arc has timed them, so it keeps the game's; for Radeon, see AMD below.
+- **Engine and performance:** Fire that burns on the ground costs the graphics card far less: where sixteen fires burned
+  at once, the two programs that draw it went from 0.64 to 0.04 milliseconds a frame, on an RTX 4090 at 1712 × 960
+  rendered. No other card was timed. The points that a card adds along the edge of a triangle, which nobody sees, went
+  on through a list for 4,096 turns; they now leave at its end. Other projects found this first; the code is our own.
+- **Engine and performance:** On GeForce RTX and GTX 16, two programs of our own share out the rays of the reflections
+  and of the bounced light between more lanes of the card: 0.19 milliseconds less a frame in the city, 0.14 on the coast
+  and 0.22 on the highway, on an RTX 5080 at 2560 × 1440 with ray tracing (`COROQ_BY_HAND_RAYS=0`: the game's).
+- **Engine and performance:** On GeForce RTX and GTX 16, sixteen more of the game's compute programs, beside those of
+  the other lines here, have a version of our own that does the same work with fewer instructions. On an RTX 5080 at
+  2560 × 1440 with ray tracing, five of them, among them those for the exposure, the water and the hot air, took 0.19
+  milliseconds less a frame in the city, 0.25 on the coast and 0.18 on the highway, measured with a sixth, for the fog
+  and the clouds, that is now left to the game: a few points of its picture were not the game's, and we have not found
+  why. Two that blur what shows through transparent surfaces take 0.09 milliseconds less in the city and on the highway
+  (`COROQ_BY_HAND=0`: the game's, but for the two that run in the frames at rest). Two others, which choose the objects
+  and the trees to draw, wait to be asked for (`COROQ_BY_HAND_GROUPS=1`): their loops could hold the graphics card for a
+  long time. Never seen in the game. The program that settles the bounced light, which was ours already, does a little
+  less too, for the same picture to the bit: about a hundredth of a millisecond a frame, by calculation, too little to
+  see in the FPS.
+- **AMD:** A Radeon RX 6000 or later now runs five compute programs of our own in place of the game's: four of the
+  bounced light and the one of the sun's shadows. On the RDNA 2 graphics of a Ryzen, they take 4 to 61% less time. They
+  round as the game's own programs do: on that chip, the only one measured, with images recorded in the city, four of
+  them give the game's picture to the bit, and the fifth but for 4 points out of 65,536, by one step. No RX 7000 or 9000
+  has timed them yet.
+- **AMD:** On Radeon cards, the game's own program now works out the light that smoke and other particles take, as on
+  the GeForce RTX 40 and 50. A version of ours ran in its place, and took longer on the only Radeon graphics measured,
+  those built into a Ryzen. Nobody has timed it on a separate card yet. The picture is the same to within one rounding
+  step.
+- **Engine and performance:** The passes the game starts together run side by side again: 0.3 milliseconds less a frame
+  in the city and 0.1 on the highway, on an RTX 5080 at 2560 × 1440. Those that pick the lit windows of far buildings no
+  longer wait for one another either.
+- **Engine and performance:** With ray tracing, the structures a frame builds are recorded in one go: 0.13 milliseconds
+  less a frame on average and 0.27 on the highway, on an RTX 5080 at 2560 × 1440 (`COROQ_RT_ONE_LOT=0`: one by one, as
+  before).
+- **Engine and performance:** The largest launches of the lights, the shadows, the reflections and the hair now start
+  whole, as on the console, where the card and its driver allow it. They were started in four or eight parts, after a
+  wait. What it brings differs from card to card. Not played on an AMD or Intel card (`COROQ_INDIRECT_WHOLE=0`: in
+  parts, as before).
+- **NVIDIA:** On GeForce cards, shaders look up one thing less for each texture and buffer that they take from a list.
+  On an RTX 5080 at 2560 × 1440 with ray tracing, on a PC made to play as one with less than 24 GB of RAM, the card
+  takes 0.16 milliseconds less a frame in the city, 0.23 on the coast and 0.20 at the port, each give or take 0.06. The
+  processor has about 0.5 milliseconds more to do there, give or take 0.33, over all its threads together; limited to 6
+  cores, the frame was not seen to take longer. With 24 GB or more, the card takes 0.09 less in the city, give or take
+  0.06; what was read on the coast and at the port is no more than chance can give. We found no difference in the
+  picture. No other GeForce has been timed (`COROQ_LISTED_SHIFTS=0` below 24 GB, `COROQ_TABLE_SLOT_SHIFTS=1` from there
+  on: as before).
+- **Engine and performance:** The translated shaders do less useless work, for the same picture: sizes of textures asked
+  for once, products that cannot change the result left out, leaves near the camera let go of sooner. By NVIDIA's own
+  compiler, the sky takes a third fewer cycles on RTX 50, and the sun's shadows and the light of smoke 29 and 30% fewer
+  on RTX 40 and 50. Not measured in play.
+- **Intel:** With frame generation on an Arc B580 or B570, a frame that stays on the card though nothing holds it back
+  is now sent on its way, as on NVIDIA cards since 1.5.0. On an Arc B580, in the city with XeSS frame generation at 3x,
+  a frame took 54.5 milliseconds instead of 56.5, and frames over 100 milliseconds went from 14.6 a run to 5. Measured
+  on 1.5.1 by someone outside our team, at 848 × 480 before upscaling, without ray tracing. No other Arc card has been
+  measured, and the others are as before (`COROQ_PRESENT_QUEUE_WAKE=0`: off).
+- **Intel:** On Arc cards, the game's own program now draws the shadows of the sun. An older version of ours still ran
+  in its place. For the cards of the B series, Intel's compiler counts 25,704 instructions for ours, and 20,284 to
+  21,447 for the game's. It was counted, not timed: nobody has seen it on an Arc card yet.
+- **Engine and performance:** On CPUs with two groups of eight cores, such as a Ryzen 9 5950X, 7950X or 9950X (X3D too),
+  the threads that record the frame now go to the group the game does not use, whenever the game's update is the last to
+  finish. On all other CPUs nothing changes (`COROQ_RECORDER_PLACE=0`: as before).
+- **Engine and performance:** The CPU no longer reads some of the game's tables a second time for a line of the log, and
+  it finds room in VRAM for a piece of the world in 0.5 microseconds instead of 1.3, outside the game on a Ryzen 9
+  7950X. In the game, what these two bring is too small to be told from chance. On cards with 8 GB or more and Resizable
+  BAR, the threads that prepare a frame no longer wait for one another to count, for the log, what the game writes
+  straight into the card's memory. That is not measured in the game.
+- **Engine and performance:** On a CPU with fewer than 24 threads, the engine asks the memory in advance for the objects
+  that the game prepares for each frame: that part takes 0.6 milliseconds less, out of 8.4. On any CPU, the threads that
+  record a frame no longer stop at some copies: together, they wait half a millisecond less a frame. And a thread that
+  looks for a copy no longer waits for one that adds or removes another: 0.7 milliseconds a frame for all of them, on
+  the highway. All three were measured on a 16-core processor limited to 6 cores, where the frame itself was not seen to
+  be shorter (`COROQ_UPDATE_AHEAD=0`, `COROQ_DEFERRED_TWINS=0` and `COROQ_COPIES_DURING_CHANGES=0`: as before).
+- **Memory and streaming:** On cards with 12 GB of video memory or less, with ray tracing, the surfaces that the game
+  draws in passing no longer share their memory by themselves. Sharing was meant to save memory, and took more of it:
+  390 to 430 MB in Series S, displayed at 1920 × 1080 with DLSS Quality, on an RTX 4090 held to the memory of an RTX
+  3070. On an RTX 5080 held to 8 GB, in Series X at 2560 × 1440 with DLSS Quality and ray tracing, one run of each, the
+  game asked for 512 MB less in the city and 667 MB less on the highway. No real small card has tried it, and no Radeon
+  has measured it. One known cause of orange dots at night on these cards goes away with it. To share as before, set
+  "Shared surface memory" to On (`COROQ_ALIAS_SHARE=1`).
+- **Launcher:** The estimate of the video memory counts ray tracing on a line of its own, so it goes down when you turn
+  it off: 0.6 GB in Series S and 0.8 GB in Series X, measured on an RTX 4090 in 1080p with DLSS Quality, Ray
+  Reconstruction off. With less than 10 GB of VRAM for the game and ray tracing on, the estimate is 0.4 GB lower than
+  before, for the reason just above. "Reduce to fit" has two more steps, after all the others: the upscaling mode, down
+  to Performance, then ray tracing off, always the last. Nothing changes without your click, and "Undo" puts everything
+  back. A 6 GB card at the lightest settings was told that nothing was left to change: ray tracing now is, and is
+  offered. On a card with 8 GB or less, "Ray tracing" says what it takes.
+- **Launcher and in-game menu:** The preset "FPS first" now turns ray tracing off on a card with less than 7 GB too. In
+  Series S, on an RTX 4090 held to the memory of an RTX 2060, the game asks for 0.7 to 1.0 GB less.
+- **Engine and performance:** Small copies that the game asks of the graphics card one after the other share their
+  waits, and the map that tells which material each point shows is copied twice a frame, no longer three times. No
+  difference in time was seen on an RTX 5080 nor on an RTX 4090; slower cards were not measured (`COROQ_COPY_ROWS=0` and
+  `COROQ_TWIN_HELD=0`: as before).
+- **Engine and performance:** The thread that gives emptied memory back to Windows and to the graphics driver now runs
+  at normal priority. It ran below that: with the processor full, the game's own threads could hold it up halfway, while
+  Windows and the driver may hold locks that those threads need. Read in the code, after a change made in another
+  project. No stutter was traced to it, and what it changes in play is not measured (`COROQ_HEAP_RELEASE_PRIORITY=0`: as
+  before).
+- **Memory and streaming:** What an upscaler reads is kept once on the card instead of four times. That is 126 MB less
+  in 4K with DLSS, FSR or XeSS in Quality, and 56 MB in 1440p, by calculation.
+- **Shaders:** On every card, the shaders are prepared once more, at the first launch after this update: many of them
+  are translated in another way. From now on, a fix for the cards of one maker has only those cards prepare the shaders
+  again.
+- **Engine and launcher:** The Essential preparation of the shaders now also makes the compute programs that the game is
+  known to create but that no session had used yet. It left them for the first session, where they kept several
+  processor cores busy. Translating a shader takes much less processor time, but Essential covers more: by calculation,
+  it takes longer. The bar and the percentage now follow the time. Before this PC has measured its own time, the
+  launcher announces longer ones, with every thread of the processor. The time given in 1.5.1's list was for Essential
+  alone, which it did not say. Once Essential is made, the time of the other shaders follows the speed this PC has just
+  shown. Coming from 1.5.1, Essential took 7 minutes on a Ryzen 9 9950X3D with 16 cores, 64 GB of memory and an RTX
+  5080, with every thread of the processor at work, as "Prepare, then play" does, and all the shaders 11 minutes 18. On
+  such a processor, this button waits for all of them. On a first installation, Essential took 5 minutes there. Each was
+  measured once. By default, on its own, the launcher uses 24 threads at the most, at a low priority, and takes longer;
+  so does a smaller processor. After an update, it is done once. On a first installation, the launcher makes the shaders
+  of the game world after your first session in it. It takes a lot of RAM meanwhile: close your large programs first.
+- **Launcher:** When every shader is made and the preparation still waits for the graphics driver, which works on in the
+  background, its line says so after 15 seconds. Once the essential part is ready, it adds that you can play now. It
+  said "Saving what is ready" until then. The wait itself is not new, and **Play** already ended it. `coroq-cli prepare`
+  says it too.
+- **Launcher:** "Prepare, then play" starts the game once the essential part is ready if the rest would take more than
+  10 minutes, and prepares the other shaders after the game, as "Play" does. It waited for all of them. This is decided
+  when you press the button, and the line under it says what it waits for. To wait for every shader, click "Complete" in
+  Settings > Shaders and storage.
+- **Ray tracing:** "RR reflection denoisers" is now called "Ray Reconstruction reflections", and stands in F10 too. What
+  you had chosen stays. Strip and Raw now act on all the reflections of solid surfaces they are meant for: Strip changed
+  nothing, and Raw took away one of the game's three filters only. With either, glass has a ray for every part of a
+  pane, and keeps the game's own filter. "Game's" stays the default and changes nothing.
+- **Upscaling and frame generation:** Frame Warp no longer turns the image in third person, where the character went
+  with the scenery and shook when the camera turned. It still works in first-person view, and F10 says it is paused
+  otherwise. "Mirror", under "Edges", now hides the strip that showed at one side of the screen in a turn; that part has
+  not been seen in the game yet (`COROQ_FRAME_WARP_THIRD_PERSON=1`: every image turned, as before).
+- **Launcher and performance panel:** After the graphics card stopped responding, the launcher says so at the next
+  launch and asks how to go on: "Play normally", the default, or "One session with diagnostics (slower)". Until now, the
+  engine turned its diagnostics on by itself for up to three sessions, 10 to 13% of the FPS on an RTX 5080, and nothing
+  on the screen said so. F9 has a line for as long as they are on. Indica's own shaders, and "Indica Flow" on Auto, can
+  also rest for that one session: the question and F9 name what is paused, and F9 says that it lasts until the next
+  launch. The shaders rest if the oldest work the card had not finished ran one of them, or if that is not known. If the
+  card stops again in that session, both rest for the next one.
+- **Launcher:** Indica now says what it chooses or changes by itself: the resolution, the streaming memory and the
+  upscaling mode it advises for this PC, the values behind Auto, a setting of yours that a new version changed once,
+  NVIDIA's shader cache emptied, a resolution the game could not start at. On Series S, a "Streaming memory" of yours
+  below 3,500 MB is no longer replaced without a word and lost: it is kept for Series X.
+- **Benchmark:** "GPU test" and "CPU test" start from Indica's defaults, and no longer from your own settings, which
+  changed their result from one player to the next. A result from before can therefore differ. Two runs only pass for
+  the same settings when the upscaler's options, the memory, the engine's version and the real resolution are the same
+  too. The results say when the diagnostics of the graphics card were on and when Indica's own shaders were paused, and
+  note the `COROQ_` variables set by hand: such a run is no longer compared with one played without them. The launcher
+  rests during a benchmark, as in any other game.
+- **Launcher and Setup:** The launcher and the uninstaller no longer start the hidden or encoded commands that an
+  antivirus can find suspicious. Whether Windows Defender is on is asked of Windows itself, the two buttons that need an
+  administrator run a command that can be read, and the launcher's program no longer holds our own tests.
+- **Launcher:** The search for saves that other programs keep on this PC now runs once, at the first start with a game
+  in your library, then only when you open a game's **Saves**. It used to run at every start.
+- **Command line:** `coroq-cli boot`, which runs the game's start-up code on a processor made of software and says where
+  it stops, takes a third of the time: 7.0 seconds in place of 20.7, on a Ryzen 9 7950X. The game itself is not any
+  faster. The idea and the first version came from outside our team.
+- **Launcher and in-game menu:** The search knows more words for reflections, and several helps are clearer: "Lighting
+  quality", "Grass shadows" and "Particle quality" say which levels give the same picture, "Advanced panel sections"
+  that it leaves the simple view as it is, and the "Console" preset that it sets the console's settings, not its 4K
+  output.
+- **Diagnostics:** A problem report says more after a stop: what Windows itself recorded about it, whether the PC
+  restarted without a clean shutdown, and, after a lost graphics card, the oldest work the card had not finished and
+  where the images were. When a check of the engine itself ends the game, the log now always names it: five of them
+  stopped without a word. When the game ends at once, its short report also lists the libraries that were loaded. The
+  launcher also says when Windows is set never to restart a graphics card that stops responding.
+- **Launcher and in-game menu:** The texts in Simplified Chinese are corrected.
+- **Engine and performance:** On processors with 16 fast cores or more, the threads that work out each step of the game
+  now help one another more, by themselves. On a Ryzen 9 7950X and an RTX 4090, at 2560 × 1440 with DLSS Performance,
+  without ray tracing and without Indica Flow: 0.31 milliseconds less a frame along the coast, out of 12.1, with a margin
+  of 0.21. Downtown, chance could still give what was measured; on a fast drive there is no difference. With ray
+  tracing, no gain is claimed (`COROQ_SPARE_THREADS=0`: off).
+- **Shader preparation:** On a PC with more than 16 GB of memory and other programs open, the preparation now starts
+  fewer programs at once when little memory is free, where it could take nearly all of it. More of it stays free for the
+  rest of the PC, and the preparation takes a little longer. With 16 GB, nothing changes
+  (`COROQ_PRECOMPILE_BY_FREE_MEMORY=0`: as before).
+- **Engine and performance:** The engine reads the clock for a whole lot of copies to the graphics card, no longer for
+  each copy. On a Ryzen 9 7950X, in one game, the thread that sends the images works 0.37 milliseconds less a frame,
+  between 0.17 and 0.58. That is the time of this thread, not frames per second, and nothing was played on six cores
+  (`COROQ_COPY_TIMED_EACH=1`: as before).
+- **NVIDIA:** On an RTX 40, "Unlock multiple frame generation (unofficial)" now stays off until you turn it on, so MFG
+  Unlocker is loaded only if you ask for it. For DLSS frame generation at ×3 or more, turn it on, then start the game
+  again. If you had already chosen ×3 to ×6, it stays on. If you had turned it on by hand and play at ×2 or without
+  frame generation, turn it on once more: 1.5.1 kept no trace of it. A preset that does not speak of it leaves it as it
+  is. Nothing changes on RTX 20, 30 and 50. `COROQ_MFG_UNLOCKER_NATIVE_2X` is gone. Tried at ×3 on one RTX 4090, for a
+  short flight: three images shown for each one of the game, without a stop.
+- **Launcher:** The preparation also makes more of the shaders that objects need when they come or go through a pattern
+  of dots. They were made while you play, and the picture could stand still until they were ready. The preparation takes
+  a little longer for it. Once your shaders are prepared, only the missing ones are made (`COROQ_QUAD_PREWARM=drawn`: as
+  before).
+- **Launcher:** While the shaders are being prepared, the launcher now says when little memory is free and slows it
+  down. The fewer programs are open, the faster it goes. It names no program and closes none.
+- **NVIDIA:** On GeForce RTX and GTX 16 cards, two more programs of our own make the sparks, smoke and flames that
+  objects throw off, and light the smoke and the mist with the lamps. In the scenes compared on an RTX 5080, they made
+  as many particles as the game's own, and the same light, but for tiny differences in one scene. Their time in the game
+  is not measured yet (`COROQ_BY_HAND_THROWN=0` and `COROQ_BY_HAND_LAMPS=0`: the game's own).
+- **NVIDIA:** On GeForce RTX and GTX 16 cards, programs of our own now find the shadows of the lamps, and those of the
+  sun that are looked for on the screen alone. On made-up scenes, worked out on a model of the card, they gave the same
+  values as the game's own. Their time in the game is not measured yet (`COROQ_BY_HAND_SHADOWS=0`: the game's own).
+- **Memory and streaming:** When the engine needs a new block of video memory, only the thread that makes it waits for
+  Windows, and no longer the graphics card. While you play, the memory that sends data to the card also comes in smaller
+  blocks. Checked on the software card, not measured in the game yet (`COROQ_HEAPS_APART=0` and
+  `COROQ_UPLOAD_HEAPS_SMALL_IN_PLAY=0`: as before).
+- **Memory and streaming:** On every card that allows it, the small copies of the game's memory now lie side by side, as
+  on cards of up to 10 GB since 1.5.0. On the others, each took 64 KB of video memory, however small
+  (`COROQ_TIGHT_COPIES=0`: as before).
+- **Memory and streaming:** On every card, the second copy of a shadow map now takes video memory only while the game
+  writes it and for 10 seconds after, as on cards of up to 10 GB since 1.5.0 (`COROQ_TWIN_PAGES=0`: as before).
+- **Ray tracing:** On GeForce cards, the pixels that have just come into view take their first light from those around
+  them, and now share that work. The picture is the same. What it changes in speed is not measured in the game yet
+  (`COROQ_GI_FILL_SHARED=0`: as before).
+- **Ray tracing:** What the rays go through is now built in larger lots, with fewer waits between them. The picture is
+  the same. What it gains in the game is not measured yet (`COROQ_RT_ONE_LOT_GROUPS=0`: as before).
+- **Frame generation:** When "Automatic generation" suspends DLSS frame generation, it now stays ready on GeForce RTX 40
+  and 50 cards with 12 GB of video memory or more. The picture stood still each time it came back; in the five returns
+  tried on an RTX 4090, that stop was far shorter. It takes 366 MB at 2560 × 1440, and gives them back when the card
+  runs short (`COROQ_FG_KEPT_WHILE_SUSPENDED=0`: as before).
+- **Upscaling and frame generation:** Turning DLSS frame generation off and on while you play no longer stops the
+  picture for up to half a second: 20 and 22 ms at the longest on an RTX 5080, where it was 218 to 475 ms. The game goes
+  on without upscaling for that moment, with coarser edges. With Ray Reconstruction on, the picture still stops for a
+  moment, and a stop of 0.6 to 0.8 seconds can still come as the menu closes. Changing the mode of DLSS still stops the
+  picture for 0.3 to 0.7 seconds, and turning Ray Reconstruction on for the first time can stop it for about 0.4. With
+  XeSS, this has not been tried in the game yet (`COROQ_UPSCALER_GOES_ON=0`: as before).
+- **Engine and performance:** When a task of the game's update starts or ends, the engine now writes only the counts
+  that the task uses, where it wrote the whole table before. Any other task that starts or ends at that moment waits for
+  it. In three sessions of the game, the counts were right every time they were checked. What it saves there is not
+  measured yet (`COROQ_USED_COUNTS_ONLY=0`: as before).
+- **Engine and performance:** On AMD processors with two groups of eight cores, such as a Ryzen 9 5950X, 7950X or 9950X,
+  X3D included, other threads record more parts of the frame, on the group the game does not use, while Indica Flow shows
+  no frame. On a Ryzen 9 7950X with an RTX 4090, that leaves a little less time between two images on a road at night;
+  in the city, the difference is no more than chance can give. On a second PC, a Ryzen 9 9950X3D with an RTX 5080, no
+  clear difference in the city, on the coast or on the road. With Indica Flow, and on other processors, nothing changes
+  (`COROQ_LISTS_NOTED_REST=0`: as before).
+- **AMD:** On Radeon RX 6000 cards and later, and on the graphics part of recent Ryzen processors, 13 more of the game's
+  compute programs have a version of our own. They were tried on the graphics part of a Ryzen, not on a Radeon card yet:
+  their numbers are the game's there, to within two steps of rounding at most. No FPS was measured, and no gain is
+  promised. If something looks wrong, tell us (`COROQ_BY_HAND_RADEON=0`: the game's).
+- **Shader preparation:** The lists of shaders that come with Indica name more of those the game draws with, so fewer are
+  made while you play. "Essential" prepares about 300 more. On a PC whose shaders are ready, only the missing ones are
+  made.
+- **Memory and streaming:** On cards of more than 12 GB with Resizable BAR, the engine makes blocks of video memory at
+  the start for what the processor sends to the card, and the game often leaves some of them empty. Once the world has
+  been drawn for a minute, those left empty for a minute now go back, all but what is kept ready. If one has to be made
+  again while you play, the next ones stay longer. Checked on the software card, not measured in the game yet
+  (`COROQ_UPLOAD_HEAPS_IDLE_BACK=0`: all are kept, as before).
+- **Launcher and in-game menu:** The help of "Texture detail" now says that many of the closest textures keep full
+  detail at every level. Nothing changes in the picture.
+- **Engine and performance:** Once a minute, Indica looks for the threads on which the graphics driver works by itself.
+  It now asks Windows for the game's own threads alone, no longer for those of the whole PC. That search has a thread of
+  its own, and no stutter was traced to it: of 48 such searches, in 16 games, one fell on a long frame, no more than
+  chance gives. `COROQ_DRIVER_BG_THREADS=slower`, off by default, is for trials on an Intel processor with fast and
+  slower cores: it asks Windows to keep that work of the driver on the slower ones. We have not tried it on an Intel
+  processor, and no gain is promised. Both ideas come from another project.
+- **Engine and performance:** On processors with six cores and no second threads, such as a Core i5-9400, the threads
+  that record the frame now go first, as they already did from twelve threads on, but here only while Indica Flow shows
+  no frame. Measured in the game on a Ryzen 9 7950X held to six cores of one thread each, with an RTX 4090, displayed at
+  2560 × 1440 with DLSS Quality and ray tracing: 0.77 milliseconds less between two images (0.52 to 1.02), out of 28.8.
+  No real processor of this kind has been tried: yours may gain more, less or nothing. With Indica Flow, on by default on
+  such a PC, nothing changes (`COROQ_RECORDER_PRIORITY=0`: as before).
+
+### Fixed
+
+- **Memory and streaming:** On a PC without Resizable BAR, or with a Windows older than 11 24H2, each game left about
+  200 MB of memory taken until Windows restarts, since 1.5.1. That memory is now given back. For this, the processor
+  copies the game's graphics heap for the card again, as before 1.5.1. Where the graphics card sets the pace, this costs
+  nothing: 64.4 FPS against 63.0, in the city, rendered and displayed at 2560 × 1440 with an RTX 5080 and 16 cores. With
+  fewer cores, part of the 0.6 to 1.5 ms a frame that 1.5.1 had saved may be lost; not measured again since
+  (`COROQ_HEAP_FETCHED=1`: by the card, as in 1.5.1).
+- **Stability:** One cause of the freezes with hundreds of doors and windows in sight, at the end of the loading or
+  while playing, is gone. The game counts them with a number that started again at 0 after 255, and could go round for
+  ever. If it still happens to you, please send us the log.
+- **Stability:** The game notes each group of objects it draws in a list of 5,500 places that nothing reads. Once full,
+  it could stand still. That list is now left alone. Found by reading the game's code; no player has reported it.
+- **Memory and streaming:** With the world shown farther than on the console, two reserves of the game could fill up, as
+  on players' PCs with the `5090-dlaa` preset or every setting at its highest: the game then stopped, or showed wrong
+  colors. One is larger now, in memory the game already took, and an object that finds no room in the other goes without
+  its record.
+- **NVIDIA:** The game could crash (`0xC0000374`, sometimes `0xC0000005`) or freeze in the NVIDIA driver when Windows'
+  Developer Mode was on, as it did for five players. The engine no longer holds back the driver's own compiles, which
+  only that mode allowed, and the launcher no longer advises it. If you turned it on for Indica, turn it off again in
+  Windows' Settings.
+- **Game (audio):** Above about 60 FPS, very rarely, the game could free a sound effect it still used, and crash: a
+  known issue of 1.5.1. Above about 45 FPS, a group of sounds could also lose its echo until the game restarted. The
+  changes of an effect are now carried out in the order the game wrote them.
+- **Game:** Changing DLSS or another setting that pauses the picture could, very rarely, crash the game while it drew
+  the sun's shadows. Checked on the game's own code, not yet in a run.
+- **Upscaling and frame generation:** Losing the graphics card right after a change of settings should happen less
+  often. An option of the engine that let the card wait for its own memory is off: in our runs on an RTX 5080, the card
+  was lost seven times in about 400 changes with it on, and never in 350 with it off. We do not know the cause yet
+  (`COROQ_TEXTURES_READY_LATER=1`: on, as before).
+- **Changing a setting:** Each change of settings that makes the game build its renderer anew took longer than the one
+  before: one part of it went from 21 ms at the first to 452 ms at the hundredth. It should now stay short; not measured
+  in the game yet.
+- **Upscaling and frame generation:** With "Frame queue limit" on 1 or 2 frames, without Reflex nor Anti-Lag, the window
+  could freeze for good when frame generation was turned off in the game. Seen corrected on an RTX 5080, with FSR 2x and
+  the limit on 1 frame: ten out of ten held.
+- **Stability:** The game could stop or freeze at the start, when one of its threads asked for a piece of memory before
+  that memory was ready. It now waits until it is. Read in the game's code; not seen in play. The way to do it comes
+  from another project.
+- **Stability:** Three rare stops of the game are corrected: when it cleared the whole world while another thread was
+  adding something to it, when an object broke in two with something fixed to it, and when a session ended with an
+  object of its scripts still there. Read in the game's code; not seen in play. The faults were found by another
+  project.
+- **NVIDIA:** Two threads no longer set two pipelines that share a shader for the first time at once. Players of other
+  projects reported stops inside NVIDIA's driver, on an RTX 5060 and a 5060 Ti with DLSS frame generation. This is a
+  precaution: the stop was not reproduced here, and what it costs is not measured. The idea comes from two of them
+  (`COROQ_PSO_FIRST_BIND_LOCK=pipeline`: as before).
+- **Stability:** The engine now waits for room on the way to the screen before it gives Windows another image, in place
+  of being held there for up to two seconds (`COROQ_PRESENT_ROOM=0`: as before). It may help; it is not proven. It does
+  not correct the stops after which the images never come back, seen by one player: their cause is not found.
+- **Stability:** When another program draws on the images, as some mods and overlays do, the graphics card now finishes
+  an image before the next one is shown, for two seconds each time frame generation starts. On an NVIDIA card, the two
+  queues that wake it are made with the first image of the game, no longer with the first generated one. These are
+  precautions: the cause of the cards lost there is not known (`COROQ_PICTURES_APART=0`: the first one off).
+- **Stability:** With the graphics card's memory full, the game could lose the card at the start, when its window
+  changed size, or when frame generation stopped. Where the card has no room for the images Indica keeps beside the
+  window, it now goes on with fewer, or makes them in the PC's memory, slower, until there is room again. With no room
+  at all for a second, it shows them from the game's own queue, without Indica Flow until the next start, so that the
+  last one does not stay on screen for good. Brought about in a test (`COROQ_STAND_INS_IN_PC=0`: as before).
+- **Stability:** Mostly with a screen plugged into another graphics card than the one that runs the game, a change of
+  the window's size or the way out of full screen could stop the game: an image of the window went while Windows still
+  had it to show. The engine now waits for it. Brought about in a test only: we know of no crash of a player that comes
+  from it. Every version up to now has this fault (`COROQ_RESIZE_AFTER_READS=0`: as before).
+- **Stability:** Precautions around the graphics card's memory, found by reading the code or brought about in a test:
+  the shapes of ray tracing stay until the card has read them, the slot of a buffer the game lets go is emptied only
+  once nothing reads it, our own programs stop where a count makes no sense, what Frame Warp reads stays until it has
+  been read, a copy from what the card writes to a texture ends before that memory is written again, the images of the
+  window stay until the card has finished with them when it changes size, an image the game lets go of stays until the
+  card has copied it to the screen, a change of "Anisotropic filtering" or "Texture sharpness" lets the card finish the
+  images before it, and on RTX 20 and 30 DLSS frame generation goes off only once DLSS has ended its last reads. No lost
+  card has been traced to any of these.
+- **Engine and performance:** On CPUs with 8 cores, all the scenery is there again at high speed: highway frames of
+  1.5.1 had 3% fewer draws than those of 1.5.0. Drawing it all costs about 1% of the FPS. Measured on a 16-core PC held
+  to 8 cores.
+- **Engine and performance:** The game no longer waits for the disk over two small files of Indica's: the notes on what
+  is drawn for the first time on this PC, and the settings, looked at once a second for a change made outside the game.
+  Such a change can now show a second later. What this brings is not measured (`COROQ_FIRST_DRAWN_ASIDE=0` and
+  `COROQ_SETTINGS_DATES_ASIDE=0`: as before).
+- **Engine and performance:** When another program, such as a stream or an update, takes most of the CPU, the engine no
+  longer leaves objects and effects out of the picture for want of room. Not checked in the game yet.
+- **Game (saves):** A save, or a photo the game keeps, no longer fails sooner because the game runs faster. The game
+  gives up after 100 of its images: 3.3 seconds at the console's 30 a second, but one second at 100 FPS. It now waits
+  3.3 seconds at any frame rate. Found by another project; no player of Indica has reported it. Not tried in the game
+  yet.
+- **Game (saves):** What the game asks about its saves no longer waits for the disk: Indica answers from memory, with
+  what has just been saved. Such a question used to wait until a save being written was on the disk, however long that
+  took, and the picture could wait with it. The copy of your saves made every 15 minutes also lets a save go first, and
+  is made in any case at the end of the game. Saves are written as before, whole, and the game is told that one is done
+  no sooner. In our run of the prologue and the start that followed, every save was read back as it was written. We do
+  not know whether a player has met this wait (`COROQ_SAVE_ANSWERS_KEPT=0` and `COROQ_SAVE_COPIES_GIVE_WAY=0`: as
+  before).
+- **Game (audio):** With "Game priority" on Above normal, the sound should no longer crackle, as a player heard it: the
+  threads that make the sound keep their place in front.
+- **Picture:** Without ray tracing, a room is much less dark at night away from its lamps, where it was nearly black:
+  from evening to early morning, the light that stands in for the rays keeps 1.5% of its level at noon. With ray
+  tracing, the corridors of apartments are still lighter than that. This one changes nothing by day and outdoors; seen
+  from a room, a dark street is a little lighter too. Seen in the game in one house and two apartments, on an RTX 5080
+  only; no player and no real Radeon has confirmed it yet (`COROQ_RT_ABSENT_LIGHT_NIGHT=0`: as before).
+- **Ray tracing:** On any card that has it: if ray tracing is on but cannot start, rooms, open places and reflections no
+  longer keep whatever the card's memory held. A light of our own stands there, a message says it once, and F9 no longer
+  shows ray tracing as running. Seen on an RTX 5080 with the failure made on purpose: by day, rooms and open places are
+  lit as they should be; at night, the street lamps lit nothing. That should be gone too: it was corrected afterwards,
+  and checked outside the game only. The sun's shadows are not repaired in that case, and the windows of towers can keep
+  an old image: turn ray tracing off, and both are right at the next launch (`COROQ_RT_ABSENT_FAILED=0` and
+  `COROQ_RT_ABSENT_LAMPS=0`: as before).
+- **Picture:** With DLSS, FSR, XeSS or DLSS Ray Reconstruction, a light brighter than a color of the image can hold,
+  such as the sun or its reflection on a car, should no longer turn black. The shader that makes the final picture could
+  also give black discs and points, as on one player's GeForce RTX 4060. With the next entry, that makes three likely
+  causes corrected. Tell us if you still see a black sun.
+- **NVIDIA:** At each start, the engine now checks that the shaders kept by earlier ones still read textures as they
+  were made to. When NVIDIA's driver had moved something they rely on, the sun turned black, the sky showed bands and
+  faces looked flat. Those shaders are then made again, once. Not checked in the game yet.
+- **Picture:** With ray-traced global illumination, a dark, speckled trail should no longer follow the player across a
+  pale wall while the camera turns. Not confirmed in the game yet. This is on the cards where Indica runs programs of its
+  own; on a Radeon it stays off, since it makes the program slower there (`COROQ_GI_DISOCCLUSION_FILL=0`: as before).
+- **Ray tracing:** In reflections, an object should no longer flash in the colors of another. A program that shades what
+  a ray hit could read past the end of a list, where the console reads zeros. Not compared in play yet. The idea comes
+  from another project.
+- **Ray tracing:** "RT denoiser tuning" on Raw no longer leaves the reflections grainy when nothing else cleans them.
+  While neither DLSS Ray Reconstruction nor AMD FSR Ray Regeneration does, Raw now does what Crisp does. Not checked in
+  the game yet.
+- **Ray Reconstruction:** DLSS is now told the right distance of what a reflection shows. Filmed with and without in a
+  kitchen, at a shop and in a wet street, on a GeForce RTX 4090, displayed at 2560 × 1440 with DLSS Quality, the picture
+  shows no difference beyond chance.
+- **Ray Reconstruction:** On a card whose memory is nearly full, it could step aside for about a second after a camera
+  cut, and the reflections changed look. After a session without an upscaler, the launcher also said that it requires an
+  NVIDIA RTX card, and F10 hid it. Both are corrected.
+- **Picture:** On screens wider than 16:9 and on 16:10 screens, the title cards of cutscenes keep their shape: the
+  opening titles, the logo and the drawings of the credits. They were a third too wide in 21:9 and 11% too tall in
+  16:10.
+- **Launcher and in-game menu:** "Water quality" had no effect: it now sets the simulation of the water, its waves and
+  its tessellation. "Water screen-space reflection" can be turned off. "Water lighting quality" is now "Water lighting",
+  the light seen inside the water, and one row, "Full-resolution water reflections", takes the place of the width and
+  height of water reflections. Changing some graphics settings while you play, such as shadows, fog, motion blur or
+  "Water lighting", stops the picture for 0.6 to 0.8 seconds, and changing the upscaler for up to one second (RTX 5080).
+  Changing "Water lighting" can also show one white picture.
+- **Launcher and in-game menu:** "Volumetrics quality" now sets the precision of the fog and its lighting. "Long
+  shadows" lets them stretch up to three times as far while the sun is low. "Distant sun shadows" takes the place of
+  "Height-map shadow quality", and "Ambient occlusion (SSAO)" that of "Screen-space samples". "Sun screen-space shadows"
+  has four real levels, "Subsurface scattering" too, and two levels of shadow quality are in the right order again.
+- **Launcher and in-game menu:** These had no effect, or fewer levels than names, and now act: "People texture limit",
+  "Vehicle texture limit", "Weapon texture limit", "Grass detail distance", "Decal quality", "Imposter quality", "Fur
+  display quality", "Reflection quality", "Variable-rate shading" and "Transfer queues". "Parallax occlusion quality" is
+  now "Surface relief". "Map multisampling" is gray, since the game never uses it.
+- **Launcher and in-game menu:** A setting whose levels now act starts from the picture it gave: nothing changes until
+  you choose another level. If you had chosen one before, choose it again. We have not yet seen in the game what each of
+  these settings changes.
+- **Launcher and in-game menu:** Seven settings said that they act at once, although the game reads them only when it
+  starts; both menus now say the next launch. The bar of F10 offers to restart for DLSS 5 too, and a setting that a
+  variable imposes shows the value the game runs with.
+- **Low latency:** "FPS limit for VRR" no longer lifts a lower "Frame rate limit": on a 144 Hz screen, a limit of 30
+  rendered FPS with frame generation at ×2 gave way to 138 displayed FPS. The lower of the two now holds.
+- **Upscaling and frame generation:** With frame generation, the motion blur is as long as one shown frame again when
+  the graphics card makes fewer frames than you ask for.
+- **Upscaling and frame generation:** Dynamic frame generation comes down again once the game is fast: under a limit, a
+  slow moment took it to its most frames and it stayed there. DLSS frame generation on RTX 20 and 30 no longer goes off
+  and on while the world loads. Neither has been measured in the game yet.
+- **Upscaling and frame generation:** On an RTX 40, DLSS frame generation goes on at ×2 when NVIDIA's library refuses
+  more; it was turned off for the rest of the session. On RTX 20 and 30, a game closed with it on now ends at once: it
+  went on for 15 seconds, and was then stopped by force.
+- **Game:** With DLSS or FSR frame generation on, F12 now saves the next picture the game renders. It saved nothing
+  until a picture was shown without generation, most often in the pause menu.
+- **Picture:** With XeSS, DLSS and Ray Reconstruction, the mask of what the motion vectors do not follow is given back
+  to the game only once it has been read. No fault of the picture is known to come from it.
+- **Performance panel and launcher:** F9 and the Live view now say "Indica RAM usage", and give the RAM in use. The
+  figure counted all that Windows had set aside: 29.0 GB in one of our sessions, where the game used 11.5 GB.
+- **Launcher and in-game menu:** The estimate of the video memory counted three times too little for each pixel drawn
+  before the upscaler. At 4K with DLSS at Quality, in Series X, it now says 10.2 GB instead of 8.5. Memory taken while
+  loading is no longer counted as VRAM moved out by Windows, which made F9 advise lowering the textures.
+- **Launcher and command line:** With ray tracing off, the estimate of the video memory no longer counts DLSS Ray
+  Reconstruction, which does not run then. It announced about 380 MB too many in 1440p on an 8 GB card, and "Reduce to
+  fit" could turn Ray Reconstruction off without freeing anything. For the same reason, a missing or modified file of
+  Ray Reconstruction (`nvngx_dlssd.dll`) no longer brings up "Engine files missing or damaged" when the launcher opens;
+  with ray tracing on, that file is still looked at. The setting itself is kept.
+- **Launcher:** The advice on Resizable BAR now knows NVIDIA's professional cards. A Quadro RTX 3000 to 8000 was sent
+  into the BIOS for something the card does not have, while an RTX A2000 or an RTX 2000 Ada was told that it could not
+  have it. An RTX 3000 Ada is no longer asked for the vBIOS update of the first RTX 30 cards.
+- **Game (controls):** View and Menu held together for one second now open F10, whichever goes down first and however
+  long before the other. Past 80 milliseconds between the two, holding them did nothing, and the game got both. A button
+  pressed alone is as before. Shown by our tests, not tried with a controller in the game yet.
+- **Game (controls):** A DualSense or a DualShock 4 now plays beside a keyboard that Windows lists as a controller too,
+  such as one with analog keys, and beside an Xbox controller. The controller you touch takes over as soon as the other
+  is at rest. Not checked with real controllers yet (`COROQ_PS_PADS=alone`: the rule before).
+- **Launcher and in-game menu:** Skip intro movies on Off now shows the game's opening movie, with its sound, each time
+  the game starts; Off did nothing. It no longer goes back to On by itself.
+- **Launcher:** When the overlay of RivaTuner Statistics Server (RTSS, which comes with MSI Afterburner) crashes the
+  game, with or without frame generation, the card now says so and advises to close RTSS.
+- **Launcher:** After a stop without a report of its own, the card now names the program that ended the game, whenever
+  Windows has recorded it, and shows the end of the log. When the folder of the game lacks a file it cannot run without,
+  **Play** names it before the game starts. The window that explains a stop now stays when the game was started from its
+  Steam shortcut.
+- **Launcher:** Updates and repairs now also work on a network that cannot reach the server where the files of the
+  releases are kept.
+- **Launcher:** Going back to the previous version now waits for the game to end, as an update does. Importing saves,
+  going back to a copy of them, and moving the saves or the cache wait a few seconds for a program that is reading these
+  files.
+- **Launcher:** The shaders, the saves and a profile can be on a drive in FAT32 or exFAT, like most USB drives. exFAT
+  has not been tried.
+- **Launcher:** A very first preparation that was paused in its first minute no longer says that the game is ready with
+  only part of its shaders. Once the PC's processor or its memory has changed, the shaders are checked again before the
+  game starts. A program whose entry is missing or damaged no longer counts as ready. A preparation no longer pauses
+  because one of its own processes, as it ends, is taken for another engine: seen once.
+- **Launcher:** On Windows 10 and on Windows 11 21H2, the PC check no longer asks for a newer Windows: Indica brings its
+  own Direct3D 12 runtime.
+- **NVIDIA:** A driver setting you add yourself to the Indica profile is no longer erased when the launcher applies it
+  again.
+- **Settings:** On a very busy PC, a choice made in F10 could be lost without a word, or take away one just made in the
+  launcher, and the picture stood still for two seconds. The choice now acts after a tenth of a second at most, and goes
+  into the file as soon as the other program is done with it. Shown by a test; no player reported it
+  (`COROQ_SETTINGS_LATER=0`: as before).
+- **Launcher:** In a game's settings, with the keyboard or a controller, when the row you are on goes away, the next one
+  now has the focus, also after a change made in F10 or on the command line. The focus was lost.
+- **Launcher:** "Texture streaming timing", a log for our own work, off by default, could bring the game down to about
+  one frame a second. It no longer looks through every texture it follows at each draw.
+- **Launcher and command line:** A `COROQ_PROFILE_DIR` that is empty or is not a full path now stops the launcher,
+  `coroq-cli` and Indica Setup with a message. They opened the usual profile without a word.
+- **Benchmark:** The camera of a flight moves in every frame, and several areas in a row no longer stop the run or lose
+  the flight's camera. "Atlantic, day and night" gives the noon and the 22:00 flights their own figures. The card at the
+  end of a run shows the rate over all the frames, the one the launcher keeps and compares.
+- **Shaders:** Three faults found by reading the code, that no player has reported: a program of the game that could be
+  missing for a whole session on a PC short of memory, neighboring pixels read in some threads only for smoke and
+  sparks, and a rounding left free on cards that run 32 threads at once.
+- **Shaders:** Four programs of ours, for the decals, for what particles hit and for reflections, did not tell the card
+  everywhere that each pixel can need another table, or another object, than its neighbors. A card could then lay the
+  wrong picture on some of them. They now say so. Read in the compiled programs, not seen in the game. For the two of
+  the reflections, the fault was found by another project.
+- **Intel:** After trouble, an Arc card is traced for one session, no longer in every one until the next version of
+  Indica: after a lost card, a freeze or a fault in the driver, and once in a version after an end without a report, as
+  when the game is closed from outside. On an Arc B580 in the city, these traces took a frame from 35.7 to 47.7
+  milliseconds. Measured on 1.5.1 by someone outside our team, at 848 × 480 before upscaling, without ray tracing
+  (`COROQ_ARC_DRED=1`: every session, `0`: none).
+- **Launcher:** Shader preparation now goes on by itself as long as it gets further. A graphics driver that crashed on
+  one shader could stop all of it: the launcher started it again only once, and not at all for the full preparation. It
+  now starts it again up to 20 times, and stops once nothing more is made. Checked with crashes made on purpose, not
+  with a real driver (`COROQ_PREP_RESTARTS=0`: as before).
+- **Launcher:** A shader that the graphics driver never finishes no longer blocks the preparation for good. After five
+  minutes in which the processor does nothing, or half an hour on the same shader, Indica makes this shader alone. If it
+  still does not end, the game does without it until the next driver. Checked with a made-up shader that never ends, not
+  with a real driver (`COROQ_PREP_STUCK_S=0`: no limit).
+- **Launcher:** When shader preparation does not get to the end, the message gives the real cause if the engine told it:
+  the graphics card was lost, memory ran out, a drive is full, Windows refused a file. It also says how much is done,
+  that it is kept, and that you can play. Before, it always sent you to the antivirus.
+- **Launcher:** When Windows does not let Indica write to the shader folder, the preparation says so at once, names the
+  folder and says what to do. Before, only starting the game did (`COROQ_PREP_FOLDER=0`: as before).
+- **Command line:** A benchmark played with a profile, `--set` or `--sweep`, or a game launched with `--profile`, no
+  longer changes the settings advised for your own games. Its speed stays with its own results.
+- **Stability:** When the graphics card was already lost and the game asked for a texture that the processor reads, such
+  as the height of the water, the launcher named the wrong cause, and the next start did not know of the loss. The game
+  now ends as for any lost card, with the reason Windows gives. This does not keep the card from being lost. Five
+  reports of two players with an Arc A770, on version 1.5.1, had it at the start. Checked by a test on the software card
+  (`COROQ_LOST_CARD_READS=0`: as before).
+- **Picture:** With HDR on and "Ultrawide interface" set to "Centered 16:9", the interface was stretched over the whole
+  width of the screen. It is now drawn at its own shape in the middle, as without HDR. Seen on the software card only
+  (`COROQ_HDR_INTERFACE_SHAPE=0`: as before).
+- **Picture:** Without ray tracing, rooms are no longer covered in white patches. Where a reflection is not found on the
+  screen, the game asks for a ray; without one it took the sky, so wood, tiles, tables and doors were veiled in white.
+  In a room that point now keeps the color of its own surface. Outdoors, nothing changes, nor in the sessions that
+  follow a lost graphics card, three at most. In return, polished metal and mirror balls, which had the white of the
+  sky, are dark. Seen in a motel room, a house and a surf shop, at noon, on an RTX 4090 and an RTX 5080
+  (`COROQ_RT_ABSENT_ROOMS=0`: as before).
+
+### Should be fixed
+
+These have not been checked in the game yet on the cards, screens or Windows they are for, or only in one place. If you
+have one, tell us how it goes.
+
+- **Memory and streaming:** On a graphics card with too little memory for the scene, the game could drop to a few FPS,
+  after the pause menu or from the start of a session, and stay there until it was started again. This should no longer
+  happen. With an RTX 5080 held to 10 GB, rendered at 2560 × 1440 and displayed at 3840 × 2160 (DLSS Quality) with ray
+  tracing, the game now runs at 29 FPS before and after the pause menu. It ran at 9 before, and at 5 after. Not tried on
+  a real 10 GB card.
+- **AMD:** On a Radeon with ray tracing off, as the FPS preset sets it, or without it, as the RX 5000, water and windows
+  should reflect the sky again. The sea was plain green, as a player reported. Not checked in the game on a real Radeon
+  yet.
+- **AMD:** On RX 7000 cards, power lines should no longer be cut into dashes in the distance. Not checked in the game on
+  a real Radeon yet (`COROQ_WHOLE_WIRES=0`: as before).
+- **AMD:** On a Radeon, a material no longer reads the settings of another one, very likely the cause of the squares of
+  color a player saw on goods in the shops with an RX 6700 XT. Checked by calculation, not yet in the game on a Radeon.
+- **Picture:** On NVIDIA and Intel cards, stains, road markings and the like should no longer spill from one object to
+  another in squares of 8 by 8 pixels. On an RTX 4090, outside the game, the game's program sorted two of eight made-up
+  squares wrong before, and none now; for Intel, it was read, not run. Radeon cards were right already. Not seen in the
+  game yet. The fault was found by other projects; the rule is our own.
+- **AMD:** With ray tracing, the engine sends no ray for the first 60 images after a loading, since an RX 7600 was lost
+  there. A light of our own now stands in meanwhile, in place of black shadows and burnt sand. On an RTX 5080 made to
+  wait the same way, by day, 3.3% of the picture at most is wrong, against 31.9% at least before. The night is neither
+  better nor worse. Not seen on a real Radeon yet.
+- **AMD:** On an RX 9000 with AMD FSR Ray Regeneration, Indica looked for each point of the last frame up to two pixels
+  away from where it was: along edges and on sloped ground, points were told as new although they had been there. It now
+  looks where they were. On 16 pairs of images kept of the game, 57% of the points along edges are found again, against
+  43%. Not played on such a card yet (`COROQ_LAST_IMAGE_JITTER=0`: as before).
+- **Intel:** On Arc cards of the A series, no part of a group of shader threads ends while the rest still has to wait
+  for the whole group. That could happen in 23 compute shaders. Found by reading the code, not seen on an Arc.
+- **Engine and performance:** On graphics cards without mesh shaders, such as a GeForce GTX 10 or a Radeon RX 5000, each
+  corner drawn in place of a mesh shader now writes all that the pixel shader reads. Whether a real card has shown the
+  fault is not known.
+- **Stability:** With HDR on, the engine no longer opens the description of the screen at the start on Windows 10, where
+  a player's game ended once, on version 1.4.2, in the Windows library that holds it. Indica does not need it to follow
+  what Windows sends to the screen. Read in the report and in the code, not seen here (`COROQ_DOLBY_VISION_MONITOR=1`:
+  as before).
+- **AMD:** Indica took a few Radeon chips built into processors for unknown cards: Krackan2, sold as Radeon 820M and
+  840M, one listed as Phoenix, and some of the Radeon 660M and 680M. They now get the precautions with AMD's driver and
+  the shader forms of their generation, and FSR 4 can be chosen on them. This may help if the game stops or draws badly
+  there: nobody has tried it on one yet.
+- **Picture:** Without ray tracing, the phone's screen should no longer be almost black outdoors by day. We have seen it
+  in the game, by day and at night, on an RTX 5080. The light that the game sets its lamps and bright surfaces from was
+  far below the sky's there; it is now close to it, and what is near you is lit a little more too. Nothing changes in a
+  room or with ray tracing on (`COROQ_RT_ABSENT_LIGHT_RECORDS=3`: as before).
+- **Picture:** With DLSS 5 on an HDR screen, the darkest parts of the picture should no longer be lifted to gray, nor
+  crushed to black. In return, DLSS 5 changes the shadows a little less: by calculation, it keeps half of its change at
+  0.4 nit, 71% at 1 nit and 98% at 20. Not seen on an HDR screen yet. Without HDR, nothing changes
+  (`COROQ_DLSS_NR_HDR_BLACKS=0`: as before). The fault was found by another project.
+
+### Known problems
+
+- **Upscaling and frame generation:** With DLSS frame generation at ×2, the graphics card can stop responding just after
+  the first generated frames. Known since 1.3.2. The cause is not known, and 18 fresh starts made to look for it all
+  held. With Indica Flow, DLSS ×2 turned on in play held too, 12 times out of 12 on an RTX 5080 and 12 out of 12 on an
+  RTX 4090: it is not reproduced there, which is not a cure.
+- **Upscaling and frame generation:** The graphics card can still be lost right after a change of settings. It should
+  happen less often; the cause is not known.
+- **Upscaling and frame generation:** With "Automatic generation" on, on cards with less than 12 GB, the game can still
+  stop for a moment each time DLSS frame generation comes back, as in 1.5.1. With 12 GB or more, it no longer should: 17
+  to 34 milliseconds in place of 194 and 198 on an RTX 4090.
+- **Indica Flow:** With frame generation, it is not finished yet, whatever the mode: the picture may stutter, or the
+  controls may respond later. If so, set Indica Flow to Off.
+- **Indica Flow:** With DLSS Ray Reconstruction, the graphics card once stopped responding on an RTX 4090 and the game
+  closed. It never happened in our own tests on an RTX 5080, so we cannot say it is corrected. If it happens to you, set
+  Indica Flow to Off and tell us.
+- **Indica Flow:** In its extra frame, an icon that the game hangs on something, such as the key shown at a car, stays a
+  little behind it while the camera turns: by about 1% of the width of the picture, 2.5% at worst. It is not corrected
+  yet.
+- **Indica Flow:** In its extra frame, a leg, or what is worn under a shirt, may still show through the clothes of a
+  passer-by. For the player's own clothes it should be gone, at a walk and at a run: in three walks on an RTX 4090 it
+  showed in none of 911 short series of images, against 57 of 939 before; in a run on an RTX 5080, in none of 72 images,
+  against 33 of 64 with the correction off (`COROQ_MIDDLE_IMAGE_CLOTH=0`: as before). The correction has not been judged
+  for passers-by, nor for other outfits. A body out of place, or burst into spikes, for one frame should be gone. With
+  the corrections for that, no wrong body was found in 4,535 of the game's images in a drive through town, along the
+  coast and on the road, against 63 in 2,335 without them; and no wrong image in 1,746 in another drive, against 68 in
+  1,833. On a second PC, with an RTX 4090, at a bus shelter in the evening: none in 4,373 images, against 56 in 4,418. A
+  rare one can still remain: for one frame, a head or shoulders can be out of place. What people wear could burst for
+  one extra frame too, when the game changes the order of its pieces: corrected, but not seen in the game yet. If you
+  see one, tell us where.
+- **Indica Flow:** On foot, as the mouse starts a fast turn or changes sides, the view still shakes about a quarter more
+  than without Indica Flow. In a car, when you stop turning the camera with the mouse, the view can swing back quickly.
+  We have seen it with and without Indica Flow. Nobody has judged fast turns with frame generation or Frame Warp.
+- **Indica Flow:** In a fast turn, something can be missing for one frame at the edge of the picture: a piece of an
+  object, such as a length of a post or some boards of a wall, or a whole one, such as a tree, a palm, a bush, a pot or
+  the water far away. Streaks can also show there, across a wall or a fence. The extra frames can show it, and so can
+  the game's own. With Indica Flow off, we saw no whole object missing in such turns, and a piece in 1 picture of 60. A
+  correction is being tried; it is off in this version.
+- **Indica Flow:** It cannot show its frames on a screen connected to another graphics card than the one that runs the
+  game, as can happen on a laptop or a PC with several cards, nor on a virtual screen, as programs for remote play and
+  hosted PCs make. Nor does it go with DLSS frame generation on RTX 20 and 30. For the screen, F10 says so, and so does
+  its row in the launcher: at once if the game goes to the primary screen, else once a game has been started. Once the
+  game's window has stayed for a second on a screen of the card that runs the game, Indica Flow starts, with one short
+  stop, and frame generation follows the change.
+- **Indica Flow:** For one frame, what comes into view behind a character or a moving object may be too dark, or the
+  color of the sky, above all in very fast turns. Without upscaling, a car's bumper may show dark and light bands, and
+  the sky may keep the outline of a post you have just passed. Each has a correction, checked outside the game only.
+- **Engine and performance:** Short stops and a few longer frames are still possible. Rarely, the game can freeze for
+  about two seconds. In our own counts, no start out of 10 did with Indica Flow, and 2 out of 11 without: we cannot say
+  that Indica Flow is the cause.
+- **Memory and streaming:** On a 10 GB GeForce RTX 3080, the engine does not lower the distant textures by itself while
+  the game asks for more VRAM than the card has, when the launcher had advised full textures. So since 1.5.0.
+- **Picture:** Without ray tracing, polished metal and mirror balls stay dark in a room, and one blue door of a motel
+  keeps a white patch.
+- **Picture:** Without ray tracing, a room can be nearly black by day, its walls and the people in it, while it is
+  bright outside: a player's picture shows it. The light added to rooms at night does not change this case. The cause is
+  being looked for.
+- **Picture:** Without ray tracing, shadows beside lamps can be nearly black at night, and forests and rooms far too
+  bright, with no shadow left, as a player reported. A correction is being tried; it is off in this version.
+- **Ray tracing:** Inside a shop, the light can flicker on some objects. "Steadier bounced light", off by default, makes
+  a clothes rack flicker much less; what it costs is told under "Added".
+- **Upscaling and frame generation:** DLSS 5 on Auto aims at the speed of your screen. On a 144 Hz screen it can go down
+  to 50% for nothing. To keep the resolution, set DLSS 5 to On and choose its resolution.
+- **Upscaling and frame generation:** With FSR frame generation, a generated image can show a second, paler bumper
+  behind the car, and a straight line that cuts its shadow at the bottom of the screen.
+- **Intel:** On an Arc A770, the game stopped before its first menu. This version changes what is very likely the cause.
+  If an Arc of the A series still loses its graphics card within a minute of the start, Indica prepares the work for the
+  card as on a B580 from the next start, and the log says so. This is a trial, not a known remedy: no Arc has tried it
+  here, and it may cost FPS (`COROQ_ARC_EARLY_LOSS=0`: off). If you have this card, tell us how it goes.
+- **AMD:** On RX 5000 cards, Indica now lets the card finish drawing before one of our own calculations starts. It may
+  help with the hangs some players had. It did not prevent a stop on one RX 5700 XT. The cause is not proven. It adds
+  10 to 20 waits a frame, whose time has not been measured (`COROQ_EMULATED_COUNTS_WAIT=0`: as before).
+- **AMD:** One player's Radeon RX 9070 XT stopped responding near explosions, in 1.5.1: four times out of four, in the
+  same place. The cause was not found.
+- **Picture:** In rooms, without ray tracing, the phone's screen can still be darker than with it.
+- **NVIDIA:** In our tests with NVIDIA driver 621.47, the game stopped once inside the driver, on a GeForce RTX 4090
+  with Indica Flow on. A player's game stopped at the same place in December. Both had MFG Unlocker loaded, which this
+  version loads on RTX 40 cards only when you ask for it. We are not certain of the cause, and nothing in this version
+  is proven to cure it. If it happens to you with a 621 driver, send us the report, then turn off Indica Flow and frame
+  generation in F10. If it goes on, you can try an older driver, from the 617 series: we have not tested it against this
+  stop.
+- **Mods:** Mods made with a third-party script loader can lose their phone pages, hints and text labels. Until the next version, set the
+  Windows environment variable `COROQ_TTAS_SPINFIX` to `0`, then restart the launcher; that turns off three small
+  processor corrections of ours, so remove it once you have installed the next version. Reported by one player; we have
+  not tried it.
+
+### Thanks
+
+This version owes ideas, findings, measurements or code to Beer, Bionov, luoshengjin, larp-more-better, VIctory Suspect
+(DKSus17), Fidelity, VODKA and somacoder, VODKA Continued (ClemEsBot1, Sanjxz), Mandy (OreoFR), OceanBay, QFV
+(lewisdoesstuff), EngineHook, LarpSandwich, ZakME, gamingwithhomie, LarpCity, Dagorhir, Rafx-Nvidia (FaelSemW), TrustNo1
+and Darner, Tequila (recompdev), J-BOX (JohnPort), MFG Unlocker (dashdogy), dlssg_for_sm86 (sdli1995), dev27proton,
+tobik, Coalmeow, BenchTests, KernelBloom, wilsjo2, mayathaim-hue, Ememas07, leighstappen, and, for the DualSense,
+vingt-2, Chris346logo, SundayMoments, awalol and egormanga. Indica is a fork of Kelvaroq; the `NOTICE` file names every
+project it builds on. Thank you to all the players who sent a report.
 
 ## [1.5.1] - 2026-12-25
 
@@ -1560,7 +2602,7 @@ after the update.
   drive and keeps the shaders already prepared. It used to fill the drive, then go on to the end without saving anything
   more (`COROQ_PREP_ROOM=0`: as before).
 - **Launcher:** Excluding the shader cache from the antivirus now works when the folder's path contains an apostrophe or
-  an `&`, such as `D:\L'été & co`. The launcher said that Windows Defender did not accept the exclusion, without ever
+  an `&`, such as `C:\L'été & co`. The launcher said that Windows Defender did not accept the exclusion, without ever
   asking for it.
 - **Launcher:** When Windows refuses to start one of Coroq's programs, the message now says why and what to do: Smart
   App Control, which refuses programs that are not signed, an antivirus, or a file set to run as administrator. When

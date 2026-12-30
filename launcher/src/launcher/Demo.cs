@@ -13,7 +13,7 @@ using System.Windows.Media.Imaging;
 namespace Coroq {
 internal static partial class Demo {
     internal static readonly DateTime Clock = new DateTime(2026,11,26,18,0,0,DateTimeKind.Utc);
-    internal static string Folder(string title) { return @"D:\Games\" + title + @"\Content"; }
+    internal static string Folder(string title) { return @"C:\Games\" + title + @"\Content"; }
     internal static JournalSession Journal(bool failed) {
         var s = new JournalSession { Title = "Glass Meridian", Afterwards = true };
         string e = ((char)27).ToString();
@@ -27,7 +27,7 @@ internal static partial class Demo {
             "coroq-state preparing 3900 3900", "coroq-state starting",
             traced(0.0,"INFO","coroq_engine::run","engine a8639551, console Xbox Series X, language fr"),
             "build          a8639551",
-            "title          4F1A22C0, storage D:\\Indica\\data\\4F1A22C0\\storage (2048 MB)",
+            "title          4F1A22C0, storage C:\\Indica\\data\\4F1A22C0\\storage (2048 MB)",
             "console        Xbox Series X",
             traced(0.4,"INFO","coroq_gpu::device","device: D3D12 device made on NVIDIA GeForce RTX 4070 (12 GB), driver 32.0.16.2114"),
             traced(0.6,"INFO","coroq_gpu::shader_replace","shader replacements: folder read files=1204"),
@@ -35,7 +35,7 @@ internal static partial class Demo {
             traced(0.7,"INFO","coroq_gpu::shader_replace","shader replaced hash=\"191ecaed66eea3b1\" stage=\"compute\""),
             traced(1.1,"INFO","coroq_gpu::pipeline::make","pipelines: 3900 of 3900 ready from the cache, none to make"),
             traced(1.3,"INFO","coroq_hle::modules::mods","mod loaded: Better Lanterns 1.2 (3 files)"),
-            traced(1.3,"INFO","coroq_hle::modules::kernel","host dll: loaded D:\\Indica\\hooks\\frame-counter.dll"),
+            traced(1.3,"INFO","coroq_hle::modules::kernel","host dll: loaded C:\\Indica\\hooks\\frame-counter.dll"),
             traced(1.5,"INFO","coroq_hle::settings::graphics","graphics: settings applied: upscaler=dlss, dlss_mode=performance, frame_rate_cap=60, reflex=on"),
             "settings       6 of 97 options set: frame_rate=60, upscaler=dlss, upscaler_mode=performance, reflex=on",
             traced(1.5,"WARN","coroq_hle::settings::graphics","graphics: ray_tracing=\"console\" not applied"),
@@ -83,7 +83,7 @@ internal static partial class Demo {
             Game("Glass Meridian",-1,0,"never",0,"series-x"),
         };
         p.mods = new List<string> { "loose-files.dll", "free-camera.dll" };
-        p.scriptHooks = new List<string> { @"C:\Tools\scripthook\scripthook.dll", @"D:\Indica\hooks\frame-counter.dll" };
+        p.scriptHooks = new List<string> { @"C:\Tools\scripthook\scripthook.dll", @"C:\Indica\hooks\frame-counter.dll" };
     }
     internal const string RouteMost = "4x";
     internal static string RouteCapabilities(string tier,string state,string reasonId) {
@@ -332,10 +332,11 @@ internal sealed partial class Shell {
     Dictionary<string,Dictionary<string,string>> DemoConsoleValues() {
         var values = new Dictionary<string,Dictionary<string,string>> {
             {"series-x",new Dictionary<string,string> { {"resolution","3840x2160"}, {"frame_rate","30"}, {"directional_shadow_quality","high"},
-                {"local_shadow_quality","high"}, {"volumetrics_quality","4"}, {"water_quality","4"}, {"reflection_quality","low"}, {"bvh_quality","high"},
+                {"local_shadow_quality","high"}, {"volumetrics_raymarch_quality","medium"}, {"volumetrics_lighting_quality","medium"},
+                {"water_simulation_quality","high"}, {"water_surface_wave_sim_quality","high"}, {"water_tessellation_quality","low"}, {"reflection_rays","medium"}, {"bvh_quality","high"},
                 {"rt_directional_shadows","low"}, {"rt_local_shadows","low"}, {"rt_lod_light_shadows","off"}, {"rt_dynamic_shadows","on"}, {"taa","1"} }},
             {"series-s",new Dictionary<string,string> { {"resolution","1920x1080"}, {"frame_rate","30"}, {"directional_shadow_quality","medium"},
-                {"local_shadow_quality","low"}, {"volumetrics_quality","medium"}, {"reflection_quality","medium"}, {"taa","1"} }},
+                {"local_shadow_quality","low"}, {"volumetrics_lighting_quality","low"}, {"reflection_rays","medium"}, {"taa","1"} }},
         };
         return values;
     }
@@ -398,7 +399,7 @@ internal sealed partial class Shell {
             "session","session-settings","journal","journal-error","session-console","crash-report","crash-freeze","crash-unsupported","error-toast","driver-toast"};
         shots = shots.Concat(UxShots).Concat(new[]{LibraryOneShot,ScrolledShot,SeriesXShot}).Concat(HeavyShots).ToArray();
         shots = shots.Concat(new[]{"crash-antilag","agent-consent","agent-banner"}).ToArray();
-        shots = shots.Concat(new[]{"crash-start-diagnosis"}).ToArray();
+        shots = shots.Concat(new[]{"crash-start-diagnosis","ask-lost-card"}).ToArray();
         if (Product.Enabled(CommitAdvice.Switch)) {
             shots = shots.Concat(new[]{"ask-commit"}).ToArray();
             if (!CommitAdvice.HeadroomOnly) shots = shots.Concat(new[]{"ask-commit-large"}).ToArray();
@@ -410,6 +411,7 @@ internal sealed partial class Shell {
         var only = (Environment.GetEnvironmentVariable("COROQ_CAPTURE_SHOTS") ?? "").Split(new[]{','},StringSplitOptions.RemoveEmptyEntries).Select(ShotNamed).ToArray();
         if (FolderPath.Enabled) shots = shots.Concat(new[]{"folder-refusal","folder-away"}.Where(only.Contains)).ToArray();
         if (FolderConflict.Enabled) shots = shots.Concat(new[]{"folder-conflict","folder-inside"}.Where(only.Contains)).ToArray();
+        if (GameFolder.Enabled) shots = shots.Concat(new[]{"ask-files"}.Where(only.Contains)).ToArray();
         shots = shots.Concat(WindowShots.Where(name => only.Contains(name))).ToArray();
         if (only.Length > 0) shots = shots.Where(s => only.Contains(s)).ToArray();
         bool quick = Environment.GetEnvironmentVariable("COROQ_CAPTURE_QUICK") == "1";
@@ -439,14 +441,14 @@ internal sealed partial class Shell {
             foreach (var shot in shots) {
                 if (shot == "folder-refusal" || shot == "folder-away") {
                     var issue = shot == "folder-away" ? new FolderIssue("data",@"E:\Indica-data",FolderPath.Away,@"%LOCALAPPDATA%\Indica\data")
-                        : new FolderIssue("cache",@"D:\Indica\cache","folderLink",@"%LOCALAPPDATA%\Indica\cache");
+                        : new FolderIssue("cache",@"C:\Indica\cache","folderLink",@"%LOCALAPPDATA%\Indica\cache");
                     var frame = new Border { Background = new Palette(night).Brush("Base"), Child = Holding(FolderWindow(night),RefusalPanel(issue,locale,night,delegate {})).Picture(540) };
                     RenderElement(frame,Path.Combine(dest,shot + ".png"),size);
                     continue;
                 }
                 if (shot == "folder-conflict" || shot == "folder-inside") {
                     bool inside = shot == "folder-inside";
-                    var sample = new Preferences { data = inside ? Path.Combine(Product.Base,"data") : @"D:\Indica\data", cache = @"D:\Indica\data\cache" };
+                    var sample = new Preferences { data = inside ? Path.Combine(Product.Base,"data") : @"C:\Indica\data", cache = @"C:\Indica\data\cache" };
                     var issue = FolderConflict.Diagnose(sample,Path.Combine(home,"settings"),Files.Json.Serialize(sample),false);
                     if (inside) { issue.FirstPath = @"%LOCALAPPDATA%\Indica\data"; issue.SecondPath = @"%LOCALAPPDATA%\Indica"; }
                     var frame = new Border { Background = new Palette(night).Brush("Base"), Child = Holding(FolderWindow(night),ConflictPanel(issue,locale,night,delegate {})).Picture(530) };
@@ -488,7 +490,7 @@ internal sealed partial class Shell {
                 if (shot.StartsWith("tour-empty-")) prefs.library.Clear();
                 setupStep = 0; setupError = null; setupPicked = null; setupGame = null; demoGraphics = null; demoCapabilities = null;
                 if (HeavyShots.Contains(shot)) { demoGraphics = GraphicsSettings.Defaults(); demoGraphics.Upscaler = "off"; demoGraphics.Resolution = "3840x2160"; demoGraphics.RayTracingMode = "dxr"; }
-                foreach (var entry in prefs.library) { entry.mfgFallback = null; entry.routeFallback = null; entry.fsr4Fallback = null; }
+                foreach (var entry in prefs.library) { entry.mfgFallback = null; entry.routeFallback = null; entry.fsr4Fallback = null; entry.mfgTried = null; entry.mfgFile = null; }
                 playing = false; playGame = null; sessionConsole = shot == "session-console" ? "series-s" : null;
                 current = prefs.library.Count > 0 ? prefs.library[shot == "details-custom" ? 1 : 0] : null;
                 if (shot == "session-console" && current != null) { current.console = "series-s"; demoGraphics = GraphicsSettings.Defaults(); demoGraphics.ConsoleRequest = "series-x"; }
@@ -514,7 +516,9 @@ internal sealed partial class Shell {
                 if (pageShot != null) pageShot(shot,true);
                 if (shot == ScrolledShot) ScrollHalfway(pane.List);
                 if (shot.StartsWith("session")) ShowSession(current,DateTime.UtcNow.AddMinutes(-42).AddSeconds(-17));
+                if (shot == "ask-lost-card") AskAfterLoss(true,true,false,delegate {});
                 if (shot == "ask-commit") AskCommit(CommitAdvice.Check(16L << 30,20L << 30,12L << 30,new[]{@"C:\pagefile.sys 4096 4096"},locale),delegate {});
+                if (shot == "ask-files") AskFiles(GameFolder.Rows(new GameFolder.Contents(),locale)[0],prefs.library[0],delegate {});
                 if (shot == "ask-commit-large") AskCommit(CommitAdvice.Check(64L << 30,88L << 30,80L << 30,new[]{@"C:\pagefile.sys 24576 24576"},locale),delegate {});
                 if (shot == "crash-report" || shot == "crash-antilag") {
                     var lost = new Crash { Game = prefs.library[0], Code = 1, EngineCode = 4, Cause = "device-removed",
@@ -542,7 +546,7 @@ internal sealed partial class Shell {
                 }
                 if (shot == "driver-toast" && prefs.library.Count > 1)
                     ReportOutdated(new List<GameEntry>{ prefs.library[1] },true,new List<GameEntry>{ prefs.library[0] });
-                if (shot == "error-toast") Toast(T("failedTitle"),locale.Error(new Problem("cacheUnwritable",@"D:\Indica\cache","Access is denied")),"error");
+                if (shot == "error-toast") Toast(T("failedTitle"),locale.Error(new Problem("cacheUnwritable",@"C:\Indica\cache","Access is denied")),"error");
                 if (shot.StartsWith("journal")) {
                     journalSession = Demo.Journal(shot == "journal-error"); jPaused = false; jDetails = false; jQuery = "";
                     var content = JournalContent();
@@ -625,11 +629,11 @@ internal sealed partial class Shell {
             else if (shot == "dialog-error") words = GlassDialog.Words.Of(locale.Error(new Problem("engineMissing")),T("ok"));
             else if (shot == "dialog-question") {
                 tone = GlassDialog.Tone.Question;
-                words = GlassDialog.Words.Of(T("folderConflictConfirm",@"D:\Indica\cache"),T("featureYes"),T("featureNo"));
+                words = GlassDialog.Words.Of(T("folderConflictConfirm",@"C:\Indica\cache"),T("featureYes"),T("featureNo"));
                 words.SafeDefault = true;
             } else if (shot == "dialog-info") {
                 tone = GlassDialog.Tone.Info;
-                words = Diagnostics.Saved(@"D:\Reports\indica-diagnostics-20261220-101500.zip",locale);
+                words = Diagnostics.Saved(@"C:\Reports\indica-diagnostics-20261220-101500.zip",locale);
             } else {
                 tone = GlassDialog.Tone.Warning;
                 words = GlassDialog.Words.Of(T("drawingLostBusy"),T("ok"));

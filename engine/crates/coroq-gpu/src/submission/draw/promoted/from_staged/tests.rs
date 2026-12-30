@@ -8,12 +8,14 @@ use std::sync::RwLock;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::time::{Duration, Instant};
 
-use windows::Win32::Graphics::Direct3D12::D3D12_RESOURCE_DIMENSION_BUFFER;
+use windows::Win32::Graphics::Direct3D12::*;
+use windows::core::Interface;
 
 use super::super::by_place::OF_THIS_TEST;
 use super::super::stage_cache::{PendingStage, PromotedStageArg, PromotedStageEpoch, snapshot_promoted_slots};
 use super::*;
 use crate::device::object::This;
+use crate::diag::card_time::costs::errors;
 use crate::host::HostList;
 use crate::pipeline::host::BundlePlan;
 use crate::submission::descriptor::View;
@@ -82,6 +84,12 @@ impl Side {
         Side { state, list: a_list(), way, given: Vec::new(), replayed: false }
     }
 
+    fn of(title: &Title, way: Way) -> Self {
+        let mut side = Side::new(title, way);
+        (0..2).for_each(|table| side.state.set_table(false, table, title.at(0)));
+        side
+    }
+
     fn begin(&mut self) -> ViewCtx {
         stage::TWIN_TEST_OFF.set(!self.way.from_staged);
         STREAMED_ASKED_AGAIN.set(self.way.asks_again);
@@ -144,7 +152,7 @@ impl Side {
         let (mut shifts, mut steady) = (0, true);
         let first = self
             .state
-            .promoted_bundle_slot(&self.list, ctx, false, plan, kind, &mut shifts, &mut steady)
+            .promoted_bundle_slot(&self.list, ctx, false, plan.into(), kind, &mut shifts, &mut steady)
             .expect("a run of slots");
         (ctx, first, shifts, steady)
     }
@@ -643,6 +651,126 @@ fn a_bundle_from_staged_views_shows_what_its_list_would_have_made() {
             "a placed buffer" => assert!(copied > 0 && raw > 0),
             _ => assert_eq!(copied + raw, asked, "{sort}"),
         }
+    }
+}
+
+const LONG_CONSTANTS: &str = "COROQ_LONG_CONSTANTS";
+const SHORT: [u32; 5] = [256, 4000, 16 << 10, 48 << 10, 64 << 10];
+const LONG: [u32; 4] = [32_304, (16 << 10) + 16, 20_000, (64 << 10) - 16];
+
+fn shows_constants(lengths: &[u32]) -> Title {
+    let (title, _) = Title::new(0x3C6E_F372_FE94_F82B, 96, 8);
+    let from = title.memory + (1 << 20);
+    for (slot, &bytes) in (0..).zip(lengths) {
+        let constants = [from as u32, (from >> 32) as u32, bytes, 0];
+        crate::submission::descriptor::create_cbv(NOTHING, &constants, title.at(slot));
+    }
+    title
+}
+
+fn reads_one_buffer(device: &ID3D12Device) -> ID3D12RootSignature {
+    let range = D3D12_DESCRIPTOR_RANGE1 {
+        RangeType: D3D12_DESCRIPTOR_RANGE_TYPE_SRV,
+        NumDescriptors: 1,
+        BaseShaderRegister: 8,
+        RegisterSpace: 4,
+        ..Default::default()
+    };
+    let parameter = D3D12_ROOT_PARAMETER1 {
+        ParameterType: D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE,
+        Anonymous: D3D12_ROOT_PARAMETER1_0 {
+            DescriptorTable: D3D12_ROOT_DESCRIPTOR_TABLE1 { NumDescriptorRanges: 1, pDescriptorRanges: &range },
+        },
+        ShaderVisibility: D3D12_SHADER_VISIBILITY_ALL,
+    };
+    let signature = D3D12_ROOT_SIGNATURE_DESC1 { NumParameters: 1, pParameters: &parameter, ..Default::default() };
+    let signature = D3D12_VERSIONED_ROOT_SIGNATURE_DESC {
+        Version: D3D_ROOT_SIGNATURE_VERSION_1_1,
+        Anonymous: D3D12_VERSIONED_ROOT_SIGNATURE_DESC_0 { Desc_1_1: signature },
+    };
+    let mut blob = None;
+    unsafe {
+        D3D12SerializeVersionedRootSignature(&signature, &mut blob, None).expect("a root signature");
+        let blob = blob.expect("a root signature");
+        let bytes = std::slice::from_raw_parts(blob.GetBufferPointer().cast::<u8>(), blob.GetBufferSize());
+        device.CreateRootSignature(0, bytes).expect("a root signature")
+    }
+}
+
+#[test]
+fn the_debug_layer_finds_no_constants_where_a_program_reads_a_buffer() {
+    const NAME: &str = "the_debug_layer_finds_no_constants_where_a_program_reads_a_buffer";
+    const LAYER: (&str, &str) = ("COROQ_D3D12_DEBUG", "1");
+    if !is_the_child() {
+        in_a_process_with(module_path!(), NAME, true, &[LAYER]);
+        return in_a_process_with(module_path!(), NAME, true, &[LAYER, (LONG_CONSTANTS, "0")]);
+    }
+    crate::host::install_warp();
+    let host = crate::host::host().expect("a device");
+    let Ok(layer) = host.device.cast::<ID3D12InfoQueue>() else { return println!("no debug layer on this PC") };
+    let title = shows_constants(&LONG);
+    let mut side = Side::of(&title, NEW);
+    let left_as_constants = std::env::var_os(LONG_CONSTANTS).is_some();
+    let signature = reads_one_buffer(&host.device);
+    for (slot, bytes) in (0..).zip(LONG) {
+        let (ctx, slot, ..) = side.bind_alone((0, slot, RAW_BUFFER), SRV);
+        let said = unsafe {
+            let kind = D3D12_COMMAND_LIST_TYPE_DIRECT;
+            let allocator: ID3D12CommandAllocator = host.device.CreateCommandAllocator(kind).expect("an allocator");
+            let list = host.device.CreateCommandList(0, kind, &allocator, None);
+            let list: ID3D12GraphicsCommandList = list.expect("a list");
+            list.SetDescriptorHeaps(&[Some(ctx.host.heap.clone())]);
+            list.SetComputeRootSignature(&signature);
+            layer.ClearStoredMessages();
+            list.SetComputeRootDescriptorTable(0, ctx.host.gpu_handle(slot));
+            errors(&layer)
+        };
+        println!("{bytes} bytes: {said:?}");
+        assert_eq!(said.len(), usize::from(left_as_constants), "{bytes} bytes");
+    }
+    side.end();
+}
+
+#[test]
+fn constants_of_any_length_that_a_program_reads_as_a_buffer_are_shown_as_one() {
+    if !is_the_child() {
+        let name = "constants_of_any_length_that_a_program_reads_as_a_buffer_are_shown_as_one";
+        in_a_process_of_its_own(module_path!(), name, true);
+        return in_a_process_with(module_path!(), name, true, &[(LONG_CONSTANTS, "0")]);
+    }
+    on_warp();
+    let left_as_constants = std::env::var_os(LONG_CONSTANTS).is_some();
+    let lengths = [&SHORT[..], &LONG].concat();
+    let title = shows_constants(&lengths);
+    let count = lengths.len() as u8;
+    let plan = BundlePlan::new(0, count, (0..count).map(|k| (k, k, 0, u32::from(k), RAW_BUFFER)).collect());
+    let counted = || counted_for_test(N::LongConstants);
+    for way in [OLD, STAGED, NEW, PLACED, ROOM] {
+        let mut side = Side::of(&title, way);
+        let together = side.bundle(&plan, SRV, &vec![false; lengths.len()]).slots;
+        for ((slot, &bytes), shown) in (0..).zip(&lengths).zip(together) {
+            let is_long = LONG.contains(&bytes);
+            let before = counted();
+            let alone = side.alone((0, slot, RAW_BUFFER), SRV, false);
+            for shown in [shown, alone.slots[0]] {
+                match shown.expect("a slot") {
+                    (ledger::Written::Constant(_, length), ..) => {
+                        assert!(is_long && left_as_constants, "{bytes} bytes: a program finds constants of {length}");
+                    }
+                    (ledger::Written::Read(_, Some(view)), ..) => {
+                        assert_eq!((view[1], 4 * view[6]), (D3D12_SRV_DIMENSION_BUFFER.0 as u32, bytes));
+                        assert!(!(is_long && left_as_constants));
+                    }
+                    other => panic!("{bytes} bytes: {other:?}"),
+                }
+            }
+            assert_eq!(alone.shifts, 0);
+            let (gpu, bias) = side.state.promoted_srv_gpu(&side.list, false, 0, slot, 1808, &mut true).expect("bytes");
+            let zeros = crate::memory::shadow::zeros().expect("zeros");
+            assert_eq!((gpu == zeros, bias), (is_long && left_as_constants, 0), "{bytes} bytes read from a root view");
+            assert_eq!(counted() - before, if is_long && !left_as_constants { 2 } else { 0 });
+        }
+        side.end();
     }
 }
 

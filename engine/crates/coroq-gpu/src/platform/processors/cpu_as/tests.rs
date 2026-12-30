@@ -4,7 +4,7 @@
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-use super::super::{efficient_of, fast_of, on_this_pc, ranked_cpu_sets, usable};
+use super::super::{cores_of, efficient_of, fast_of, on_this_pc, ranked_cpu_sets, usable};
 use super::*;
 use crate::platform::thread_policy::{HybridTopology, hybrid_topology};
 
@@ -123,6 +123,16 @@ fn the_processors_of_the_fast_cores_are_counted() {
     assert_eq!(fast_of(&sets("16c32t"), 0xFFF, &[]), Some(12));
     assert_eq!(fast_of(&sets("16c32t"), 0, &[256, 257, 258]), Some(3));
     assert_eq!(fast_of(&[], 0, &[]), None);
+}
+
+#[test]
+fn two_threads_of_one_core_count_as_one_core() {
+    let whole = ["6c6t", "6c12t", "8c8t", "2p4e6t", "6p4e16t", "16c32t"];
+    assert_eq!(whole.map(|word| cores_of(&sets(word), 0, &[])), [6, 6, 8, 6, 10, 16]);
+    assert_eq!(["6c6t", "2p4e6t"].map(|word| fast_of(&sets(word), 0, &[])), [6, 2].map(Some));
+    assert_eq!([0b0101_0101_0101, 0b1111_1100].map(|mask| cores_of(&sets("16c32t"), mask, &[])), [6, 3]);
+    assert_eq!(cores_of(&sets("16c32t"), 0, &[256, 257, 258]), 2);
+    assert_eq!(cores_of(&[], 0, &[]), 0);
 }
 
 #[test]

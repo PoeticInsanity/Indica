@@ -259,9 +259,9 @@ internal sealed partial class Shell {
         return row;
     }
     PlaySplit PlayButton(GameEntry g,bool large) {
-        string most = Percent(99), time = T("aboutTime",T("shaderMinute",59));
+        string most = Percent(99), time = T("aboutTime",T("shaderMinute",59)), soon = T("shaderUnderMinute");
         var split = new PlaySplit(pal,S("SplitStyle"),g.Title,T("playMore"),large,new[]{ T("playPreparing",most), T("resume"), T("shadersRetry") },
-            new[]{ T("playStartsReady"), T("playStartsIn",time), Cap(T("shadersLeft",time)), T("warmIdle",T("shaderMinute",59)), T("shadersPausedAt",most), T("shadersStoppedAt",most) });
+            new[]{ T("playStartsReady"), T("playStartsIn",time), T("playStartsIn",soon), Cap(T("shadersLeft",time)), Cap(T("shadersLeft",soon)), T("warmIdle",T("shaderMinute",59)), T("shadersPausedAt",most), T("shadersStoppedAt",most) });
         Action say = delegate { var face = FaceOf(g); face.Menu = PlayMenu(g,face.Now != null).Any(m => m != MenuEntry.Rule && m.Off == null); split.Show(face); };
         say(); pageSays.Add(say);
         split.Main.Click += delegate { var act = split.Face.Act; if (act != null) Guard(act); };

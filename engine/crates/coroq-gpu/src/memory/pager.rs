@@ -130,6 +130,19 @@ pub(crate) fn stream_target_mib() -> u64 {
     }
 }
 
+pub(crate) fn stream_target_at_the_start_mib(budget: u64) -> u64 {
+    texture_budget::target_at_the_start(budget, ASKED.load(Relaxed) & !0xFFFF) >> 20
+}
+
+pub(crate) fn stream_most_mib(dedicated: u64) -> u64 {
+    stream_pool::most(dedicated) >> 20
+}
+
+#[cfg(test)]
+pub(crate) fn stream_target_on_a_card_mib(dedicated: u64, budget: u64) -> u64 {
+    texture_budget::target_on_a_card(dedicated, budget) >> 20
+}
+
 fn lower_budget(asked: u64) {
     if asked == 0 {
         return;

@@ -2,13 +2,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use std::ffi::c_void;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use windows::core::Interface;
 
 use crate::device::object::This;
+use crate::host::middle::{Because, not_made};
 
 mod ahead;
 #[cfg(test)]
@@ -39,7 +40,14 @@ fn lock() -> std::sync::MutexGuard<'static, ()> {
     LOCK.lock().unwrap_or_else(|e| e.into_inner())
 }
 
+#[cfg(test)]
+pub(crate) fn held_for_test() -> std::sync::MutexGuard<'static, ()> {
+    lock()
+}
+
 pub const LEAST_SCALE: f32 = 0.334;
+
+const ROOM: u32 = 8;
 
 pub fn prepare() -> Result<String, String> {
     PREPARED
@@ -314,12 +322,93 @@ struct Made {
     flags: u32,
     range: [Size; 2],
     continuity: super::continuity::Continuity,
+    answers: AtomicU64,
+    waiting: Arc<Waiting>,
 }
 
 unsafe impl Send for Made {}
 unsafe impl Sync for Made {}
 
+struct Asked {
+    params: ExecuteParams,
+    velocity_scale: [f32; 2],
+    exposure_multiplier: f32,
+}
+
+unsafe impl Send for Asked {}
+
+#[derive(Default)]
+struct Waiting {
+    now: AtomicU32,
+    most: AtomicU32,
+}
+
+struct Waits(Arc<Waiting>);
+
+impl Waiting {
+    fn one_more(self: &Arc<Waiting>) -> Waits {
+        let waiting = self.now.fetch_add(1, Relaxed) + 1;
+        if self.most.fetch_max(waiting, Relaxed) < waiting {
+            tracing::info!(waiting, room = ROOM, "XeSS: the most of its answers that waited for the card at once so far");
+        }
+        Waits(self.clone())
+    }
+
+    fn has_room_for_one_between(&self) -> bool {
+        const IT_AND_THE_TITLES_NEXT: u32 = 2;
+        self.now.load(Relaxed) + IT_AND_THE_TITLES_NEXT <= ROOM
+    }
+}
+
+impl Drop for Waits {
+    fn drop(&mut self) {
+        self.0.now.fetch_sub(1, Relaxed);
+    }
+}
+
 impl Made {
+    fn executes(&self, api: &Api, list: *mut c_void, asked: &Asked) -> Result<(), (&'static str, i32)> {
+        let handle = self.handle as Handle;
+        let [x, y] = asked.velocity_scale;
+        let result = unsafe {
+            evaluate(
+                super::recovery::enabled(),
+                (api.velocity_scale)(handle, x, y),
+                (api.exposure_multiplier)(handle, asked.exposure_multiplier),
+                || (api.execute)(handle, list, &asked.params),
+            )
+        };
+        self.answers.fetch_add(1, Relaxed);
+        result
+    }
+
+    fn called_again(
+        self: &Arc<Made>,
+        api: &'static Api,
+        answer: u64,
+        first: Asked,
+        seen: Option<super::middle_motion::Seen>,
+    ) -> crate::host::middle::Call {
+        let made = self.clone();
+        Box::new(move |list, asked| {
+            let first = &first;
+            let Some(_held) = super::lock_if_free(&LOCK) else { return not_made(Because::Held) };
+            if made.answers.load(Relaxed) != answer {
+                return not_made(Because::Answered);
+            }
+            if !made.waiting.has_room_for_one_between() {
+                return false;
+            }
+            let mut params = ExecuteParams { reset_history: 0, ..first.params };
+            let exact = seen.as_ref().and_then(|seen| seen.exact(list, asked.share, &asked.camera));
+            let share = if exact.is_some() { 1.0 } else { asked.share };
+            exact.iter().for_each(|vectors| params.velocity = vectors.as_raw());
+            let velocity_scale = first.velocity_scale.map(|scale| scale * share);
+            crate::host::retire_sent(made.waiting.one_more());
+            made.executes(api, list.as_raw(), &Asked { params, velocity_scale, ..*first }).is_ok()
+        })
+    }
+
     fn serves(&self, output: [u32; 2], flags: u32, render: [u32; 2]) -> bool {
         let exposure = ENABLE_AUTOEXPOSURE | EXPOSURE_SCALE_TEXTURE;
         self.output == output
@@ -486,6 +575,8 @@ fn make(
         flags,
         range,
         continuity: super::continuity::Continuity::new(),
+        answers: AtomicU64::new(0),
+        waiting: Default::default(),
     })
 }
 
@@ -498,6 +589,11 @@ pub(crate) struct Context {
 }
 
 impl Context {
+    #[cfg(test)]
+    pub(crate) fn made_within(&self, patience: std::time::Duration) -> bool {
+        self.ahead.ends_within(patience)
+    }
+
     pub(crate) fn new() -> Self {
         Context {
             ahead: Ahead::of("XeSS"),
@@ -660,10 +756,12 @@ pub(crate) fn dispatch(ctx: &Context, ctx_flags: u32, desc: *const u8) -> u32 {
     let dispatch = ctx.dispatches.fetch_add(1, Relaxed) + 1;
     let mut code = FFX_ERROR;
     let mut ran = false;
+    let between = crate::host::middle::upscaled_too("xess").then(|| crate::submission::list::room_between(inputs.title_list)).flatten();
     crate::submission::list::with_state(inputs.title_list, |list, state| {
         use crate::presentation::upscale::dlss::{input_resource, output_resource};
         ran = true;
         let _external = list.list.external_section();
+        let _apart = between.as_ref().map(|between| between.apart().list.external_section());
         let raw = |r: Option<&windows::Win32::Graphics::Direct3D12::ID3D12Resource>| {
             r.map(|r| r.as_raw())
         };
@@ -744,30 +842,41 @@ pub(crate) fn dispatch(ctx: &Context, ctx_flags: u32, desc: *const u8) -> u32 {
             made.continuity.lost(dispatch, now),
             first_reset_on(),
         ));
-        let [sx, sy] = velocity_scale(inputs.vectors_scale);
+        let asked = Asked {
+            params,
+            velocity_scale: velocity_scale(inputs.vectors_scale),
+            exposure_multiplier: exposure_multiplier(inputs.pre_exposure),
+        };
         crate::diag::card_time::own(list, "layer: XeSS upscaling");
         let marker = crate::diag::gpu_markers::enter_in(list, "XeSS upscaling");
-        let result = {
+        let called_on = between.as_ref().map_or(list, |between| {
+            crate::diag::card_time::own(between.apart(), "layer: XeSS upscaling");
+            between.apart()
+        });
+        let (result, answer) = {
             let _held = lock();
-            let handle = made.handle as Handle;
-            unsafe {
-                evaluate(
-                    super::recovery::enabled(),
-                    (api.velocity_scale)(handle, sx, sy),
-                    (api.exposure_multiplier)(handle, exposure_multiplier(inputs.pre_exposure)),
-                    || (api.execute)(handle, list.list.as_raw(), &params),
-                )
-            }
+            (made.executes(api, called_on.list.as_raw(), &asked), made.answers.load(Relaxed))
         };
-        drop(lent);
         made.continuity.evaluated(dispatch, now, result.is_ok());
         if result.is_err() && mask.is_some() {
             ctx.leave_mask("a dispatch failed");
         }
+        match between.as_ref().filter(|_| result.is_ok()) {
+            Some(between) => {
+                let (inverted, render) = (ctx_flags & FFX_DEPTH_INVERTED != 0, inputs.render);
+                let seen = input_resource(list, inputs.depth)
+                    .filter(|_| ctx_flags & FFX_DISPLAY_RESOLUTION_MV == 0)
+                    .and_then(|depth| super::middle_motion::Seen::of([depth, vectors], render, asked.velocity_scale, inverted));
+                between.apart().note_called_again(made.called_again(api, answer, asked, seen));
+            }
+            None => list.note_goes_only_once(),
+        }
         state.after_foreign(list);
         crate::diag::gpu_markers::exit_in(list, marker);
+        let list = between.as_ref().map_or(list, |between| between.goes_on(list, state));
+        lent.into_iter().for_each(|lent| lent.given_back_on(list));
         let output = made.output;
-        list.hold(Box::new(made));
+        list.hold(Box::new((made.waiting.one_more(), made)));
         if let Err((stage, result)) = result {
             FAILED.fetch_add(1, Relaxed);
             static SAID: AtomicBool = AtomicBool::new(false);
@@ -817,6 +926,9 @@ pub(crate) fn dispatch(ctx: &Context, ctx_flags: u32, desc: *const u8) -> u32 {
             },
         );
     });
+    if let Some(between) = between {
+        crate::submission::list::goes_between(inputs.title_list, between);
+    }
     if !ran {
         EMPTY.fetch_add(1, Relaxed);
     }
@@ -932,6 +1044,19 @@ mod mask_tests {
     }
 
     #[test]
+    fn an_image_in_the_middle_leaves_room_for_the_titles_next() {
+        let waiting = Arc::new(Waiting::default());
+        let mut waits: Vec<Waits> = (2..ROOM).map(|_| waiting.one_more()).collect();
+        assert!(waiting.has_room_for_one_between(), "it and the title's next fill what is left");
+        waits.push(waiting.one_more());
+        assert!(!waiting.has_room_for_one_between());
+        waits.remove(0);
+        assert!(waiting.has_room_for_one_between(), "the card is done with one");
+        drop(waits);
+        assert_eq!((waiting.now.load(Relaxed), waiting.most.load(Relaxed)), (0, ROOM - 1));
+    }
+
+    #[test]
     fn a_context_made_with_the_mask_never_serves_a_dispatch_without_it() {
         let range = [Size { x: 960, y: 540 }, Size { x: 1920, y: 1080 }];
         let (output, render) = ([1920, 1080], [1280, 720]);
@@ -941,6 +1066,8 @@ mod mask_tests {
             flags: init_flags(FFX_HDR, true, mask),
             range,
             continuity: crate::presentation::upscale::continuity::Continuity::new(),
+            answers: AtomicU64::new(0),
+            waiting: Default::default(),
         };
         for (has, asks) in [(true, true), (false, false), (true, false), (false, true)] {
             assert_eq!(

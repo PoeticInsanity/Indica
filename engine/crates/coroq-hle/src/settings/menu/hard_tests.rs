@@ -2,14 +2,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::Ordering;
+use std::sync::mpsc::{Sender, channel};
+use std::time::Duration;
 
 use coroq_gpu::device::console::Console;
 use coroq_gpu::overlay::menu::Timing;
 use coroq_gpu::presentation::framegen::offer::Tier;
 use serde_json::{Map, Value, json};
 
-use super::super::{graphics, profile_text, write_lock};
+use super::super::{graphics, keep_choices_for_next_start, later, profile_text, write_lock};
 use super::sync_tests::{Bench, alone, home};
 use super::*;
 
@@ -47,6 +50,12 @@ fn child(name: &str) {
     let _ = fs::remove_dir_all(alone(&format!("hard_tests::{name}"), &[]));
 }
 
+const LONG: Duration = Duration::from_secs(120);
+
+fn alone_to_write(file: &Path) -> write_lock::Held {
+    std::iter::repeat_with(|| write_lock::hold_within(write_lock::WAIT, file)).take(60).flatten().next().unwrap()
+}
+
 #[test]
 #[ignore = "alone in its process"]
 fn damaged_while_playing() {
@@ -81,6 +90,11 @@ fn a_file_damaged_while_playing_changes_nothing() {
     child("damaged_while_playing");
 }
 
+fn look(bench: &mut Bench) {
+    graphics::reread(&mut bench.s, true);
+    profile::look_at_once();
+}
+
 #[test]
 #[ignore = "alone in its process"]
 fn missing_at_one_look() {
@@ -90,10 +104,6 @@ fn missing_at_one_look() {
     let mut bench = Bench::new();
     bench.start(GAME, PANEL);
     let taken = in_force(&bench);
-    let look = |bench: &mut Bench| {
-        graphics::reread(&mut bench.s, true);
-        profile::look_at_once();
-    };
     for times in 0..3 {
         fs::remove_file(editor::path()).unwrap();
         fs::remove_file(profile::path()).unwrap();
@@ -124,17 +134,21 @@ fn two_writers() {
     const TIMES: usize = 60;
     let mut bench = Bench::new();
     bench.start(GAME, PANEL);
+    write_lock::AS_PLAYED.store(true, Ordering::Relaxed);
     let (graphics, panel) = (editor::path(), profile::path());
     std::thread::scope(|threads| {
         threads.spawn(|| {
             for n in 1..=TIMES {
-                let writing = write_lock::hold(graphics);
+                let writing = alone_to_write(graphics);
                 let mut now = fields();
                 assert_eq!(now.get("the_launchers").and_then(Value::as_u64), (n > 1).then_some(n as u64 - 1));
+                if n % 10 == 0 {
+                    std::thread::sleep(Duration::from_millis(250));
+                }
                 now.insert("the_launchers".into(), json!(n));
                 editor::replace(graphics, serde_json::to_string(&now).unwrap()).unwrap();
                 drop(writing);
-                let writing = write_lock::hold(panel);
+                let writing = alone_to_write(panel);
                 let now = fs::read_to_string(panel).unwrap();
                 let line = |n: usize| format!("a_newer_line = {}\n", n + 2);
                 assert!(now.contains(&line(n)), "{n}: {now}");
@@ -146,6 +160,7 @@ fn two_writers() {
             let word = |n: usize| ["dlss", "fsr", "xess"][n % 3];
             assert!(picked(&mut bench, "upscaler", word(n)), "{:?}", bench.s.menu.note);
             assert!(pick::edit_profile(&mut bench.s, |p| p.corner = n % 4), "{:?}", bench.s.menu.note);
+            assert!(later::settled(LONG));
             assert_eq!(fields()["upscaler"], word(n));
             assert_eq!(profile_text::parse(&texts()[1]).corner, n % 4);
         }
@@ -165,6 +180,171 @@ fn two_writers() {
 fn two_programs_that_write_at_once_lose_nothing() {
     assert!(LAUNCHER_LOCK.contains(write_lock::NAME), "the launcher takes the same lock");
     child("two_writers");
+}
+
+fn slow_program(kept: Duration, meanwhile: impl FnOnce(Sender<()>)) {
+    let (started, start) = channel();
+    let (writes, told) = channel();
+    std::thread::scope(|threads| {
+        threads.spawn(move || {
+            let (graphics, panel) = (editor::path(), profile::path());
+            let writing = alone_to_write(graphics);
+            let (mut now, text) = (fields(), fs::read_to_string(panel).unwrap());
+            started.send(()).unwrap();
+            std::thread::sleep(kept);
+            let _ = told.recv_timeout(LONG);
+            now.insert("the_launchers".into(), json!(1));
+            now.insert("frame_rate_cap".into(), json!(60));
+            editor::replace(graphics, serde_json::to_string(&now).unwrap()).unwrap();
+            editor::replace(panel, text.replace("opacity = 55", "opacity = 70")).unwrap();
+            drop(writing);
+        });
+        start.recv().unwrap();
+        meanwhile(writes);
+    });
+}
+
+fn both_kept(corner: usize) {
+    let now = fields();
+    let game = (now["upscaler"].as_str(), now["title_settings"]["motion_blur"].as_str(), now["the_launchers"].as_u64(), now["frame_rate_cap"].as_u64());
+    assert_eq!(game, (Some("xess"), Some("on"), Some(1), Some(60)), "{now:?}");
+    assert_eq!((&now["a_newer_field"], &now["title_settings"]["a_newer_option"]), (&json!({ "kept": [1, 2] }), &json!("high")));
+    let text = &texts()[1];
+    let panel = profile_text::parse(text);
+    assert_eq!((panel.corner, panel.opacity, panel.scale), (corner, 70, 125), "{text}");
+    for line in ["# written by the player", "a_newer_line = 3", "key = \"Insert\""] {
+        assert!(text.contains(line), "{line} in {text}");
+    }
+}
+
+#[test]
+#[ignore = "alone in its process"]
+fn held_longer_than_the_wait() {
+    if home().is_none() {
+        return;
+    }
+    let mut bench = Bench::new();
+    bench.start(GAME, PANEL);
+    write_lock::AS_PLAYED.store(true, Ordering::Relaxed);
+    let shown = |bench: &Bench, corner: usize| {
+        let now = in_force(bench);
+        let corner = format!("corner={corner}");
+        assert!(["upscaler=xess", "motion_blur=on", &corner].iter().all(|line| now.iter().any(|l| l == line)), "{now:?}");
+    };
+    let kept = write_lock::WAIT + Duration::from_millis(1500);
+    slow_program(kept, |writes| {
+        assert!(picked(&mut bench, "upscaler", "xess"), "{:?}", bench.s.menu.note);
+        drop(writes);
+    });
+    look(&mut bench);
+    assert!(later::settled(LONG));
+    let now = fields();
+    assert_eq!((now["upscaler"].as_str(), now["the_launchers"].as_u64()), (Some("xess"), Some(1)), "the player's choice, written over");
+    bench.start(GAME, PANEL);
+    slow_program(kept, |writes| {
+        assert!(picked(&mut bench, "upscaler", "fsr") && picked(&mut bench, "upscaler", "xess"), "{:?}", bench.s.menu.note);
+        assert!(picked(&mut bench, "motion_blur", "on"), "{:?}", bench.s.menu.note);
+        assert!(pick::edit_profile(&mut bench.s, |p| p.corner = 3), "{:?}", bench.s.menu.note);
+        assert!(pick::edit_profile(&mut bench.s, |p| p.scale = 125), "{:?}", bench.s.menu.note);
+        assert_eq!(texts(), [GAME, PANEL], "nothing written while the other program writes");
+        look(&mut bench);
+        shown(&bench, 3);
+        drop(writes);
+    });
+    assert!(later::settled(LONG));
+    both_kept(3);
+    look(&mut bench);
+    shown(&bench, 3);
+    let now = in_force(&bench);
+    assert!(["frame_rate=60", "opacity=70"].iter().all(|line| now.iter().any(|l| l == line)), "{now:?}");
+    assert!(picked(&mut bench, "upscaler", "dlss") && later::settled(LONG), "{:?}", bench.s.menu.note);
+    assert_eq!((fields()["upscaler"].as_str(), fields()["the_launchers"].as_u64()), (Some("dlss"), Some(1)), "a choice made later wins");
+}
+
+#[test]
+fn a_program_that_writes_for_longer_than_the_wait_loses_no_choice() {
+    child("held_longer_than_the_wait");
+}
+
+fn choose(bench: &mut Bench, corner: usize) {
+    assert!(picked(bench, "upscaler", "xess") && picked(bench, "motion_blur", "on"), "{:?}", bench.s.menu.note);
+    assert!(pick::edit_profile(&mut bench.s, |p| (p.corner, p.scale) = (corner, 125)), "{:?}", bench.s.menu.note);
+}
+
+#[test]
+#[ignore = "alone in its process"]
+fn held_as_the_game_ends() {
+    if home().is_none() {
+        return;
+    }
+    let mut bench = Bench::new();
+    bench.start(GAME, PANEL);
+    write_lock::AS_PLAYED.store(true, Ordering::Relaxed);
+    slow_program(Duration::ZERO, |writes| {
+        choose(&mut bench, 3);
+        drop(writes);
+        later::at_end(LONG);
+        both_kept(3);
+    });
+    bench.start(GAME, PANEL);
+    slow_program(Duration::ZERO, |writes| {
+        choose(&mut bench, 2);
+        keep_choices_for_next_start();
+        let now = fields();
+        assert_eq!((now["upscaler"].as_str(), profile_text::parse(&texts()[1]).corner), (Some("xess"), 2), "kept although the other never ended");
+        drop(writes);
+    });
+}
+
+#[test]
+fn a_choice_that_waits_is_written_as_the_game_ends() {
+    child("held_as_the_game_ends");
+}
+
+#[test]
+#[ignore = "alone in its process"]
+fn held_before_there_is_a_file() {
+    if home().is_none() {
+        return;
+    }
+    let mut bench = Bench::new();
+    write_lock::AS_PLAYED.store(true, Ordering::Relaxed);
+    let files = [editor::path(), profile::path()];
+    for there in [false, true] {
+        bench.start(GAME, PANEL);
+        files.iter().for_each(|file| fs::remove_file(file).unwrap());
+        let writing = channel::<()>();
+        std::thread::scope(|threads| {
+            let (held, holds) = channel();
+            let done = writing.1;
+            threads.spawn(move || {
+                let lock = alone_to_write(files[0]);
+                held.send(()).unwrap();
+                let _ = done.recv();
+                if there {
+                    editor::replace(files[0], r#"{"format":"coroq-graphics","version":1,"upscaler":"fsr","the_launchers":1}"#).unwrap();
+                    editor::replace(files[1], "[overlay]\nopacity = 70\n").unwrap();
+                }
+                drop(lock);
+            });
+            holds.recv().unwrap();
+            assert!(picked(&mut bench, "upscaler", "xess") && picked(&mut bench, "upscaler_mode", "quality"), "{:?}", bench.s.menu.note);
+            assert!(pick::edit_profile(&mut bench.s, |p| p.corner = 3), "{:?}", bench.s.menu.note);
+            assert!(files.iter().all(|file| !file.exists()));
+            drop(writing.0);
+        });
+        assert!(later::settled(LONG));
+        let now = fields();
+        assert_eq!((now["format"].as_str(), now["upscaler"].as_str(), now["dlss_mode"].as_str()), (Some("coroq-graphics"), Some("xess"), Some("quality")));
+        assert_eq!(now.get("the_launchers").is_some(), there);
+        let panel = profile_text::parse(&texts()[1]);
+        assert_eq!((panel.corner, panel.opacity), (3, if there { 70 } else { 55 }));
+    }
+}
+
+#[test]
+fn a_choice_made_before_there_is_a_file_waits_too() {
+    child("held_before_there_is_a_file");
 }
 
 #[test]

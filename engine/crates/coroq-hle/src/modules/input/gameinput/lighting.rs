@@ -12,6 +12,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use super::dualsense::PAD_BLUE;
+use crate::settings::profile_text::RestLight;
 
 pub type Rgb = [u8; 3];
 
@@ -41,6 +42,19 @@ const fn pack([r, g, b]: Rgb) -> u32 {
 fn rgb(value: u32) -> Rgb {
     let [_, r, g, b] = value.to_be_bytes();
     [r, g, b]
+}
+
+pub fn at_rest(light: RestLight) -> Option<Rgb> {
+    Some(match light {
+        RestLight::Blue => return None,
+        RestLight::Off => [0; 3],
+        RestLight::White => [0x60; 3],
+        RestLight::Red => [0xA0, 0, 0],
+        RestLight::Orange => [0xA0, 0x30, 0],
+        RestLight::Green => [0, 0x78, 0],
+        RestLight::Purple => [0x50, 0, 0x90],
+        RestLight::Pink => [0xA0, 0x10, 0x48],
+    })
 }
 
 pub fn parse_colour(raw: &str) -> Option<Rgb> {
@@ -127,14 +141,18 @@ pub fn color(sony: bool) -> Rgb {
     }
 }
 
-fn accent_shown(frame: u32) -> Option<Rgb> {
-    let frame = frame & !GENERATION;
-    (frame & SOURCE == AMBIENT && frame != AMBIENT | pack(PAD_BLUE)).then(|| rgb(frame))
+const fn glow([r, g, b]: Rgb, strength: u8) -> Rgb {
+    [r.saturating_add(strength), g.saturating_add(strength / 5), b.saturating_add(strength / 3)]
 }
 
-pub fn playstation(title: Option<Rgb>) -> Option<Rgb> {
+fn accent_shown(frame: u32) -> Option<u8> {
+    let frame = frame & !GENERATION;
+    (frame & SOURCE == AMBIENT && frame != AMBIENT | pack(PAD_BLUE)).then(|| rgb(frame)[0])
+}
+
+pub fn playstation(title: Option<Rgb>, rest: Option<Rgb>) -> Option<Rgb> {
     match setting(true) {
-        AMBIENT => accent_shown(BUS.load(Relaxed)).or(title),
+        AMBIENT => accent_shown(BUS.load(Relaxed)).map(|strength| glow(rest.unwrap_or(PAD_BLUE), strength)).or(title),
         fixed => Some(rgb(fixed)),
     }
 }
@@ -145,7 +163,7 @@ pub fn player_led() -> Option<u8> {
         tracing::info!(on, "DualSense: the first player light held on with the light bar's colours (COROQ_DS_PLAYER_LED)");
         on
     });
-    (*ON).then_some(PLAYER_ONE)
+    (*ON).then(|| if setting(true) == OFF { 0 } else { PLAYER_ONE })
 }
 
 fn publish(bus: &AtomicU32, frame: u32, accent: bool) -> bool {
@@ -207,8 +225,7 @@ impl Accent {
             self.strength.saturating_sub(9).max(self.peak)
         };
         self.peak = self.peak.saturating_sub(16);
-        let s = self.strength;
-        AMBIENT | pack([s, s / 5, PAD_BLUE[2] + s / 3])
+        AMBIENT | pack(glow(PAD_BLUE, self.strength))
     }
 }
 
@@ -358,7 +375,8 @@ mod tests {
         let second = accent.step();
         assert!(rgb(first)[0] > 0 && rgb(first)[0] < rgb(second)[0]);
         assert!(publish(&bus, first, true));
-        assert_eq!(accent_shown(bus.load(Relaxed)), Some(rgb(first)));
+        let strength = accent_shown(bus.load(Relaxed)).unwrap();
+        assert_eq!(glow(PAD_BLUE, strength), rgb(first));
         let red = TITLE | pack([255, 0, 0]);
         assert!(publish(&bus, red, false));
         assert!(!publish(&bus, red, false));
@@ -375,6 +393,23 @@ mod tests {
             accent.step();
         }
         assert_eq!(accent.step(), base);
+    }
+
+    #[test]
+    fn a_strong_vibration_brightens_whatever_colour_the_pad_rests_in() {
+        assert_eq!(glow(PAD_BLUE, 0), PAD_BLUE);
+        assert_eq!(glow(PAD_BLUE, 111), [111, 22, 0x40 + 37]);
+        assert_eq!(at_rest(RestLight::Blue), None, "the pad's own");
+        assert_eq!(at_rest(RestLight::Off), Some([0; 3]));
+        let mut colours: Vec<Rgb> = RestLight::ALL.into_iter().filter_map(at_rest).collect();
+        for &colour in &colours {
+            let bright = glow(colour, 111);
+            assert!((0..3).all(|side| bright[side] > colour[side]), "{colour:?} -> {bright:?}");
+        }
+        assert_eq!(glow([0xFF, 0xF0, 0xFE], 111), [0xFF; 3]);
+        colours.sort_unstable();
+        colours.dedup();
+        assert_eq!(colours.len(), RestLight::ALL.len() - 1, "each its own colour");
     }
 
     #[test]

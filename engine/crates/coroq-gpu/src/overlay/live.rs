@@ -180,7 +180,7 @@ fn limit_word(limit: Option<Limit>) -> &'static str {
         Some(Limit::Gpu) => "gpu",
         Some(Limit::Vram) => "vram",
         Some(Limit::Ram) => "memory",
-        Some(Limit::FrameCap) => "display",
+        Some(Limit::FrameCap | Limit::Refresh) => "display",
         Some(Limit::Unknown) | None => "unknown",
     }
 }

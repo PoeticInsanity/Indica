@@ -88,7 +88,8 @@ fn run(binding: &'static Binding) {
         let now = Instant::now();
         if watch.overdue(now) && JOINING.load(Ordering::Acquire) == join {
             watch.told = true;
-            OVERDUE_JOINS.fetch_add(1, Ordering::Relaxed);
+            let overdue = OVERDUE_JOINS.fetch_add(1, Ordering::Relaxed) + 1;
+            coroq_hle::modules::graphics::d3d12x::every_stack(&stands(overdue, unfinished(graph)));
             tracing::warn!(
                 waited_ms = now.saturating_duration_since(watch.since).as_millis() as u64,
                 unfinished = unfinished(graph),
@@ -97,11 +98,15 @@ fn run(binding: &'static Binding) {
                 watched = WATCHED.load(Ordering::Relaxed),
                 rewoken = REWOKEN.load(Ordering::Relaxed),
                 rewoken_workers = REWOKEN_WORKERS.load(Ordering::Relaxed),
-                overdue = OVERDUE_JOINS.load(Ordering::Relaxed),
+                overdue,
                 "task graph: the frame has waited in its join past two seconds (COROQ_JOIN_WATCH)"
             );
         }
     }
+}
+
+fn stands(nth: u64, unfinished: u32) -> String {
+    format!("task graph: join {nth} to pass two seconds, {unfinished} tasks unfinished")
 }
 
 pub(super) fn start(binding: &'static Binding) {

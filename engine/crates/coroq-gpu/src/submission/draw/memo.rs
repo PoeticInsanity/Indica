@@ -52,6 +52,7 @@ impl<'l> ReadCopy<'l> {
         }
         if !copy.fed() {
             list.hold_copy(copy);
+            list.follows_a_read(copy);
         }
         ReadCopy::HeldByList(ManuallyDrop::new(unsafe { std::ptr::read(copy) }), PhantomData)
     }

@@ -9,18 +9,20 @@ mod output;
 mod policy;
 mod trust;
 
+use std::borrow::Cow;
 use std::path::PathBuf;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use super::content_cache::{Cache, CacheKey};
+use super::generation::{self, Kept, Way};
 use super::translator::{self, Prune, Translator};
-use coroq_shader::emit::HostShader;
-use coroq_shader::emit::key;
+use coroq_shader::emit::{HostShader, key, tried, was};
 use output::{Basis, Lookup};
 
 pub use identity::sources_digest;
 pub use measure::{Form, abi_digest, body_digest, live_quads_fell_back, translate_form};
+pub(super) use policy::host_custom;
 pub use policy::{TranslationProfile, TranslatorPolicy, host_switches, stand_in_for, stand_in_views};
 
 struct Opened {
@@ -77,6 +79,14 @@ pub(super) fn build() -> &'static [u8; 32] {
     &identity::identity().source
 }
 
+pub(super) fn build_with(direct: bool) -> [u8; 32] {
+    build_for(translator::chosen(), !direct)
+}
+
+pub(super) fn unlike(here: &str) -> bool {
+    CACHE.get().is_some_and(|opened| trust::unlike_marker(opened.cache.root(), here).exists())
+}
+
 fn announce(translator: Translator) {
     let limit = translator.loop_limit();
     if limit != translator.default_loop_limit() {
@@ -90,11 +100,11 @@ fn announce(translator: Translator) {
             "mesh outputs stored where their values are made (COROQ_MESH_EARLY_OUTPUTS on by default, 0 off)"
         );
     } else {
-        tracing::info!("COROQ_MESH_EARLY_OUTPUTS=0: mesh outputs stored at their exports, as in test.37");
+        tracing::info!("COROQ_MESH_EARLY_OUTPUTS=0: mesh outputs stored at their exports");
     }
     match translator.execz_wave_skip() {
         "off" => tracing::info!(
-            "EXECZ regions: the scalar part stays behind the lane's test, as in test.37 \
+            "EXECZ regions: the scalar part stays behind the lane's test \
              (COROQ_EXECZ_WAVE_SKIP off by default, auto or 1 on)"
         ),
         mode => tracing::info!(mode, "COROQ_EXECZ_WAVE_SKIP: EXECZ regions run their scalar part for the wave"),
@@ -102,7 +112,12 @@ fn announce(translator: Translator) {
     crate::submission::descriptor::host::probe_view_limit();
 }
 
-fn build_for(translator: Translator) -> [u8; 32] {
+#[cfg(test)]
+pub(crate) fn source_key() -> [u8; 32] {
+    build_with(coroq_shader::emit::global_promote_bindings_enabled())
+}
+
+fn build_for(translator: Translator, through_lists: bool) -> [u8; 32] {
     let mut hash = blake3::Hasher::new();
     hash.update(translator.identity());
     let intel = translator.intel_forms();
@@ -119,6 +134,9 @@ fn build_for(translator: Translator) -> [u8; 32] {
     if translator.zeros_ordered() {
         hash.update(b"maximum and minimum that order the zeros");
     }
+    if through_lists && translator == Translator::Current {
+        hash.update(b"the title's views read through lists");
+    }
     hash.update(&super::code_digest::SHADER_CACHE);
     hash.update(&translator.loop_limit().to_le_bytes());
     hash.update(&translator.view_heap_limit().to_le_bytes());
@@ -130,6 +148,14 @@ fn build_for(translator: Translator) -> [u8; 32] {
             hash.update(value.as_encoded_bytes());
         }
         hash.update(&[0]);
+    }
+    for name in translator.makers_switches() {
+        if let Some(value) = std::env::var_os(name) {
+            hash.update(name.as_bytes());
+            hash.update(b"=");
+            hash.update(value.as_encoded_bytes());
+            hash.update(&[0]);
+        }
     }
     hash.update(translator::SWITCH.as_bytes());
     hash.update(b"=");
@@ -209,6 +235,12 @@ pub(crate) fn host_shader_rr_stripped(
     coroq_shader::emit::with_rr_strip(blend, || translation(container, "shader-rr-strip.dxil", translate))
 }
 
+pub(crate) fn host_shader_rr_raw(container: &[u8]) -> Result<HostShader, String> {
+    let translator = translator::chosen();
+    let translate = |c: &[u8]| translator.translate(c).map_err(|e| e.to_string());
+    coroq_shader::emit::rr_raw::with_rr_raw(|| translation(container, "shader-rr-raw.dxil", translate))
+}
+
 pub(crate) fn host_shader_wave_retry(container: &[u8], unpinned: bool) -> Result<HostShader, String> {
     let translator = translator::chosen();
     let translate = |c: &[u8]| translator.translate(c).map_err(|e| e.to_string());
@@ -258,17 +290,44 @@ fn translation_keyed(
     crate::raytracing::structures::queries();
     let id = if NOTHING_PROMOTED.get() { lean_id(id) } else { id };
     let translator = translator::chosen();
-    let fixed: Vec<u8>;
-    let more = if translator.fixed_rows_asked() {
-        fixed = [more.unwrap_or_default(), b" constant user-data rows"].concat();
-        Some(&fixed[..])
-    } else {
-        more
-    };
+    let more = with_what_is_asked(translator, more);
+    let more = more.as_deref();
     let Some(opened) = CACHE.get() else {
         return translate(container);
     };
+    if let Some(kept) = generation::kept() {
+        return opened.kept(kept, container, id, more, translate);
+    }
     let identity = identity::identity();
+    let (key, marks) = source_key_of(translator, &identity.source, container, id, more);
+    let mut lookup = Lookup::source(id, key);
+    if let Some(table) = identity.profile
+        && more.is_none()
+        && marks == 0
+    {
+        lookup.by_table(container, table, identity.signature, |signature| {
+            opened.trusts.of(opened.cache.root(), identity::sources_digest(), signature)
+        });
+    }
+    serve(&opened.cache, &lookup, container, translate)
+}
+
+fn with_what_is_asked(translator: Translator, more: Option<&[u8]>) -> Option<Cow<'_, [u8]>> {
+    let rows = translator.fixed_rows_asked().then_some(&b" constant user-data rows"[..]);
+    let form = tried::tried().join(" ");
+    if rows.is_none() && form.is_empty() {
+        return more.map(Cow::Borrowed);
+    }
+    Some([more.unwrap_or_default(), rows.unwrap_or_default(), form.as_bytes()].concat().into())
+}
+
+fn source_key_of(
+    translator: Translator,
+    source: &[u8; 32],
+    container: &[u8],
+    id: &str,
+    more: Option<&[u8]>,
+) -> (CacheKey, u8) {
     let profile = translator.host_profile().key();
     let marks = u8::from(translator.differs_by_diagnostics(container))
         | u8::from(translator.differs_without_queries(container)) << 1;
@@ -281,25 +340,59 @@ fn translation_keyed(
         }
         None => translator.rules_for(container),
     };
-    let input = key_input(&identity.source, profile, marks, &rules, container);
-    let mut lookup = Lookup::source(id, CacheKey::for_version(id, VERSION, &input));
-    if let Some(table) = identity.profile
-        && more.is_none()
-        && marks == 0
-        && let Some(form) = output::covered(id)
-        && !key::translation_scoped()
-        && let basis @ Basis::Output { signature, digest, .. } =
-            output::basis(key::manifest(), table, identity.signature, container, form)
-    {
-        let trust = opened.trusts.of(opened.cache.root(), identity::sources_digest(), signature);
-        if trust.trusted() {
-            lookup.key = output::output_key(id, digest, container);
-            lookup.basis = basis;
-            lookup.trust = Some(trust);
-            lookup.form = Some(form);
+    (CacheKey::for_version(id, VERSION, &key_input(source, profile, marks, &rules, container)), marks)
+}
+
+impl Opened {
+    fn kept(
+        &self,
+        kept: &'static Kept,
+        container: &[u8],
+        id: &'static str,
+        more: Option<&[u8]>,
+        translate: impl Fn(&[u8]) -> Result<HostShader, String> + Send + Sync,
+    ) -> Result<HostShader, String> {
+        let way = kept.way(key::program_id(container));
+        if !matches!(way, Way::Renewed(_)) {
+            let before = self.before(kept, container, id, more);
+            if way == Way::Before {
+                return serve(&self.cache, &before, container, |c| was::as_it_was(|| translate(c)));
+            }
+            if let Some(shader) = hit(&self.cache, &before, container, true) {
+                return Ok(shader);
+            }
         }
+        let (Way::Held(revision) | Way::Renewed(revision)) = way else { unreachable!("a program as before is served above") };
+        let lookup = Lookup::source(id, renewed_key(translator::chosen(), &kept.form.source, container, id, more, revision));
+        serve(&self.cache, &lookup, container, translate)
     }
-    serve(&opened.cache, &lookup, container, translate)
+
+    fn before(&self, kept: &'static Kept, container: &[u8], id: &'static str, more: Option<&[u8]>) -> Lookup {
+        let (key, marks) =
+            was::before(|| source_key_of(translator::chosen(), &kept.form.source, container, id, more));
+        let mut lookup = Lookup { before: true, ..Lookup::source(id, key) };
+        if let Some(table) = identity::profile_before(kept)
+            && more.is_none()
+            && marks == 0
+        {
+            lookup.by_table(container, table, kept.form.was, |signature| {
+                self.trusts.before(self.cache.root(), &kept.package.tables, signature, &kept.package.here)
+            });
+        }
+        lookup
+    }
+}
+
+fn renewed_key(
+    translator: Translator,
+    source: &[u8; 32],
+    container: &[u8],
+    id: &str,
+    more: Option<&[u8]>,
+    revision: u32,
+) -> CacheKey {
+    let more = [more.unwrap_or_default(), b" renewed ", &revision.to_le_bytes()].concat();
+    was::before(|| source_key_of(translator, source, container, id, Some(&more)).0)
 }
 
 const VERSION: u32 = 5;
@@ -382,7 +475,13 @@ fn make(
     }
     let key = {
         let _guard = lookup.trust.as_ref().map(|t| t.publication());
-        if lookup.allowed() { lookup.key } else { lookup.source }
+        if lookup.allowed() {
+            lookup.key
+        } else if lookup.before {
+            return Ok(shader);
+        } else {
+            lookup.source
+        }
     };
     match cache.put(&key, &body::bind(&key, made)) {
         Ok(()) => tracing::trace!(key = %key.to_hex(), "shader cache: translated and cached"),
@@ -477,7 +576,7 @@ mod tests {
         use crate::pipeline::content_cache::Cache;
         use crate::pipeline::translator::Translator;
         use std::sync::atomic::{AtomicU32, Ordering};
-        let keys = [Translator::Current, Translator::Next].map(super::build_for);
+        let keys = [Translator::Current, Translator::Next].map(|translator| super::build_for(translator, false));
         assert_ne!(keys[0], keys[1]);
         let dir = std::env::temp_dir().join(format!("coroq-two-translators-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);

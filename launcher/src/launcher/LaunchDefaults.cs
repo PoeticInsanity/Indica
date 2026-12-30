@@ -62,7 +62,7 @@ internal static class LaunchDefaults {
         g.RecommendPicture(tuned);
         string first = FirstPreset(prefs,tuned,hardware);
         GraphicsPresets.Write(GraphicsPresets.Find(first),g,pcFor != null ? pcFor(g) : PcFor(g,prefs,hardware,displays,tuned,null));
-        if (hardware != null && ArcRt.OffByDefault(hardware.Preferred) && g.RayTracingMode == "dxr") g.RayTracingMode = "off";
+        if (g.RayTracingMode == "dxr" && hardware != null && ((hardware.Preferred != null && !hardware.Preferred.Dxr11) || ArcRt.OffByDefault(hardware.Preferred))) g.RayTracingMode = "off";
         try { g.Save(dir,"launcher"); } finally { if (onWrote != null) onWrote(); }
         if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"New game settings in " + Path.GetFileName(dir) + ": the preset " + first + ", made for this PC");
     }

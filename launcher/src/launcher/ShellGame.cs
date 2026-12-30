@@ -23,16 +23,16 @@ internal sealed partial class Shell {
     static bool QualityHeld(string key) {
         if (!Product.Enabled("COROQ_DEFER_QUALITY")) return false;
         switch (key) {
+            case "ambient_lighting_quality":
             case "global_illumination_quality":
             case "lighting_quality":
             case "mirror_quality":
+            case "particle_lighting_quality":
             case "particle_quality":
-            case "subsurface_scatter_quality":
+            case "skin_scattering":
             case "tessellation":
-            case "volumetrics_quality":
             case "volumetrics_lighting_quality":
-            case "water_quality":
-            case "water_lighting_quality":
+            case "volumetrics_raymarch_quality":
             case "water_simulation_quality":
             case "water_surface_wave_sim_quality":
             case "water_tessellation_quality":
@@ -131,6 +131,18 @@ internal sealed partial class Shell {
         AutoBackup("keys");
         try { OverlayKey.Change(SettingsHome,before => GameMenu.WithKeys(before,keys)); } finally { KeyWritten(); }
     }
+    KeyBase KeyBaseNow { get { return GameMenu.BaseOf(OverlayText()); } }
+    void SaveLayout(int layout) {
+        if (demo) {
+            string was = demoMouse;
+            demoMouse = GameMenu.WithLayout(was,layout);
+            demoKeys = GameMenu.ReadKeys(demoMouse);
+            for (int c = 1; demoContextKeys != null && c < demoContextKeys.Length; c++)
+                if (demoContextKeys[c] != null) demoContextKeys[c] = GameMenu.Rebased(was,demoContextKeys[c],c,GameMenu.BaseOf(was),KeyBaseNow);
+            return;
+        }
+        try { OverlayKey.Change(SettingsHome,before => GameMenu.WithLayout(before,layout)); } finally { KeyWritten(); }
+    }
     void ExportKeys() {
         if (demo) return;
         var save = new Microsoft.Win32.SaveFileDialog { Filter = M("menu.keys.filter") + " (*.toml)|*.toml", DefaultExt = ".toml", Title = M("menu.keys.export"),
@@ -189,7 +201,8 @@ internal sealed partial class Shell {
     internal static readonly double[] SteadySteps = {10,20,30,40,50,60,70,80,90,100};
     internal static readonly double[] MultiplierSteps = {0.25,0.5,0.65,0.8,1,1.25,1.5,2,3};
     internal static readonly double[] StickSteps = {25,50,60,70,80,90,100,110,120,130,140,150,175,200};
-    internal static readonly string[] Touchpads = {"off","swipes","split"};
+    internal static readonly string[] Touchpads = {"off","swipes","split"}, Speakers = {"off","both","controller"},
+        RestLights = {"off","blue","white","red","orange","green","purple","pink"};
     static double Number(string said,double otherwise) {
         double v;
         if (said == null || !Double.TryParse(said.Trim().Trim('"').TrimEnd('%').Trim(),NumberStyles.Float,CultureInfo.InvariantCulture,out v) || Double.IsNaN(v) || Double.IsInfinity(v)) return otherwise;
@@ -211,9 +224,8 @@ internal sealed partial class Shell {
         return TriggerSteps.OrderBy(s => Math.Abs(s - v)).First();
     }
 
-    static readonly bool EnginePrompts = true;
+    internal static readonly bool EnginePrompts = true;
     internal static readonly string[] PromptStyles = {"auto","xbox","playstation","keyboard"};
-    internal static bool EnginePromptsForChecks { get { return EnginePrompts; } }
     string[] PadMenuChoices() { return new[]{M("menu.pad.open.auto"),M("menu.pad.open.guide"),M("menu.pad.open.view_menu"),M("off")}; }
     void SavePadMenuOpen(int way) {
         if (demo) { demoMouse = GameMenu.WithPadMenuOpen(DemoOverlayBase(),way); return; }

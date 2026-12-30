@@ -149,7 +149,7 @@ mod tests {
         let driver = r"C:\Windows\System32\DriverStore\FileRepository\nv_dispi.inf_amd64_0\nvwgf2umx.dll";
         assert_eq!(watched(driver), Some("nvwgf2umx.dll"));
         assert_eq!(watched(r"C:\Windows\SYSTEM32\d3d12.dll"), Some("d3d12.dll"));
-        assert_eq!(watched(r"D:\Coroq\native\D3D12Core.dll"), Some("D3D12Core.dll"));
+        assert_eq!(watched(r"C:\Coroq\native\D3D12Core.dll"), Some("D3D12Core.dll"));
         assert_eq!(watched(r"C:\Windows\System32\combase.dll"), None);
         assert_eq!(watched(""), None);
     }

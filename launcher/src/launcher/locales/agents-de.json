@@ -86,7 +86,7 @@
   "agentsFamilyBench": "Benchmarks ausführen",
   "agentsFamilyGame": "Das Spiel starten und beenden",
   "agentsFamilySaves": "Spielstände sichern und wiederherstellen",
-  "agentsFamilyMods": "Mods ein- und ausschalten",
+  "agentsFamilyMods": "Mods installieren, ein- und ausschalten",
   "agentsInstall": "Verbinden",
   "agentsRemove": "Trennen",
   "agentsCopyConfig": "Kopieren",
@@ -100,5 +100,12 @@
   "agentsRemoveAskBody": "Indica entfernt seinen Eintrag aus {0}. Eine Sicherung der Datei bleibt daneben.",
   "agentsInstalledToast": "{0} verbunden: Starten Sie es neu, um Indica zu sehen",
   "agentsRemovedToast": "{0} getrennt",
-  "agentsClientFailed": "{0}: nicht geändert. {1}"
+  "agentsClientFailed": "{0}: nicht geändert. {1}",
+  "agentConsentModAdd": "Ein KI-Agent möchte einen Mod installieren",
+  "agentConsentModAddCli": "Ein Befehl möchte einen Mod installieren",
+  "agentConsentModCopy": "Mod: {0}, aus {1}. Indica kopiert ihn in seinen Mod-Ordner und schaltet ihn ab dem nächsten Start ein.",
+  "agentConsentModPlugin": "Mod: {0}, aus {1}. Indica kopiert ihn in den Ordner von {2}, das ihn ab dem nächsten Start lädt.",
+  "agentConsentModPluginOff": "Mod: {0}, aus {1}. Indica kopiert ihn in den Ordner von {2}. {2} ist ausgeschaltet: Schalten Sie es ein, damit dieser Mod geladen wird.",
+  "agentConsentModFolder": "Ordner: {0}. Dateien: {1}. Indica kopiert ihn in seinen Mod-Ordner und schaltet {2} ab dem nächsten Start ein.",
+  "agentConsentModUse": "Mod: {0}. Indica verwendet ihn ab dem nächsten Start dort, wo er liegt: in {1}."
 }

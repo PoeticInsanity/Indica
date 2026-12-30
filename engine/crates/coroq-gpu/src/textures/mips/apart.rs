@@ -116,10 +116,15 @@ fn queue() -> Option<&'static SyncSender<()>> {
 }
 
 fn pass() {
-    if !evacuation::unlocked() {
-        super::with_mips(super::look);
-        return;
+    if evacuation::unlocked() {
+        pass_unlocked();
+    } else {
+        super::with_mips(super::passes);
     }
+    super::moved_back::pass();
+}
+
+fn pass_unlocked() {
     let chosen = super::with_mips(|m| {
         m.store.trim();
         if super::evacuation_begins() { evacuation::choose(m) } else { None }

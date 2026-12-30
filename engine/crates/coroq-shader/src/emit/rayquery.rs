@@ -18,17 +18,8 @@ pub(crate) fn query_flags(flags: u32) -> u32 {
 }
 
 pub(crate) fn rq_tmin() -> bool {
-    #[cfg(test)]
-    if let Some(on) = TEST_RQ_TMIN.get() {
-        return on;
-    }
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| std::env::var_os("COROQ_RQ_TMIN").is_none_or(|v| v.to_str().map(str::trim) != Some("0")))
-}
-
-#[cfg(test)]
-thread_local! {
-    pub(crate) static TEST_RQ_TMIN: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
 }
 
 pub(crate) fn traced_tmin(s: &mut Shader, b: usize, tmin: V) -> V {
@@ -43,17 +34,8 @@ pub(crate) fn traced_tmin(s: &mut Shader, b: usize, tmin: V) -> V {
 }
 
 pub(crate) fn rq_branch() -> bool {
-    #[cfg(test)]
-    if let Some(on) = TEST_RQ_BRANCH.get() {
-        return on;
-    }
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| std::env::var_os("COROQ_RQ_BRANCH").is_none_or(|v| v != "0"))
-}
-
-#[cfg(test)]
-thread_local! {
-    pub(crate) static TEST_RQ_BRANCH: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
 }
 
 pub(crate) fn committed_reads(

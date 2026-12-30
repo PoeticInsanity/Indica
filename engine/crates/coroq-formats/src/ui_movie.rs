@@ -3,7 +3,7 @@
 
 mod layers;
 
-pub use layers::{Still, Unlayered};
+pub use layers::{Selector, Skin, Still, Unlayered};
 
 use std::collections::HashMap;
 use std::ops::Range;

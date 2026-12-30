@@ -45,8 +45,8 @@ fn listed(def: &PlayerOption) -> impl Iterator<Item = [u32; 2]> {
 }
 
 pub(in crate::settings::menu) fn sizes_on(def: &PlayerOption, wanted: Pick, config: &Config, screen: &Screen) -> Sizes {
-    let planned = display::planned(config, screen.size);
-    let filled = screen.size.filter(|_| Shape::of_config(config) == Shape::Screen).and_then(display::screen_output_size);
+    let (shape, planned) = (Shape::of_config(config), display::planned(config, screen.size));
+    let filled = screen.size.filter(|_| shape == Shape::Screen).and_then(display::screen_output_size);
     let mut all: Vec<Size> = match planned.stage.filter(|_| display::wide_lines()) {
         Some(stage) => {
             let by_lines = display::stage_sizes(stage, screen.size).into_iter();
@@ -56,8 +56,9 @@ pub(in crate::settings::menu) fn sizes_on(def: &PlayerOption, wanted: Pick, conf
     };
     let known = |all: &[Size], pixels: [u32; 2]| all.iter().any(|size| size.pixels == pixels);
     if display::size_chosen() {
+        let shown = |pixels| display::offered(pixels, planned.stage, shape) || filled.is_some_and(|stage| display::offered(pixels, Some(stage), shape));
         for &pixels in screen.size.iter().chain(&screen.modes) {
-            if display::offered(pixels, planned.stage.or(filled)) && !known(&all, pixels) {
+            if shown(pixels) && !known(&all, pixels) {
                 all.push(Size { pixels, way: Way::Screen });
             }
         }

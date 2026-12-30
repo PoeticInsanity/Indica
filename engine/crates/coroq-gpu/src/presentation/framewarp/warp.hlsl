@@ -14,7 +14,7 @@ cbuffer Options : register(b1) {
     uint Flags;
     float ProjectionA;
     float ProjectionB;
-    uint Padding;
+    float Around;
 };
 #define INVERTED 1
 #define HISTORY 2
@@ -25,6 +25,8 @@ cbuffer Options : register(b1) {
 #define COMPOSITE_ONLY 64
 #define CLEAR_SPLAT 128
 #define STRETCH 256
+#define ROUND 512
+#define SOFT_EDGES 1024
 
 Texture2D<float4> Source : register(t0);
 Texture2D<float4> RealHudless : register(t1);
@@ -91,8 +93,10 @@ float3 MirrorBokeh(float2 raw) {
     float2 excess = abs(raw - border);
     float overshoot = max(excess.x, excess.y);
     float2 reflected = 1.0 - abs(frac(raw * 0.5) * 2.0 - 1.0);
-    float2 uv = lerp(border, reflected, smoothstep(0.0, 0.03, overshoot));
-    float2 radius = clamp(overshoot * 0.65 * OutputSize.y, 2.0, 64.0) / float2(OutputSize);
+    bool soft = (Flags & SOFT_EDGES) != 0;
+    float beyond = soft ? 1.0 : smoothstep(0.0, 0.03, overshoot);
+    float2 uv = lerp(border, reflected, beyond);
+    float2 radius = clamp(overshoot * 0.65 * OutputSize.y, soft ? 0.0 : 2.0, 64.0) / float2(OutputSize);
     float3 blurred = 0.0;
     [unroll] for (int y = -1; y <= 1; ++y) {
         [unroll] for (int x = -1; x <= 1; ++x) {
@@ -102,26 +106,133 @@ float3 MirrorBokeh(float2 raw) {
             blurred += weight * Source.SampleLevel(LinearClamp, sampleUv, 0).rgb;
         }
     }
-    return lerp(Source.SampleLevel(LinearClamp, border, 0).rgb, blurred, smoothstep(0.0, 0.03, overshoot));
+    return lerp(Source.SampleLevel(LinearClamp, border, 0).rgb, blurred, beyond);
+}
+
+float3 Taken(float2 src, float2 prev) {
+    float3 color = 0.0;
+    if (Inside(src)) {
+        color = Source.SampleLevel(LinearClamp, src, 0).rgb;
+    } else if ((Flags & HISTORY) != 0 && all(abs(NDC(prev)) < 0.996)) {
+        color = PrevHudless.SampleLevel(LinearClamp, prev, 0).rgb;
+    } else if ((Flags & STRETCH) != 0) {
+        color = Source.SampleLevel(LinearClamp, saturate(src), 0).rgb;
+    } else {
+        color = MirrorBokeh(src);
+    }
+    return color;
 }
 
 float3 Rotation(float2 uv) {
     float farZ = (Flags & INVERTED) != 0 ? 0.0 : 1.0;
-    float2 src = Project(uv, farZ, TargetToSource).xy;
-    float3 color = 0.0;
-    if (Inside(src)) {
-        color = Source.SampleLevel(LinearClamp, src, 0).rgb;
-    } else {
-        float2 prev = Project(uv, farZ, TargetToPrevious).xy;
-        if ((Flags & HISTORY) != 0 && all(abs(NDC(prev)) < 0.996)) {
-            color = PrevHudless.SampleLevel(LinearClamp, prev, 0).rgb;
-        } else if ((Flags & STRETCH) != 0) {
-            color = Source.SampleLevel(LinearClamp, saturate(src), 0).rgb;
-        } else {
-            color = MirrorBokeh(src);
+    return Taken(Project(uv, farZ, TargetToSource).xy, Project(uv, farZ, TargetToPrevious).xy);
+}
+
+struct Line {
+    float3 from;
+    float3 by;
+};
+
+Line LineOf(float2 ndc, row_major float4x4 m) {
+    Line seen;
+    seen.from = mul(float4(ndc, ProjectionA, 1.0), m).xyw;
+    seen.by = ProjectionB * m[2].xyw;
+    return seen;
+}
+
+float2 At(Line seen, float nearness) {
+    float3 p = seen.from + nearness * seen.by;
+    return FromNDC(p.xy / max(p.z, 1e-6));
+}
+
+float SurfaceAt(Line seen, float nearness) {
+    uint2 size;
+    Depth.GetDimensions(size.x, size.y);
+    float2 at = clamp(At(seen, nearness) * RenderSize, 1.0, float2(RenderSize) - 1.0) / float2(size);
+    float4 four = (Depth.Gather(LinearClamp, at) - ProjectionA) / ProjectionB;
+    return max(max(four.x, four.y), max(four.z, four.w));
+}
+
+bool InFront(Line seen, float nearness, float surface) {
+    return nearness > 0.0 && nearness > surface * max(seen.from.z + nearness * seen.by.z, 1e-6);
+}
+
+float3 Round(float2 uv) {
+    float2 ndc = NDC(uv);
+    Line seen = LineOf(ndc, SourceToTarget);
+    float nearest = Around / 0.3;
+    float pixels = length((At(seen, nearest) - At(seen, 0.0)) * OutputSize);
+    float each = pixels / nearest;
+    float texels = pixels * RenderSize.x / OutputSize.x;
+    int steps = clamp(int(ceil(texels / 1.25)), 4, 64);
+    float now = nearest;
+    float surface = SurfaceAt(seen, now);
+    bool found = !InFront(seen, now, surface);
+    bool behind = false;
+    float from = now;
+    float3 edge = 0.0;
+    [loop] for (int i = 1; i <= steps && !found; ++i) {
+        float before = now;
+        float surfaceBefore = surface;
+        now = i == steps ? 0.0 : nearest * (1.0 - float(i) / steps);
+        surface = SurfaceAt(seen, now);
+        bool front = InFront(seen, now, surface);
+        if (behind) {
+            behind = !front;
+        } else if (!front) {
+            float2 inFront = float2(before, surfaceBefore);
+            float2 inside = float2(now, surface);
+            [unroll] for (int j = 0; j < 4; ++j) {
+                float middle = 0.5 * (inFront.x + inside.x);
+                float there = SurfaceAt(seen, middle);
+                if (InFront(seen, middle, there)) {
+                    inFront = float2(middle, there);
+                } else {
+                    inside = float2(middle, there);
+                }
+            }
+            if ((inside.y - inFront.y) * each < 1.0) {
+                found = true;
+                from = inside.x;
+            } else {
+                behind = true;
+                edge = float3(inside, inFront.y);
+            }
         }
     }
-    return color;
+    if (!found) {
+        float beyond = SurfaceAt(seen, edge.z);
+        found = abs(beyond - edge.z) * each < 1.0;
+        from = found ? edge.z : lerp(edge.x, edge.y, 2.0 / 3.0);
+    }
+    if (found && from < 1.25 * Around) {
+        float start = from;
+        float reach = 2.0 * (1.25 * Around - start);
+        int more = clamp(int(ceil(reach * texels / nearest / 1.5)), 1, 48);
+        float before = start;
+        float last = SurfaceAt(seen, start);
+        [loop] for (int k = 1; k <= more; ++k) {
+            float next = start - reach * float(k) / more;
+            float there = SurfaceAt(seen, next);
+            if ((there - last) * each > 1.5) {
+                [unroll] for (int n = 0; n < 3; ++n) {
+                    float middle = 0.5 * (before + next);
+                    float halfWay = SurfaceAt(seen, middle);
+                    if ((halfWay - last) * each > 1.0) {
+                        next = middle;
+                        there = halfWay;
+                    } else {
+                        before = middle;
+                    }
+                }
+                if (there - next < 3.0 * (there - last)) from = lerp(next, there, 2.0 / 3.0);
+                break;
+            }
+            before = next;
+            last = there;
+        }
+    }
+    return Taken(At(LineOf(ndc, TargetToSource), from), At(LineOf(ndc, TargetToPrevious), max(from, 0.0)));
 }
 
 [RootSignature(WARP_ROOT)]
@@ -132,7 +243,12 @@ void CS_WarpPureRotationAndComposite(uint3 id : SV_DispatchThreadID) {
     if ((Flags & COMPOSITE_ONLY) != 0) {
         newColor = NgxOutput.Load(int3(id.xy, 0)).rgb;
     } else if ((Flags & ROTATE) != 0) {
-        newColor = Rotation(UV(id.xy, OutputSize));
+        float2 uv = UV(id.xy, OutputSize);
+        if ((Flags & ROUND) != 0) {
+            newColor = Round(uv);
+        } else {
+            newColor = Rotation(uv);
+        }
     } else {
         newColor = Source.Load(int3(id.xy, 0)).rgb;
     }

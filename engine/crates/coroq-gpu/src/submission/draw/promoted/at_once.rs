@@ -7,11 +7,11 @@ use crate::diag::refresh_asks::Who;
 use crate::diag::turns::Turns;
 use crate::host::HostList;
 use crate::memory::shadow::Shadow;
-use crate::pipeline::host::Stage;
 use crate::submission::descriptor::{Record, constants_in, is_view, read_record, stage as staged};
 use crate::submission::tablefill::{self, N};
 
 use super::super::roots::Arg;
+use super::super::sheet::StageReads;
 use super::super::{Root, State};
 use super::roots::{bytes_read, fixed_read_padding};
 use super::sources::hold_fed;
@@ -115,14 +115,14 @@ impl State {
     pub(super) fn promoted_at_once(
         &mut self,
         list: &HostList,
-        stage: &Stage,
+        stage: StageReads<'_>,
         compute: bool,
         ctx: Option<ViewCtx>,
         keys: Keys,
     ) -> Option<u32> {
         let mut fed = Fed::now();
         let (mut shifts, mut at_once, mut apart) = (0u32, 0, 0);
-        for &(shift_idx, slot, entry, max_bytes, param) in &stage.promoted_srvs {
+        for &(shift_idx, slot, entry, max_bytes, param) in stage.promoted_srvs() {
             let given = self
                 .record_there(compute, slot, entry)
                 .and_then(|words| staged::carried_bytes(&Record::of(&words)))
@@ -146,8 +146,8 @@ impl State {
             self.resolve_promoted_views(list, stage, compute, ctx, keys, &mut None, &mut shifts)?;
         }
         let bounded = coroq_shader::emit::promoted_cbv_bounds();
-        for (k, &(slot, entry, param)) in stage.promoted_cbvs.iter().enumerate() {
-            let read_end = stage.promoted_cbv_ends.get(k).copied().unwrap_or(0);
+        for (k, &(slot, entry, param)) in stage.promoted_cbvs().iter().enumerate() {
+            let read_end = stage.promoted_cbv_ends().get(k).copied().unwrap_or(0);
             let given = self
                 .record_there(compute, slot, entry)
                 .and_then(|words| constants_in(&words))

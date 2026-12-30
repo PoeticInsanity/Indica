@@ -10,7 +10,7 @@ use windows::core::Interface;
 
 use super::*;
 use crate::presentation::upscale::ahead::PATIENCE;
-use crate::presentation::upscale::scene::{self, CASES, COLOR, Card, Case, DEPTH, OUTPUT, RENDER, Seen, TITLE_FLAGS, VECTORS};
+use crate::presentation::upscale::scene::{self, CASES, COLOR, Card, Case, DEPTH, Frame, OUTPUT, RENDER, Seen, TITLE_FLAGS, VECTORS};
 
 const NAME: &str = "it_draws_the_same_picture_built_ahead_or_at_the_first_picture";
 const PART: &str = "COROQ_TEST_XESS_START";
@@ -24,41 +24,73 @@ fn native() -> PathBuf {
     Path::new(&crate_folder).ancestors().nth(3).expect("the tree").join(r"bin\native")
 }
 
-fn play(card: &Card, made: &Made, case: &Case, name: &str) -> Result<Seen, String> {
+fn upscales(made: &Made, frame: &Frame, vectors_scale: f32, pre_exposure: f32) -> Result<(), String> {
     let api = API.get().expect("the runtime");
-    scene::play(card, case, name, |frame| {
-        let [color, depth, vectors] = [COLOR, DEPTH, VECTORS].map(|slot| frame.inputs[slot].texture.as_raw());
-        let none = null_mut::<c_void>() as This;
-        let inputs = Inputs {
-            title_list: none,
-            color: none,
-            depth: none,
-            vectors: none,
-            exposure: none,
-            reactive: none,
-            output: none,
-            jitter: frame.jitter,
-            vectors_scale: [1.0; 2],
-            render: frame.render,
-            upscale: OUTPUT,
-            pre_exposure: 1.0,
-            reset: frame.reset,
-            planes: [0.1, 10_000.0],
-            fov: 1.0,
-        };
-        let params = execute_params(&inputs, [color, vectors, depth, null_mut(), null_mut(), frame.output.texture.as_raw()]);
-        let handle = made.handle as Handle;
-        let [sx, sy] = velocity_scale(inputs.vectors_scale);
-        let done = unsafe {
-            evaluate(
-                true,
-                (api.velocity_scale)(handle, sx, sy),
-                (api.exposure_multiplier)(handle, exposure_multiplier(inputs.pre_exposure)),
-                || (api.execute)(handle, frame.list.as_raw(), &params),
-            )
-        };
-        done.map_err(|(stage, result)| format!("{stage}: {} ({result})", result_words(result)))
-    })
+    let [color, depth, vectors] = [COLOR, DEPTH, VECTORS].map(|slot| frame.inputs[slot].texture.as_raw());
+    let none = null_mut::<c_void>() as This;
+    let inputs = Inputs {
+        title_list: none,
+        color: none,
+        depth: none,
+        vectors: none,
+        exposure: none,
+        reactive: none,
+        output: none,
+        jitter: frame.jitter,
+        vectors_scale: [vectors_scale; 2],
+        render: frame.render,
+        upscale: OUTPUT,
+        pre_exposure,
+        reset: frame.reset,
+        planes: [0.1, 10_000.0],
+        fov: 1.0,
+    };
+    let params = execute_params(&inputs, [color, vectors, depth, null_mut(), null_mut(), frame.output.texture.as_raw()]);
+    let handle = made.handle as Handle;
+    let [sx, sy] = velocity_scale(inputs.vectors_scale);
+    let done = unsafe {
+        evaluate(
+            true,
+            (api.velocity_scale)(handle, sx, sy),
+            (api.exposure_multiplier)(handle, exposure_multiplier(inputs.pre_exposure)),
+            || (api.execute)(handle, frame.list.as_raw(), &params),
+        )
+    };
+    done.map_err(|(stage, result)| format!("{stage}: {} ({result})", result_words(result)))
+}
+
+fn play(card: &Card, made: &Made, case: &Case, name: &str) -> Result<Seen, String> {
+    scene::play(card, case, name, |frame| upscales(made, frame, 1.0, 1.0))
+}
+
+const AT_ONCE_AT_THE_MOST: u32 = 8;
+
+#[test]
+#[ignore = "upscales with the XeSS of COROQ_XESS_PATH, on the card named by COROQ_PREFERRED_PCI or the software card, a minute"]
+fn its_answers_are_the_same_however_many_wait_for_the_card() {
+    let host = crate::host::host().expect("a card");
+    println!("{}", prepare().expect("the runtime"));
+    let api = API.get().expect("the runtime");
+    let flags = flags_ahead(TITLE_FLAGS, false);
+    let card = Card::new(&host.device);
+    let answers = |answers: u32, held: bool| {
+        let made = Context::new().for_dispatch(api, OUTPUT, flags, RENDER).expect("a context");
+        let shares = [1.0, 0.5];
+        scene::answered(&card, answers, held, |n, frame| upscales(&made, frame, shares[n as usize % 2], 1.0 + 0.25 * (n % 3) as f32))
+            .expect("every answer")
+    };
+    let mut wrong = Vec::new();
+    for count in 2..=AT_ONCE_AT_THE_MOST + 4 {
+        let [alone, at_once] = [false, true].map(|held| answers(count, held));
+        assert!(alone.windows(2).all(|two| two[0] != two[1]), "nothing moves");
+        let apart = alone.iter().zip(&at_once).position(|(alone, at_once)| alone != at_once);
+        println!("== {count} answers wait for the card at once: {}", match apart {
+            None => "the same as one at a time".to_owned(),
+            Some(first) => format!("number {} is the first that is not the same", first + 1),
+        });
+        wrong.extend(apart.map(|_| count));
+    }
+    assert!(wrong.iter().all(|&count| count > AT_ONCE_AT_THE_MOST), "{wrong:?}");
 }
 
 fn start(ahead: bool) {

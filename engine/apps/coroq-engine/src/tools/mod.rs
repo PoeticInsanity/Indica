@@ -8,5 +8,6 @@ pub(crate) mod manifest;
 #[cfg(feature = "overlay-shot")]
 pub(crate) mod overlay_shot;
 pub(crate) mod shader;
+pub(crate) mod shader_generation;
 pub(crate) mod shader_manifest;
 pub(crate) mod translate;

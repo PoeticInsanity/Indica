@@ -161,9 +161,9 @@ internal sealed partial class Shell {
         int extra = Array.IndexOf(extras,name), bind = action >= 0 ? action : ExtraBind + extra;
         if (action < 0 && extra < 0) return null;
         int[] keys = action >= 0 ? ContextKeys()[action] : GameMenu.ReadExtraKeys(n.Text,context,name);
-        var row = PanelLine(n,MenuMap.KeyRows + name,M("bind." + name),GameMenu.Text(locale.Code,"bind." + name + ".help") ?? T("bindHelp")).Locked(KeysHeld);
+        var row = PanelLine(n,MenuMap.KeyRows + name,M("bind." + name),M(action >= 0 ? GameMenu.KeyUse(context,name) : "bind." + name + ".help")).Locked(KeysHeld).Locked(name == Dlss5Key ? Dlss5Held : null);
         row.Draws(KeySlot(bind,0,keys[0]) + " " + KeySlot(bind,1,keys[1]),() => KeySlots(row,bind,keys,context));
-        if (bindAction == bind) Waits(row);
+        if (bindAction == bind) Waits(row); else if (action >= 0) row.Note(T("bindHelp"));
         return row;
     }
     void Waits(SettingRow row) { if (bindNote != null) row.Warns(bindNote); else row.Note(T("bindKeyHint")); }
@@ -182,15 +182,46 @@ internal sealed partial class Shell {
         }
         all["dualsense.adaptive_triggers"] = n => PanelSwitch(n,PanelLine(n,"dualsense.adaptive_triggers",M("menu.dualsense.triggers"),M("menu.dualsense.help")).Locked(LockOf("COROQ_PAD_EFFECTS")),"dualsense","adaptive_triggers",true);
         all["dualsense.light_bar"] = n => PanelSwitch(n,PanelLine(n,"dualsense.light_bar",M("menu.dualsense.light"),M("menu.dualsense.light.help")).Locked(LockOf("COROQ_PAD_EFFECTS")),"dualsense","light_bar",true);
+        all["dualsense.light_rest"] = n => !LightBar(n) ? null : PanelKeyed(n,"dualsense.light_rest","menu.dualsense.light.rest").Locked(LockOf("COROQ_PAD_EFFECTS"))
+            .Named(RestLights.Select(w => M("menu.dualsense.light.rest." + w)).ToArray(),RestLightAt(n),i => PickOverlay("dualsense","light_rest",Quoted(RestLights[i])),BlueLight);
+        all["dualsense.light_brightness"] = n => !LightBar(n) ? null : PanelKeyed(n,"dualsense.light_brightness","menu.dualsense.light.brightness").Locked(LockOf("COROQ_PAD_EFFECTS"))
+            .Segments(TriggerSteps.Select(v => Percent(v)).ToArray(),Array.IndexOf(TriggerSteps,TriggerStep(GameMenu.SectionField(n.Text,"dualsense","light_brightness"))),
+                i => PickOverlay("dualsense","light_brightness",TriggerSteps[i].ToString(CultureInfo.InvariantCulture)),TriggerSteps.Length - 1);
         all["dualsense.haptics"] = n => PanelSwitch(n,PanelLine(n,"dualsense.haptics",M("menu.dualsense.haptics"),M("menu.dualsense.haptics.help")).Locked(LockOf("COROQ_DUALSENSE_HAPTICS")),"dualsense",HapticsField,true);
         foreach (var said in new[]{new[]{"trigger_intensity","menu.dualsense.intensity"},new[]{VibrationField,"menu.dualsense.vibration"}}) {
             string field = said[0], key = said[1];
-            all["dualsense." + field] = n => field == "trigger_intensity" && !GameMenu.Truthy(GameMenu.SectionField(n.Text,"dualsense","adaptive_triggers"),true) ? null
+            all["dualsense." + field] = n => field == "trigger_intensity" && !AdaptiveTriggers(n) ? null
                 : PanelKeyed(n,"dualsense." + field,key).Segments(TriggerSteps.Select(v => Percent(v)).ToArray(),Array.IndexOf(TriggerSteps,TriggerStep(GameMenu.SectionField(n.Text,"dualsense",field))),
                     i => PickOverlay("dualsense",field,TriggerSteps[i].ToString(CultureInfo.InvariantCulture)),TriggerSteps.Length - 1);
         }
+        all["dualsense.trigger_vibration"] = n => !AdaptiveTriggers(n) ? null
+            : PanelSwitch(n,PanelKeyed(n,"dualsense.trigger_vibration","menu.dualsense.trigger_vibration").Locked(LockOf("COROQ_PAD_EFFECTS")),"dualsense","trigger_vibration",true);
+        all["dualsense.speed_limiter"] = n => {
+            if (!AdaptiveTriggers(n)) return null;
+            var row = PanelSwitch(n,PanelKeyed(n,"dualsense.speed_limiter","menu.dualsense.speed_limiter").Locked(LockOf("COROQ_PAD_EFFECTS") ?? LockOf("COROQ_DS_SPEED_LIMITER")),"dualsense","speed_limiter",false);
+            row.When = SettingRow.Next;
+            return row;
+        };
         all["dualsense.touchpad"] = n => PanelKeyed(n,"dualsense.touchpad","menu.dualsense.touchpad").Locked(LockOf("COROQ_DS_TOUCHPAD")).Named(Touchpads.Select(t => M("menu.dualsense.touchpad." + t)).ToArray(),
             Math.Max(0,Array.IndexOf(Touchpads,OverlayField(n,"dualsense","touchpad") ?? "swipes")),i => PickOverlay("dualsense","touchpad",Quoted(Touchpads[i])),1);
+        all["dualsense.touch_map"] = n => {
+            var row = PanelSwitch(n,PanelLine(n,"dualsense.touch_map",M("menu.dualsense.touch_map"),M("menu.dualsense.touch_map.help")).Locked(LockOf("COROQ_DS_TOUCH_MAP")),"dualsense","touch_map",false);
+            row.When = SettingRow.Next;
+            return row;
+        };
+        all["dualsense.wanted_stars"] = n => PanelSwitch(n,PanelLine(n,"dualsense.wanted_stars",M("menu.dualsense.stars"),M("menu.dualsense.stars.help")).Locked(LockOf("COROQ_DS_STARS")),"dualsense","wanted_stars",false);
+        all["dualsense.speaker"] = n => {
+            var row = PanelKeyed(n,"dualsense.speaker","menu.dualsense.speaker").Locked(LockOf("COROQ_DS_SPEAKER")).Named(Speakers.Select(w => M(w == "off" ? w : "menu.dualsense.speaker." + w)).ToArray(),
+                SpeakerAt(n),i => PickOverlay("dualsense","speaker",Quoted(Speakers[i])),0);
+            row.When = SettingRow.Next;
+            return row;
+        };
+        all["dualsense.speaker_volume"] = n => SpeakerAt(n) == 0 ? null : PanelKeyed(n,"dualsense.speaker_volume","menu.dualsense.speaker.volume").Segments(TriggerSteps.Select(v => Percent(v)).ToArray(),
+            Array.IndexOf(TriggerSteps,TriggerStep(GameMenu.SectionField(n.Text,"dualsense","speaker_volume"))),i => PickOverlay("dualsense","speaker_volume",TriggerSteps[i].ToString(CultureInfo.InvariantCulture)),TriggerSteps.Length - 1);
+        foreach (string heard in new[]{"phone","radio"}) {
+            string field = "speaker_" + heard, key = "menu.dualsense.speaker." + heard;
+            all["dualsense." + field] = n => SpeakerAt(n) == 0 ? null : PanelSwitch(n,PanelKeyed(n,"dualsense." + field,key),"dualsense",field,true);
+        }
         all["pad.bumper_yaw"] = n => {
             string off = GameMenu.FlightYawOff;
             return PanelKeyed(n,"pad.bumper_yaw","menu.pad.bumper_yaw").Locked(off == null ? null : ForcedBy(off))
@@ -207,6 +238,14 @@ internal sealed partial class Shell {
             SavePadMap(FirstPadMap(PadContextNow)); RefreshSection();
         });
     }
+    const int BlueLight = 1;
+    static bool AdaptiveTriggers(RowsNow n) { return GameMenu.Truthy(GameMenu.SectionField(n.Text,"dualsense","adaptive_triggers"),true); }
+    static bool LightBar(RowsNow n) { return GameMenu.Truthy(GameMenu.SectionField(n.Text,"dualsense","light_bar"),true); }
+    int RestLightAt(RowsNow n) {
+        int at = Array.IndexOf(RestLights,OverlayField(n,"dualsense","light_rest"));
+        return at < 0 ? BlueLight : at;
+    }
+    int SpeakerAt(RowsNow n) { return Math.Max(0,Array.IndexOf(Speakers,OverlayField(n,"dualsense","speaker") ?? Speakers[0])); }
     string PadHeld { get { return Environment.GetEnvironmentVariable("COROQ_PAD_MAP") == "0" ? ForcedBy("COROQ_PAD_MAP") : null; } }
     SettingRow ButtonLine(RowsNow n,string button) {
         int console = Array.IndexOf(GameMenu.PadButtons,button);

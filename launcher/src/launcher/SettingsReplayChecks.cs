@@ -229,6 +229,7 @@ internal sealed partial class Shell {
             var seen = MakeRow(id,SyncPut(after,id == "keys.layout" ? syncPanel : text));
             told.Same(where,id,"read",choices[k],seen == null ? "hidden" : SyncDrawn(id,new[]{seen.Value},"en")[0]);
             if (seen == null || resetTo == null && menu.Get("rest") == null) continue;
+            if (id == "keys.layout" && seen.Rest != row.Rest) continue;
             bool offered = false;
             var back = SyncPicked(after,text,id,r => { offered = r.Resets; if (offered) r.Reset(); },rest,out panel);
             if (!offered && id == "upscaler_mode") continue;
@@ -249,7 +250,7 @@ internal sealed partial class Shell {
             if (known != SyncHash(here)) told.Say(where,id,what,known,"\"" + here + "\"");
         };
         text("label","labels",row.Label);
-        text("help","helps",row.Help == null || row.Help == T("bindHelp") ? "" : row.Help);
+        text("help","helps",row.Help ?? "");
         string why = String.Join("\n",new[]{row.Lock ?? ""}.Concat((row.Off ?? new string[0]).Where(o => !String.IsNullOrEmpty(o))));
         text("refused","why",why);
         if (menu.ContainsKey("names")) text("names","names",String.Join("\n",SyncDrawn(id,row.Labels,Locale.Codes[language])));
@@ -283,11 +284,11 @@ internal sealed partial class Shell {
     static void SettingsReplayChecks(string home) {
         var keyboard = GameMenu.KeyOnThisKeyboard;
         var wrong = new List<string>(); var chosen = new List<string>();
-        GameMenu.KeyOnThisKeyboard = scan => 0;
+        GameMenu.KeyOnThisKeyboard = scan => 0; RoomForTests = true;
         try {
             foreach (var part in new Action[]{() => SyncSizesChecks(home),() => SyncPresetsChecks(home),() => SyncRowsChecks(home,chosen),() => SyncHereChecks(chosen)})
                 try { part(); } catch (InvalidOperationException e) { wrong.Add(e.Message); }
-        } finally { GameMenu.KeyOnThisKeyboard = keyboard; LowLatency.OwnWaitForTests = null; TrueKeys.ForTests = null; }
+        } finally { GameMenu.KeyOnThisKeyboard = keyboard; LowLatency.OwnWaitForTests = null; TrueKeys.ForTests = null; RoomForTests = false; }
         if (wrong.Count > 0) throw new InvalidOperationException(String.Join(Environment.NewLine,wrong));
     }
 

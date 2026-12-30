@@ -12,6 +12,7 @@ pub(crate) mod ahead_pace;
 pub(crate) mod card_state;
 pub(crate) mod compat;
 pub(crate) mod hurry;
+pub(crate) mod own_threads;
 pub(crate) mod priority_slot;
 pub mod processors;
 pub mod ram;
@@ -454,6 +455,7 @@ fn gather_checks() -> Vec<(&'static str, bool)> {
         ("shader_model_6_6", on(shader_model_6_6)),
         ("resource_binding_tier_3", on(binding_tier_3)),
         ("gpu_upload_heap", on(gpu_upload_heap)),
+        ("graphics_heap_in_place", crate::host::gpu_upload::fed_heap_direct()),
         ("heap_from_address", on(|d| d.cast::<ID3D12Device13>().is_ok())),
         ("byte_offset_views", on(crate::textures::views::byte_offset::available)),
         ("raytracing_1_1", on(raytracing_1_1)),
@@ -564,6 +566,13 @@ fn query_hags(low: u32, high: i32) -> Option<Hags> {
     } else {
         Hags { supported: false, enabled: false }
     })
+}
+
+pub(crate) fn indirect_display(low: u32, high: i32) -> Option<bool> {
+    const ADAPTER_TYPE: i32 = 15;
+    const INDIRECT_DISPLAY_DEVICE: u32 = 1 << 6;
+    let mut kind = 0u32;
+    KernelAdapter::open(low, high)?.query(ADAPTER_TYPE, &mut kind).then_some(kind & INDIRECT_DISPLAY_DEVICE != 0)
 }
 
 pub(crate) struct KernelAdapter {

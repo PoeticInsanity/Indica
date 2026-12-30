@@ -27,7 +27,7 @@ internal sealed partial class SetupWindow {
     }
     internal static ProfileRemoval SampleRemoval(params ProfileRemoval.Why[] left) {
         var sample = new ProfileRemoval { Saves = 12, Bytes = 243L << 20, CacheBytes = 18842L << 20, Taken = 1 };
-        sample.Left.AddRange(left.Select(why => new ProfileRemoval.Kept { Path = why == ProfileRemoval.Why.Chosen ? @"D:\Indica-data" : System.IO.Path.Combine(SetupPlaces.Roaming,ProductNames.Product), Reason = why }));
+        sample.Left.AddRange(left.Select(why => new ProfileRemoval.Kept { Path = why == ProfileRemoval.Why.Chosen ? @"C:\Indica-data" : System.IO.Path.Combine(SetupPlaces.Roaming,ProductNames.Product), Reason = why }));
         return sample;
     }
     internal FrameworkElement Root { get { return root; } }

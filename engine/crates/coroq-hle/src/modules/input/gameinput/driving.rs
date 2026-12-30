@@ -283,6 +283,7 @@ pub fn install(blake3_hex: &str, base: usize) {
         return;
     };
     let _ = PLACED.set(Placed { base: base as u64, seat, look });
+    coroq_gpu::presentation::framegen::world_first::set_pause_source(known_paused);
     if let Some(center) = hooks.and_then(|h| h.camera_center) {
         super::vehicle_camera::install(center, base);
     }
@@ -319,6 +320,10 @@ pub(crate) fn installed() -> bool {
 
 pub(crate) fn paused_now() -> bool {
     PLACED.get().is_none_or(|p| p.paused(&Title) != Some(false))
+}
+
+fn known_paused() -> bool {
+    PLACED.get().is_some_and(|p| p.paused(&Title) == Some(true))
 }
 
 impl Placed {
@@ -384,8 +389,13 @@ fn menu_shown() -> bool {
     super::mouse::title::ui_mode() != super::mouse::UiMode::World
 }
 
+static CONTEXT: AtomicU8 = AtomicU8::new(Context::OnFoot as u8);
+
+pub(crate) fn last_context() -> Context {
+    Context::ALL.get(usize::from(CONTEXT.load(Ordering::Relaxed))).copied().unwrap_or_default()
+}
+
 pub(crate) fn context_now() -> Context {
-    static LAST: AtomicU8 = AtomicU8::new(Context::OnFoot as u8);
     let Some(p) = PLACED.get() else { return Context::OnFoot };
     let context = p.context(&Title, menu_shown());
     let vehicle = match context {
@@ -395,10 +405,14 @@ pub(crate) fn context_now() -> Context {
     follow_aircraft(p, vehicle.filter(|_| context == Context::Aircraft));
     let driven = vehicle.and_then(|v| model_type(&Title, &p.seat, v));
     DRIVEN.store(driven.map_or(0, |t| 1 << 32 | u64::from(t)), Ordering::Relaxed);
-    if LAST.swap(context as u8, Ordering::Relaxed) != context as u8 {
+    if CONTEXT.swap(context as u8, Ordering::Relaxed) != context as u8 {
         tracing::info!(context = context.word(), "keyboard: the layout of this context");
     }
     context
+}
+
+pub fn is_on_foot() -> bool {
+    installed() && seat_now() == Seat::OnFoot
 }
 
 pub(crate) fn seat_now() -> Seat {

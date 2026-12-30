@@ -70,6 +70,8 @@ internal static class BenchStandard {
     internal static bool Valid(string mode) { return mode == "gpu" || mode == "cpu"; }
     internal static bool Dxr(Gpu gpu) { return gpu != null && gpu.dxr.HasValue && gpu.dxr.Value >= 10 && !gpu.DxrEmulated; }
     internal static string CpuUpscaler(Gpu gpu,bool fsr) { return gpu != null && gpu.Rtx ? "dlss" : fsr ? "fsr" : "off"; }
+    internal const string DefaultsVariable = "COROQ_BENCH_DEFAULTS";
+    internal static bool FromDefaults() { return (Environment.GetEnvironmentVariable(DefaultsVariable) ?? "").Trim() != "0"; }
     internal static bool Shape169() { return (Environment.GetEnvironmentVariable("COROQ_BENCH_16_9") ?? "").Trim() != "0"; }
     internal static void ApplyTo(GraphicsSettings g,string mode,Gpu gpu,bool fsr) {
         if (!Valid(mode)) throw new ArgumentException(mode);
@@ -77,6 +79,8 @@ internal static class BenchStandard {
         g.ConsoleRequest = null;
         g.Reflex = "off";
         g.FrameGeneration = "off"; g.FrameGenerator = null;
+        g.SetSwitch(SwitchKeys.MiddleImage,"off");
+        g.RayReconstruction = g.RayRegeneration = false;
         g.SetField("vram_limit_mb",null);
         g.SetField("render_scale",null);
         if (OutputShapes.ChosenSize) OutputShapes.SetSize(g,null);
@@ -99,11 +103,24 @@ internal static class BenchStandard {
         }
         g.MenuFrameRate = "0";
     }
+    static readonly string[] PcScreen = {"monitor","monitor_id","width","height","refresh"}, PcShape = {"lines","wide_ui"}, PcSound = {"device","device_name","volume","mute_unfocused","channels","latency"};
+    static void KeepThisPc(GraphicsSettings own,GraphicsSettings g) {
+        if (own.HasLanguage) { g.Language = own.Language; g.HasLanguage = true; }
+        g.SetDisplay("mode","borderless");
+        foreach (string key in Shape169() ? PcScreen : PcScreen.Concat(PcShape)) if (own.DisplayValue(key) != null) g.SetDisplay(key,own.DisplayValue(key));
+        foreach (string key in PcSound) if (own.AudioValue(key) != null) g.SetAudio(key,own.AudioValue(key));
+    }
+    internal static void ApplyTo(Preferences p,Hardware h) {
+        if (!FromDefaults()) return;
+        p.streamBudget = Tuning.StreamFor(h,Console);
+        p.cardBudget = 0;
+    }
     internal static string WriteGraphics(string playerFile,string folder,string mode,Gpu gpu,bool fsr) {
         Directory.CreateDirectory(folder);
-        var g = GraphicsSettings.LoadFile(playerFile);
-        g.NeedWritable(playerFile);
-        if (!g.Exists) g = GraphicsSettings.Defaults();
+        var own = GraphicsSettings.LoadFile(playerFile);
+        own.NeedWritable(playerFile);
+        var g = own.Exists && !FromDefaults() ? own : GraphicsSettings.Defaults();
+        if (g != own) KeepThisPc(own,g);
         ApplyTo(g,mode,gpu,fsr);
         g.Save(folder,"launcher");
         string notices = Path.Combine(Path.GetDirectoryName(playerFile),"notices-shown.json");
@@ -196,12 +213,12 @@ internal static class BenchConfigs {
             rows.Add(new Row { Config = k, Settings = s.Configs[k - 1], Result = k - 1 < results.Count ? results[k - 1] : null });
         var done = rows.Where(r => r.Complete).ToList();
         if (done.Count == 0) return rows;
-        double best = done.Max(r => r.Result.Overall.Fps);
-        var first = rows[0].Complete ? rows[0].Result.Overall.Fps : (double?)null;
+        double best = done.Max(r => r.Result.Overall.Seen.Fps);
+        var first = rows[0].Complete ? rows[0].Result.Overall.Seen.Fps : (double?)null;
         foreach (var r in done) {
-            r.Best = done.Count > 1 && r.Result.Overall.Fps >= best - 1e-9;
+            r.Best = done.Count > 1 && r.Result.Overall.Seen.Fps >= best - 1e-9;
             if (first.HasValue && first.Value > 0 && r.Config > 1) {
-                r.Change = (r.Result.Overall.Fps - first.Value) / first.Value * 100;
+                r.Change = (r.Result.Overall.Seen.Fps - first.Value) / first.Value * 100;
                 r.Even = Math.Abs(r.Change.Value) < Same;
             }
         }

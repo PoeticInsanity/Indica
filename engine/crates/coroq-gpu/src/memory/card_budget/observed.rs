@@ -58,20 +58,22 @@ fn word(on: bool) -> String {
 pub(crate) fn pro_detail(series_x: bool, values: &[(&'static str, String)]) -> bool {
     series_x
         && choice(values, "bvh_quality").as_deref() == Some("ultra")
-        && choice(values, "vehicle_max_texture_quality").as_deref() == Some("ultra")
+        && choice(values, "vehicle_texture_quality").as_deref() == Some("ultra")
 }
 
 fn identity() -> Option<BTreeMap<&'static str, String>> {
-    use crate::presentation::{framewarp, upscale};
+    use crate::presentation::upscale::dlss;
     let values = choices()?;
-    let [w, h] = upscale::dlss::output_size();
-    if w == 0 || h == 0 {
-        return None;
-    }
-    let [rw, rh] = upscale::dlss::render_size_after_reset();
+    let output @ [w, h] = dlss::output_size();
+    (w != 0 && h != 0).then(|| identity_of(&values, output, dlss::render_size_after_reset()))
+}
+
+fn identity_of(values: &[(&'static str, String)], [w, h]: [u32; 2], [rw, rh]: [u32; 2]) -> BTreeMap<&'static str, String> {
+    use crate::presentation::{framewarp, upscale};
+    use crate::raytracing::structures;
     let x = console::current() == Console::SeriesX;
-    let get = |key: &str, default: &str| choice(&values, key).unwrap_or_else(|| default.to_owned());
-    Some(BTreeMap::from([
+    let get = |key: &str, default: &str| choice(values, key).unwrap_or_else(|| default.to_owned());
+    BTreeMap::from([
         ("console", if x { "series-x" } else { "series-s" }.to_owned()),
         ("resolution", format!("{w}x{h}")),
         ("render", format!("{rw}x{rh}")),
@@ -79,15 +81,16 @@ fn identity() -> Option<BTreeMap<&'static str, String>> {
         ("frameGeneration", get("frame_generation", "off")),
         ("frameGenerator", get("frame_generator", "default")),
         ("textureDetail", get("texture_detail", "full")),
+        ("rayTracing", word(structures::requested())),
         ("rayReconstruction", word(upscale::rr::setting())),
         ("frameWarp", word(framewarp::setting())),
         ("neuralRendering", word(upscale::nr::wanted())),
         ("dlssPreset", upscale::dlss::launcher_preset_word().to_owned()),
-        ("proDetail", word(pro_detail(x, &values))),
+        ("proDetail", word(pro_detail(x, values))),
         ("textureBudget", crate::memory::pager::texture_budget::chosen_word().unwrap_or("default").to_owned()),
         ("streamBudget", crate::memory::pager::requested_mb().to_string()),
         ("cardBudget", (super::requested() >> 20).to_string()),
-    ]))
+    ])
 }
 
 fn adapter() -> Option<&'static (String, String)> {
@@ -336,6 +339,35 @@ mod tests {
         assert!(r.json().contains("\"settings\":{\"console\":\"series-s\"}"));
         let changed = BTreeMap::from([("console", "series-x".to_owned())]);
         assert!(s.record(w, changed, "card", "driver").is_none());
+    }
+
+    #[test]
+    fn the_record_keeps_the_player_s_ray_reconstruction_with_ray_tracing_off() {
+        use crate::presentation::upscale::rr;
+        use crate::raytracing::structures;
+        use crate::submission::draw::title_for_test::{in_a_process_of_its_own, is_the_child};
+        if !is_the_child() {
+            let name = "the_record_keeps_the_player_s_ray_reconstruction_with_ray_tracing_off";
+            return in_a_process_of_its_own(module_path!(), name, false);
+        }
+        observe_settings(Path::new("graphics.json"), || Some(Vec::new()));
+        for rays in [true, false] {
+            structures::configure(rays);
+            assert_eq!(structures::rays_off(), !rays);
+            for (chosen, kept) in [(true, "on"), (false, "off")] {
+                rr::set_setting(chosen);
+                let settings = identity().expect("the settings of this start");
+                assert_eq!(settings["rayReconstruction"], kept, "ray tracing: {rays}, chosen: {chosen}");
+                assert_eq!(settings["rayTracing"], word(rays), "chosen: {chosen}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_record_says_whether_its_run_traced_rays() {
+        let told = identity_of(&[], [1920, 1080], [1280, 720]);
+        assert_eq!(told.get("rayTracing"), Some(&word(crate::raytracing::structures::requested())));
+        assert_eq!(told.len(), 16, "the keys the launcher compares: {told:?}");
     }
 
     #[test]

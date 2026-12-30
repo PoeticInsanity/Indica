@@ -499,7 +499,11 @@ void main(uint3 group : SV_GroupID, uint3 local : SV_GroupThreadID)
             float facing = mad(back.z, n.z, mad(back.x, n.x, back.y * n.y)) + wide;
             float limit = saturate(mad(facing, mad(slope.x - slope.z, near, slope.z), mad(slope.y - slope.w, near, slope.w)));
             limit = max(saturate(mad(least.x, wide, least.y)), limit * saturate(mad(fade.x, wide, fade.y)));
+#ifdef LONGER
+            skip = limit > Noise(at, float((ruleCb[24].x + 4) & 255));
+#else
             skip = limit > Noise(at, float((ruleCb[24].x & 7) + 4));
+#endif
         }
     }
 

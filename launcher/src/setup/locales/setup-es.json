@@ -115,5 +115,6 @@
   "closeAndUninstall": "Cerrar Indica y desinstalar",
   "lockedAtRestart": "Estos archivos se eliminarán en el próximo reinicio de Windows:",
   "failInUse": "Cierra Indica desde su ventana o el icono junto al reloj y pulsa «Reintentar»",
-  "ok": "Aceptar"
+  "ok": "Aceptar",
+  "failProfileDir": "No se ha instalado ni eliminado nada. La variable COROQ_PROFILE_DIR debe contener la ruta completa de una carpeta, como C:\\Indica-test, y contiene «{0}». Corrige la variable o elimínala, e inténtalo de nuevo."
 }

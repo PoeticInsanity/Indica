@@ -10,11 +10,14 @@ mod counts;
 pub mod ffx;
 pub(crate) mod first_picture;
 pub mod fsr;
+pub mod int8;
+pub(crate) mod middle_motion;
 #[cfg(test)]
 pub(crate) mod ngx_for_test;
 pub(crate) mod ngx_lock;
 pub(crate) mod ngx_memory;
 pub mod nr;
+mod own_texture;
 pub(crate) mod raw_shadows;
 pub(crate) mod recovery;
 pub mod refusal;
@@ -27,6 +30,20 @@ mod settle;
 pub mod sharpen;
 pub mod spatial;
 pub mod xess;
+
+use std::sync::{Mutex, MutexGuard, TryLockError};
+
+pub(in crate::presentation) use ahead::goes_on_in_play;
+#[cfg(test)]
+pub(crate) use continuity::clock_stopped_for_test;
+
+fn lock_if_free<T>(mutex: &Mutex<T>) -> Option<MutexGuard<'_, T>> {
+    match mutex.try_lock() {
+        Ok(free) => Some(free),
+        Err(TryLockError::Poisoned(free)) => Some(free.into_inner()),
+        Err(TryLockError::WouldBlock) => None,
+    }
+}
 
 pub(crate) fn makes_features() -> bool {
     dlss::making() || xess::making() || fsr::makes_fsr4_ready()

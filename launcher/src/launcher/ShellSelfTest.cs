@@ -13,27 +13,22 @@ using System.Windows.Media;
 
 namespace Coroq {
 internal sealed partial class Shell {
-    internal static Action<ProcessStartInfo> LaunchProbe;
-    internal static Func<HardwareCheck> CommitRowProbe;
-    internal static Func<bool> EngineRunningProbe;
-    internal static Action<string> CopyProbe, OpenProbe;
-
-    static HashSet<Task> checkWrites;
     internal static void JoinCheckWrites(Action check) {
         var tasks = new HashSet<Task>();
         checkWrites = tasks;
         try { check(); }
         finally {
-            try {
-                while (true) {
-                    Task[] batch;
-                    lock (tasks) {
-                        if (tasks.Count == 0) break;
-                        batch = tasks.ToArray(); tasks.Clear();
-                    }
-                    Task.WhenAll(batch).GetAwaiter().GetResult();
-                }
-            } finally { checkWrites = null; }
+            try { FinishCheckWrites(tasks); } finally { checkWrites = null; }
+        }
+    }
+    static void FinishCheckWrites(HashSet<Task> tasks) {
+        while (tasks != null) {
+            Task[] batch;
+            lock (tasks) {
+                if (tasks.Count == 0) return;
+                batch = tasks.ToArray(); tasks.Clear();
+            }
+            Task.WhenAll(batch).GetAwaiter().GetResult();
         }
     }
 
@@ -196,14 +191,6 @@ internal sealed partial class Shell {
         shell.CloseTop();
         Console.WriteLine("benchShots (window): a tile a capture, one large, two compared at the places both have");
     }
-    static IEnumerable<T> LogicalAll<T>(object node) where T : class {
-        var mine = node as T;
-        if (mine != null) yield return mine;
-        var d = node as DependencyObject;
-        if (d == null) yield break;
-        foreach (var child in LogicalTreeHelper.GetChildren(d))
-            foreach (var found in LogicalAll<T>(child)) yield return found;
-    }
     static void Pump(Func<bool> done,int ms) {
         var until = DateTime.UtcNow.AddMilliseconds(ms);
         while (!done() && DateTime.UtcNow < until) {
@@ -230,14 +217,6 @@ internal sealed partial class Shell {
             if (e != null && e.Visibility != Visibility.Visible) return false;
         }
         return true;
-    }
-    static IEnumerable<T> Below<T>(DependencyObject node) where T : DependencyObject {
-        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++) {
-            var child = VisualTreeHelper.GetChild(node,i);
-            var hit = child as T;
-            if (hit != null) yield return hit;
-            foreach (var deeper in Below<T>(child)) yield return deeper;
-        }
     }
     static List<string> Overflows(FrameworkElement line) {
         var items = new List<FrameworkElement>();
@@ -337,7 +316,7 @@ internal sealed partial class Shell {
         };
         Func<Shell,Preferences,ProcessStartInfo,string> play = (shell,p,s) => normal(s,p);
         scenario("commit-question",(shell,g) => {
-            shell.commitAccepted = false;
+            shell.commitAccepted = false; shell.filesAccepted = g.path;
             CommitRowProbe = () => new HardwareCheck { Key = "commit", State = CheckState.Warn, Value = "Windows can commit 12 GB", Advice = "Let Windows manage the paging file." };
             shell.RunBenchmark(g);
         },shell => { shell.overlay.Children.Clear(); shell.commitAccepted = true; },play);
@@ -410,7 +389,8 @@ internal sealed partial class Shell {
             need(dlaa(new[]{3840,2160}).Lock == null && dlaa(new[]{5120,2880}).Lock == null,code + ": DLAA offered at 3840 x 2160 and 5120 x 2880");
             why["dlss"] = shell.T("upscalerMenuNoDlss");
             need(dlaa(new[]{2560,1440}).Lock == why["dlss"],code + ": without DLSS, DLAA greyed with DLSS's own reason");
-            foreach (var card in new[]{ new { Name = "NVIDIA GeForce RTX 5080", Vendor = 0x10de, Own = "dlss" }, new { Name = "NVIDIA GeForce GTX 1660", Vendor = 0x10de, Own = "fsr" },
+            foreach (var card in new[]{ new { Name = "NVIDIA GeForce RTX 5080", Vendor = 0x10de, Own = "dlss" }, new { Name = "NVIDIA GeForce RTX 4070", Vendor = 0x10de, Own = "dlss" },
+                    new { Name = "NVIDIA GeForce GTX 1660", Vendor = 0x10de, Own = "fsr" },
                     new { Name = "AMD Radeon RX 7800 XT", Vendor = 0x1002, Own = "fsr" }, new { Name = "Intel(R) Arc(TM) B580 Graphics", Vendor = 0x8086, Own = "xess" } }) {
                 if (!AdapterSettings.Enabled) break;
                 string what = code + ", " + card.Name + ": ";
@@ -429,11 +409,19 @@ internal sealed partial class Shell {
                 Func<List<ConfigOption>,string,int> open = (options,start) => options.Count(o => o.Label.StartsWith(start,StringComparison.Ordinal) && o.Lock == null);
                 need(open(ups,"DLSS ") == (rtx ? 5 : 0) && open(ups,"FSR ") == 5 && open(ups,"XeSS ") == 5 && open(made,"FSR ") == 1 && open(made,"XeSS ") >= (card.Own == "xess" ? 3 : 1)
                     && (rtx || !ups.Concat(made).Any(o => o.Label.StartsWith("DLSS",StringComparison.Ordinal))),what + "what the comparison offers (" + String.Join(", ",ups.Concat(made).Where(o => o.Lock == null).Select(o => o.Label)) + ")");
+                if (card.Name.EndsWith("4070",StringComparison.Ordinal)) {
+                    var locked = made.Where(o => o.Label.StartsWith("DLSS",StringComparison.Ordinal) && o.Lock != null).ToList();
+                    string turnOn = shell.T("fgMfgOff",shell.M("menu.mfg_unlocker")), box = GameMenu.Tr("en","menu.mfg_unlocker");
+                    need(locked.Count == 2 && locked.All(o => o.Lock == turnOn),what + "\u00D73 and \u00D74 say which setting to turn on (" + String.Join(" | ",locked.Select(o => o.Lock)) + ")");
+                    var swept = GraphicsSettings.Defaults(); swept.FrameGeneration = "3x"; swept.FrameGenerator = "dlss";
+                    string times = shell.CliSweepLock(GameMenu.Find("frame_generation"),swept,"series-x")("4x"), maker = shell.CliSweepLock(GameMenu.Find("frame_generator"),swept,"series-x")("dlss");
+                    need(times != null && times.Contains(box) && maker == times,what + "the command line's sweep says it too (" + times + " | " + maker + ")");
+                }
             }
             shell.demoGraphics = null;
         }
         ConfigsEndChecks(home,need);
-        Console.WriteLine("benchConfigs: the start card in " + Locale.Codes.Length + " languages with DLSS, DLAA greyed above the engine's most only; what Auto runs, compared and named on four cards; a game of the player's ends a comparison");
+        Console.WriteLine("benchConfigs: the start card in " + Locale.Codes.Length + " languages with DLSS, DLAA greyed above the engine's most only; what Auto runs, compared and named on five cards; a game of the player's ends a comparison");
     }
     static void ConfigsEndChecks(string home,Action<bool,string> need) {
         var shell = PerfShell(home,"en");
@@ -743,6 +731,10 @@ internal sealed partial class Shell {
             EnginePidsProbe = () => new[]{ 7001 };
             shell.PrepGuardTick();
             need(!shell.warmSkip && !shell.warmEngine,"its own engine: it goes on");
+            int askings = 0;
+            EnginePidsProbe = () => askings++ == 0 ? new[]{ 7001, 8003 } : new[]{ 7001 };
+            shell.PrepGuardTick();
+            need(!shell.warmSkip && !shell.warmEngine,"a worker that ended since the asking: it goes on");
             EnginePidsProbe = () => new[]{ 7001, 9002 };
             shell.PrepGuardTick();
             need(shell.warmSkip && shell.warmEngine,"another engine: paused at once");
@@ -755,15 +747,6 @@ internal sealed partial class Shell {
         } finally { BackgroundProbe = null; EngineRunningProbe = null; EnginePidsProbe = null; }
         Console.WriteLine("prepEngineGuard: no start beside another engine, paused at once when one starts, taken up again after");
     }
-    static IEnumerable<DependencyObject> Logical(DependencyObject node) {
-        foreach (object child in LogicalTreeHelper.GetChildren(node)) {
-            var d = child as DependencyObject;
-            if (d == null) continue;
-            yield return d;
-            foreach (var deeper in Logical(d)) yield return deeper;
-        }
-    }
-    static string NameOf(DependencyObject d) { return System.Windows.Automation.AutomationProperties.GetName(d) ?? ""; }
     internal static void PadMenuOpenWindowChecks(string home) {
         UiContext();
         Motion.Still = true;
@@ -893,7 +876,7 @@ internal sealed partial class Shell {
         string log = Path.Combine(home,"launcher.log");
         LogFiles.CrashFolder = home;
         try {
-            FailProbe = name => name == "section:general";
+            FailProbe = name => { if (name == "section:general") throw new InvalidOperationException("the section general fails"); };
             try {
                 shell.lastPageFailure = null;
                 shell.RenderPage(false);
@@ -903,7 +886,7 @@ internal sealed partial class Shell {
                     "the section's cards kept, its error said");
                 need(File.ReadAllText(log).Contains("Page failed (settings section general): InvalidOperationException"),"the section's failure in launcher.log");
             } finally { FailProbe = null; }
-            FailProbe = name => name == "page:news";
+            FailProbe = name => { if (name == "page:news") throw new InvalidOperationException("the page news fails"); };
             try {
                 shell.lastPageFailure = null; shell.page = "news";
                 shell.RenderPage(false);
@@ -1000,7 +983,7 @@ internal sealed partial class Shell {
         var window = new Shell(home,prefs,true);
         var entry = prefs.library[0];
         string title = Path.Combine(root,"fg2030-title");
-        var file = GraphicsSettings.Ensure(title,"en"); DlssFgRtx2030.Set(file,true); file.Save(title,"launcher");
+        var file = GraphicsSettings.Ensure(title,"en"); DlssFgRtx2030.Set(file,true); MfgUnlocker.Set(file,true); file.Save(title,"launcher");
         var journal = new JournalSession();
         journal.Push("mfg unlocker   loading MFG Unlocker 1.7.3 (unofficial) on this rtx30: mfg-unlocker\\MFGUnlocker.dll, its menu on F24, no log file of its own");
         need(journal.MfgAsked && journal.SceneAt == null,"the engine's line read");
@@ -1009,7 +992,7 @@ internal sealed partial class Shell {
             var stop = new Crash { Game = entry, Code = 1, EngineCode = 3, Duration = TimeSpan.FromSeconds(20) };
             window.MfgFallBack(stop,title,true,false,journal,DateTime.UtcNow.AddSeconds(-20));
             var after = GraphicsSettings.Load(title);
-            need(stop.MfgFallback == null && entry.mfgFallback == null && MfgUnlocker.ByDefault(after) && DlssFgRtx2030.On(after),"nothing turned off after a stop on an " + gpu);
+            need(stop.MfgFallback == null && entry.mfgFallback == null && MfgUnlocker.On(after) && DlssFgRtx2030.On(after),"nothing turned off after a stop on an " + gpu);
         }
         window.hardware = Hardware.Sample(); window.hardware.gpus[0].name = "NVIDIA GeForce RTX 4070";
         var stopped = new Crash { Game = entry, Code = 1, EngineCode = 3, Duration = TimeSpan.FromSeconds(20) };
@@ -1064,9 +1047,8 @@ internal sealed partial class Shell {
         foreach (string code in Locale.Codes) {
             var menu = GameMenu.Texts(code);
             string help;
-            need(menu.TryGetValue("panel.help.alias_share",out help) && help.Contains("16") && (code == "en" || help != GameMenu.Texts("en")["panel.help.alias_share"]),
-                code + ": the row's help, with 16");
-            need(code != "fr" || help.Contains(" ;") && help.Contains(" :") && !help.Contains(" ;") && !help.Contains(" :"),code + ": the help's spaces before ; and :");
+            need(menu.TryGetValue("panel.help.alias_share",out help) && help.Contains(menu["menu.sw.auto"]) && (code == "en" || help != GameMenu.Texts("en")["panel.help.alias_share"]),
+                code + ": the row's help, with Auto");
             var l = new Locale(code,code);
             string warn;
             need(l.Strings.TryGetValue("aliasShareWarn",out warn) && warn.Contains("16") && warn.Contains("{0}") && warn.Contains("{1}")
@@ -1117,7 +1099,7 @@ internal sealed partial class Shell {
             lineSaid("12 GB on",false);
         }
         Console.WriteLine("aliasShareWarn: the line under \"Shared surface memory\" for On on a card of 16 GB or more only, gone with Auto or Off taken on the row and back with On;"
-            + " none on 8 and 12 GB; the help (with 16) and the line in " + Locale.Codes.Length + " languages, each page in its own; " + pages + " pages drawn");
+            + " none on 8 and 12 GB; the help and the line in " + Locale.Codes.Length + " languages, each page in its own; " + pages + " pages drawn");
     }
     internal static void UpscalerPageChecks(string root,string home) {
         UiContext();

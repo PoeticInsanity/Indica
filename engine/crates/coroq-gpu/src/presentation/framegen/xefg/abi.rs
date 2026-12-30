@@ -183,6 +183,8 @@ pub(super) fn fg_words(result: i32) -> &'static str {
         -1 => "the card does not run XeSS frame generation (it needs Shader Model 6.4)",
         -2 => "the driver does not run XeSS frame generation",
         -11 => "XeSS frame generation could not load a library of its own",
+        -12 => "a frame's inputs do not go together, as may be at the second frame after it is turned on",
+        -14 => "too little to generate from, as may be at the first frame after it is turned on",
         -15 | -16 => "Xe Low Latency is missing or refused",
         -18 => "DXGI refused the call (a full-screen exclusive state?)",
         -21 => "a call out of the runtime's order",

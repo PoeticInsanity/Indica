@@ -1,5 +1,9 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
+// IndicaFX and CandyBody integration adapted from Candy v1.5.1 source stand
+// be98f993ba31daf14b76654d35b8aee0ebde0852 (archive SHA-256
+// 82321c38155c4743efe7db6423adbe64db52c33305745cf5e59459c7e6652936). Candy credits its
+// Candy-LARP build, larp-more-better v0.8.1 and Beer by Foxhound via larp-more-better.
 
 use coroq_gpu::overlay::menu::{Hit, Kind, Spot, closed_list, view_height};
 
@@ -90,6 +94,7 @@ pub(super) fn turn_to(s: &mut State, page: usize) {
     s.menu.page = page;
     s.menu.rail = Spot::Tab;
     turn(s);
+    super::sync_achievements(s);
 }
 
 pub(super) fn act(s: &mut State, act: u32) {
@@ -113,7 +118,7 @@ pub(super) fn act(s: &mut State, act: u32) {
         to_bar(s);
     } else if s.menu.zone == Zone::Page && search::keyboard(s, act) {
     } else if act & (PREV_PAGE | NEXT_PAGE) != 0 {
-        let pages = placement::table().pages.len();
+        let pages = placement::page_count(s.menu.ach_gate);
         let by = if act & NEXT_PAGE != 0 { 1 } else { pages - 1 };
         turn_to(s, (s.menu.page + by) % pages);
         if s.menu.zone == Zone::Bar {
@@ -155,7 +160,7 @@ fn rail(s: &mut State, act: u32) {
 }
 
 fn tabs(s: &mut State, act: u32) {
-    let last = placement::table().pages.len() - 1;
+    let last = placement::page_count(s.menu.ach_gate) - 1;
     let at = s.menu.page;
     if act & (UP | DOWN | FIRST | LAST) != 0 {
         let to = match act {
@@ -351,6 +356,9 @@ pub(super) fn beside(s: &State, item: Item, choices: &choices::Choices, up: bool
 }
 
 fn squeezed(s: &State, item: Item) -> bool {
+    if item == Item::AchFilter {
+        return laid(s).position(item).is_some_and(closed_list);
+    }
     choices::listed_when_squeezed() && laid(s).position(item).is_some_and(closed_list)
 }
 
@@ -394,7 +402,10 @@ fn confirm(s: &mut State, slot: Slot) {
         Item::Hotkey => s.menu.hotkey = Some(PanelKey::Advanced),
         Item::ResetKeys => {
             let context = s.menu.key_context;
-            if pick::edit_profile(s, |p| p.layout_mut(context).reset_in(context)) {
+            if pick::edit_profile(s, |p| {
+                let base = p.base;
+                p.layout_mut(context).reset_in(base, context);
+            }) {
                 s.menu.note = Some(tr("menu.keys.reset.done"));
             }
         }
@@ -405,6 +416,18 @@ fn confirm(s: &mut State, slot: Slot) {
             }
         }
         Item::Restart => ask(s, Question::Restart),
+        // The first press only asks: this drops every value of the character.
+        Item::BodyReset if s.menu.body_reset.is_none_or(|(who, at)| who != s.menu.body_who || at.elapsed().as_secs() >= 5) => {
+            s.menu.body_reset = Some((s.menu.body_who, std::time::Instant::now()));
+            s.menu.note = Some(tr("candybody.reset.again"));
+        }
+        Item::BodyReset => {
+            s.menu.body_reset = None;
+            let all: Vec<(usize, i16)> = (0..crate::body_shape::BODY.len()).map(|part| (part, 0)).collect();
+            if pick::body(s, &all) {
+                s.menu.note = Some(tr("candybody.reset.done"));
+            }
+        }
         _ => {
             let Some(choices) = model::choices(s, item) else { return };
             let count = choices.names.len();
@@ -454,6 +477,7 @@ fn restore(s: &mut State, item: Item, clear: bool) {
             let slot = s.menu.slot;
             pick::edit_profile(s, |p| p.layout_mut(context).clear(action, slot));
         }
+        Item::AchFilter | Item::AchTrophy | Item::AchEntry(_) | Item::AchInfo(_) => {}
         _ => {
             pick::reset(s, &[item]);
         }
@@ -589,7 +613,7 @@ fn preset_button(s: &mut State, at: usize) {
     };
 }
 
-fn track(s: &mut State, item: Item, share: f32) {
+pub(super) fn track(s: &mut State, item: Item, share: f32) {
     if let Some(why) = model::reason(s, item) {
         s.menu.note = Some(why);
         return;
@@ -597,7 +621,7 @@ fn track(s: &mut State, item: Item, share: f32) {
     let Some(choices) = model::choices(s, item) else { return };
     let last = choices.names.len().saturating_sub(1);
     let asked = (share * last as f32).round() as usize;
-    let to = (0..=asked.min(last)).rev().find(|&k| model::choice_reason(s, item, k).is_none());
+    let to = (0..=asked.min(last)).rev().chain(asked.min(last) + 1..=last).find(|&k| model::choice_reason(s, item, k).is_none());
     if let Some(to) = to.filter(|&to| choices.now != Some(to)) {
         pick::choose(s, item, to);
     }

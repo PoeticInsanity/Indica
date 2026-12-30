@@ -152,6 +152,11 @@ pub(crate) fn meeting(words: &[u64], ranges: &[(usize, usize)]) -> Vec<u64> {
     words.as_chunks::<ROW>().0.iter().filter(|row| meets(row)).flatten().copied().collect()
 }
 
+pub(crate) fn fed(words: &[u64]) -> Vec<u64> {
+    let fed = |row: &&[u64; ROW]| row[7] >> 32 != 0 && row[7] as u16 as u32 == FED;
+    words.as_chunks::<ROW>().0.iter().filter(fed).flatten().copied().collect()
+}
+
 pub(crate) fn absent(words: &[u64], live: impl Fn(u64) -> Option<u64>) -> Vec<u64> {
     let table = buffers();
     let standing = |row: &[u64; ROW]| {

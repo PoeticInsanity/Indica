@@ -17,9 +17,15 @@ use super::{
     DROPPED, GenerationNames, LATE, Marks, OwnList, PRESENTING, Pictures, Presenting, Shown, Turn, WAITING,
     frame_hold, held,
 };
+use crate::diag::long_present;
 use crate::diag::turns::Turns;
 use crate::host::{Host, Place, PresentQueue};
+use crate::overlay::latency;
 use crate::presentation::reflex::flip_config;
+
+pub(super) mod copies_ahead;
+
+use copies_ahead::Copied;
 
 pub(super) const WAIT_SWITCH: &str = "COROQ_FG_WAIT_BY_PICTURES";
 
@@ -30,7 +36,7 @@ pub(super) struct Card<'queue> {
     pub(super) shown_at: u64,
     retiring: Vec<(u64, u64, Box<dyn std::any::Any + Send>)>,
     pub(super) waiting: VecDeque<Pending>,
-    pub(super) spare: Option<Arc<Pictures>>,
+    pub(super) spare: VecDeque<Arc<Pictures>>,
     pub(super) frame: u64,
     pub(super) reflex_frame: u64,
     start: Option<Start>,
@@ -46,6 +52,7 @@ pub(super) struct Pending {
     pub(super) frame: u64,
     reflex_frame: u64,
     place: Option<Place>,
+    copied: Copied,
     pub(super) nth: u32,
     pub(super) last: u32,
     pub(super) step: Duration,
@@ -74,7 +81,7 @@ impl<'queue> Card<'queue> {
             shown_at: 0,
             retiring: Vec::new(),
             waiting: VecDeque::new(),
-            spare: None,
+            spare: VecDeque::new(),
             frame: 0,
             reflex_frame: 0,
             start: None,
@@ -114,6 +121,7 @@ impl<'queue> Card<'queue> {
             frame,
             reflex_frame,
             place: first.map(|first| first.of(nth)),
+            copied: Copied::NotYet,
             nth,
             last: each,
             step,
@@ -163,7 +171,8 @@ impl Card<'_> {
     pub(super) fn read_until(&self, pictures: &Pictures, turned_late: bool) -> u64 {
         static TURNS: Turns = Turns::of(WAIT_SWITCH);
         let by_pictures = waits_by_pictures() && !turned_late && TURNS.on();
-        if by_pictures { pictures.uses.read_at.load(Relaxed) } else { self.shown_at }
+        let read_at = pictures.uses.read_at.load(Relaxed);
+        if by_pictures { read_at } else { self.shown_at.max(read_at) }
     }
 
     pub(super) fn before_drawing(&self, pictures: &Pictures, turned_late: bool) -> windows::core::Result<()> {
@@ -255,7 +264,9 @@ impl Presenting {
                     now
                 }
             };
-            return Some(Next::At(if at_once { made } else { cadence::due(self.cadence, made, nth, last, step, by) }));
+            let begins = self.middle.series_begins(made, front.pictures.uses.middle.load(Relaxed), step * (last + 1));
+            let at = if at_once { made } else { cadence::due_from(self.cadence, [begins, made], nth, last, step, by) };
+            return Some(if at > now && self.copies_ahead(front) { Next::Copy } else { Next::At(at) });
         }
         let generated = unsafe { self.fence.GetCompletedValue() };
         Some(match front.due {
@@ -286,15 +297,13 @@ impl Presenting {
         if let Some((queue, place)) = expected {
             queue.sending(place);
         }
-        let shown = self.show_from(
-            host,
-            &pending.pictures,
-            pending.written,
-            pending.shown,
-            false,
-            probe,
-            Marks::Apart(pending.reflex_frame),
-        );
+        let marks = Marks::Apart(pending.reflex_frame);
+        let shown = if self.stands_ready(&pending) {
+            let presented = self.present(pending.pictures.kind(pending.shown), false, probe, None, marks);
+            Self::seen(&pending.pictures, pending.shown, presented)
+        } else {
+            self.show_from(host, &pending.pictures, pending.written, pending.shown, false, probe, marks)
+        };
         if let Some((queue, place)) = expected {
             queue.gone(place);
         }
@@ -324,6 +333,7 @@ const CARD_WAIT_MS: u32 = 50;
 
 pub(super) enum Next {
     At(Instant),
+    Copy,
     Written(ID3D12Fence, u64),
     Start(u64),
 }
@@ -336,11 +346,17 @@ pub(super) fn pacer(host: &Host, queue: &PresentQueue) {
     let event = unsafe { CreateEventW(None, false, false, None) }.ok();
     let timer = super::pacer_timer::PacerTimer::new();
     let mut presenting = held(&PRESENTING);
-    loop {
+    while crate::host::swap_chain_queue().is_some() {
         let now = Instant::now();
         let next = presenting.as_mut().and_then(|p| p.card_due(now));
         presenting = match next {
             None => WAITING.wait(presenting).unwrap_or_else(|e| e.into_inner()),
+            Some(Next::Copy) => {
+                if let Some(p) = presenting.as_mut() {
+                    p.copy_ahead(host);
+                }
+                presenting
+            }
             Some(Next::At(at)) if at > now => super::pacer_timer::wait_until(timer.as_ref(), presenting, at),
             Some(Next::At(at)) => {
                 if let Some(p) = presenting.as_mut()
@@ -348,10 +364,15 @@ pub(super) fn pacer(host: &Host, queue: &PresentQueue) {
                 {
                     let _zone = coroq_telemetry::zone!("frame generation: show a waiting picture");
                     let (frame, on_screen) = (next.frame, at + next.step * next.nth);
+                    let began = if next.shown == Shown::Kept { *held(&next.pictures.uses.began) } else { None };
                     super::pacer_timer::shown(now - at);
-                    p.show_pending(host, next, false);
+                    {
+                        let _whole = long_present::begin(long_present::Who::Pacer, frame);
+                        p.show_pending(host, next, false);
+                    }
+                    let spaced = p.card.as_ref().is_some_and(|card| card.spaced == Some(frame));
+                    latency::planned(began.filter(|_| spaced), on_screen);
                     if cadence::on() {
-                        let spaced = p.card.as_ref().is_some_and(|card| card.spaced == Some(frame));
                         p.cadence = if spaced { Cadence::shown_at(on_screen, on_screen) } else { Cadence::shown_at(at, Instant::now()) };
                     }
                 }
@@ -380,7 +401,7 @@ pub(super) fn pacer(host: &Host, queue: &PresentQueue) {
     }
 }
 
-pub(super) fn reached(fence: &ID3D12Fence, value: u64, event: Option<HANDLE>) -> bool {
+pub(in crate::presentation::framegen) fn reached(fence: &ID3D12Fence, value: u64, event: Option<HANDLE>) -> bool {
     unsafe {
         if fence.GetCompletedValue() >= value {
             return true;

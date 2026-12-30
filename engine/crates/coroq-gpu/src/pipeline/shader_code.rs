@@ -189,7 +189,22 @@ impl Translated {
     }
 }
 
+fn stores_by_address(code: &[u8]) -> bool {
+    use coroq_shader::gfx10::{Encoding, decode};
+    let store = |name: &str| (name.contains("store") || name.contains("atomic")) && !name.contains("scratch");
+    decode(code).map_or(true, |code| {
+        code.iter()
+            .any(|i| matches!(i.encoding, Encoding::Smem | Encoding::Flat | Encoding::Global) && i.name().is_none_or(store))
+    })
+}
+
 impl Shader {
+    pub(crate) fn stores_by_address(&self) -> bool {
+        use coroq_shader::{Container, FourCC, native_programs};
+        let programs = Container::parse(&self.container).ok().and_then(|c| native_programs(c.part(FourCC::DXIL)?.data).ok());
+        programs.is_none_or(|programs| programs.is_empty() || programs.iter().any(|program| stores_by_address(&program.code)))
+    }
+
     pub(crate) fn title_container(&self) -> &[u8] {
         &self.container
     }
@@ -441,6 +456,18 @@ mod tests {
     }
 
     const PLAIN: Recipe = Recipe { edited: false, quad: false, lean: false, fixed_rows: false };
+
+    #[test]
+    fn a_program_that_only_jumps_writes_nothing_by_address() {
+        const JUMP: u32 = 0xBE80_2002;
+        const END: u32 = 0xBF81_0000;
+        let global = |of: u32| [0xDC00_8000 | of << 18, 0x007D_0000];
+        let ([load, given], [store, taken]) = (global(12), global(28));
+        let stores = |words: &[u32]| stores_by_address(&words.iter().flat_map(|word| word.to_le_bytes()).collect::<Vec<u8>>());
+        assert!(!stores(&[JUMP, END]));
+        assert!(!stores(&[load, given, JUMP, END]));
+        assert!(stores(&[store, taken, JUMP, END]));
+    }
 
     fn translated(recipe: Recipe, replaced: bool) -> Translated {
         Translated {

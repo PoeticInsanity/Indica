@@ -13,7 +13,7 @@ use super::driving::Title;
 use super::native::table::{self, MOST, StickAxis};
 use super::native::values::{VIEW, further};
 use super::prompts::Hands;
-use super::{PadState, fresh, harness, hook_stop, lock, native, now, prompts, script, sticks, truekeys};
+use super::{PadState, fresh, harness, hook_stop, lock, native, now, prompts, sticks, truekeys};
 
 const SWITCH: &str = "COROQ_STICK_LATE";
 const MOST_WAIT: Duration = Duration::from_micros(300);
@@ -262,8 +262,8 @@ fn asked(value: Option<&str>) -> bool {
 fn refused() -> Option<&'static str> {
     if truekeys::in_charge() {
         Some("TrueKeys sets the title's actions")
-    } else if harness::real_input_kept() || script::plays() {
-        Some("a scenario drives the title")
+    } else if harness::benchmark() {
+        Some("a benchmark drives the title")
     } else if !native::readers_replaced() {
         Some("the title keeps its own action readers")
     } else {

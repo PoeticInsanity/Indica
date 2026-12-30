@@ -62,7 +62,7 @@ internal static class Optimizer {
             case "rayTracing": return new TuneChange { Key = key, Now = GraphicsSettings.RayTracingInEffect(g.RayTracingMode), Picked = GraphicsSettings.RayTracingFor(t) };
             case "textureDetail": return new TuneChange { Key = key, Now = g.TextureDetail, Picked = t.TextureDetail, Reason = "vram" };
             case "reflex": return t.Reflex != "on" ? null : new TuneChange { Key = key, Now = g.Reflex, Picked = t.Reflex, Reason = "nvidia" };
-            case "streamBudget": return new TuneChange { Key = key, Now = p.streamBudget, Picked = t.StreamBudget, Reason = t.StreamBy ?? "vram" };
+            case "streamBudget": return new TuneChange { Key = key, Now = Tuning.Floored(p.streamBudget,t.Console), Picked = t.StreamBudget, Reason = t.StreamBy ?? "vram" };
             case "cardBudget": return new TuneChange { Key = key, Now = p.cardBudget, Picked = t.CardBudget };
             case "display": return new TuneChange { Key = key, Now = DisplayOf(g), Picked = wide ? "borderless,wide" : "borderless" };
         }

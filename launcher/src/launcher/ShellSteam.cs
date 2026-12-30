@@ -74,6 +74,18 @@ internal sealed partial class Shell {
         else change();
     }
 
+    bool closeAfterPlay, fromSteam;
+    bool ClosesAfterPlay(bool stopped,bool preparing) {
+        if (stopped) closeAfterPlay = false;
+        if (!closeAfterPlay || preparing) return false;
+        closeAfterPlay = false;
+        return true;
+    }
+    void PlayAgain(Action play) { closeAfterPlay = fromSteam; play(); }
+    internal void PlayFromSteam(string path) {
+        closeAfterPlay = fromSteam = true;
+        OpenArgument(path);
+    }
     void SteamRequested() {
         string request = Path.Combine(home,Product.SteamRequest);
         if (!File.Exists(request)) return;

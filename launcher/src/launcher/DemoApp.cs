@@ -10,10 +10,10 @@ using System.Windows.Controls.Primitives;
 
 namespace Coroq {
 internal sealed partial class Shell {
-    const string KeptShot = "settings-updates-kept", KeptAskShot = "settings-updates-kept-ask";
-    static readonly string[] AppPages = { "settings-general","settings-pc","settings-pc-asking","settings-pc-unsupported","settings-pc-hybrid","settings-pc-nvidia","settings-storage",
-        "settings-storage-menu","settings-storage-end","settings-updates","settings-updates-waiting","settings-updates-downloading","settings-updates-ready","settings-updates-login","settings-updates-closed",
-        "settings-privacy","settings-agents","settings-agents-end","settings-about","settings-about-broken","news","news-waiting","news-downloading","news-ready","news-refused","news-login","news-closed","news-all","news-earlier","whats-new","help","help-end","help-quiet",
+    const string KeptShot = "settings-updates-kept", KeptAskShot = "settings-updates-kept-ask", MfgDriverShot = "settings-pc-mfg", Windows10Shot = "settings-pc-windows10";
+    static readonly string[] AppPages = { "settings-general","settings-pc","settings-pc-asking","settings-pc-unsupported","settings-pc-hybrid",Windows10Shot,"settings-pc-nvidia","settings-storage",
+        "settings-storage-menu","settings-storage-end","settings-updates","settings-updates-waiting","settings-updates-downloading","settings-updates-ready","settings-updates-login","settings-updates-closed","settings-updates-blocked",
+        "settings-privacy","settings-agents","settings-agents-end","settings-about","settings-about-broken","news","news-waiting","news-downloading","news-ready","news-refused","news-login","news-closed","news-blocked","news-all","news-earlier","whats-new","help","help-end","help-quiet",
         "report-problem","report-preview","report-saved","report-export" };
 
     partial void AppShots(List<string> names) {
@@ -38,13 +38,26 @@ internal sealed partial class Shell {
     }
     void AppReset() {
         feedReady = null; updateRebuilds = false;
-        demoFeed = null; demoKept = null; demoStops = null; demoComponents = null;
+        demoFeed = null; demoKept = null; demoStops = null; demoComponents = null; demoOs = null;
         newsOpen.Clear(); newsShown = null;
+    }
+    EngineOs demoOs;
+    partial void CheckMfgCapture(TextBlock message);
+    static void SetMfgLaptop(Gpu gpu) {
+        gpu.name = "NVIDIA GeForce RTX 5070 Ti Laptop GPU";
+        gpu.driver = "32.0.15.7215";
+        gpu.driver_date = null;
     }
     void AppPc(string shot) {
         var gpu = hardware.gpus[0];
-        if (shot == "settings-pc-asking") { gpu.upload_heap = false; gpu.cpu_visible = 256L << 20; }
+        if (shot == "settings-pc-asking") { demoGameModeOff = true; gpu.upload_heap = false; gpu.cpu_visible = 256L << 20; }
         if (shot == MfgDriverShot) SetMfgLaptop(gpu);
+        if (shot == Windows10Shot) {
+            gpu.name = "NVIDIA GeForce RTX 5070"; gpu.vram = 12L << 30; gpu.cpu_visible = null; gpu.upload_heap = null;
+            hardware.Build = "19045"; hardware.Release = "22H2";
+            demoOs = new EngineOs { Build = 19045, Windows11 = false, Supported = true };
+            demoOs.Missing.Add(new KeyValuePair<string,int>("gpu_upload_heap",Requirements.UploadHeapBuild));
+        }
         if (shot == "settings-pc-hybrid") {
             gpu.name = "NVIDIA GeForce RTX 4070 Laptop GPU"; gpu.vram = 8L << 30;
             hardware.gpus = new[]{ new Gpu { name = "Intel Iris Xe Graphics", vendor = 0x8086, vram = 128L << 20, fl12 = true, uma = true,
@@ -70,6 +83,11 @@ internal sealed partial class Shell {
         }
         if (state == "closed") return FeedAs(FeedPhase.Unwritable,next,T("updateAvailable",next),FeedReason(new FeedResult { Error = new Problem("updateFolderUnwritable",@"C:\Program Files\Indica","Access is denied") }));
         if (state == "refused") return FeedAs(FeedPhase.Refused,next,T("updateRefused"),T("updateUntrusted"));
+        if (state == "blocked") {
+            var blocked = FeedAs(FeedPhase.Available,next,T("updateAvailable",next),Follow(T("updateWhy." + UpdateFeed.Server),FeedDirect()));
+            blocked.Link = ProductNames.Latest;
+            return blocked;
+        }
         if (state != "login") return null;
         var asked = FeedAs(FeedPhase.Unreachable,null,T("updateUnreachable"),Follow(T("updateWhy." + UpdateFeed.Login),T("updateKeeps",Product.Version)));
         asked.Page = true;
@@ -83,13 +101,17 @@ internal sealed partial class Shell {
     void AppDrawn(string shot) {
         LayRoot();
         if (shot == "settings-pc-nvidia") ScrollToShow(nvRepairButton);
-        if (shot == MfgDriverShot) CheckMfgCapture();
+        if (shot == MfgDriverShot) {
+            var advice = LogicalAll<TextBlock>(root).Single(t => t.Text == "572.15\n" + T("adviceMfgDriver","572.16"));
+            ScrollToShow(advice);
+            CheckMfgCapture(advice);
+        }
         if (shot.EndsWith("-end",StringComparison.Ordinal)) ScrollDown(stage);
         if (shot == "settings-storage-menu") Push(Logical(stage).OfType<Button>().First(b => NameOf(b).StartsWith(T("more") + ", ",StringComparison.Ordinal)));
         if (shot == KeptAskShot) AskRollback(demoKept);
         if (shot == "whats-new" && News != null) WhatsNewCard(News.releases[0]);
         if (shot.StartsWith("report-",StringComparison.Ordinal)) ShowReport(null,shot == "report-problem" || shot == "report-preview");
-        if (shot == "report-saved") ReportSaved(reportResult,@"D:\Reports\indica-diagnostics-" + Demo.Clock.ToString("yyyyMMdd-HHmmss",CultureInfo.InvariantCulture) + ".zip");
+        if (shot == "report-saved") ReportSaved(reportResult,@"C:\Reports\indica-diagnostics-" + Demo.Clock.ToString("yyyyMMdd-HHmmss",CultureInfo.InvariantCulture) + ".zip");
         if (shot == "report-preview") {
             var fold = LogicalAll<ToggleButton>(overlay).Single(b => NameOf(b) == T("reportPreview"));
             fold.IsChecked = true; Push(fold);

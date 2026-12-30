@@ -535,6 +535,9 @@ impl State {
                         Constants::Filled(buffer, offset) => (buffer, offset, None),
                         Constants::InHeap(_) => unreachable!("matched as a place in an engine buffer"),
                     };
+                    if lease.is_none() {
+                        crate::diag::sky_watch::given(list, (address, size), &buffer, offset);
+                    }
                     let len = u64::from(size).next_multiple_of(256);
                     let (index, made) = if filled || !raw_constants::enabled() {
                         let index = self.single(heap_key, host)?;
@@ -724,10 +727,7 @@ impl State {
         if let Some(index) = self.singles.1.pop() {
             return Some(index);
         }
-        let (first, n) = match host.dynamic(SINGLE_SLOT_BATCH) {
-            Some(first) => (first, SINGLE_SLOT_BATCH),
-            None => (host.dynamic(1)?, 1),
-        };
+        let (first, n) = host.dynamic_run(SINGLE_SLOT_BATCH, 1)?;
         self.dynamic.push(DynamicRun::new(heap_key, host, first, n));
         #[cfg(feature = "diagnostics")]
         crate::submission::descriptor::host::drawstat::add(crate::submission::descriptor::host::drawstat::LIST_SINGLES, u64::from(n));

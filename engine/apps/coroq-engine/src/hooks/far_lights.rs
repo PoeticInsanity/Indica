@@ -31,7 +31,6 @@ const ONE_APART: usize = 0x8D4_2AC8;
 const LANES: usize = 8;
 const AHEAD: usize = 6 * LANES;
 const BYTE: f32 = 1.0 / 255.0;
-const ON_THE_STREET: u32 = 1;
 const STILL: u8 = 4;
 const PLAIN: u32 = 0x3FFF;
 const MOVES_BY_ITSELF: u16 = 0x8000;

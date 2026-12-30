@@ -69,7 +69,7 @@ fn the_constants_and_the_tables_are_read_where_the_driver_put_them() {
             (&["rtx2060"], "none card 420 400 window,window", &[both]),
             (&["gtx1060", "rtx2060"], "none card 224 192 window,copies", &[both]),
             (&["rtx4060"], "none card 224 192 window,copies", &[both, (UPLOAD_SWITCH, "small")]),
-            (&["rtx2060"], "none card 224 192 pc,window", &[both, (SWITCH, "0")]),
+            (&["rtx2060"], "none card 224 210 pc,window", &[both, (SWITCH, "0")]),
             (&["rtx4060", "rx6600"], "card card 8188 7000 ordinary,ordinary", &[both, none]),
             (&["rtx4060"], "card card 8188 7000 window,window", &[window, none]),
             (&["rtx4060"], "pc card 8188 7000 window,window", &[both, none]),

@@ -49,6 +49,7 @@ internal static class IndicaUpdate {
         if (number == null) return version ?? "";
         string core = number.Core.ToString(3);
         if (number.Pre == null) return core;
+        if (String.Equals(number.Pre,"alpha",StringComparison.OrdinalIgnoreCase)) return core + " Alpha " + number.PreNumber.ToString(CultureInfo.InvariantCulture);
         return core + " " + number.Pre.ToUpperInvariant() + "." + number.PreNumber.ToString(CultureInfo.InvariantCulture);
     }
 
@@ -64,7 +65,7 @@ internal static class IndicaUpdate {
         number = ReleaseNumber.Parse(version);
         if (number == null || number.ToString() != version || number.Core.Major != MaxVersionMajor) { number = null; return false; }
         if (number.Pre == null) channel = "stable";
-        else if (number.Pre == "rc" && number.PreNumber >= 1) channel = "rc";
+        else if ((number.Pre == "rc" || number.Pre == "alpha") && number.PreNumber >= 1) channel = "rc";
         else { number = null; return false; }
         return true;
     }

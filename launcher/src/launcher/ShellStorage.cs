@@ -32,7 +32,7 @@ internal sealed partial class Shell {
             pace.Note.Text = PaceNote();
         };
         level = SettingLine(list,T("prepLevel"),Segmented(T("prepLevel"),new[]{T("levelEssential"),T("levelComplete")},CompleteChosen ? 1 : 0,
-            i => { SetPrepLevel(i == 1); say(); },notes:LevelNotes()),T(CompleteChosen ? "levelCompleteNote" : "levelEssentialNote"));
+            i => { SetPrepLevel(i == 1); say(); },notes:LevelNotes(),again:i => { if (i == 1) KeepComplete(); }),T(CompleteChosen ? "levelCompleteNote" : "levelEssentialNote"));
         pace = SettingLine(list,T("warmMode"),Segmented(T("warmMode"),new[]{T("warmModeGentle"),T("warmModeQuiet"),T("warmModeFast")},
             Math.Max(0,Array.IndexOf(Precompile.Intensities,Precompile.Intensity(prefs.warmMode))),
             i => { prefs.warmMode = Precompile.Intensities[i]; Persist(); Guard(IntensityChanged); say(); },Precompile.QuietForced != "1"),PaceNote());
@@ -67,6 +67,7 @@ internal sealed partial class Shell {
     internal static string ScreenshotsFolder() {
         string asked = Environment.GetEnvironmentVariable("COROQ_SCREENSHOTS");
         if (!String.IsNullOrWhiteSpace(asked)) return asked.Trim();
+        if (PortableMode.On) return Path.Combine(PortableMode.Root,"Screenshots");
         return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures,Environment.SpecialFolderOption.DoNotVerify),"Indica");
     }
     internal static List<StoreClean.Kind> DemoDiskUse() {
@@ -87,14 +88,15 @@ internal sealed partial class Shell {
         var list = RowGroup(panel,T("storageFolders"));
         Grid.SetIsSharedSizeScope(list,true);
         string pictures = ScreenshotsFolder();
-        FolderRow(list,sizes,"shaders",prefs.cache,@"D:\Indica\cache",folders ? (Action)delegate { MoveStorage(true); } : null,
+        FolderRow(list,sizes,"shaders",prefs.cache,@"C:\Indica\cache",folders ? (Action)delegate { MoveStorage(true); } : null,
             delegate { return GameEntry.Consoles.Where(c => demo || Engine.CacheUsed(prefs.ActiveCache,c)).Select(c => Danger(T("deleteShadersOf",ConsoleName(c)),delegate { AskClearConsole(c); },ShadersHeld)).ToArray(); });
-        FolderRow(list,sizes,"saves",prefs.ActiveData,@"D:\Indica\data",folders && PlayerProfiles.InUse(prefs) == null ? (Action)delegate { MoveStorage(false); } : null,
+        FolderRow(list,sizes,"saves",prefs.ActiveData,@"C:\Indica\data",folders && PlayerProfiles.InUse(prefs) == null ? (Action)delegate { MoveStorage(false); } : null,
             history ? (Func<MenuEntry[]>)delegate { return new[]{ Danger(T("clearData"),AskClearData) }; } : null);
         FolderRow(list,sizes,"screenshots",pictures,@"%USERPROFILE%\Pictures\Indica");
         FolderRow(list,sizes,"benches",Benchmark.Runs(home),@"%APPDATA%\Indica\benchmarks");
         FolderRow(list,sizes,"logs",home,@"%APPDATA%\Indica",null,delegate { return new[]{ Danger(T("clearLogs"),AskClearLogs) }; });
         FolderRow(list,sizes,"install",Product.Base,@"C:\Program Files\Indica");
+        PortableRow(list);
 
         var tidy = RowGroup(panel,T("diskCleanTitle"));
         var places = demo ? null : StoreClean.Places.Of(prefs,home);
@@ -248,19 +250,22 @@ internal sealed partial class Shell {
         if (StorageChoice.Enabled && (working || playing || warmGame != null || warmQueue.Count > 0)) throw new Problem("storageBusy");
         var original = prefs;
         var next = StorageChoice.Select(original,home,chosen,cache);
-        string dest = cache ? next.cache : next.data, moving = T("move").TrimEnd('\u2026');
-        var reporter = new System.Progress<int>(v => {
-            if (busyText != null) busyText.Text = moving + " " + Percent(v);
-            if (busyFill != null) Motion.To(busyFill,ScaleTransform.ScaleXProperty,v / 100.0,200);
-        });
+        string dest = cache ? next.cache : next.data;
+        var reporter = Progressing(T("move").TrimEnd('\u2026'));
         Work(async delegate {
             if (StoreClean.Enabled) await Task.Run(() => Relocation.Room(cache ? prefs.cache : prefs.data,dest,FormerFolders.Free));
-            await Task.Run(() => Relocation.Move(cache ? prefs.cache : prefs.data,dest,((IProgress<int>)reporter).Report,useNew => {
+            await Task.Run(() => Relocation.Move(cache ? prefs.cache : prefs.data,dest,reporter.Report,useNew => {
                 var selected = useNew ? next : original;
                 selected.library = original.library;
                 WriteSettings(selected).GetAwaiter().GetResult(); prefs = selected;
             }));
         },T("busy"),after,null,T("formerMoved",Product.Shown(dest)));
+    }
+    IProgress<int> Progressing(string label) {
+        return new System.Progress<int>(v => {
+            if (busyText != null) busyText.Text = label + " " + Percent(v);
+            if (busyFill != null) Motion.To(busyFill,ScaleTransform.ScaleXProperty,v / 100.0,200);
+        });
     }
     void MoveFormerFolders() {
         if (demo || !Product.Enabled("COROQ_LAUNCHER_STORAGE")) return;

@@ -1,6 +1,8 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include "counted.hlsli"
+
 cbuffer UserData : register(b0, space0) { uint4 ud[3]; };
 
 ByteAddressBuffer table_lists : register(t252, space1);
@@ -24,7 +26,7 @@ void main(uint3 group : SV_GroupID, uint t : SV_GroupIndex)
     GroupMemoryBarrierWithGroupSync();
 
     RWBuffer<float4> lengths = ResourceDescriptorHeap[table_slot(0x40u)];
-    uint n = asuint(lengths[min(ud[1].z, MAX_ELEMENT)].x);
+    uint n = counted(asuint(lengths[min(ud[1].z, MAX_ELEMENT)].x), 256u);
     Buffer<float4> words = ResourceDescriptorHeap[table_slot(0x0u)];
 
     for (uint j = t; j < n; j += 256u)

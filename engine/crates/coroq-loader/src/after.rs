@@ -109,7 +109,7 @@ unsafe extern "C" fn after_push(site: *const Site, ret: usize, rcx: usize) -> us
 
 unsafe extern "C" fn after_leave(slot: *mut usize) {
     let Some(done) = PENDING.with_borrow_mut(Vec::pop) else {
-        std::process::abort();
+        crate::hook_stop::lost_return("a call the engine follows to its end");
     };
     unsafe { slot.write(done.ret) };
     (done.site.after)(done.rcx, done.site.cookie);
@@ -128,4 +128,9 @@ pub unsafe fn call_after(target: usize, old: &[u8; 5], after: fn(usize, usize), 
     })
     .map_err(|_| DetourError::NoRoom(target))?;
     unsafe { call_site(target, old, stub) }
+}
+
+#[cfg(test)]
+pub(crate) fn leaves_what_it_never_entered() {
+    unsafe { after_leave(std::ptr::null_mut()) }
 }

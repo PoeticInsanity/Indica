@@ -8,29 +8,33 @@ using System.Linq;
 namespace Coroq {
 internal sealed class ModFile { internal string Name, Path; internal bool Legacy; }
 internal sealed class ModRow { internal string Name; internal ModFile File; internal int Order; }
-internal enum DllKind { Mod, Hook, Narrow, Wrong }
+internal enum DllKind { Mod, Hook, Plugin, Narrow, Wrong }
 internal static class Mods {
     internal const string Variable = "COROQ_MODS";
     internal const int HookLimit = 16;
     const string HookEntry = "_on_title_mapped";
+    static readonly Dictionary<string,string> Loaders = new Dictionary<string,string> { {"shvi_plugin_load","ScriptHook"} };
+    static readonly string[] Runtimes = { "vcruntime", "msvcp", "msvcr", "vcomp", "concrt", "ucrtbase", "mfc", "atl", "d3dx", "d3dcompiler", "xinput", "xaudio", "x3daudio" };
     internal static string[] Folders(string local) {
         return new[]{ Path.Combine(local,"Indica","mods") };
     }
     internal static string[] Folders() { return Folders(Product.Local); }
+    internal static bool Script(string name) { return name != null && name.EndsWith(".asi",StringComparison.OrdinalIgnoreCase); }
+    internal static bool Library(string name) { return name != null && name.EndsWith(".dll",StringComparison.OrdinalIgnoreCase); }
     internal static bool ValidName(string name) {
-        return name != null && name.Length > 4 && name == name.Trim() && name.EndsWith(".dll",StringComparison.OrdinalIgnoreCase) &&
+        return name != null && name.Length > 4 && name == name.Trim() && (Library(name) || Script(name)) &&
             name.IndexOf(';') < 0 && name.IndexOfAny(Path.GetInvalidFileNameChars()) < 0;
     }
     internal static List<string> Clean(IEnumerable<string> names) {
         var seen = new HashSet<string>(Files.Names);
-        return (names ?? new string[0]).Where(n => ValidName(n) && seen.Add(n)).ToList();
+        return (names ?? new string[0]).Where(n => ValidName(n) && seen.Add(n)).OrderBy(Script).ToList();
     }
     internal static List<ModFile> Scan(string[] folders) {
         var found = new List<ModFile>();
         var seen = new HashSet<string>(Files.Names);
         for (int i = 0; i < folders.Length; i++) {
             string[] paths;
-            try { paths = Directory.Exists(folders[i]) ? Directory.GetFiles(folders[i],"*.dll") : new string[0]; }
+            try { paths = Directory.Exists(folders[i]) ? Directory.GetFiles(folders[i],"*.dll").Concat(Directory.GetFiles(folders[i],"*.asi")).ToArray() : new string[0]; }
             catch (IOException) { continue; }
             catch (UnauthorizedAccessException) { continue; }
             foreach (var path in paths) {
@@ -48,12 +52,18 @@ internal static class Mods {
     }
     internal static void Toggle(List<string> enabled,string name,bool on) {
         if (!on) enabled.RemoveAll(n => Files.Names.Equals(n,name));
-        else if (!enabled.Contains(name,Files.Names)) enabled.Add(name);
+        else if (!enabled.Contains(name,Files.Names)) {
+            int scripts = Script(name) ? -1 : enabled.FindIndex(Script);
+            enabled.Insert(scripts < 0 ? enabled.Count : scripts,name);
+        }
     }
-    internal static void Move(List<string> enabled,string name,int by) {
-        int from = enabled.FindIndex(n => Files.Names.Equals(n,name)), to = from + by;
-        if (from < 0 || to < 0 || to >= enabled.Count) return;
-        var moved = enabled[from]; enabled[from] = enabled[to]; enabled[to] = moved;
+    internal static bool Move(List<string> list,Func<string,bool> group,string name,int to) {
+        var places = Enumerable.Range(0,list.Count).Where(i => group(list[i])).ToList();
+        int from = places.FindIndex(i => Files.Names.Equals(list[i],name));
+        if (from < 0 || to < 0 || to >= places.Count || to == from) return false;
+        string moved = list[places[from]];
+        list.RemoveAt(places[from]); list.Insert(places[to],moved);
+        return true;
     }
     internal static string List(List<string> enabled) {
         return enabled == null || enabled.Count == 0 ? null : String.Join(";",enabled);
@@ -70,7 +80,14 @@ internal static class Mods {
         }
         (want ? off : on).RemoveAll(p => Files.Names.Equals(p,path));
     }
-    internal static DllKind KindOf(string path) { return KindOf(path,name => name.EndsWith(HookEntry,StringComparison.Ordinal)); }
+    internal static DllKind KindOf(string path,out string loader) {
+        string found = null;
+        var kind = KindOf(path,name => name.EndsWith(HookEntry,StringComparison.Ordinal));
+        if (kind == DllKind.Mod && Script(path) && KindOf(path,name => Loaders.TryGetValue(name,out found)) == DllKind.Hook) kind = DllKind.Plugin;
+        loader = kind == DllKind.Plugin ? found : null;
+        return kind;
+    }
+    internal static DllKind KindOf(string path) { string loader; return KindOf(path,out loader); }
     internal static DllKind KindOf(string path,Func<string,bool> entry) {
         using (var disk = new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read | FileShare.Delete))
         using (var read = new BinaryReader(disk)) {
@@ -124,9 +141,14 @@ internal static class Mods {
         for (byte b = read.ReadByte(); b != 0 && text.Length < 512; b = read.ReadByte()) text.Append((char)b);
         return text.ToString();
     }
-    internal static bool Scripts(IEnumerable<string> paths) {
-        return (paths ?? new string[0]).Any(p => p != null && p.EndsWith(".asi",StringComparison.OrdinalIgnoreCase));
+    internal static string SetAside(string folder,string path) {
+        Directory.CreateDirectory(folder);
+        string dest = Path.Combine(folder,Path.GetFileName(path));
+        if (File.Exists(dest)) dest = Path.Combine(folder,Path.GetFileNameWithoutExtension(path) + "-" + DateTime.Now.ToString("yyyyMMdd-HHmmss",System.Globalization.CultureInfo.InvariantCulture) + Path.GetExtension(path));
+        File.Move(path,dest);
+        return dest;
     }
+    internal static bool Runtime(string library) { return Runtimes.Any(r => library.StartsWith(r,StringComparison.OrdinalIgnoreCase)); }
     internal static string Guide(string language) { return Guide(Product.Base,language); }
     internal static string Guide(string folder,string language) { return Guide(folder,language,"mods"); }
     internal static string Guide(string folder,string language,string stem) {

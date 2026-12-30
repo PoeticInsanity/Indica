@@ -1,18 +1,27 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
+//
+// Indica integration: selective Candy v1.5.1 port for IndicaFX frame timing (source stand
+// be98f993ba31daf14b76654d35b8aee0ebde0852; archive SHA-256
+// 82321c38155c4743efe7db6423adbe64db52c33305745cf5e59459c7e6652936).
 
+mod again;
 pub(super) mod overlap;
 pub(crate) mod played;
 pub(crate) mod recent;
 mod spans;
 mod wait;
 
+use std::time::Duration;
+
 use super::*;
-use crate::diag::load_stall;
+use crate::diag::{load_stall, long_send};
+use crate::overlay::latency;
 use crate::submission::frame::turn::{self, Turn};
+pub(super) use again::Again;
 use spans::{Closed, FrameLedger, FrameResult, SLOT_TIMESTAMPS, SLOTS, TimestampRing, Window};
 pub(crate) use spans::{Mean, Times};
-pub(crate) use wait::{Calibration, Early, Origin, Pace};
+pub(crate) use wait::{Calibration, Drawn, Early, Origin, Pace};
 #[cfg(test)]
 pub(crate) use wait::{Call, pace};
 use wait::{Sent, Totals, Turned};
@@ -55,10 +64,25 @@ fn load_sample(
     })
 }
 
-fn counter() -> i64 {
+pub(super) fn counter() -> i64 {
     let mut ticks = 0i64;
     unsafe { windows_sys::Win32::System::Performance::QueryPerformanceCounter(&mut ticks) };
     ticks
+}
+
+fn counters_a_second() -> Option<i64> {
+    let mut hz = 0i64;
+    let read = unsafe { windows_sys::Win32::System::Performance::QueryPerformanceFrequency(&mut hz) };
+    (read != 0 && hz > 0).then_some(hz)
+}
+
+fn in_us(counter: i64, counter_hz: i64) -> i64 {
+    (i128::from(counter) * 1_000_000 / i128::from(counter_hz.max(1))) as i64
+}
+
+pub(crate) fn clock_us() -> i64 {
+    static HZ: OnceLock<i64> = OnceLock::new();
+    in_us(counter(), *HZ.get_or_init(|| counters_a_second().unwrap_or(10_000_000)))
 }
 
 pub(crate) const CALIBRATION_EVERY: std::time::Duration = std::time::Duration::from_millis(500);
@@ -74,10 +98,7 @@ struct Split {
 
 impl Split {
     fn new(graphics: &ID3D12CommandQueue, frequency: u64) -> Option<Split> {
-        let mut counter_hz = 0i64;
-        if unsafe { windows_sys::Win32::System::Performance::QueryPerformanceFrequency(&mut counter_hz) } == 0 || counter_hz <= 0 {
-            return None;
-        }
+        let counter_hz = counters_a_second()?;
         let per_slot = || Vec::with_capacity(spans::TIMED_CALLS_MAX as usize);
         let mut split = Split {
             counter_hz,
@@ -120,8 +141,17 @@ impl Split {
         })
     }
 
+    fn drawn(&self, course: spans::Course, title: Pace, step: Pace) -> Option<Drawn> {
+        let ended = self.calibration?.counter_at(course.ended);
+        Some(Drawn::of([course.began, ended].map(|at| in_us(at, self.counter_hz)), title, step))
+    }
+
     fn course_us(&self, course: spans::Course) -> Option<u64> {
-        let ticks = self.calibration?.counter_at(course.ended) - course.began;
+        self.until_the_end_us(course, course.began)
+    }
+
+    fn until_the_end_us(&self, course: spans::Course, from: i64) -> Option<u64> {
+        let ticks = self.calibration?.counter_at(course.ended) - from;
         u64::try_from(i128::from(ticks) * 1_000_000 / i128::from(self.counter_hz)).ok()
     }
 
@@ -246,13 +276,19 @@ impl Stamped {
                 list.Close()?;
                 super::fence_state::send_gate("the frame's timestamps");
                 let one = [Some(list.cast()?)];
-                crate::host::queue_lock::serial(|| queue.ExecuteCommandLists(&one));
+                crate::host::queue_lock::serial(|| {
+                    let _long = long_send::inside(long_send::Call::Execute, "", "", 1);
+                    queue.ExecuteCommandLists(&one);
+                });
                 Ok(())
             })()
         }
         .is_ok();
         let value = self.signalled + 1;
-        let signalled = unsafe { queue.Signal(&self.fence, value) }.is_ok();
+        let signalled = {
+            let _long = long_send::inside(long_send::Call::Signal, "", "", 0);
+            unsafe { queue.Signal(&self.fence, value) }.is_ok()
+        };
         if signalled {
             self.signalled = value;
         }
@@ -369,6 +405,10 @@ impl Host {
             .as_ref()
     }
 
+    pub(super) fn frame_now(&self) -> Option<u64> {
+        self.frame_time().map(|timing| lock(timing).frame)
+    }
+
     pub(super) unsafe fn execute_lists(&self, queue: usize, lists: &[Option<ID3D12CommandList>]) {
         unsafe { self.execute_lists_from(Origin::Title, queue, lists) };
     }
@@ -386,7 +426,10 @@ impl Host {
 
     pub(super) unsafe fn execute_lists_now(&self, origin: Origin, queue: usize, lists: &[Option<ID3D12CommandList>]) {
         super::fence_state::send_gate("a send to a host queue");
-        self.stamped(origin, queue, lists, |lists| unsafe { self.execute_typed(queue, lists) });
+        if queue == crate::submission::queue::host_queues::GRAPHICS {
+            super::queue_trail::sends::sending(origin, lists);
+        }
+        self.stamped(origin, queue, lists, |lists| unsafe { self.execute_typed(origin, queue, lists) });
     }
 
     pub(super) fn stamped<R>(
@@ -437,12 +480,15 @@ impl Host {
         send(lists)
     }
 
-    unsafe fn execute_typed(&self, queue: usize, lists: &[Option<ID3D12CommandList>]) {
-        super::alone::sent(&self.queues[queue], lists, |lists| unsafe { self.execute_together(queue, lists) });
+    unsafe fn execute_typed(&self, origin: Origin, queue: usize, lists: &[Option<ID3D12CommandList>]) {
+        let graphics = queue == crate::submission::queue::host_queues::GRAPHICS;
+        let _turn = (graphics && super::alone::on()).then(super::queue_lock::graphics::Turn::begin);
+        super::alone::sent(&self.queues[queue], lists, |lists| unsafe { self.execute_together(origin, queue, lists) });
     }
 
-    unsafe fn execute_together(&self, queue: usize, lists: &[Option<ID3D12CommandList>]) {
+    unsafe fn execute_together(&self, origin: Origin, queue: usize, lists: &[Option<ID3D12CommandList>]) {
         let _noted = crate::diag::stall::doing(crate::diag::stall::Doing::CardSubmit, lists.len() as u64);
+        let _part = crate::diag::long_present::inside(crate::diag::long_present::Part::Lists);
         let owner = &self.queues[queue];
         if queue == crate::submission::queue::host_queues::COMPUTE && let Some(bridge) = &self.compute_queue {
             if let Err(e) = unsafe { bridge.execute(owner, lists) } {
@@ -450,8 +496,14 @@ impl Host {
             }
         } else {
             super::compute_queue::tally::called(queue);
-            let send = || unsafe { owner.ExecuteCommandLists(lists) };
-            if queue == crate::submission::queue::host_queues::GRAPHICS {
+            let graphics = queue == crate::submission::queue::host_queues::GRAPHICS;
+            let send = || {
+                let name = if graphics { "graphics" } else { "compute" };
+                let long = long_send::inside(long_send::Call::Execute, name, origin.name(), lists.len());
+                unsafe { owner.ExecuteCommandLists(lists) };
+                long.ended(|| (origin == Origin::Again).then(super::middle::before_this_one).flatten());
+            };
+            if graphics {
                 super::queue_lock::graphics::call(send);
             } else {
                 super::queue_lock::serial(send);
@@ -459,7 +511,7 @@ impl Host {
         }
     }
 
-    pub(super) fn frame_time_end(&self, title: u64, shown_later: bool) -> Option<u64> {
+    pub(crate) fn frame_time_end(&self, title: u64, shown_later: bool) -> Option<u64> {
         let Some(timing) = self.frame_time() else {
             load_stall::end(title, None, shown_later);
             crate::diag::frame_file::frame_ended(None, shown_later);
@@ -503,18 +555,19 @@ impl Host {
         if !timed_calls {
             load_stall::card(ended, ended, || None);
             crate::diag::frame_file::card_time(ended, None, None);
-        } else if SwapChain::measuring_latency()
+        } else if (SwapChain::measuring_latency() || latency::on() || crate::presentation::lead::asks_when_an_image_is_done())
             && let Some(split) = &state.split
             && let Some(began) = crate::presentation::reflex::present_tick()
         {
-            state.frames.began(ended, split.counter_of(began));
+            state.frames.began(ended, split.counter_of(began), super::middle::title_looked_at());
+            latency::sent(began, ended);
         }
         if let Some(turn) = turn::take()
             && let Some(turned) = state.split.as_ref().and_then(|split| split.turned(turn))
         {
             state.frames.turned(ended, turned);
         }
-        let mut courses_us = Vec::new();
+        let mut ended_images: Vec<latency::Drawn> = Vec::new();
         let longest = state.frequency;
         for queue in 0..2 {
             let Some(stamped) = state.queues[queue].as_ref() else {
@@ -542,14 +595,34 @@ impl Host {
         let (window, second, split, overlap) =
             (&mut state.window, &mut state.second, &mut state.split, &mut state.overlap);
         state.frames.done(ended, |outcome| match outcome {
-            FrameResult::Measured { frame, measure, joined, pace, early, course } => {
-                courses_us.extend(course.and_then(|course| split.as_ref()?.course_us(course)));
+            FrameResult::Measured { frame, measure, joined, pace, step, early, course, again } => {
+                let calibration = split.as_ref().and_then(|split| split.calibration);
+                if let (Some(again), Some(calibration)) = (&again, calibration) {
+                    super::middle::off_the_card(frame, calibration.counter_at(again.first_end));
+                }
+                let again = again.map(|again| again.map(|ticks| ticks as f64 * ms));
+                again.into_iter().for_each(super::middle::cost);
+                again.into_iter().for_each(|again| recent::drew_again(again.whole));
+                let held_us = course.map_or(0, |course| super::middle::title_image_was_held(course.looked).as_micros() as u64);
+                let answered_us = course.and_then(|course| split.as_ref()?.course_us(course)).map(|us| us + held_us);
+                let since_the_look = course.and_then(|course| split.as_ref()?.until_the_end_us(course, course.looked?)).map(|us| us + held_us);
+                ended_images.extend(answered_us.map(|us| latency::Drawn {
+                    frame,
+                    took: Duration::from_micros(us),
+                    looked_after: since_the_look.map(|since| Duration::from_micros(us.saturating_sub(since))),
+                    one_in_the_middle: again.is_some(),
+                }));
                 let load = measure.load();
-                let wait::Measure { busy, span, wait, neural, generation, .. } = measure;
+                let wait::Measure { busy, span, wait, neural, candy, generation, .. } = measure;
                 let known = joined && split.as_ref().is_some_and(|s| s.calibration.is_some());
                 let us = |ticks: i64| (ticks as f64 * ms * 1e3) as i64;
-                if let Some(pace) = pace.filter(|_| known) {
+                if let Some(pace) = super::middle::paces_a_tick(step, pace).filter(|_| known) {
                     recent::paced(pace.map(us));
+                }
+                let whole = pace.zip(step).zip(course).filter(|_| known);
+                let drawn = |((title, step), course): ((Pace, Pace), _)| split.as_ref()?.drawn(course, title.map(us), step.map(us));
+                if let Some(drawn) = whole.and_then(drawn) {
+                    recent::drawn(drawn);
                 }
                 if let Some(early) = early.filter(|_| known) {
                     recent::turned(early.map(us));
@@ -562,11 +635,14 @@ impl Host {
                     split.totals.add(busy, &wait, ms);
                     wait.columns_us(frequency)
                 });
-                let times = Times { busy, span, load, neural, generation }.map(|ticks| ticks as f64 * ms);
+                let times = Times { busy, span, load, neural, candy, generation }.map(|ticks| ticks as f64 * ms);
                 let complete = columns.filter(|_| wait.from_previous);
                 recent::neural(times.neural as f32);
                 crate::diag::hitch_window::measured(frame, times.busy, complete);
                 crate::diag::rested_frames::measured(frame, times.busy);
+                let answered = [answered_us, since_the_look].map(|us| us.map(|us| us as f64 / 1e3));
+                super::middle::answered(answered, again.is_some());
+                super::present::middle::timed(times.busy, again.map(|again| again.whole), answered);
                 crate::diag::frame_file::card_time(frame, Some(times.busy), columns);
                 window.measured(times, (known && wait.unknown == 0).then(|| wait.unsent as f64 * ms));
                 second.0.add(times);
@@ -583,10 +659,15 @@ impl Host {
         });
         if let Some(mean) = state.window.frame(std::time::Instant::now()) {
             crate::overlay::perf::card(mean);
+            recent::waited(mean.and_then(|m| m.unsent));
             recent::publish(mean.map(|m| m.times));
         }
         drop(held);
-        courses_us.into_iter().for_each(SwapChain::simulation_ended_on_card);
+        ended_images.iter().for_each(|image| SwapChain::simulation_ended_on_card(image.took.as_micros() as u64));
+        for shown in latency::drawn(&ended_images) {
+            super::middle::answered_on_the_screen(shown);
+            super::present::middle::shown_after(shown);
+        }
         load_stall::report(false);
         Some(ended)
     }
@@ -596,13 +677,13 @@ pub(super) fn line() {
     let Some(Some(timing)) = TIMING.get() else {
         return;
     };
-    let (totals, overlap, (times, measured, missed)) = {
+    let (totals, overlap, split, (times, measured, missed)) = {
         let mut held = lock(timing);
         let wait = held.split.as_mut().and_then(|split| split.totals.line(std::time::Instant::now()));
         let frequency = held.frequency;
         let lists = overlap::take_lists();
         let overlap = held.overlap.as_mut().and_then(|meter| meter.line(frequency, lists));
-        (wait, overlap, std::mem::take(&mut held.second))
+        (wait, overlap, held.split.is_some(), std::mem::take(&mut held.second))
     };
     if let Some(line) = overlap {
         tracing::info!(target: "coroq_gpu::host", "{line}");
@@ -614,10 +695,11 @@ pub(super) fn line() {
         0 => "-".to_owned(),
         n => format!("{:.1}", ms / f64::from(n)),
     });
+    let candy = if !split || measured == 0 { "-".to_owned() } else { format!("{:.3}", times.candy / f64::from(measured)) };
     tracing::info!(
         target: "coroq_gpu::host",
         "the card's time per frame by its timestamps: {busy} ms busy, {span} ms from the first list to the last; \
          {measured} frames measured, {missed} not (the title's lists and the layer's own on the host queues, DLSS 5's \
-         {neural} ms among them; frame generation's {generation} ms on top of it; the copy queue's not counted)",
+         {neural} ms among them; frame generation's {generation} ms on top of it; the copy queue's not counted); IndicaFX {candy} ms within busy time",
     );
 }

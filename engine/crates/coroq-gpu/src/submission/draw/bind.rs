@@ -6,14 +6,18 @@ use windows::core::Interface;
 
 use crate::device::object::This;
 use crate::host::HostList;
-use crate::pipeline::host::HostPipeline;
+use crate::pipeline::host::{HostPipeline, Stage};
+use crate::pipeline::zones::Lease;
 
 use super::memo::Asker;
 use super::roots::{Arg, heap_table_zeros, root_at, root_view, view_bias};
+use super::sheet::{self, Sheet, StageReads};
 use super::tables::{Way, lists_as_read_now, lists_in_one_pass_now};
-use super::{CAST_USE, CastUse, Root, STORES, State, depth_first};
+use super::{CAST_USE, CastUse, Root, STORES, State, depth_again, depth_first, lists};
 
 mod table_offsets;
+
+const OTHER_FORM: u64 = 0x4d45_5348_4f54_4852;
 
 fn epoch_by_stores() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
@@ -35,16 +39,31 @@ fn epoch_by_stores() -> bool {
     })
 }
 
-#[inline]
-fn writes_move_epoch(p: &HostPipeline, compute: bool) -> bool {
-    if epoch_by_stores() {
-        p.stages.iter().any(|s| {
-            let t = s.translated();
-            t.stores || t.replaced
-        })
-    } else {
-        compute || p.stages.iter().any(|s| s.translated().stores)
+fn walks_ready(list: &HostList, stage: &Stage, compute: bool) -> bool {
+    let plan = &stage.plan;
+    #[cfg(feature = "diagnostics")]
+    if plan.memory || plan.structures {
+        crate::raytracing::bvh::walker_bound(&stage.shader.hash);
     }
+    if stage.walks_listed {
+        crate::raytracing::structures::walks_bound(&stage.shader.hash);
+    }
+    if stage.heap_structures && !crate::raytracing::structures::heap_structures(list, &stage.shader.hash) {
+        return false;
+    }
+    if plan.memory && !plan.structures {
+        let heap = stage.heap_structures;
+        if crate::raytracing::structures::walks_unbuilt(&stage.shader.hash, heap) {
+            return false;
+        }
+        if crate::raytracing::bvh::skip_binning(
+            &stage.shader.hash, compute, plan.memory, plan.structures, stage.heap_structures,
+            crate::pipeline::amd::skip_walk(),
+        ) {
+            return false;
+        }
+    }
+    true
 }
 
 impl State {
@@ -65,15 +84,32 @@ impl State {
         true
     }
 
-    pub(crate) fn bind(&mut self, list: &HostList, p: &HostPipeline, compute: bool) -> bool {
+    pub(super) fn heaps_set(&mut self, list: &HostList) -> bool {
+        self.bind_heaps(
+            |h| Some(crate::submission::descriptor::heap(h as This).host()?.heap.clone()),
+            |heaps| {
+                heaps.iter().flatten().for_each(|h| list.keep(h));
+                list.list.set_heaps(heaps, crate::submission::tablefill::plan::enabled());
+            },
+        )
+    }
+
+    pub(crate) fn bind(&mut self, list: &HostList, p: &Lease<'_>, compute: bool) -> bool {
         let _zone = coroq_telemetry::zone_fine!("draw: bind (pipeline, roots, tables)");
-        super::program_memory::bound(self.pipeline, p);
-        let bound = self.bind_all(list, p, compute);
+        let sheet = sheet::of(p);
+        super::program_memory::bound(self.pipeline, p, sheet);
+        let bound = self.bind_all(list, (p, sheet), compute);
         self.sent.record_held(list, compute);
         bound
     }
 
-    fn bind_all(&mut self, list: &HostList, p: &HostPipeline, compute: bool) -> bool {
+    pub(super) fn bind_twin(&mut self, list: &HostList, p: &HostPipeline) -> bool {
+        let bound = self.bind_all(list, (p, None), false);
+        self.sent.record_held(list, false);
+        bound
+    }
+
+    fn bind_all(&mut self, list: &HostList, (p, sheet): (&HostPipeline, Option<&Sheet>), compute: bool) -> bool {
         if list.pass_state_left() {
             self.set_again(list);
         }
@@ -81,31 +117,30 @@ impl State {
             crate::diag::gpu_markers::phase(list);
         }
         if crate::diag::card_time::read_profile_mode().is_some() {
+            let other = crate::diag::turns::other_form();
+            let form = if other { OTHER_FORM } else { 0 };
             crate::diag::card_time::mark_pass(
                 list,
-                p.pso.as_raw() as u64,
-                self.targets_key,
+                p.pso.as_raw() as u64 ^ form,
+                self.targets_key ^ form,
                 compute,
-                || crate::diag::card_time::pipeline(p),
-                || self.targets_name(),
+                || super::indirect::card_name(p),
+                || if other { self.targets_name() + crate::diag::card_time::OTHER_FORM } else { self.targets_name() },
             );
         } else if compute || crate::diag::card_time::splits_draws_by_pipeline() {
-            crate::diag::card_time::mark(list, p.pso.as_raw() as u64, || crate::diag::card_time::pipeline(p));
+            crate::diag::card_time::mark(list, p.pso.as_raw() as u64, || super::indirect::card_name(p));
         } else {
             crate::diag::card_time::mark(list, self.targets_key | 2, || self.targets_name());
+        }
+        if depth_again::on() {
+            self.depth_map.worked();
         }
         let twins = if !compute && depth_first::on() { self.depth_first(list, p) } else { None };
         let l = &list.list;
         CAST_USE.with_borrow_mut(CastUse::clear);
         #[cfg(feature = "diagnostics")]
         self.watch_picks(p, compute);
-        if !self.bind_heaps(
-            |h| Some(crate::submission::descriptor::heap(h as This).host()?.heap.clone()),
-            |heaps| {
-                heaps.iter().flatten().for_each(|h| list.keep(h));
-                l.set_heaps(heaps, crate::submission::tablefill::plan::enabled());
-            },
-        ) {
+        if !self.heaps_set(list) {
             once!("draw: dropped, a descriptor heap it binds has no host heap yet");
             return false;
         }
@@ -114,7 +149,7 @@ impl State {
         } else {
             crate::presentation::upscale::raw_shadows::Bound::default()
         };
-        let pso = raw_shadow.pso.as_ref().map_or_else(|| p.bound_pso(), |made| &made.pso);
+        let pso = raw_shadow.pso.as_ref().map_or_else(|| p.bound_pso_in(|| self.beer_draws(compute)), |made| &made.pso);
         let as_translated = raw_shadow.pso.is_none() && p.rr_strip.is_none();
         let way = Way { as_read: as_translated && lists_as_read_now(), one_pass: as_translated && lists_in_one_pass_now() };
         let (raw_pso, raw_root) = (pso.as_raw() as usize, p.root.as_raw() as usize);
@@ -148,40 +183,28 @@ impl State {
                 self.host_pipeline = raw_pso;
             }
         }
-        for stage in &p.stages {
-            let t = stage.translated();
-            let plan = &stage.plan;
-            #[cfg(feature = "diagnostics")]
-            if plan.memory || plan.structures {
-                crate::raytracing::bvh::walker_bound(&stage.shader.hash);
-            }
-            if stage.walks_listed {
-                crate::raytracing::structures::walks_bound(&stage.shader.hash);
-            }
-            if stage.heap_structures && !crate::raytracing::structures::heap_structures(list, &stage.shader.hash) {
+        let (mut stores, mut stands_in) = (false, false);
+        for k in 0..p.stages.len() {
+            let stage = StageReads::of(p, sheet, k);
+            if stage.walks() && !walks_ready(list, stage.stage(), compute) {
                 return false;
             }
-            if plan.memory && !plan.structures {
-                let heap = stage.heap_structures;
-                if crate::raytracing::structures::walks_unbuilt(&stage.shader.hash, heap) {
-                    return false;
-                }
-                if crate::raytracing::bvh::skip_binning(
-                    &stage.shader.hash, compute, plan.memory, plan.structures, stage.heap_structures,
-                    crate::pipeline::amd::skip_walk(),
-                ) {
-                    return false;
-                }
+            let writes = stage.stores();
+            stores |= writes;
+            stands_in |= stage.stands_in();
+            STORES.set(writes);
+            let writer = super::Writer::bound(list, writes, &stage.stage().shader.hash);
+            if writer.is_some() && crate::host::middle::reads_are_noted() {
+                let roots = if compute { &self.compute } else { &self.graphics };
+                let tables = |root: &Root| if let Root::Table(table) = root { Some(*table) } else { None };
+                list.note_drawn_from(&stage.stage().shader.hash, roots.iter().filter_map(tables));
             }
-            STORES.set(t.stores);
             #[cfg(feature = "diagnostics")]
             crate::diag::null_views::begin_stage_bind();
             let mut made = std::mem::take(&mut self.scratch.made);
             made.clear();
-            let list_view = if plan.lists {
-                let ours = compute && t.replaced;
-                let counters = if ours { super::tables::ray_counters(&stage.shader.hash, &t.host) } else { None };
-                match self.table_lists(list, (t, plan), compute, way, counters, &mut made) {
+            let list_view = if stage.lists() {
+                match self.table_lists(list, stage, compute, way, &mut made) {
                     Some(view) => Some(view),
                     None => {
                         made.clear();
@@ -191,14 +214,14 @@ impl State {
                 }
             } else {
                 #[cfg(feature = "diagnostics")]
-                if !plan.table_used.is_empty() {
+                if !stage.table_used().is_empty() {
                     crate::submission::descriptor::host::drawstat::add(crate::submission::descriptor::host::drawstat::LIST_NONE, 1);
                 }
-                self.sampler_tables(list, &plan.table_used, compute);
+                self.sampler_tables(list, stage.table_used(), compute);
                 None
             };
             #[cfg(feature = "diagnostics")]
-            crate::diag::null_views::end(stage.shader.stage, &stage.shader.hash);
+            crate::diag::null_views::end(stage.stage().shader.stage, &stage.stage().shader.hash);
             STORES.set(true);
             if made.iter().any(|m| m.1 == u32::MAX) {
                 once!(
@@ -207,7 +230,7 @@ impl State {
                 );
                 return false;
             }
-            for (register, &param) in stage.direct_cbvs.iter().enumerate() {
+            for (register, &param) in stage.direct_cbvs().iter().enumerate() {
                 let gpu = match self.scratch.direct.get(register).copied().unwrap_or(0) {
                     super::tables::direct::UNMADE => None,
                     0 => crate::memory::shadow::zeros(),
@@ -222,23 +245,33 @@ impl State {
             if !self.bind_promoted(list, stage, compute) {
                 return false;
             }
-            let writes = t.stores;
-            let memory = if plan.memory {
-                let writes = writes && t.stores_by_address;
+            let memory = if stage.memory() {
+                let writes = writes && stage.stores_by_address();
                 let Some(ready) = self.memory_ready(list, compute, writes) else {
                     once!("draw: dropped, its shader reads title memory by address and no view heap holds its views");
                     return false;
                 };
+                if writes
+                    && list.is_noted()
+                    && super::Writer::now().stores
+                    && crate::host::middle::stores_by_address(&stage.stage().shader)
+                {
+                    list.note_stores_anywhere();
+                }
                 Some(ready)
             } else {
                 None
             };
-            if let Some((param, dwords)) = stage.user_data {
+            if let Some((param, dwords)) = stage.user_data() {
                 let mut values = std::mem::take(&mut self.scratch.values);
                 values.clear();
                 values.resize(dwords as usize, 0);
                 let indexed = table_offsets::enabled();
-                for u in &t.host.user_data {
+                for u in stage.user_words() {
+                    if let Some(word) = self.launch_runs.word(u.index) {
+                        values[u.index as usize] = word;
+                        continue;
+                    }
                     if u.root == RootType::Other(coroq_shader::emit::USER_VIEW_BIAS) {
                         let roots = if compute { &self.compute } else { &self.graphics };
                         values[u.index as usize] = view_bias(roots, &self.upload_blocks, u.slot, |a| {
@@ -262,15 +295,24 @@ impl State {
                     values[0] = u32::from(crate::presentation::upscale::raw_shadows::sun_leaf_shadows());
                 }
                 unsafe { self.sent.constants(list, compute, param, &values) };
+                if k == 0 && !compute && lists::on() {
+                    self.scratch.first.0 = list_view.map_or(0, |view| view.ptr);
+                    self.scratch.first.1.clone_from(&values);
+                }
                 self.scratch.values = values;
             }
             self.scratch.made = made;
             let mut arrays = [None; coroq_shader::emit::sites::RTAS_VIEWS as usize];
             let tabled_srv =
                 |slot: u8| crate::pipeline::host::tabled_root_view(false, slot, crate::pipeline::host::bounded_root_srvs());
-            for (views, srv) in [(&stage.root_cbvs, false), (&stage.root_srvs, true)] {
+            for (views, srv) in [(stage.root_cbvs(), false), (stage.root_srvs(), true)] {
                 for &(slot, param) in views {
                     if super::promoted::is_promoted_root(srv, slot) {
+                        continue;
+                    }
+                    if srv && slot == super::launch_runs::SLOT {
+                        let Some(gpu) = self.launch_runs.table() else { return false };
+                        unsafe { self.sent.set(list, compute, param, Arg::Srv, gpu) };
                         continue;
                     }
                     if srv && slot == coroq_shader::emit::SLOT_MEMORY {
@@ -281,9 +323,10 @@ impl State {
                     }
                     if srv && coroq_shader::emit::sites::is_rtas_slot(slot) {
                         let k = u32::from(slot - coroq_shader::emit::sites::SLOT_RTAS);
-                        let title = plan.structure_user[k as usize]
+                        let title = stage.stage().plan.structure_user[k as usize]
                             .and_then(|(slot, dword)| self.resolve_structure_address(compute, slot, dword));
-                        let Some((gpu, array)) = crate::raytracing::structures::structure(list, title, &stage.shader.hash, k) else {
+                        let Some((gpu, array)) = crate::raytracing::structures::structure(list, title, &stage.stage().shader.hash, k)
+                        else {
                             return false;
                         };
                         arrays[k as usize] = Some(array);
@@ -347,7 +390,7 @@ impl State {
                     if srv {
                         #[cfg(feature = "diagnostics")]
                         crate::diag::null_views::clear();
-                        let biased = plan.biased(slot);
+                        let biased = stage.biased(slot);
                         let bound = if tabled_srv(slot) {
                             self.root_srv_table(list, Some(address), size, param, compute, biased)
                         } else {
@@ -358,7 +401,7 @@ impl State {
                             return false;
                         }
                         #[cfg(feature = "diagnostics")]
-                        crate::diag::null_views::count_null_root(stage.shader.stage, &stage.shader.hash);
+                        crate::diag::null_views::count_null_root(stage.stage().shader.stage, &stage.stage().shader.hash);
                         continue;
                     }
                     let block = self
@@ -374,7 +417,7 @@ impl State {
                     }
                 }
             }
-            for &(slot, param) in &stage.root_uavs {
+            for &(slot, param) in stage.root_uavs() {
                 if crate::raytracing::structures::is_positions_slot(slot) {
                     let gpu = match crate::raytracing::structures::instances_view(slot) {
                         Some(k) => arrays[k],
@@ -411,18 +454,19 @@ impl State {
                     return false;
                 }
                 #[cfg(feature = "diagnostics")]
-                crate::diag::null_views::count_null_root(stage.shader.stage, &stage.shader.hash);
+                crate::diag::null_views::count_null_root(stage.stage().shader.stage, &stage.stage().shader.hash);
             }
             #[cfg(feature = "diagnostics")]
-            if stage.plan.lists {
-                self.trace_diffuse(list, stage, compute);
+            if stage.lists() {
+                self.trace_diffuse(list, stage.stage(), compute);
             }
         }
         #[cfg(feature = "diagnostics")]
         if CAST_USE.with_borrow(|c| c.both) {
             crate::textures::views::format::both_ways(&p.name);
         }
-        if writes_move_epoch(p, compute) {
+        let moves_epoch = if epoch_by_stores() { stands_in } else { compute };
+        if stores || moves_epoch {
             list.bump_indirect_epoch();
         }
         true
@@ -472,7 +516,7 @@ impl State {
     ) -> u32 {
         use coroq_shader::emit::{
             USER_DIRECT_ROWS, USER_GROUP_BASE, USER_MEMORY_BASE, USER_PROMOTED_SRV_SHIFTS, USER_QUAD_MASK,
-            USER_VIEW_ADDRESS, USER_VIEW_BIAS,
+            USER_RELIEF_STEPS, USER_VIEW_ADDRESS, USER_VIEW_BIAS,
         };
         if kind == USER_GROUP_BASE {
             return 0;
@@ -485,6 +529,9 @@ impl State {
         }
         if kind == USER_QUAD_MASK {
             return self.quad_bits;
+        }
+        if kind == USER_RELIEF_STEPS {
+            return crate::pipeline::relief::word(dword);
         }
         if kind == USER_MEMORY_BASE {
             return memory.map_or(0, |m| m.base);
@@ -508,7 +555,7 @@ impl State {
             .and_then(|view| {
                 crate::submission::descriptor::host::buffer_range(view)
                     .map(|range| range.0)
-                    .or_else(|| crate::raytracing::bvh::structure_view(view))
+                    .or_else(|| crate::raytracing::bvh::structure_read_by_a_program(view))
             })
             .unwrap_or(0);
         if address == 0 {

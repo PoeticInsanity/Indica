@@ -1,16 +1,20 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use super::super::bitcode::{Module, code};
 use super::super::bitcode::emulated::{LaneRead, Who};
 use super::super::bitcode::interp::{self, End, Event, Trace, Val};
 use super::super::{exact_check, mesh_fold};
-use super::samples::{self, Pixels};
+use super::samples::{self, Meshes, Pixels};
 use super::{CORNERS, Form, Groups, WEIGHTS, drawable, groups, translate};
 use crate::dxbc::{Container, FourCC};
 use crate::emit::container::SigElement;
+
+#[path = "shared/probe.rs"]
+mod shared;
+pub use shared::{same_shared, same_unlisted};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Compared {
@@ -100,6 +104,7 @@ type Outputs = BTreeMap<(u64, u64), u64>;
 
 struct Seen {
     outputs: Outputs,
+    of_primitive: Outputs,
     indices: [u64; 3],
     limit: u64,
 }
@@ -217,19 +222,23 @@ impl Native {
             End::Fault(why) => return Err(format!("seed {seed}, thread {thread}: native: {why}")),
             End::Running => None,
             End::Ret => {
-                let mut outputs = Outputs::new();
-                for (&[_, id, _, col, at], &x) in &cells {
+                let [mut outputs, mut of_primitive] = [0; 2].map(|_| Outputs::new());
+                for (&[kind, id, _, col, at], &x) in &cells {
+                    let (to, what) = match kind as i64 {
+                        code::MESH_PRIMITIVE => (&mut of_primitive, "primitive"),
+                        _ => (&mut outputs, "vertex"),
+                    };
                     if at != u64::from(thread) {
-                        return Err(format!("seed {seed}, thread {thread}: writes vertex {at}"));
+                        return Err(format!("seed {seed}, thread {thread}: writes {what} {at}"));
                     }
-                    outputs.insert((id, col), x);
+                    to.insert((id, col), x);
                 }
                 let limit = calls(&t, 168).last().map_or(0, |a| a[2]);
                 let mut indices = [0; 3];
                 for a in calls(&t, 169).filter(|a| a[1] == u64::from(thread)) {
                     indices = [a[2], a[3], a[4]];
                 }
-                Some(std::rc::Rc::new(Seen { outputs, indices, limit }))
+                Some(std::rc::Rc::new(Seen { outputs, of_primitive, indices, limit }))
             }
         };
         self.seen.insert((seed, group, thread), made.clone());
@@ -251,6 +260,33 @@ fn differ(wanted: &Outputs, found: &Outputs, place: impl Fn() -> String) -> Resu
         return Err(format!("{}: {} outputs, not {}", place(), found.len(), wanted.len()));
     }
     Ok(wanted.len() as u32)
+}
+
+type Places = BTreeSet<(u64, u64)>;
+
+fn places_stored(m: &Module) -> Result<Places, String> {
+    let all = m.call_named(code::STORE_OUTPUT);
+    let of = |v| m.int_value(v).map(|x| x as u64).ok_or("an output without its place");
+    let places = all.iter().map(|(_, args)| Ok((of(args[1])?, of(args[3])?))).collect::<Result<Places, String>>()?;
+    if places.len() != all.len() {
+        return Err(format!("{} outputs written {} times", places.len(), all.len()));
+    }
+    Ok(places)
+}
+
+fn is_nowhere(at: (u64, u64), x: u64) -> bool {
+    at.1 == 3 && x == u64::from((-1.0f32).to_bits())
+}
+
+fn all_written(places: &Places, wanted: &Outputs, found: &Outputs) -> Result<(), String> {
+    if !found.keys().eq(places) {
+        return Err(format!("{} outputs of {} written", found.len(), places.len()));
+    }
+    let mut others = found.iter().filter(|(at, x)| !wanted.contains_key(*at) && **x != 0);
+    if others.any(|(&at, &x)| !is_nowhere(at, x)) {
+        return Err(format!("{found:x?} where the program writes {wanted:x?}"));
+    }
+    Ok(())
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -309,6 +345,12 @@ pub fn same_by_themselves(container: &[u8], seeds: u32, tried: u32) -> Result<Co
     compared_groups(both, groups(container).map_err(|e| e.to_string())?, seeds, tried)
 }
 
+pub fn same_mesh_sample(p: Meshes, seeds: u32, tried: u32) -> Result<Compared, String> {
+    let sample = || Ok::<_, String>(samples::mesh_told(p, Some([7, 3, 8])));
+    let both = [made(|| mesh_fold::without(sample))?, made(|| super::with_forms(Form::Corner, sample))?];
+    compared_groups(both, Groups { primitives: p.primitives.min(p.threads), threads: p.threads }, seeds, tried)
+}
+
 fn compared_groups([mut m, corner]: [Module; 2], of: Groups, seeds: u32, tried: u32) -> Result<Compared, String> {
     let Groups { primitives, threads } = of;
     let mut asked = m.read_own_values_and_note();
@@ -316,6 +358,8 @@ fn compared_groups([mut m, corner]: [Module; 2], of: Groups, seeds: u32, tried: 
     if m.has_group_memory() && !asked.is_empty() {
         return Err("group memory and reads of other lanes in one program".to_owned());
     }
+    let after = m.call_named(code::MESH_VERTEX).iter().filter_map(|(_, args)| m.int_value(args[1])).max();
+    let after = after.map_or(0, |last| last as u64 + 1);
     let mut native = Native {
         m,
         asked,
@@ -326,6 +370,7 @@ fn compared_groups([mut m, corner]: [Module; 2], of: Groups, seeds: u32, tried: 
         memory: HashMap::new(),
         alike: 0,
     };
+    let places = places_stored(&corner)?;
     let mut out = Compared::default();
     for seed in 0..u64::from(seeds) {
         let group = (seed as u32).wrapping_mul(0x9e37) % 1021;
@@ -341,29 +386,35 @@ fn compared_groups([mut m, corner]: [Module; 2], of: Groups, seeds: u32, tried: 
             }
             let [a, b, c] = own.indices;
             let drawn = u64::from(thread) < own.limit && a != b && b != c && a != c;
+            let shared: Outputs = own.of_primitive.iter().map(|(&(id, col), &x)| ((after + id, col), x)).collect();
             for k in 0..3 {
                 let place = || format!("seed {seed}, primitive {thread}, corner {k}");
-                let number = 3 * thread + k as u32;
+                let number = shared::first_number() + 3 * thread + k as u32;
                 let (v, _) = interp::run_outputs(&fixed(&corner, |_, which| Some(if which == 0 { number } else { group })), seed);
                 if ended(&v).map_err(|why| format!("{}: {why}", place()))? {
                     out.unfinished += 1;
                     continue;
                 }
+                let mut written = stored(&v);
                 if !drawn {
-                    let written = stored(&v);
-                    let values: Vec<u64> = written.values().copied().collect();
-                    if values != [0, 0, 0, u64::from((-1.0f32).to_bits())] {
-                        return Err(format!("{}: a corner of no primitive writes {written:x?}", place()));
+                    let hidden = all_written(&places, &shared, &written);
+                    hidden.map_err(|why| format!("{}, of no primitive: {why}", place()))?;
+                    if !written.iter().any(|(&at, &x)| is_nowhere(at, x) && !shared.contains_key(&at)) {
+                        return Err(format!("{}: a corner of no primitive is in sight", place()));
                     }
                     out.left_out += 1;
                     continue;
                 }
-                let Some(wanted) = native.run(seed, group, own.indices[k] as u32)? else {
+                let Some(vertex) = native.run(seed, group, own.indices[k] as u32)? else {
                     out.unfinished += 1;
                     continue;
                 };
                 out.corners += 1;
-                out.outputs += differ(&wanted.outputs, &stored(&v), place)?;
+                let mut wanted = vertex.outputs.clone();
+                wanted.extend(&shared);
+                all_written(&places, &wanted, &written).map_err(|why| format!("{}: {why}", place()))?;
+                written.retain(|at, _| wanted.contains_key(at));
+                out.outputs += differ(&wanted, &written, place)?;
             }
         }
     }

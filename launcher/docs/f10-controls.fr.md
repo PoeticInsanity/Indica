@@ -15,7 +15,7 @@ Le clavier, la souris, la manette, et la conduite de chaque véhicule.
 | **Sensibilité de la souris** | De combien la caméra tourne pour un même mouvement. | 0,25× à 6× | 1× | tout de suite |
 | **Inverser l'axe vertical de la souris** | La souris vers le haut regarde vers le bas. | Désactivé, Activé | Désactivé | tout de suite |
 | **Caméra du véhicule** | À la souris : Auto revient derrière le véhicule après 3 s sans bouger la souris ; Libre reste où vous la laissez ; Comme sur console revient aussitôt. À la manette, la caméra revient toujours. | Auto, Libre, Comme sur console | Auto | tout de suite |
-| **Ouvrir F10 à la manette** | Auto : la touche PS sur DualSense et DualShock 4, Affichage + Menu sur les autres. PS / Home sur une manette Xbox peut aussi ouvrir la Game Bar. | Désactivé, Auto, Touche PS / Home, Affichage + Menu | Auto | tout de suite |
+| **Ouvrir F10 à la manette** | Auto : la touche PS sur DualSense et DualShock 4, maintenue 0,5 s ; Affichage + Menu sur les autres, maintenus ensemble 1 s. PS / Home sur une manette Xbox peut aussi ouvrir la Game Bar. | Désactivé, Auto, Touche PS / Home, Affichage + Menu | Auto | tout de suite |
 | **Icônes des boutons** | Celles que le jeu affiche. Auto suit la manette ou le clavier avec lequel vous jouez. | Auto, Xbox, PlayStation, Clavier | Auto | tout de suite |
 | **Intensité des vibrations** | 100 % : la force que le jeu demande. | 25 %, 50 %, 75 %, 100 % | 100 % | tout de suite |
 
@@ -33,29 +33,52 @@ Chaque ligne prend deux touches. Validez, puis appuyez sur la nouvelle touche ; 
 | Paramètre | Ce qu'il fait | Choix | Par défaut | S'applique |
 | --- | --- | --- | --- | --- |
 | **Touches pour** | Chaque situation a ses propres touches. Le jeu change de disposition tout seul. | À pied, Véhicule, Bateau, Aérien, Passager, Menus | À pied | tout de suite |
-| **Bouton A** à **Stick droit : droite** | Une ligne par bouton et par direction de la manette : les touches qui leur sont attribuées. | deux touches | selon la disposition | tout de suite |
+| **Bouton A** à **Stick droit : droite** | Une ligne par bouton et par direction de la manette : les touches qui leur sont attribuées. Le texte à droite dit à quoi il sert dans la situation choisie dans **Touches pour**. | deux touches | selon la disposition | tout de suite |
+| **Focus** | Comme un clic des deux sticks en même temps sur la manette (L3 + R3). | deux touches | Verr. maj. | tout de suite |
 | **Sprint** | Maintenez en vous déplaçant pour sprinter, selon **Touche de sprint**. | deux touches | aucune | tout de suite |
 | **Marcher** | Maintenez pour marcher lentement avec les touches de déplacement. | deux touches | aucune | tout de suite |
 | **Visée stable** | Maintenez en visée zoomée pour ralentir la souris. | deux touches | aucune | tout de suite |
 | **Baisser la sensibilité**, **Augmenter la sensibilité** | Chaque appui change la sensibilité de la souris de 15 % et l'enregistre. | deux touches | aucune | tout de suite |
 | **Libérer le curseur** | Appuyez pour libérer le curseur de la fenêtre ; appuyez de nouveau pour le capturer. | deux touches | aucune | tout de suite |
 | **Vue à la première personne** | Appuyez pour passer de la première à la troisième personne, et inversement. | deux touches | aucune | tout de suite |
+| **Activer ou désactiver DLSS 5** | Appuyez pour activer ou désactiver [DLSS 5](f10-graphics.fr.md) en jouant ; l'écran affiche le nouveau réglage. Il revient dans le dernier mode utilisé depuis le lancement du jeu, sinon en Auto. Sur une RTX 40 lancée sans DLSS 5, l'activer attend le prochain lancement, et l'écran le dit. Grisé sur les cartes qui ne l'ont pas ; sans effet pendant un benchmark. | deux touches | aucune | tout de suite |
 | **Touche de sprint** | Comportement de la manette déclenché par la touche **Sprint** pendant vos déplacements (option brute de F10 ; les dispositions **Indica** et **Moderne** n’écrivent ni **Sprint** ni ce mode). | Tapoter A, Maintenir A, Clic du stick gauche, Maintenir le stick gauche | Tapoter A | tout de suite |
 | **Vitesse de marche** | Inclinaison du stick gauche tant que la touche **Marcher** est maintenue. | 20 % à 80 % | 40 % | tout de suite |
 | **Visée** | Clavier et souris seulement. Basculer : un appui commence la visée, le suivant l'arrête. | Maintenir, Basculer | Maintenir | tout de suite |
 | **Lacet à gauche**, **Lacet à droite**, **Roulis à gauche**, **Roulis à droite**, **Tirer en vol** | Maintenez pour tourner, incliner et tirer en avion ou en hélicoptère, sans les boutons que le téléphone utilise aussi. | deux touches | Q et D pour le lacet, aucune pour les autres | tout de suite |
 | **Rétablir toutes les touches** | Les touches par défaut suivent les positions : ZQSD en AZERTY. | | | tout de suite |
 
-Les lignes de **Sprint** à **Visée** sont listées pour À pied, celles de **Lacet à gauche** à **Tirer en vol** pour Aérien.
+Les lignes de **Focus** à **Visée** sont listées pour À pied, celles de **Lacet à gauche** à **Tirer en vol** pour Aérien. La touche **Focus** marche aussi en véhicule, sauf si elle y sert à autre chose.
 
-**Dispositions Indica et Moderne.** En haut de la page Contrôles, dans les paramètres de jeu du lanceur et dans F10, la ligne **Disposition des touches** est un curseur à deux segments : **Indica** (par défaut) et **Moderne**. **Indica** reprend les attributions clavier et souris d’origine **Jeu d’action** de Coroq 1.5.1 avec uniquement ces changements : **Marcher** sur **Alt gauche** (`[keys] Walk = "LAlt"`), **DpadDown = "Down, Z"** (**Z** est une seconde touche de croix directionnelle bas pour la roue de la carte et des personnages, la flèche Bas d’origine restant en place, comme dans GTA V), **LS = "LShift, CapsLock"** et **RS = "C, CapsLock"** (**Verr. Maj** sur LS et RS forme le raccourci L3 + R3 pour la visée au ralenti et le scan à pied), **40 %** de vitesse de marche (`[on_foot] walk_scale = 0.4`, réglable de 20 % à 80 % dans F10), **RB = "Mouse1, Q"** dans les véhicules et les bateaux (**Q** sélectionne la station suivante tandis que **Mouse1** reste), et `[mouse] enabled = true`. **Moderne** rétablit les valeurs par défaut non modifiées **Jeu d’action** de Coroq 1.5.1. Choisir l’une ou l’autre l’applique aussitôt ; la ligne affiche **Personnalisée** quand vos touches ne correspondent à aucune des deux dispositions. Il n’y a ni aide Sprint, ni liaison `[keys] Sprint`, ni écriture de `on_foot.sprint_mode`, ni surcharge de A, X ou B, ni aucun autre changement. Une nouvelle installation utilise **Indica** par défaut sans écrire d’overlay ; les overlays des utilisateurs existants ne sont pas réécrits en silence. Appliquer l’une ou l’autre disposition écrit ses attributions dans tous les contextes, supprime les anciens ajouts `[keys]` Sprint et Aérien, et laisse les icônes et les autres réglages sans rapport intacts. Les données des profils de raccourcis et les personnalisations sont conservées ; l’interface de profils par appareil n’est pas affichée dans ce suivi ; les commandes par jeu et l’édition F10 d’origine restent disponibles. L’ancienne affectation RightStickMouse réservée à VODKA est absente et non prise en charge en 1.5.0 et a été retirée de cette référence ; Alt gauche est réservé à Marcher dans la disposition Indica, et toute autre touche peut être liée dans F10.
+> [!NOTE]
+> Le rôle de chaque bouton est donné pour la configuration de manette par défaut du jeu. Si vous en choisissez une autre dans les paramètres du jeu, certains boutons font autre chose.
+
+### Les dispositions des touches
+
+**Jeu d'action** et **Standard PC** diffèrent par ces touches, et sont identiques partout ailleurs :
+
+| | Jeu d'action | Standard PC |
+| --- | --- | --- |
+| Monter en véhicule ou en descendre, interagir | F | F ou E, F pour descendre |
+| Klaxon, en véhicule ou en bateau | G ou Maj gauche | E ou G |
+| Carte | V | M ou V |
+| Touche affichée pour A et B, à pied | Entrée, Retour arrière | Espace, Ctrl gauche |
+
+**Classique** met les boutons de la manette sur les lettres du même nom, X sur X et Y sur Y, et laisse la souris telle quelle.
+
+- Une mise à jour ne change jamais vos touches. Standard PC n'est donné qu'au premier démarrage de Indica sur un PC ; pour l'avoir, choisissez-le dans **Disposition des touches**.
+- Choisir une disposition remplace les touches de À pied. Dans les autres situations, les touches que vous avez changées restent, et les autres suivent la disposition.
+- **Rétablir toutes les touches** remet celles de la disposition choisie.
+- Un fichier de touches exporté par une version précédente apporte les touches de Jeu d'action, celles qu'avait son joueur.
+
+**Dispositions Indica et Moderne.** En haut de la page Contrôles, dans les paramètres de jeu du lanceur et dans F10, la ligne **Disposition des touches** est un curseur à deux segments : **Indica** (par défaut) et **Moderne**. **Indica** reprend les attributions clavier et souris d’origine **Jeu d’action** de la version amont 1.5.1 avec uniquement ces changements : **Marcher** sur **Alt gauche** (`[keys] Walk = "LAlt"`), **DpadDown = "Down, Z"** (**Z** est une seconde touche de croix directionnelle bas pour la roue de la carte et des personnages, la flèche Bas d’origine restant en place, comme dans GTA V), **LS = "LShift, CapsLock"** et **RS = "C, CapsLock"** (**Verr. Maj** sur LS et RS forme le raccourci L3 + R3 pour la visée au ralenti et le scan à pied), **40 %** de vitesse de marche (`[on_foot] walk_scale = 0.4`, réglable de 20 % à 80 % dans F10), **RB = "Mouse1, Q"** dans les véhicules et les bateaux (**Q** sélectionne la station suivante tandis que **Mouse1** reste), et `[mouse] enabled = true`. **Moderne** rétablit les valeurs par défaut non modifiées **Jeu d’action** de la version amont 1.5.1. Choisir l’une ou l’autre l’applique aussitôt ; la ligne affiche **Personnalisée** quand vos touches ne correspondent à aucune des deux dispositions. Il n’y a ni aide Sprint, ni liaison `[keys] Sprint`, ni écriture de `on_foot.sprint_mode`, ni surcharge de A, X ou B, ni aucun autre changement. Une nouvelle installation utilise **Indica** par défaut sans écrire d’overlay ; les overlays des utilisateurs existants ne sont pas réécrits en silence. Appliquer l’une ou l’autre disposition écrit ses attributions dans tous les contextes, supprime les anciens ajouts `[keys]` Sprint et Aérien, et laisse les icônes et les autres réglages sans rapport intacts. Les données des profils de raccourcis et les personnalisations sont conservées ; l’interface de profils par appareil n’est pas affichée dans ce suivi ; les commandes par jeu et l’édition F10 d’origine restent disponibles. L’ancienne affectation RightStickMouse réservée à VODKA est absente et non prise en charge en 1.5.0 et a été retirée de cette référence ; Alt gauche est réservé à Marcher dans la disposition Indica, et toute autre touche peut être liée dans F10.
 
 ## Souris
 
 | Paramètre | Ce qu'il fait | Choix | Par défaut | S'applique |
 | --- | --- | --- | --- | --- |
 | **Souris** | Contrôle la caméra, et le pointeur dans les menus du jeu. Si vous l'activez en cours de partie, les boutons et la molette marchent tout de suite, le reste au prochain lancement. | Désactivé, Activé | Activé | tout de suite |
-| **Sensibilité en lunette** | En visée, dans une lunette ou des jumelles. La caméra ralentit quand vous zoomez. | Comme la souris, 0,25× à 6× | Comme la souris | tout de suite |
+| **Sensibilité en lunette** | En visée, dans une lunette ou des jumelles. La caméra ralentit quand vous zoomez. | Comme la souris, 0,1× à 6× | Comme la souris | tout de suite |
 | **Force de la visée stable** | Sensibilité en lunette tant que la touche **Visée stable** est maintenue, en pourcentage de la normale. | 10 % à 100 % | 30 % | tout de suite |
 | **Sensibilité en véhicule** | 1× : comme à pied. | 0,25× à 3× | 1× | tout de suite |
 | **Sensibilité verticale** | 1× : de haut en bas comme de gauche à droite. | 0,25× à 3× | 1× | tout de suite |

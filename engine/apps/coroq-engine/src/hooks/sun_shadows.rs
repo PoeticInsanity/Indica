@@ -1,12 +1,18 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
+// IndicaFX and CandyBody integration adapted from Candy v1.5.1 source stand
+// be98f993ba31daf14b76654d35b8aee0ebde0852 (archive SHA-256
+// 82321c38155c4743efe7db6423adbe64db52c33305745cf5e59459c7e6652936). Candy credits its
+// Candy-LARP build, larp-more-better v0.8.1 and Beer by Foxhound via larp-more-better.
 
+use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::Acquire, Ordering::Relaxed, Ordering::Release};
 
 use coroq_hle::diag::turns::Turns;
 
 use super::title_has;
 
+mod levels;
 mod sharper;
 mod watch;
 
@@ -43,8 +49,16 @@ type HalfSize = extern "system" fn(usize) -> u8;
 static BASE: AtomicUsize = AtomicUsize::new(0);
 static HALF_SIZE_BODY: AtomicUsize = AtomicUsize::new(0);
 static TOLD: AtomicBool = AtomicBool::new(false);
-static KEPT: AtomicBool = AtomicBool::new(false);
+static FORCED: OnceLock<Option<bool>> = OnceLock::new();
 static KEPT_NOW: Turns = Turns::of(FULL);
+
+fn keep_whole_with(forced: Option<bool>, menu: bool) -> bool {
+    forced.unwrap_or(menu)
+}
+
+fn forced_by(value: Option<&str>) -> Option<bool> {
+    value.map(|value| kept(Some(value)))
+}
 
 extern "system" fn half_size(object: usize) -> u8 {
     let original: HalfSize = unsafe { std::mem::transmute(HALF_SIZE_BODY.load(Acquire)) };
@@ -52,7 +66,12 @@ extern "system" fn half_size(object: usize) -> u8 {
     let base = BASE.load(Acquire);
     let map = match half {
         0 => Map::Whole,
-        _ if KEPT.load(Relaxed) && KEPT_NOW.on() && unsafe { quality(base) } >= HIGH => Map::KeptWhole,
+        _ if keep_whole_with(FORCED.get().copied().flatten(), coroq_hle::nr::candy::keep_sun_map())
+            && KEPT_NOW.on()
+            && unsafe { quality(base) } >= HIGH =>
+        {
+            Map::KeptWhole
+        }
         _ => Map::Half,
     };
     if TOLD.load(Relaxed) {
@@ -79,21 +98,21 @@ pub(crate) fn install(blake3_hex: &str, base: usize) {
         return;
     }
     sharper::install(base);
+    levels::install(base);
     let asked = |switch: &str| std::env::var(switch).ok();
-    let (told, kept) = (told(asked(LOG).as_deref()), kept(asked(FULL).as_deref()));
-    if !(told || kept) {
-        return;
-    }
+    let told = told(asked(LOG).as_deref());
+    let forced = forced_by(asked(FULL).as_deref());
+    // F10 can enable the full map after launch, independently of the logging switch.
     if let Err(why) = unsafe { title_has(base, &KNOWN).and_then(|()| title_has(base, &watch::KNOWN)) } {
         tracing::warn!("sun shadows: {why}: left to the title and not told ({LOG}, {FULL})");
         return;
     }
     BASE.store(base, Release);
     TOLD.store(told, Relaxed);
-    KEPT.store(kept, Relaxed);
+    let _ = FORCED.set(forced);
     let hook = half_size as *const () as usize;
     match unsafe { coroq_loader::detour(base + HALF_SIZE, &HALF_SIZE_ENTRY, &[], hook, &HALF_SIZE_BODY) } {
-        Ok(()) if kept => tracing::info!(
+        Ok(()) if forced == Some(true) => tracing::info!(
             "sun shadows: in high and ultra quality their map stays whole where the title halves it, at night, indoors and under a low sun ({FULL}=1)"
         ),
         Ok(()) => tracing::debug!("hook: the size of the sun's shadow map at title+{HALF_SIZE:#x}"),
@@ -104,22 +123,25 @@ pub(crate) fn install(blake3_hex: &str, base: usize) {
 #[cfg(test)]
 fn a_title() -> (usize, usize) {
     use super::title_image::{with_pages, write};
-    use watch::{DAY, FILTERED, FRAME, FRAMES, POINTS, TIER};
+    use watch::{DAY, FILTERED, FRAME, FRAMES, POINTS, SOFTNESS, SUN, TIER};
     let pages = [
         0x1000..0x3000,
         0x504_C000..0x504_D000,
-        0x84D_D000..0x84D_E000,
+        0x84D_D000..0x84D_F000,
         0x84E_2000..0x84E_6000,
         0x852_7000..0x852_8000,
         0x861_7000..0x861_8000,
+        0xAB4_9000..0xAB4_A000,
     ];
-    let base = with_pages(0x861_8000, &pages);
+    let base = with_pages(0xAB4_A000, &pages);
     let (object, settings) = (base + 0x1000, base + 0x2000);
     write(object + TIER, &2i32.to_le_bytes());
     write(base + SETTINGS, &[&[0x48, 0xB8][..], &settings.to_le_bytes(), &[0xC3]].concat());
     write(settings + QUALITY, &HIGH.to_le_bytes());
     write(base + FILTERED, &3i32.to_le_bytes());
     write(base + DAY, &0.75f32.to_le_bytes());
+    write(base + SOFTNESS, &0.25f32.to_le_bytes());
+    write(base + SUN, &[0.53f32.to_le_bytes(), 10.0f32.to_le_bytes()].concat());
     for (k, metres) in [0.004f32, 0.016, 0.06, 0.3, 0.003, 0.012, 0.05, 0.2].into_iter().enumerate() {
         write(base + FRAMES + FRAME * (k / 4) + POINTS + 4 * (k % 4), &metres.to_le_bytes());
     }
@@ -148,10 +170,20 @@ mod tests {
             })
         };
         assert_eq!([0, 1, 2, 3].map(answers), [[0, 1]; 4], "the title's own answers");
-        KEPT.store(true, Relaxed);
-        assert_eq!([0, 1, 2, 3].map(answers), [[0, 1], [0, 1], [0, 0], [0, 0]]);
-        KEPT.store(false, Relaxed);
-        assert_eq!([0, 1, 2, 3].map(answers), [[0, 1]; 4]);
+        use coroq_hle::nr::candy::{SUN_MAP, ask};
+        ask([(SUN_MAP, 0.0)]);
+        assert_eq!([0, 1, 2, 3].map(answers), [[0, 1]; 4], "menu default off");
+        ask([(SUN_MAP, 1.0)]);
+        assert_eq!([0, 1, 2, 3].map(answers), [[0, 1], [0, 1], [0, 0], [0, 0]], "menu on enables live");
+        ask([(SUN_MAP, 0.0)]);
+        assert_eq!([0, 1, 2, 3].map(answers), [[0, 1]; 4], "menu off again");
+        assert!(keep_whole_with(Some(true), false));
+        assert!(!keep_whole_with(Some(false), true));
+        assert!(keep_whole_with(None, true));
+        assert!(!keep_whole_with(None, false));
+        assert_eq!([None, Some("1"), Some(" 1 "), Some("0"), Some("")].map(forced_by), [None, Some(true), Some(true), Some(false), Some(false)]);
+        FORCED.set(Some(true)).unwrap();
+        assert_eq!([0, 1, 2, 3].map(answers), [[0, 1], [0, 1], [0, 0], [0, 0]], "an explicit env override forces the full map");
     }
 
     #[test]

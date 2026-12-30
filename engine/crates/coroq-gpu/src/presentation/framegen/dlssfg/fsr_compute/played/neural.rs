@@ -1,5 +1,9 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
+//
+// Indica integration: selective Candy v1.5.1 port for IndicaFX on the neural picture (source
+// stand be98f993ba31daf14b76654d35b8aee0ebde0852; archive SHA-256
+// 82321c38155c4743efe7db6423adbe64db52c33305745cf5e59459c7e6652936).
 
 use std::path::PathBuf;
 use std::sync::atomic::Ordering::Release;
@@ -15,6 +19,8 @@ use crate::submission::queue::host_queues::GRAPHICS;
 const ASYNC: &str = "COROQ_NR_ASYNC";
 const TURNS: &str = "COROQ_TURNS";
 const STORY: &str = "COROQ_TEST_NR_STORY";
+/// With IndicaFX on DLSS 5's picture; it waits for the model, so nothing is held back.
+const CANDY: &str = "COROQ_TEST_CANDY";
 const NO_MODEL: &str = "no model on a compute queue";
 const MODEL_REFUSED: &str = "an evaluation of the model refused";
 const GENERATION_REFUSED: &str = "a generation refused";
@@ -115,7 +121,9 @@ impl Played {
             queue.holds_until(&title.gate, title.gated);
         }
         let shown = title.shown[n as usize % 2].clone();
-        let enhanced = nr::present(host, &shown, size, FORMAT);
+        let neural = nr::present(host, &shown, size, FORMAT);
+        let made = neural.is_some();
+        let enhanced = nr::candy::present(host, &shown, neural, size, FORMAT);
         let answer = enhanced.as_ref().and_then(|enhanced| enhanced.after.clone());
         let picture = enhanced.as_ref().map_or(&shown, |enhanced| &enhanced.picture).clone();
         let over: Vec<Over> = Some((&self.plane, FORMAT)).into_iter().filter(|_| self.with_a_plane).collect();
@@ -143,7 +151,7 @@ impl Played {
         if !self.held {
             self.goes_on();
         }
-        enhanced.is_some()
+        made
     }
 
     fn goes_on(&self) {
@@ -311,6 +319,9 @@ fn plays() {
     prepare().iter().for_each(|line| println!("{line}"));
     assert!(can(Generator::Dlss), "{:?}", offered_by(Generator::Dlss));
     let mut played = Played::new(host, SIZE);
+    if std::env::var_os(CANDY).is_some() {
+        nr::candy::ask([(nr::candy::ENABLED, 1.0)]);
+    }
     nr::choose(ON);
     ask(1);
     played.until_in_use(true, true);
@@ -380,6 +391,9 @@ fn dlss_5_beside_the_title_makes_the_pictures_of_the_graphics_queue() {
         assert_eq!(pictures, &seen[0].2, "{more:?}");
     }
     let beside = seen.each_ref().map(|(.., beside)| beside[0].split(' ').nth(1).and_then(|n| n.parse::<u32>().ok()).expect("a count"));
+    if std::env::var_os(CANDY).is_some() {
+        return assert_eq!(beside, [0; 7]);
+    }
     let whole = ONE_BY_ONE + 5 * EACH;
     assert_eq!([beside[0], beside[1], beside[3], beside[4], beside[5], beside[6]], [0, whole, whole, 0, 0, 0]);
     assert!((1..whole).contains(&beside[2]), "{}", beside[2]);

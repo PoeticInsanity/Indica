@@ -4,11 +4,22 @@
 
 Everything the launcher measures is on the **Performance** tab of a game's page: the figures of a running game, the benchmark and its runs, two runs side by side, and the past sessions.
 
-**On this page:** [Live](#live) · [The benchmark](#the-benchmark) · [Start a run](#start-a-run) · [During the run](#during-the-run) · [Runs](#runs) · [A run](#a-run) · [Frame pacing](#frame-pacing) · [Compare two runs](#compare-two-runs) · [Compare settings](#compare-settings) · [Screenshots](#screenshots) · [Sessions](#sessions) · [Your results stay on this PC](#your-results-stay-on-this-pc) · [When a run stops](#when-a-run-stops)
+**On this page:** [Performance at a glance](#performance-at-a-glance) · [Live](#live) · [The benchmark](#the-benchmark) · [Start a run](#start-a-run) · [During the run](#during-the-run) · [Runs](#runs) · [A run](#a-run) · [Frame pacing](#frame-pacing) · [Compare two runs](#compare-two-runs) · [Compare settings](#compare-settings) · [Screenshots](#screenshots) · [Sessions](#sessions) · [Your results stay on this PC](#your-results-stay-on-this-pc) · [When a run stops](#when-a-run-stops)
+
+## Performance at a glance
+
+At the top of the **Performance** tab, **Performance at a glance** summarizes the current choices before any run:
+
+- **Frame generation** — on or off, with its generator and multiplier.
+- **Active route** — how generated frames reach the display (for example direct NGX, FSR, XeSS or off); an unofficial route is named as such.
+- **Video memory** — the budget and card total the panel can work out, with the estimate for the current settings.
+- **Last observed** — the highest video memory use seen in the last session, when one has been recorded; otherwise it says nothing has been observed yet.
+
+The hint under it says the panel comes from the current settings and the last session's capabilities, and changes when the card or settings change. Where the card is unknown or a figure is unavailable, the panel says so instead of showing a value. The panel stays at the top of every Performance view.
 
 ## Live
 
-**Live** comes first while the game runs, and only then. It shows the figures of the in-game panel in the launcher's window, for a second screen: the frame rate, a graph of the frame times over the last minute or the last ten, and what the processor, the graphics card and their memory are doing. What limits FPS is in orange. The 1% and 0.1% lows cover the last thousand frames, ten seconds at least.
+**Live** comes first while the game runs, and only then. It shows the figures of the in-game panel in the launcher's window, for a second screen: the frame rate, the latency, a graph of the frame times over the last minute or the last ten, and what the processor, the graphics card and their memory are doing. What limits FPS is in orange. The 1% and 0.1% lows cover the last thousand frames, ten seconds at least.
 
 The in-game panel does not need to be shown. The game sends the figures only while this view is on the screen: nothing is computed when the tab is hidden or the window minimized. During a benchmark, the card of the run replaces it. A game started before an update of Indica may not send its figures: the view then says so, and F9 shows them in the game.
 
@@ -35,10 +46,10 @@ The duration comes from this PC's earlier runs once there are some. A line warns
 | Settings | What the run uses |
 | --- | --- |
 | **Yours** | the game's settings as you set them |
-| **GPU test** | the same on every PC: native 4K, ray tracing where the card has it, no upscaler, no frame rate limit |
-| **CPU test** | the same on every PC: 1280 × 720, the upscaler in Performance (DLSS on an RTX card, FSR otherwise), ray tracing off, no frame rate limit |
+| **GPU test** | native 4K, rendered and shown at 3840 × 2160, ray tracing where the card has it, no upscaler, no frame rate limit |
+| **CPU test** | 1280 × 720, the upscaler in Performance (DLSS on an RTX card, FSR otherwise), ray tracing off, no frame rate limit |
 
-**GPU test** and **CPU test** run in Series X, without frame generation, with Reflex off, from a copy of your settings: yours are back for the next game. When the game is set to Series S, its Series X shaders have to be ready too: the launcher says so before the run.
+**GPU test** and **CPU test** run in Series X, without frame generation, extra rendered frames or Ray Reconstruction, with Reflex off, from settings of their own: yours are back for the next game. What is not named here is at Indica's defaults, whatever you chose; only the language, the sound and the screen stay yours. Three things still depend on the card: ray tracing, the upscaler of the CPU test, and the streaming memory, which the launcher picks for the card. When the game is set to Series S, its Series X shaders have to be ready too: the launcher says so before the run.
 
 ## During the run
 
@@ -54,7 +65,7 @@ The duration comes from this PC's earlier runs once there are some. A line warns
 
 **Runs** lists the runs of this PC, the newest first, with a graph of the runs that share the newest one's settings.
 
-- Runs of one day with the same settings, card and driver are grouped, with their average and spread. An amber sign marks a group whose runs differ too much for the average to be reliable.
+- Runs of one day with the same settings, version, card and driver are grouped, with their average and spread. An amber sign marks a group whose runs differ too much for the average to be reliable.
 - A series, a comparison of settings and the sweeps of the [command line](cli.md) and of AI agents are groups too. Click a group's title to open it.
 - Tick two runs, then **Compare the two**.
 - Interrupted runs stay hidden until **Show interrupted**.
@@ -64,19 +75,21 @@ The duration comes from this PC's earlier runs once there are some. A line warns
 
 | Figure | Meaning |
 | --- | --- |
-| **Rendered** | the frames the game itself rendered, a second |
+| **Rendered** | the frames rendered a second: the game's own and those of [Indica Flow](f10-graphics.md) |
 | **Displayed** | with frame generation, the frames shown a second |
-| **Frame pacing** | with frame generation, how evenly they came, [below](#frame-pacing) |
-| **1% low**, **0.1% low** | the frame rate of the slowest frames |
+| **Frame pacing** | with frame generation or Indica Flow, how evenly the frames came, [below](#frame-pacing) |
+| **1% low**, **0.1% low** | the frame rate of the slowest rendered frames, those of Indica Flow included |
 | **Frames over 100 ms** | the stutters you see, with the longest |
 
-Under **Rendered**, the change from the previous run with the same settings, card and driver, or "same as the last run" when it is smaller than the difference between two identical runs (1 % after a warm-up lap, 3 % without it).
+Indica Flow has the graphics card draw the game's scene once more, half a step further; it does not make up a frame from two others, as frame generation does. The game itself keeps its own pace: 80 FPS with 40 by Indica Flow is a game that runs at 40. **Indica Flow in F9**, among the settings of the [panel](f10-overlay.md), shows its part here too: under the figure, in the list, in Compare and in the copied summary. The export and the result files always give it.
+
+Under **Rendered**, the change from the previous run with the same settings, version, card and driver, or "same as the last run" when it is smaller than the difference between two identical runs (1 % after a warm-up lap, 3 % without it).
 
 **Frame times** shows every zone, with its frame rate and what limited it: the graphics card, the processor, VRAM, RAM or the frame rate limit. Point at the graph to read it. **Settings** and **Conditions** say what the run was measured with: route, version, driver, GPU clock, VRAM peak, other programs, power plan. The clock is read on NVIDIA cards only; what cannot be read is left out.
 
 A line warns when the shaders were not ready, when some were compiled during the run, or when the driver or other programs were busy: run it again.
 
-The p95 and p99 frame times are in the copied summary and in the export.
+The p95 and p99 frame times are in the copied summary and in the export. When Indica Flow ran, the export gives both: `fps_mean` for the game's own frames, `rendered_fps` for all of them.
 
 **Copy the summary** and **Open the run folder** are in the run's menu. The note is under the run and can be changed at any time; a series or a comparison has one note for all its runs.
 
@@ -96,7 +109,9 @@ The smallest and the largest of these gaps stand under the figure.
 
 ## Compare two runs
 
-**Compare** puts two complete runs side by side, A and B, with the change of each figure, in points for the pacing: green or red when it is real, gray when it is smaller than the difference between two identical runs. Below, what differs (settings, driver, version, note), then each zone.
+**Compare** puts two complete runs side by side, A and B, with the change of each figure, in points for the pacing: green or red when it is real, gray when it is smaller than the difference between two identical runs. Below, what differs (settings, resolution the game was really rendered at, driver, version, note), then each zone. When Indica Flow ran in only one of the two, it is among what differs; with **Indica Flow in F9** on, a line says which.
+
+A run made by a version that did not note every setting is never said to have the same settings as another: Compare says that some are unknown, and it is not grouped.
 
 When both runs have screenshots of the same places, they follow in pairs. **Compare blind** shows two of them, left and right in a random order, and asks which one you prefer; the settings show after the answer. Votes are kept with the two runs, and Compare counts them.
 
@@ -106,14 +121,14 @@ When both runs have screenshots of the same places, they follow in pairs. **Comp
 2. For each, choose the upscaling, frame generation, ray tracing and output resolution.
 3. **Zones**: **2 zones**, enough to rank settings, or all of them.
 4. **Start the comparison**. The launcher restarts the game for each configuration.
-5. The result ranks them on the frames the game renders; the frames shown with frame generation are beside them.
+5. The result ranks them on the rendered frames; the frames shown with frame generation are beside them, and those by Indica Flow with **Indica Flow in F9** on.
 6. **Apply** writes a configuration to the game's settings. Until then, yours do not change.
 
 ## Screenshots
 
 On the first measured pass of each zone, the engine takes a screenshot a quarter into the flight (noon) and three quarters into it (night): the same spot on every PC and in every version. A click enlarges one; **Open in the viewer** passes it to Windows.
 
-They stay in the run's folder (`shots\`), never go into a report, and are never cleaned up by the launcher.
+They stay in the run's folder (`shots\`), and never go into a report. Past 100 runs or 2 GB, the launcher deletes the oldest runs at its start, screenshots included, never one from the last seven days: copy the folder of a run you want to keep.
 
 ## Sessions
 

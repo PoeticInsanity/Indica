@@ -1,10 +1,17 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
+use super::asset_requests::on;
 use super::title_has;
 use super::trees::read_into;
+
+mod full;
+mod size;
+
+pub(crate) use size::grow;
 
 const IMAGE: &str = "b99f876b74d4a77f03af5f878223b27bd647b5c35a79d5decd9f716504239e93";
 const EVERY: Duration = Duration::from_secs(1);
@@ -22,10 +29,26 @@ const READS_MAP_BYTES: [u8; 14] = [0x44, 0x8B, 0x1D, 0x50, 0x42, 0x51, 0x07, 0x4
 const SAYS_READY: usize = 0x5AC_F0E9;
 const SAYS_READY_BYTES: [u8; 7] = [0xC6, 0x05, 0xF0, 0xF0, 0xB3, 0x01, 0x01];
 
+static USED: AtomicU32 = AtomicU32::new(0);
+static KILOBYTES: [AtomicU32; 3] = [const { AtomicU32::new(0) }; 3];
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct Room {
     free: usize,
     longest: usize,
+}
+
+pub(crate) fn percent_used() -> u32 {
+    USED.load(Ordering::Relaxed)
+}
+
+pub(crate) fn text() -> String {
+    let [used, most, all] = KILOBYTES.each_ref().map(|kb| kb.load(Ordering::Relaxed));
+    format!("{used}/{most}/{all} KB")
+}
+
+fn percent(now: Room, units: usize, refused: bool) -> u32 {
+    if refused { 100 } else { (100 * (units - now.free) / units) as u32 }
 }
 
 fn room(map: &[u8], units: usize) -> Room {
@@ -76,16 +99,34 @@ impl Told {
     }
 }
 
-fn watch(base: usize) {
-    let (mut map, mut told) = (Vec::new(), Told::NOTHING);
+fn watch(base: usize, set_aside: bool) {
+    let then = if set_aside { "goes behind it, where others may take its place" } else { "is written outside it" };
+    let (mut map, mut told, mut refused) = (Vec::new(), Told::NOTHING, 0);
     loop {
         std::thread::sleep(EVERY);
-        let Some((now, units)) = read(base, &mut map).filter(|(now, _)| told.halved(*now)) else { continue };
+        let before = std::mem::replace(&mut refused, full::refused());
+        let Some((now, units)) = read(base, &mut map) else { continue };
+        let percent = percent(now, units, refused > before);
+        full::filled(percent);
+        USED.store(percent, Ordering::Relaxed);
+        let [used, all] = [units - now.free, units].map(|n| (n * UNIT >> 10) as u32);
+        KILOBYTES[0].store(used, Ordering::Relaxed);
+        KILOBYTES[1].fetch_max(used, Ordering::Relaxed);
+        KILOBYTES[2].store(all, Ordering::Relaxed);
+        if refused.checked_ilog2() > before.checked_ilog2() {
+            tracing::warn!(
+                "small constants: {refused} blocks have found no room in the title's heap and went behind it, where they take \
+                 the place of older ones: some colours may be wrong (said again each time this number doubles)"
+            );
+        }
+        if !told.halved(now) {
+            continue;
+        }
         let [free, size, longest] = [now.free, units, now.longest].map(|n| n * UNIT >> 10);
         if now.free < units / 16 {
             tracing::warn!(
                 "small constants: {free} KB free of the {size} KB in the title's heap, {longest} KB of them in one piece, the \
-                 least so far; a take that finds no room there makes the title write outside it (title+{TAKE:#x})"
+                 least so far; a block that finds no room there {then} (title+{TAKE:#x})"
             );
         } else {
             tracing::info!(
@@ -110,7 +151,10 @@ pub(crate) fn install(blake3_hex: &str, base: usize) {
         tracing::warn!("small constants: the title's heap is not read: {e}");
         return;
     }
-    if let Err(e) = std::thread::Builder::new().name("coroq-small-constants".into()).spawn(move || watch(base)) {
+    size::install(base);
+    let set_aside = on(std::env::var("COROQ_SMALL_CONSTANTS_FULL").ok().as_deref()) && full::install(base);
+    let spawned = std::thread::Builder::new().name("coroq-small-constants".into()).spawn(move || watch(base, set_aside));
+    if let Err(e) = spawned {
         tracing::warn!("small constants: no thread to read the title's heap: {e}");
     }
 }
@@ -158,6 +202,14 @@ mod tests {
             (1000, 900, false),
         ] {
             assert_eq!(told.halved(Room { free, longest }), says, "{free} {longest}");
+        }
+    }
+
+    #[test]
+    fn the_heap_counts_as_full_while_blocks_find_no_room_in_it() {
+        for (free, expected) in [(1000, 0), (999, 0), (350, 65), (100, 90), (0, 100)] {
+            assert_eq!(percent(Room { free, longest: 1 }, 1000, false), expected, "{free}");
+            assert_eq!(percent(Room { free, longest: 1 }, 1000, true), 100);
         }
     }
 

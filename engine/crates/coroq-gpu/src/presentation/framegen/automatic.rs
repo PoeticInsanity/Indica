@@ -3,7 +3,7 @@
 
 use std::sync::Mutex;
 use std::sync::OnceLock;
-use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 
 use super::dlssfg;
 
@@ -94,6 +94,7 @@ pub struct Machine {
     reason: Option<Reason>,
     base: Option<f64>,
     suspended_s: f64,
+    beside: bool,
 }
 
 impl Machine {
@@ -107,6 +108,7 @@ impl Machine {
             reason: None,
             base: None,
             suspended_s: 0.0,
+            beside: false,
         }
     }
 
@@ -124,6 +126,17 @@ impl Machine {
 
     pub fn suspended_s(&self) -> u64 {
         self.suspended_s as u64
+    }
+
+    pub fn calculated(&mut self, steps: f64, middles: f64, wanted: bool) -> f64 {
+        if !self.suspended {
+            self.beside = middles * 2.0 > steps;
+        }
+        match (self.beside && wanted, self.suspended) {
+            (false, _) => steps,
+            (true, false) => steps + middles,
+            (true, true) => steps * 2.0,
+        }
     }
 
     pub fn let_go(&mut self) -> bool {
@@ -258,6 +271,33 @@ pub fn holding() -> bool {
     HOLDING.load(Relaxed) && on()
 }
 
+const WITH_THE_MIDDLE: &str = "COROQ_FG_AUTO_MIDDLE";
+
+pub(crate) fn knows_the_middle() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = forced_of(std::env::var(WITH_THE_MIDDLE).ok().as_deref()).unwrap_or(true);
+        tracing::info!(
+            on,
+            "frame generation: the automatic mode {} ({WITH_THE_MIDDLE})",
+            if on {
+                "counts the images in the middle that the generator is fed, and leaves them on their own while it suspends it"
+            } else {
+                "counts the title's steps alone, and the image in the middle waits while it suspends it"
+            }
+        );
+        on
+    })
+}
+
+#[cfg(test)]
+pub(crate) fn holds_for_test(held: bool) {
+    SETTING.store(true, Relaxed);
+    let mut m = machine();
+    (m.suspended, m.reason) = (held, held.then_some(Reason::LowBase));
+    HOLDING.store(held, Relaxed);
+}
+
 pub fn suspension() -> Option<Reason> {
     if !holding() {
         return None;
@@ -282,7 +322,7 @@ pub(crate) fn let_go() {
     }
 }
 
-fn room_now() -> Option<Room> {
+pub(super) fn room_now() -> Option<Room> {
     crate::memory::card_budget::figures().map(|f| Room::of(&f))
 }
 
@@ -299,16 +339,28 @@ fn knows_the_limit() -> bool {
     })
 }
 
-pub(crate) fn second(fps: f64, seconds: f64, world: bool) {
+fn middles_since_the_last_second(seconds: f64) -> f64 {
+    static BEFORE: AtomicU64 = AtomicU64::new(0);
+    let taken = crate::presentation::middle_image::taken();
+    let since = taken.saturating_sub(BEFORE.swap(taken, Relaxed));
+    since as f64 / seconds.max(1e-3)
+}
+
+pub(crate) fn second(steps: f64, seconds: f64, world: bool) {
+    let middles = middles_since_the_last_second(seconds);
     let active = on() && dlssfg::requested();
-    let footprint = footprint_mb(crate::presentation::upscale::dlss::output_size());
+    let footprint = footprint_mb(crate::presentation::upscale::dlss::output_size()).saturating_sub(dlssfg::kept_mb());
     let allowed = (active && knows_the_limit())
         .then(|| crate::submission::frame::title_rate_allowed(dlssfg::each_once_asked()))
         .flatten();
     let mut m = machine();
+    let counted = active && knows_the_middle();
+    let fps = if counted { m.calculated(steps, middles, crate::host::middle::shown()) } else { steps };
+    let rate = if counted && m.beside { "own rate with the images in the middle" } else { "own rate" };
     let change = m.second(active, (fps, seconds, world), allowed, room_now, footprint);
     HOLDING.store(m.suspended(), Relaxed);
     drop(m);
+    dlssfg::kept_second(room_now);
     let room = |r: Option<Room>| {
         r.map_or_else(
             || "no figures".to_owned(),
@@ -317,18 +369,18 @@ pub(crate) fn second(fps: f64, seconds: f64, world: bool) {
     };
     match change {
         Some(Change::Suspended { base }) => tracing::info!(
-            "frame generation: suspended by the automatic mode: the title's own rate {base:.1} fps, under \
+            "frame generation: suspended by the automatic mode: the title's {rate} {base:.1} fps, under \
              {SUSPEND_UNDER_FPS} fps for {SUSPEND_AFTER} windows of {WINDOW_S} s in the world; card {}; asked again at \
              {REARM_FROM_FPS} fps for {REARM_AFTER} windows with {footprint} MB of room over the reserve",
             room(room_now())
         ),
         Some(Change::Short { base, room: r }) => tracing::info!(
-            "frame generation: stays suspended: the title's own rate {base:.1} fps holds, the card lacks room ({}; \
+            "frame generation: stays suspended: the title's {rate} {base:.1} fps holds, the card lacks room ({}; \
              {footprint} MB asked over the reserve)",
             room(r)
         ),
         Some(Change::Rearmed { base, room: r }) => tracing::info!(
-            "frame generation: asked again by the automatic mode: the title's own rate {base:.1} fps for {REARM_AFTER} \
+            "frame generation: asked again by the automatic mode: the title's {rate} {base:.1} fps for {REARM_AFTER} \
              windows; card {}",
             room(r)
         ),
@@ -422,6 +474,29 @@ mod tests {
         assert_eq!(m.base(), Some(20.0));
         let raised = Title { limit: Some(120.0), ..three };
         assert!(matches!(raised.minutes(&mut m, 1, true)[..], [Change::Rearmed { .. }]));
+    }
+
+    #[test]
+    fn the_images_in_the_middle_that_the_generator_is_fed_keep_it_running() {
+        let minutes = |m: &mut Machine, minutes: u32, (steps, middles, wanted): (f64, f64, bool)| -> Vec<Change> {
+            let second = |m: &mut Machine| {
+                let fps = m.calculated(steps, middles, wanted);
+                m.second(true, (fps, 1.0, true), None, || None, 200)
+            };
+            (0..minutes * 60).filter_map(|_| second(m)).collect()
+        };
+        let mut fed = Machine::new();
+        assert_eq!(minutes(&mut fed, 10, (22.0, 22.0, true)), [], "44 images a second reach the generator");
+        assert_eq!(minutes(&mut fed, 1, (14.0, 14.0, true)), [Change::Suspended { base: 28.0 }]);
+        assert_eq!(minutes(&mut fed, 10, (22.0, 0.0, false)), [], "the player turned them off meanwhile");
+        let back = minutes(&mut fed.clone(), 1, (22.0, 22.0, true));
+        assert!(matches!(back[..], [Change::Rearmed { base: 44.0, .. }]), "{back:?}");
+        let held_by_its_runtime = minutes(&mut fed, 1, (22.0, 0.0, true));
+        assert!(matches!(held_by_its_runtime[..], [Change::Rearmed { base: 44.0, .. }, ..]), "{held_by_its_runtime:?}");
+        let mut never_beside = Machine::new();
+        assert_eq!(minutes(&mut never_beside, 1, (22.0, 0.0, true)), [Change::Suspended { base: 22.0 }]);
+        assert_eq!(minutes(&mut never_beside, 10, (22.0, 22.0, true)), [], "it would be suspended again at once");
+        assert!(matches!(minutes(&mut never_beside, 1, (41.0, 41.0, true))[..], [Change::Rearmed { base: 41.0, .. }]));
     }
 
     #[test]

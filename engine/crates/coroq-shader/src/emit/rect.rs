@@ -288,9 +288,8 @@ mod tests {
         if let Ok(mut v) = super::super::validator::Validator::load(
             super::super::validator::Validator::default_path().as_deref(),
         ) {
-            v.validate(&mut gs.clone()).unwrap();
-            let plain = build(outputs(), &[]).unwrap();
-            v.validate(&mut plain.clone()).unwrap();
+            v.accepts("a rectangle stage", &gs);
+            v.accepts("a rectangle stage without a number", &build(outputs(), &[]).unwrap());
         }
     }
 

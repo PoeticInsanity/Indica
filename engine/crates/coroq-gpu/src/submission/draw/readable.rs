@@ -75,11 +75,9 @@ fn streamed_stay_ready() -> bool {
     }
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
-        let followed = crate::textures::mips::timing::tracking();
-        let on = !followed && std::env::var("COROQ_STREAMED_READY").as_deref().map(str::trim) != Ok("0");
+        let on = std::env::var("COROQ_STREAMED_READY").as_deref().map(str::trim) != Ok("0");
         tracing::info!(
             on,
-            followed,
             "draws: a view of a streamed texture, for which a list has nothing to make ready, {} (COROQ_STREAMED_READY)",
             if on { "is asked for once by each list" } else { "is asked for again at every bind" }
         );
@@ -298,6 +296,14 @@ fn readable_as(
                     crate::diag::copy_counts::add(crate::diag::copy_counts::C::GpuWritesLeftOutBytes, len);
                 }
             }
+            if shadow.fed() && crate::host::middle::asked() && !super::Writer::now().stores {
+                steady = None;
+            }
+        } else {
+            list.follows_a_read(shadow);
+        }
+        if crate::host::middle::asks_each_time(shadow.is_filled_once()) {
+            steady = None;
         }
     }
     #[cfg(feature = "diagnostics")]
@@ -345,6 +351,7 @@ fn readable_as(
                     list.uses(this, copy, SHADER_READ);
                 }
                 if !read_through
+                    && !crate::host::middle::asks_each_time(copy.is_filled_once())
                     && stays_readable(side, placed.is_some(), copy.flags(), copy.rest(), depth_read_sticky())
                 {
                     steady = Some(Readiness::Texture(std::sync::Arc::as_ptr(copy) as usize));

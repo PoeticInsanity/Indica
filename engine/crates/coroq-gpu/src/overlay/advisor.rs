@@ -1,5 +1,9 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
+//
+// Indica integration: selective Candy v1.5.1 F11 alert dismissal hook port (source stand
+// be98f993ba31daf14b76654d35b8aee0ebde0852; archive SHA-256
+// 82321c38155c4743efe7db6423adbe64db52c33305745cf5e59459c7e6652936).
 
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering::Relaxed};
 use std::sync::Mutex;
@@ -285,6 +289,13 @@ pub(super) fn warns(id: &str) -> bool {
     id.starts_with(PREFIX) || id == PAGE_FILE_NOTICE
 }
 
+/// F11 also switches DLSS 5: it closes an alert, and leaves the limiter line of Always as it is.
+pub fn dismiss_alert() {
+    if mode() == Mode::Auto {
+        hotkey();
+    }
+}
+
 pub fn hotkey() -> bool {
     let mode = mode();
     let mut st = STATE.lock().unwrap_or_else(|e| e.into_inner());
@@ -345,7 +356,7 @@ pub(crate) fn frame() {
     if world && !quiet {
         advise_page_file(&mut st);
     }
-    let on_panel = super::corner_shown() && super::panel::warning::current().is_some();
+    let on_panel = super::panel_tells() && super::panel::warning::current().is_some();
     if on_panel {
         notice::dismiss(PREFIX);
     }

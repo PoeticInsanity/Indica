@@ -8,6 +8,7 @@ use windows::Win32::Graphics::Direct3D12::ID3D12Device;
 use crate::submission::barriers::{GlobalBarrier, ORDER_ALL};
 
 pub(crate) mod commands;
+pub(crate) mod early;
 pub(crate) mod exposure;
 pub(crate) mod load;
 pub mod overlap;
@@ -22,7 +23,7 @@ struct Policy {
 
 static POLICY: OnceLock<Policy> = OnceLock::new();
 
-const BATTLEMAGE: [u32; 2] = [0xe20b, 0xe20c];
+pub(crate) const BATTLEMAGE: [u32; 2] = [0xe20b, 0xe20c];
 
 const ALCHEMIST: [u32; 25] = [
     0x56a0, 0x56a1, 0x56a2, 0x56be, 0x56bf, 0x5690, 0x5691, 0x5692, 0x56a5, 0x56a6, 0x56b0, 0x56b1,
@@ -61,7 +62,11 @@ fn select(
 }
 
 pub(crate) fn configure(vendor: u32, device: u32, lost: bool) {
+    if commands::xe_hpg(vendor, device) {
+        early::look();
+    }
     commands::configure(vendor, device);
+    traces::look(vendor);
     let sync = std::env::var_os("COROQ_ARC_SYNC").is_some_and(|v| v == "1");
     let watch = std::env::var_os("COROQ_ARC_RECOVERY").is_some_and(|v| v == "1");
     let alchemist = alchemist_asked(std::env::var_os("COROQ_ARC_ALCHEMIST").as_deref());
@@ -101,6 +106,10 @@ pub(crate) fn before_indirect(
     structures: bool,
 ) -> Option<GlobalBarrier> {
     (POLICY.get()?.sync && (counted || (compute && !structures))).then_some(ORDER_ALL)
+}
+
+pub(crate) fn waits_by_launch() -> bool {
+    POLICY.get().is_some_and(|p| p.sync)
 }
 
 pub(crate) const ORDERED_AFTER: &str = "741447eb077ae6d3";

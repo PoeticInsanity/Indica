@@ -23,6 +23,9 @@ pub(super) fn prebuilt_on() -> bool {
         let value = std::env::var(switch).ok();
         let card = vendor_profile::card();
         let on = prebuilt_for(value.as_deref(), card, crate::platform::compat::active());
+        if vendor_profile::asked(value.as_deref()).is_none() {
+            crate::diag::in_use::chose("rt_compact_prebuilt", if on { "on" } else { "off" });
+        }
         if on && vendor_profile::chip_of(card.0, card.1) == Some(vendor_profile::Chip::Rdna4) {
             tracing::warn!("host ray tracing: {switch}=1 can make an RDNA 4 card lose its device");
         }
@@ -200,6 +203,11 @@ pub(super) fn access() -> MutexGuard<'static, BTreeMap<u64, Access>> {
 
 pub(super) fn free(access: &BTreeMap<u64, Access>, name: u64) -> bool {
     access.get(&name).is_none_or(Access::idle)
+}
+
+#[cfg(test)]
+pub(crate) fn pinned(name: u64) -> bool {
+    !free(&access(), name)
 }
 
 pub(super) fn unwritten(access: &BTreeMap<u64, Access>, name: u64) -> bool {

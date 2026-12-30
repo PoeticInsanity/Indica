@@ -8,6 +8,7 @@ use windows::Win32::Graphics::Direct3D12::*;
 use super::super::title_for_test::*;
 use super::*;
 use crate::host::AskedOfList;
+use crate::memory::alias_pool::left::LOOKS_ARE_OVER;
 use crate::memory::alias_pool::tiles::tests::{colour_at, one_memory_at_two_addresses};
 use crate::memory::buffer_objects::{self, Heap, Object};
 use crate::memory::shadow::{self, ONE_BY_ONE};
@@ -15,6 +16,7 @@ use crate::submission::frame::begun_for_test;
 use crate::submission::queue::host_queues::GRAPHICS;
 use crate::submission::{descriptor as title, list};
 
+mod ended_kinds;
 mod old_slots;
 
 const PART: usize = 64 << 10;
@@ -203,12 +205,14 @@ fn let_go_at_a_reset(asked: Option<&str>, card_mb: Option<&str>, at_once: bool) 
     let pooled = colour_at(one_memory_at_two_addresses(), 64, 64);
     let pooled_mark = shown_by(heap, 3, pooled);
     begun_for_test(1);
+    LOOKS_ARE_OVER.store(true, std::sync::atomic::Ordering::Release);
     release(pooled);
     crate::presentation::upscale::dlss::resetting();
     let (new, new_mark) = shown(heap, 2);
     assert!([&old_mark, &kept_mark, &new_mark, &pooled_mark].into_iter().all(lives));
     [old, new].into_iter().for_each(release);
     let next_picture = list_opened();
+    LOOKS_ARE_OVER.store(false, std::sync::atomic::Ordering::Release);
     if at_once {
         println!("the old target left the card after {:.0} ms", gone(&old_mark, || ()));
         println!("the pool's old target left it {:.0} ms later", gone(&pooled_mark, || ()));

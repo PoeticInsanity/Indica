@@ -16,6 +16,7 @@ mod focus;
 pub mod gestures;
 #[cfg(any(windows, test))]
 mod lean;
+mod made;
 pub mod menus;
 mod motion;
 mod raw;
@@ -424,6 +425,7 @@ fn add_travel([dx, dy]: [i32; 2], travel: [u32; 2]) {
     for motion in [&STICK_MOTION, &CAMERA_MOTION, &STEER_MOTION] {
         motion.add(dx, dy);
     }
+    coroq_gpu::title_mouse_moved([dx, dy]);
 }
 
 #[cfg(windows)]
@@ -444,6 +446,7 @@ fn drop_motion() {
     take(&STICK_MOTION);
     take(&CAMERA_MOTION);
     take(&STEER_MOTION);
+    coroq_gpu::title_let_the_mouse_go();
     *motion::BLEND.lock().unwrap_or_else(|error| error.into_inner()) = motion::Blend::default();
 }
 
@@ -468,11 +471,12 @@ pub(super) fn refresh_cursor() {
 }
 
 pub fn camera_motion(block: usize, gate: CameraGate, engine_ms: u32) -> (i32, i32) {
-    let live = !kbm_ignore::blocked() && captured() && gate == CameraGate::Live;
+    let live = !kbm_ignore::blocked() && (made::moves() || captured()) && gate == CameraGate::Live;
     WARP_LIVE.store(live, Ordering::Relaxed);
     WARP_SEEN_US.store(now_us().max(1), Ordering::Relaxed);
     if !live || super::steering::steering() || wheel::busy() {
         take(&CAMERA_MOTION);
+        coroq_gpu::title_let_the_mouse_go();
         return (0, 0);
     }
     let now = now_us();
@@ -480,6 +484,7 @@ pub fn camera_motion(block: usize, gate: CameraGate, engine_ms: u32) -> (i32, i3
     let mut blend = motion::BLEND.lock().unwrap_or_else(|e| e.into_inner());
     blend.take(block, now, engine_ms, || {
         let (dx, dy) = take(&CAMERA_MOTION);
+        coroq_gpu::title_camera_took_the_mouse([dx, dy]);
         if coroq_gpu::presentation::framewarp::input::wanted() {
             WARP_TAKEN[0].fetch_add(i64::from(dx), Ordering::Relaxed);
             WARP_TAKEN[1].fetch_add(i64::from(dy), Ordering::Relaxed);
@@ -492,13 +497,17 @@ static WARP_TAKEN: [std::sync::atomic::AtomicI64; 2] = [const { std::sync::atomi
 static WARP_PER_COUNT: AtomicU64 = AtomicU64::new(0);
 static WARP_LIVE: AtomicBool = AtomicBool::new(false);
 
-pub(super) fn warp_turn_scale(zoom: [f32; 2], fov: f32) {
-    if !coroq_gpu::presentation::framewarp::input::wanted() {
+pub(super) fn turn_scale(zoom: [f32; 2], fov: f32) {
+    let warps = coroq_gpu::presentation::framewarp::input::wanted();
+    if !warps && !coroq_gpu::title_mouse_is_followed() {
         return;
     }
     let (heading, _) = camera_turn_now(1, 0, zoom, fov);
     let (_, pitch) = camera_turn_now(0, 1, zoom, fov);
-    WARP_PER_COUNT.store(u64::from(heading.to_bits()) | u64::from(pitch.to_bits()) << 32, Ordering::Relaxed);
+    coroq_gpu::title_mouse_turns_by([heading, pitch]);
+    if warps {
+        WARP_PER_COUNT.store(u64::from(heading.to_bits()) | u64::from(pitch.to_bits()) << 32, Ordering::Relaxed);
+    }
 }
 
 static WARP_SEEN_US: AtomicU64 = AtomicU64::new(0);
@@ -511,7 +520,7 @@ pub(super) fn warp_input() -> coroq_gpu::presentation::framewarp::input::Input {
     let now = now_us();
     let on_card = coroq_gpu::presentation::framewarp::input::now_us();
     let shift = |at: u64| if at == 0 { 0 } else { on_card.saturating_sub(now.saturating_sub(at)).max(1) };
-    let held = captured();
+    let held = made::moves() || captured();
     let live = WARP_LIVE.load(Ordering::Relaxed) && now.saturating_sub(WARP_SEEN_US.load(Ordering::Relaxed)) <= WARP_FRESH_US;
     let taken = [WARP_TAKEN[0].load(Ordering::Relaxed) as i32, WARP_TAKEN[1].load(Ordering::Relaxed) as i32];
     let (x, y) = CAMERA_MOTION.peek();
@@ -519,7 +528,7 @@ pub(super) fn warp_input() -> coroq_gpu::presentation::framewarp::input::Input {
     let gain = [f64::from(f32::from_bits(scale as u32)), f64::from(f32::from_bits((scale >> 32) as u32))];
     let took = CAMERA_TOOK_US.load(Ordering::Relaxed);
     let anchor = if held && live && scale != 0 && took != 0 && gain.iter().all(|g| g.is_finite()) {
-        MouseAnchor { time_us: shift(took), counts: taken, epoch: WARP_EPOCH.load(Ordering::Relaxed), gain }
+        MouseAnchor { time_us: shift(took), counts: taken, part: [0.0; 2], epoch: WARP_EPOCH.load(Ordering::Relaxed), gain }
     } else {
         MouseAnchor::default()
     };
@@ -1256,6 +1265,7 @@ pub(super) fn sample() -> Sample {
     let now = Instant::now();
     if !turn_waits(now_us().saturating_sub(CAMERA_TOOK_US.load(Ordering::Relaxed))) {
         take(&CAMERA_MOTION);
+        coroq_gpu::title_let_the_mouse_go();
     }
     let (dx, dy) = take(&STICK_MOTION);
     let motion = [dx, dy];

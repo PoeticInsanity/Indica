@@ -7,6 +7,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, TryLockError};
 use std::time::{Duration, Instant};
 
+use crate::disk_stands::{self, Place};
+
 const TAIL_LINES: usize = 200;
 
 const RETRY_FOR: Duration = Duration::from_millis(100);
@@ -80,6 +82,7 @@ pub(super) fn keep(plain: &[u8]) {
 }
 
 pub(super) fn write<W: Write + ?Sized>(out: &mut W, plain: &[u8]) -> io::Result<()> {
+    disk_stands::here(Place::Log);
     let text = String::from_utf8_lossy(plain);
     out.write_all(crate::privacy::scrub(&text).as_bytes())
 }
@@ -99,6 +102,7 @@ pub fn append(line: &str) {
     let Some(mut file) = FILE.get().map(Arc::as_ref) else { return };
     let mut clean = crate::privacy::scrub(line).into_owned();
     clean.push('\n');
+    disk_stands::here(Place::Log);
     let _ = file.write_all(clean.as_bytes());
 }
 

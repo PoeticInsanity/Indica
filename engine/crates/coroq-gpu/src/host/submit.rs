@@ -1,5 +1,9 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
+//
+// Indica integration: selective Candy v1.5.1 port adding the finish-recording zone marker
+// (source stand be98f993ba31daf14b76654d35b8aee0ebde0852; archive SHA-256
+// 82321c38155c4743efe7db6423adbe64db52c33305745cf5e59459c7e6652936).
 
 use super::*;
 use super::behind_flights::{
@@ -18,6 +22,8 @@ use super::landing::{declarations, hand_back, late_threads, read_backs};
 use super::objects::bury;
 use super::queue_order::{PreludeNotes, Touch};
 use super::removal::submitting;
+use crate::diag::long_present::{self, Part};
+use crate::diag::long_send::{self, Call};
 use crate::overlay::bench::drain;
 #[cfg(feature = "diagnostics")]
 use super::flights::{READ_SETTLES, ReadSettle, unfinished_flights};
@@ -54,6 +60,7 @@ impl Host {
     }
 }
 
+mod behind;
 mod fold;
 mod preparation;
 pub(super) mod turn;
@@ -107,6 +114,7 @@ fn cut_heap(host: &Host, number: u64) -> Option<HeapCut<impl FnMut(u64)>> {
 
 pub(super) static STARTED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 pub(super) static FINISHED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static DONE_ON_CARD: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 pub(crate) fn submissions() -> (u64, u64) {
     (STARTED.load(Ordering::Acquire), FINISHED.load(Ordering::Acquire))
@@ -177,8 +185,37 @@ pub(crate) static SAID_LATE_FOR_TEST: std::sync::atomic::AtomicU64 = std::sync::
 pub(crate) fn finished() -> u64 {
     let finished = FINISHED.load(Ordering::Acquire);
     #[cfg(test)]
-    let finished = finished.saturating_sub(SAID_LATE_FOR_TEST.load(Ordering::Relaxed));
+    let finished = as_said_for_test(finished);
     finished
+}
+
+pub(super) fn title_told_after(submission: u64) {
+    DONE_ON_CARD.fetch_max(submission, Ordering::AcqRel);
+}
+
+pub(crate) fn done_on_card() -> u64 {
+    let done = DONE_ON_CARD.load(Ordering::Acquire).max(FINISHED.load(Ordering::Acquire));
+    #[cfg(test)]
+    let done = as_said_for_test(done);
+    done
+}
+
+#[cfg(test)]
+thread_local! {
+    static SAID_DONE_FOR_TEST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[cfg(test)]
+fn as_said_for_test(done: u64) -> u64 {
+    let done = done.saturating_sub(SAID_LATE_FOR_TEST.load(Ordering::Relaxed));
+    if SAID_DONE_FOR_TEST.get() { done.max(started().saturating_sub(1)) } else { done }
+}
+
+#[cfg(test)]
+pub(crate) fn said_done_for_test(meanwhile: impl FnOnce()) {
+    SAID_DONE_FOR_TEST.set(true);
+    meanwhile();
+    SAID_DONE_FOR_TEST.set(false);
 }
 
 pub(crate) fn started() -> u64 {
@@ -461,7 +498,7 @@ impl Host {
         let _releases = super::objects::release::ReleaseScope::enter();
         let planned = {
             let hosts: Vec<Vec<&HostList>> = lists.iter().map(|&l| crate::submission::list::host_lists_of(l)).collect();
-            self.plan_groups(&hosts, early::LEAST, queue)
+            self.plan_groups(&hosts, early::least(), queue)
         };
         let Some(plan) = planned else {
             return false;
@@ -490,6 +527,7 @@ impl Host {
         }
         let all: Vec<&HostList> = hosts.iter().flatten().copied().collect();
         Preparation::start(&all);
+        super::middle::goes_first();
         let submitted = turn::take(&self.submitted);
         let started = std::time::Instant::now();
         let mut scratch = early::Scratch::take();
@@ -575,8 +613,21 @@ impl Host {
         self.run_for_present(list, fence, value)
     }
 
+    #[cfg(test)]
+    pub(crate) fn turn_for_test(&self) -> impl Sized + '_ {
+        turn::take(&self.submitted)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn a_title_list_begins_for_test(&self, before: impl FnOnce()) {
+        let _submitted = turn::take(&self.submitted);
+        before();
+        super::middle::begins(started() + 1, true, true, crate::submission::queue::host_queues::GRAPHICS);
+    }
+
     fn picture_finished(&self) -> Turn<'_> {
         let submitted = turn::take(&self.submitted);
+        let _part = long_present::inside(Part::WorkBefore);
         self.graphics_send(crate::submission::queue::host_queues::SEND_LAYER_PASSES, |_| false);
         submitted
     }
@@ -602,17 +653,27 @@ impl Host {
         value: u64,
     ) -> windows::core::Result<super::queue_lock::graphics::Turn> {
         use super::queue_lock::graphics;
+        let before = long_present::inside(Part::WorkBefore);
         crate::memory::alias_pool::tiles::ahead_of(self, false);
         super::issue::drain(super::issue::Why::Own);
         super::fence_state::send_gate("a list of the layer's own");
+        drop(before);
         let at = crate::submission::queue::host_queues::GRAPHICS;
         let one = [Some(list.cast()?)];
+        let whose = timed.unwrap_or(super::frame_time::Origin::Other);
+        let of = whose.name();
+        super::queue_trail::sends::sending_our_own(whose);
         let send = |lists: &[Option<ID3D12CommandList>]| {
             let turn = graphics::Turn::begin();
+            let _part = long_present::inside(Part::Lists);
             let together = |lists: &[Option<ID3D12CommandList>]| unsafe {
-                crate::host::queue_lock::serial(|| self.queues[at].ExecuteCommandLists(lists));
+                crate::host::queue_lock::serial(|| {
+                    let _long = long_send::inside(Call::Execute, "graphics", of, lists.len());
+                    self.queues[at].ExecuteCommandLists(lists);
+                });
             };
             super::alone::sent(&self.queues[at], lists, together);
+            let _long = long_send::inside(Call::Signal, "graphics", of, 0);
             unsafe { self.queues[at].Signal(fence, value)? };
             Ok::<_, windows::core::Error>(turn)
         };
@@ -640,6 +701,7 @@ impl Host {
 
     pub(crate) fn signal_graphics(&self, fence: &ID3D12Fence, value: u64) -> windows::core::Result<()> {
         super::issue::drain(super::issue::Why::Own);
+        let _long = long_send::inside(Call::Signal, "graphics", "a fence of ours", 0);
         unsafe { self.queues[crate::submission::queue::host_queues::GRAPHICS].Signal(fence, value) }
     }
 
@@ -736,7 +798,10 @@ impl Host {
                         lists.push(Some(sync));
                     }
                 }
-                fold::Work::Folded { at, .. } => lists.push(Some(sent_for(&self.device, runs[*at]))),
+                fold::Work::Folded { at, .. } => {
+                    runs[*at].join_recording();
+                    lists.push(Some(sent_for(&self.device, runs[*at])));
+                }
             }
         }
     }
@@ -777,10 +842,12 @@ impl Host {
         #[cfg(feature = "diagnostics")]
         crate::diag::copy_counts::mark_submission_entry();
         let _phase = crate::diag::vm_calls::enter_phase(crate::diag::vm_calls::SubmissionPhase::Begin);
-        let mut submitted = match held {
-            Some(held) => held,
-            None => turn::take(&self.submitted),
-        };
+        let mut submitted = held.unwrap_or_else(|| {
+            if !own {
+                super::middle::goes_first();
+            }
+            turn::take(&self.submitted)
+        });
         crate::submission::draw::heap_refresh_ahead(runs);
         let _calls = super::issue::Section::enter(
             preparation.threaded(late, own, queue),
@@ -839,6 +906,10 @@ impl Host {
         crate::submission::slotfree::send();
         let this_submission = STARTED.fetch_add(1, Ordering::AcqRel) + 1;
         super::list_fence::submitted(runs, this_submission);
+        super::middle::begins(this_submission, !own, late, queue);
+        if !late && !own {
+            super::middle::goes_at_once(runs);
+        }
         if queue == crate::submission::queue::host_queues::GRAPHICS {
             self.order(crate::submission::queue::host_queues::GRAPHICS, after[crate::submission::queue::host_queues::COMPUTE], crate::submission::queue::host_queues::WHY_TITLE);
         }
@@ -870,7 +941,7 @@ impl Host {
         let mut native_compute = Vec::new();
         let mut lists: Vec<Option<ID3D12CommandList>> = Vec::with_capacity(2 * runs.len());
         let mut firsts = Vec::with_capacity(runs.len());
-        let mut batch = Batch::default();
+        let mut batch = Batch::of_a_submission();
         let mut settled = std::time::Duration::ZERO;
         crate::diag::submit_zones::to(crate::diag::submit_zones::SubmitZone::AskOnce);
         crate::diag::vm_calls::set(crate::diag::vm_calls::SubmissionPhase::AskOnce);
@@ -939,6 +1010,8 @@ impl Host {
         let mut pending_lists = Vec::new();
         let mut census = list_census::Census::default();
         let folding = folding_on(own);
+        let graphics = queue == crate::submission::queue::host_queues::GRAPHICS;
+        let mut behind_lists = behind::Behind::of(runs, late && graphics && may_differ(own));
         let mut folded: Vec<fold::Work> = Vec::new();
         let mut left_out = 0u64;
         let mut ends: Vec<usize> = Vec::new();
@@ -1010,10 +1083,21 @@ impl Host {
                     census.list(list_census::classify(facts));
                 }
                 let idle = list_census::skip_on() && facts.is_some_and(list_census::is_idle);
+                if !own {
+                    super::middle::goes(list);
+                }
                 let made = self.guides_ahead(this_submission, list);
-                let ahead = self.keep_ahead(this_submission, list);
+                let (ahead, apart) = self.keep_ahead(this_submission, list, made.is_some());
+                let goes_behind = !idle
+                    && !apart
+                    && made.is_none()
+                    && ahead.is_none()
+                    && folded.is_empty()
+                    && behind_lists.takes(i, runs, &lists, &ends);
                 let barriers_only = folding
+                    && !goes_behind
                     && !idle
+                    && !apart
                     && made.is_none()
                     && ahead.is_none()
                     && facts.is_some_and(|f| list_census::classify(f) == list_census::Class::Barrier);
@@ -1040,6 +1124,9 @@ impl Host {
                 if let Some(ahead) = ahead {
                     lists.push(Some(ahead));
                 }
+                if apart && !idle && lists.len() > ends.last().copied().unwrap_or(0) {
+                    ends.push(lists.len());
+                }
                 list.layouts_submitted(this_submission);
                 list.twins_submitted();
                 if crate::memory::alias_pool::contents::watched() {
@@ -1047,12 +1134,12 @@ impl Host {
                 }
                 crate::diag::gpu_markers::submitted(list.markers.list.load(Ordering::Relaxed), queue, this_submission);
                 if let Some(items) = items {
-                    list.join_recording();
+                    list.join_left_out();
                     folded.push(fold::Work::Folded { at: i, items });
                 } else if idle {
                     list.join_left_out();
                     left_out += 1;
-                } else {
+                } else if !goes_behind {
                     list.hair_trace.submitted(list, queue, this_submission, i);
                     if late && queue == crate::submission::queue::host_queues::COMPUTE
                         && let Some(candidate) = list.list.compute_list()
@@ -1060,6 +1147,7 @@ impl Host {
                         native_compute.push((lists.len(), candidate));
                     }
                     if crate::submission::record_workers::enabled() {
+                        behind_lists.sent(i, list, lists.len());
                         pending_lists.push((lists.len(), *list));
                         lists.push(None);
                     } else {
@@ -1073,12 +1161,21 @@ impl Host {
                 ends.push(lists.len());
             }
         }
+        if late && !own {
+            batch.fills_done();
+            super::middle::begins_to_tell((this_submission, queue), runs);
+        }
         self.flush_folded(this_submission, compute, runs, &mut folded, &mut lists);
+        behind_lists.finish(&pending_lists);
         list_census::record(census, left_out);
+        let drawn = lists.len();
         let declarations = declarations::prepare(runs);
+        let mut copies_beside = None;
         if !own {
-            if let Some(behind) = crate::memory::copy_back::behind(self, runs, this_submission, &mut noted.moves) {
+            let copies = crate::memory::copy_back::behind(self, runs, this_submission, (late, queue), &mut noted.moves);
+            if let Some((behind, beside)) = copies {
                 lists.push(Some(behind));
+                copies_beside = beside;
             }
         }
         crate::diag::submit_zones::to(crate::diag::submit_zones::SubmitZone::Flush);
@@ -1166,7 +1263,9 @@ impl Host {
             false
         };
         if !pending_lists.is_empty() {
+            crate::diag::submit_zones::to(crate::diag::submit_zones::SubmitZone::Recordings);
             self.send_held_if_idle();
+            crate::diag::submit_zones::to(crate::diag::submit_zones::SubmitZone::FinishRecording);
             let wait = std::time::Instant::now();
             let helps = super::compute_queue::helps();
             let promote = crate::submission::record_workers::promote_on();
@@ -1197,9 +1296,18 @@ impl Host {
                 lists[slot] = Some(sent_for(&self.device, list));
                 if list.given_up() {
                     native_compute.retain(|(at, _)| *at != slot);
+                    let lost = behind_lists.lost_with(slot);
+                    if !lost.is_empty()
+                        && let Some(barriers) = self.record_folded(this_submission, &lost, false)
+                    {
+                        lists[slot] = Some(barriers);
+                        super::objects::retire(lost);
+                    }
                 }
             }
             crate::submission::record_workers::waited(wait);
+            crate::diag::submit_zones::to(crate::diag::submit_zones::SubmitZone::CardBefore);
+            behind_lists.waited(wait);
         }
         #[cfg(feature = "diagnostics")]
         if let Some(frame) = crate::diag::capture::diffuse::traced_frame() {
@@ -1237,6 +1345,13 @@ impl Host {
                 ends.retain(|&end| end < lists.len());
                 copies = self.behind_copies(queue);
                 super::compute_queue::select_groups(&mut lists, &ends, &native_compute);
+                if !own {
+                    super::middle::sends(self, (this_submission, queue), runs, &lists[..drawn], &ends);
+                    if queue == crate::submission::queue::host_queues::GRAPHICS {
+                        lists.extend(super::middle::reads_behind(self, this_submission).map(Some));
+                    }
+                    super::middle::fog::rests::sends(self, (this_submission, queue), runs);
+                }
                 self.send_groups(&mut submitted, queue, &lists, &ends, split)
             });
             if let Some(cut) = heap_cut.as_mut() {
@@ -1252,6 +1367,9 @@ impl Host {
             );
             let (sends_mark, marks) = submission_marks(&marks, fence, split);
             self.card_sent_at(queue, fence);
+            if let Some(copies) = copies_beside {
+                copies.goes(&self.fences[queue], fence);
+            }
             if let Some(trace) = super::batch_lifetime::active() {
                 trace.sent(
                     self,
@@ -1323,6 +1441,9 @@ impl Host {
         submitting(2, runs.len());
         crate::diag::vm_calls::set(crate::diag::vm_calls::SubmissionPhase::Card);
         self.behind_copies(crate::submission::queue::host_queues::GRAPHICS);
+        if !own {
+            super::middle::fog::rests::sends(self, (this_submission, queue), runs);
+        }
         let mut heap_cut = early_cut.or_else(|| cut_heap(self, this_submission));
         for (i, group) in groups.iter().enumerate() {
             let _zone = coroq_telemetry::zone!("synchronous submission: run and wait");
@@ -1576,14 +1697,20 @@ fn empty_list(device: &ID3D12Device) -> Option<ID3D12CommandList> {
 static GIVEN_UP_SENT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 fn folding_on(own: bool) -> bool {
-    let on = super::compute_queue::folded::on() && !own && !super::removal::dred_on();
+    super::compute_queue::folded::on() && may_differ(own)
+}
+
+fn may_differ(own: bool) -> bool {
+    let may = !own && !super::removal::dred_on();
     #[cfg(feature = "diagnostics")]
-    let on = on && !timing() && crate::diag::capture::capture_folder().is_none() && !crate::diag::pass_recorder::on();
-    on
+    let may = may && !timing() && crate::diag::capture::capture_folder().is_none() && !crate::diag::pass_recorder::on();
+    may
 }
 
 pub(super) fn fold_second(frames: f64) {
     fold::tally::second(frames);
+    super::compute_queue::behind::tally::second(frames);
+    super::pass_order::tally::second(frames);
 }
 
 fn sent_for(device: &ID3D12Device, list: &HostList) -> ID3D12CommandList {

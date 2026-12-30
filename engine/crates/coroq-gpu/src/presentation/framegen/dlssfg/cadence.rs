@@ -7,13 +7,13 @@ use std::time::{Duration, Instant};
 pub(super) const FORCED_GAP: Duration = Duration::from_micros(1_500);
 
 #[derive(Clone, Copy, Default, PartialEq, Debug)]
-pub(super) struct Cadence {
-    pub(super) due: Option<Instant>,
-    pub(super) shown: Option<Instant>,
+pub(in crate::presentation::framegen) struct Cadence {
+    pub(in crate::presentation::framegen) due: Option<Instant>,
+    pub(in crate::presentation::framegen) shown: Option<Instant>,
 }
 
 impl Cadence {
-    pub(super) fn shown_at(at: Instant, now: Instant) -> Cadence {
+    pub(in crate::presentation::framegen) fn shown_at(at: Instant, now: Instant) -> Cadence {
         Cadence { due: Some(at), shown: Some(now) }
     }
 
@@ -48,9 +48,20 @@ pub(super) fn on() -> bool {
     })
 }
 
-pub(super) fn due(cadence: Cadence, made: Instant, nth: u32, last: u32, step: Duration, by: Instant) -> Instant {
+pub(in crate::presentation::framegen) fn due(cadence: Cadence, made: Instant, nth: u32, last: u32, step: Duration, by: Instant) -> Instant {
+    due_from(cadence, [made; 2], nth, last, step, by)
+}
+
+pub(in crate::presentation::framegen) fn due_from(
+    cadence: Cadence,
+    [begins, made]: [Instant; 2],
+    nth: u32,
+    last: u32,
+    step: Duration,
+    by: Instant,
+) -> Instant {
     let floor = step * 3 / 4;
-    let ideal = made + step * nth;
+    let ideal = begins + step * nth;
     let paced = cadence.due.map_or(ideal, |due| {
         let lagging = (due + step).saturating_duration_since(ideal) > step / 2;
         due + if lagging { step * 7 / 8 } else { step }
@@ -70,11 +81,11 @@ pub(super) fn hold_until(at: Instant) {
     }
 }
 
-pub(super) fn reuse_by(present: Instant, interval: Duration, step: Duration) -> Instant {
+pub(in crate::presentation::framegen) fn reuse_by(present: Instant, interval: Duration, step: Duration) -> Instant {
     present + interval * 2 - step / 4
 }
 
-pub(super) fn clamp_step(step: Duration) -> Duration {
+pub(in crate::presentation::framegen) fn clamp_step(step: Duration) -> Duration {
     step.clamp(Duration::from_millis(4), Duration::from_millis(160))
 }
 

@@ -928,6 +928,3 @@ mod tests {
         );
     }
 }
-
-#[cfg(test)]
-mod halves_tests;

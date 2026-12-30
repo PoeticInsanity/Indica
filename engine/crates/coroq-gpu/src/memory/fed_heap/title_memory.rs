@@ -1,12 +1,12 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, OnceLock};
 
-use windows::Win32::Foundation::HANDLE;
-use windows::Win32::Graphics::Direct3D12::{ID3D12Device3, ID3D12Heap, ID3D12Resource};
-use windows::core::Interface;
+use windows::Win32::Graphics::Direct3D12::{ID3D12Heap, ID3D12Resource};
+
+use crate::memory::unified::early::{self, Early};
 
 const ON_SHARED_CHIPS: bool = false;
 
@@ -51,6 +51,7 @@ pub(crate) struct Opened {
     pub(crate) heap: ID3D12Heap,
     pub(crate) section: usize,
     pub(crate) offset: u64,
+    pub(crate) early: Arc<Early>,
 }
 
 pub(crate) fn opened(start: u64, len: u64) -> Option<Opened> {
@@ -65,18 +66,20 @@ pub(crate) fn opened_for_the_card(start: u64, len: u64) -> Option<Opened> {
         );
         return None;
     };
-    let open = || {
-        let device = crate::host::host().ok_or_else(windows::core::Error::empty)?.device.cast::<ID3D12Device3>()?;
-        let heap: ID3D12Heap = unsafe { device.OpenExistingHeapFromFileMapping(HANDLE(section as *mut _))? };
-        let buffer = crate::memory::hybrid::direct_reads::buffer_in(&heap, offset, len as usize)?;
-        Ok(Opened { buffer, heap, section, offset })
+    let Some(early) = early::of(section) else {
+        tracing::warn!(
+            "the title's graphics heap {start:#x}+{len:#x}: its memory was not opened to the card before the title had it; \
+             copied for the card"
+        );
+        return None;
     };
-    let opened: windows::core::Result<Opened> = open();
-    opened
+    let heap = early.heap.clone();
+    crate::memory::hybrid::direct_reads::buffer_in(&heap, offset, len as usize)
         .inspect_err(|error| {
             tracing::warn!(%error, "the title's graphics heap {start:#x}+{len:#x}: the host would not open it for the card; copied")
         })
         .ok()
+        .map(|buffer| Opened { buffer, heap, section, offset, early })
 }
 
 static STANDS: AtomicBool = AtomicBool::new(false);
@@ -108,9 +111,12 @@ pub(crate) mod tests {
     use super::*;
 
     use std::ffi::c_void;
-    use std::sync::Arc;
 
-    use windows_sys::Win32::System::Memory::{MEM_COMMIT, MEM_RESERVE, MapViewOfFile3, PAGE_READWRITE, VirtualAlloc};
+    use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
+    use windows_sys::Win32::System::Memory::{
+        CreateFileMappingW, MEM_COMMIT, MEM_RESERVE, MEMORY_MAPPED_VIEW_ADDRESS, MapViewOfFile3, PAGE_READWRITE,
+        SEC_COMMIT, UnmapViewOfFile2, VirtualAlloc,
+    };
     use windows_sys::Win32::System::Threading::GetCurrentProcess;
 
     use crate::host::Host;
@@ -143,7 +149,7 @@ pub(crate) mod tests {
     }
 
     pub(crate) fn shown_to_the_layer(at: usize, len: usize) -> u64 {
-        if [SWITCH, fed_heap::fetched::tests::SWITCH].iter().all(|name| std::env::var_os(name).is_none()) {
+        if [SWITCH, fed_heap::fetched::SWITCH].iter().all(|name| std::env::var_os(name).is_none()) {
             let at =
                 unsafe { VirtualAlloc(at as *const c_void, len, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE) } as usize;
             assert_ne!(at, 0);
@@ -263,6 +269,58 @@ pub(crate) mod tests {
     fn the_card_reads_the_heap_where_the_title_writes_it_on_a_card_of_this_pc() {
         asked_of_every_card();
         the_card_and_the_title_share_the_heap(crate::host::host().expect("a card"));
+    }
+
+    const LONG: usize = 64 << 20;
+
+    fn opened_and_closed() {
+        let start = START + 3 * unified::GRAIN;
+        let section = unified::memory_for_both(LONG);
+        for from in (0..LONG).step_by(VIEW) {
+            assert_eq!(seen_at(section as usize, START + from, from, VIEW), START + from);
+            title_pages::title_memory_view(START + from, VIEW, section as usize, from as u64);
+        }
+        word(start as u64).store(9, Ordering::Relaxed);
+        let opened = opened_for_the_card(start as u64, (LONG - 3 * unified::GRAIN) as u64).expect("opened to the card");
+        assert_eq!((opened.section, opened.offset), (section as usize, 3 << 16));
+        title_pages::views_gone(START, LONG);
+        for from in (0..LONG).step_by(VIEW) {
+            let view = MEMORY_MAPPED_VIEW_ADDRESS { Value: (START + from) as *mut c_void };
+            assert_ne!(unsafe { UnmapViewOfFile2(GetCurrentProcess(), view, 0) }, 0);
+        }
+        unified::memory_for_both_closed(section);
+        assert_ne!(unsafe { CloseHandle(section) }, 0);
+        assert!(early::of(section as usize).is_none(), "another piece of memory may take its number");
+        let host = crate::host::host().expect("the software card");
+        assert_eq!(read_back(host, &Card::new(host), &opened.buffer, 0, 1), [9], "the card may still read it");
+    }
+
+    #[test]
+    fn memory_opened_to_the_card_goes_back_to_windows_once_closed() {
+        const NAME: &str = "memory_opened_to_the_card_goes_back_to_windows_once_closed";
+        if !is_the_child() {
+            in_a_process_of_its_own(module_path!(), NAME, true);
+            return;
+        }
+        crate::host::install_warp();
+        unified::tests::nothing_stays_engaged(4, LONG, opened_and_closed);
+    }
+
+    #[test]
+    fn memory_the_title_had_before_the_card_is_never_opened() {
+        const NAME: &str = "memory_the_title_had_before_the_card_is_never_opened";
+        if !is_the_child() {
+            in_a_process_of_its_own(module_path!(), NAME, true);
+            return;
+        }
+        crate::host::install_warp();
+        let (none, how) = (std::ptr::null(), PAGE_READWRITE | SEC_COMMIT);
+        let section =
+            unsafe { CreateFileMappingW(INVALID_HANDLE_VALUE, none, how, 0, VIEW as u32, std::ptr::null()) } as usize;
+        assert_eq!(seen_at(section, START, 0, VIEW), START);
+        title_pages::title_memory_view(START, VIEW, section, 0);
+        assert_eq!(title_pages::one_section(START, VIEW), Some((section, 0)));
+        assert!(opened_for_the_card(START as u64, VIEW as u64).is_none());
     }
 
     #[test]

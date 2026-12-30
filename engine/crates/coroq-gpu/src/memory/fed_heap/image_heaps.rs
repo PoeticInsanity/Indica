@@ -1,14 +1,18 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use std::sync::OnceLock;
+use std::ops::Range;
+use std::sync::{Mutex, OnceLock, PoisonError};
 use std::sync::atomic::{AtomicU64, Ordering::Acquire, Ordering::Relaxed, Ordering::Release};
 
 use crate::diag::turns::Turns;
 
+pub mod in_card;
+
 const SWITCH: &str = "COROQ_IMAGE_HEAPS_IN_PLACE";
 
 pub const HEAPS: usize = 3;
+pub(crate) const IMAGES: usize = 3;
 
 static TURNS: Turns = Turns::of(SWITCH);
 
@@ -59,8 +63,48 @@ impl Piece {
 
 static FILLED: [Piece; HEAPS] = [const { Piece::new() }; HEAPS];
 
+#[derive(Clone, Copy)]
+struct Last {
+    taken: usize,
+    pieces: [[(u64, u64); HEAPS]; IMAGES],
+}
+
+struct Around(Mutex<Last>);
+
+impl Around {
+    const fn new() -> Around {
+        Around(Mutex::new(Last { taken: 0, pieces: [[(0, 0); HEAPS]; IMAGES] }))
+    }
+
+    fn takes(&self, pieces: &[(usize, usize); HEAPS]) {
+        let mut last = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let image = last.taken % IMAGES;
+        last.taken = last.taken.wrapping_add(1);
+        last.pieces[image] = pieces.map(|(base, len)| (base as u64, base.saturating_add(len) as u64));
+    }
+
+    fn in_turn(&self, whole: &Range<u64>) -> Vec<Range<u64>> {
+        let last = *self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let from_the_oldest = (0..IMAGES).flat_map(|image| last.pieces[(last.taken + image) % IMAGES]);
+        let mut within = Vec::new();
+        for (from, end) in from_the_oldest {
+            if from < end && whole.start <= from && end <= whole.end && !within.contains(&(from..end)) {
+                within.push(from..end);
+            }
+        }
+        within
+    }
+}
+
+static AROUND: Around = Around::new();
+
+pub(crate) fn pieces_in_turn(whole: &Range<u64>) -> Vec<Range<u64>> {
+    AROUND.in_turn(whole)
+}
+
 pub fn taken(pieces: [(usize, usize); HEAPS]) {
     super::fetched::being_made(&pieces);
+    AROUND.takes(&pieces);
     if !on() {
         return;
     }

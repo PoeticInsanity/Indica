@@ -22,6 +22,13 @@ internal sealed partial class Shell {
         sheet.Foot(Btn(T("cancel"),sheet.Close,"Ghost"),Btn(T("playAnyway"),delegate { sheet.Closed = null; sheet.Close(); proceed(); },"Button"),
             Btn(T("memoryFix"),delegate { sheet.Close(); LetWindowsManagePageFile(); },"Primary"));
     }
+    void AskFiles(HardwareCheck row,GameEntry g,Action proceed) {
+        row.Fix = CheckFix.OpenGame;
+        var sheet = OpenSheet(row.Label,row.Value,560);
+        StopLine(sheet.Body,row.Advice,"Ink",12);
+        sheet.Foot(Btn(T("cancel"),sheet.Close,"Ghost"),Btn(T("playAnyway"),delegate { sheet.Close(); proceed(); },"Button"),
+            Btn(FixWord(row),delegate { sheet.Close(); FixCheck(row,g); },"Primary"));
+    }
     void Remove(GameEntry g) {
         if (working || g == warmGame) return;
         Ask(T("removeGameTitle",g.Title),T("removeGameBody"),T("removeGameDo"),delegate {

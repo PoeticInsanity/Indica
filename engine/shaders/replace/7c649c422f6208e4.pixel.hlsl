@@ -22,8 +22,8 @@ Texture2DArray<float4> heap_tex2darr(uint i) { Texture2DArray<float4> r = Resour
 float max_zero(float x) { return x > 0.0f ? x : 0.0f; }
 
 bool finite_bits(float x) { return (asuint(x) & 0x7F800000u) != 0x7F800000u; }
-float scene_held(float x) { return finite_bits(x) ? min(max(x, 0.0f), 65504.0f) : 0.0f; }
-float grade_in(float x) { return 0.00310505204834043979644775390625f + (finite_bits(x) ? x : 0.0f); }
+float scene_held(float x) { return finite_bits(x) ? min(max(x, 0.0f), 65504.0f) : x > 0.0f ? 65504.0f : 0.0f; }
+float grade_in(float x) { return 0.00310505204834043979644775390625f + (finite_bits(x) ? x : x > 0.0f ? 65504.0f : 0.0f); }
 float grade_log2(float x)
 {
     if (!(x > 0.0f) || !finite_bits(x))
@@ -33,6 +33,7 @@ float grade_log2(float x)
     float l = log2(x);
     return finite_bits(l) ? l : -126.0f;
 }
+float grade_at(float x) { return clamp(mad(0.069264076650142669677734375f, grade_log2(x), 0.5922052860260009765625f), 0.0078125f, 0.9921875f); }
 
 static float4 gl_FragCoord;
 static float4 TEXCOORD;
@@ -857,7 +858,7 @@ void frag_main()
         uint _3095 = (((_499 + 96u) >> 5u) << 2u);
         uint _3100 = _9.Load(_3095);
         uint _3101 = min(_3100, 999999u);
-        float4 _3131 = heap_tex3d(min(_9.Load(((_499 + 576u) >> 5u) << 2u), 999999u)).SampleLevel(_13, float3(mad(0.069264076650142669677734375f, grade_log2(_201), 0.5922052860260009765625f), mad(0.069264076650142669677734375f, grade_log2(_203), 0.5922052860260009765625f), mad(0.069264076650142669677734375f, grade_log2(_202), 0.5922052860260009765625f)), 0.0f);
+        float4 _3131 = heap_tex3d(min(_9.Load(((_499 + 576u) >> 5u) << 2u), 999999u)).SampleLevel(_13, float3(grade_at(_201), grade_at(_203), grade_at(_202)), 0.0f);
         float _3132 = _3131.x;
         float _3134 = _3131.y;
         float _3136 = _3131.z;

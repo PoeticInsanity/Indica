@@ -21,6 +21,7 @@ internal static class GameFolder {
         internal readonly List<string> Missing = new List<string>();
         internal long? TtpfLength;
         internal TrueKeys TrueKeys;
+        internal List<string> Lacking { get { return TtpfLength.HasValue ? Missing : Missing.Concat(new[]{ Ttpf }).ToList(); } }
     }
     internal static string RootOf(string image) {
         try {
@@ -64,17 +65,16 @@ internal static class GameFolder {
     internal static List<HardwareCheck> Rows(Contents c,Locale l) {
         var rows = new List<HardwareCheck>();
         if (c == null) return rows;
-        if (c.Missing.Count > 0)
-            rows.Add(new HardwareCheck { Key = "gameFiles", Glyph = "\uE8B7", Label = l.T("checkGameFiles"), Value = l.T("gameFilesMissing",l.Series(c.Missing)),
+        var lacking = c.Lacking;
+        if (lacking.Count > 0)
+            rows.Add(new HardwareCheck { Key = "gameFiles", Glyph = "\uE8B7", Label = l.T("checkGameFiles"), Value = l.T("gameFilesMissing",l.Series(lacking)),
                 State = CheckState.Fail, Advice = l.T("adviceGameFiles") });
         if (c.TrueKeys != null && !c.TrueKeys.LoaderKept)
             rows.Add(new HardwareCheck { Key = TrueKeys.Key, Glyph = "\uE8B7", Label = ProductNames.KeysTool, Value = l.T("gameFilesMissing",TrueKeys.GameLoader),
                 State = CheckState.Warn, Advice = l.T("truekeysLoader") });
-        if (c.TtpfLength != TtpfBytes) {
-            string size = TtpfBytes.ToString("N0",l.Culture);
+        if (c.TtpfLength.HasValue && c.TtpfLength != TtpfBytes)
             rows.Add(new HardwareCheck { Key = "gameBuild", Glyph = "\uE8B7", Label = l.T("checkGameBuild"), Value = l.T("gameBuildOther"), State = CheckState.Warn,
-                Advice = c.TtpfLength.HasValue ? l.T("adviceGameBuild",Ttpf,c.TtpfLength.Value.ToString("N0",l.Culture),size) : l.T("adviceGameBuildMissing",Ttpf,size) });
-        }
+                Advice = l.T("adviceGameBuild",Ttpf,c.TtpfLength.Value.ToString("N0",l.Culture),TtpfBytes.ToString("N0",l.Culture)) });
         return rows;
     }
     internal static string Report(Contents c) {

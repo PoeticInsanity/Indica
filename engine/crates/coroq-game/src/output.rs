@@ -193,6 +193,16 @@ mod plane_tests {
     }
 
     #[test]
+    fn the_title_starts_with_every_size_the_settings_offer() {
+        for series_s in [false, true] {
+            for output in LISTED_OUTPUTS {
+                let layout = plan_ui_pool(series_s, output).expect("a layout for a listed size");
+                assert!(layout.starts(), "{output:?}, Series S {series_s}: {:?} left", layout.count_spare());
+            }
+        }
+    }
+
+    #[test]
     fn two_planes_at_the_console_output_take_128_mib_and_start() {
         let layout = plan_ui_pool_with_plane([3840, 2160]).expect("a layout at 3840x2160");
         assert_eq!(layout.pool, 128 << 20);

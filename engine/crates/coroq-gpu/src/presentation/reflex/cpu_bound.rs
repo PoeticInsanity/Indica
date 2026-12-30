@@ -77,6 +77,7 @@ pub(crate) struct Load {
     pub(crate) limit_us: u64,
     pub(crate) slept_us: u64,
     pub(crate) queued: Option<u64>,
+    pub(crate) between: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -315,12 +316,20 @@ impl CpuBound {
         self.presents.iter().sum::<u64>() / WINDOW as u64
     }
 
+    fn held_us(&self, between: bool) -> u64 {
+        if !between {
+            return self.present_us();
+        }
+        let longest = self.presents.iter().copied().max().unwrap_or(0);
+        (self.presents.iter().sum::<u64>() - longest) / (WINDOW as u64 - 1)
+    }
+
     fn keeps(&self, load: Load, busy: Option<u64>, held: bool) -> Option<Keeps> {
         let level = usize::from(self.without.is_some());
         if held {
             return Some(Keeps::Pacing);
         }
-        let blocked = self.present_us() >= PRESENT_US[level];
+        let blocked = self.held_us(load.between) >= PRESENT_US[level];
         if self.own {
             let capped = load.limit_us != 0 && load.capped && self.paced_us >= WAIT_US[level];
             return [(self.queued >= QUEUED_FRAMES, Keeps::Screen), (blocked, Keeps::Present), (capped, Keeps::Cap)]
@@ -360,8 +369,8 @@ impl CpuBound {
         self.presents[self.at] = load.present_us;
         self.at = (self.at + 1) % WINDOW;
         self.paced_us = (self.paced_us * (PACED - 1) + load.paced_us) / PACED;
-        let waits = load.queued.is_some_and(|images| images >= QUEUED)
-            || self.without.is_some() && load.queued != Some(0) && self.present_us() >= HELD_US;
+        let waits = load.queued.is_some_and(|images| images >= QUEUED + u64::from(load.between))
+            || self.without.is_some() && load.queued != Some(0) && self.held_us(load.between) >= HELD_US;
         self.queued = if waits { self.queued + 1 } else { self.queued.saturating_sub(2) };
         let full = busy.is_some_and(|busy| busy >= BUSY_PERCENT[1]);
         self.busy = if full { self.busy.saturating_add(1) } else { 0 };
@@ -601,6 +610,7 @@ mod tests {
         limit_us: 0,
         slept_us: 0,
         queued: None,
+        between: false,
     };
 
     fn until(state: &mut CpuBound, load: Load, busy: u64, most: u32) -> Option<(u32, Change)> {
@@ -1117,12 +1127,22 @@ mod tests {
     struct Screen {
         ahead: usize,
         read: bool,
+        between: bool,
         now: u64,
         images: VecDeque<(u64, u64)>,
     }
 
     impl Screen {
         const CARD_US: u64 = 9_000;
+
+        fn step(&mut self, draws_us: u64, refresh_us: u64, sleeps: bool) -> Load {
+            if !self.between {
+                return self.image(draws_us, refresh_us, sleeps);
+            }
+            let middle = self.image(draws_us / 2, refresh_us, sleeps);
+            let own = self.image(draws_us - draws_us / 2, refresh_us, sleeps);
+            Load { frame_us: middle.frame_us + own.frame_us, between: true, ..own }
+        }
 
         fn image(&mut self, draws_us: u64, refresh_us: u64, sleeps: bool) -> Load {
             let last = self.images.back().map_or(0, |&(_, shown)| shown);
@@ -1146,11 +1166,11 @@ mod tests {
         }
     }
 
-    fn on_a_screen(images_a_second: u64, refresh_us: u64, ahead: usize, read: bool) -> (Vec<(u32, Change)>, u32) {
-        let screen = std::cell::RefCell::new(Screen { ahead, read, now: 0, images: VecDeque::new() });
+    fn on_a_screen(steps_a_second: u64, refresh_us: u64, ahead: usize, read: bool, between: bool) -> (Vec<(u32, Change)>, u32) {
+        let screen = std::cell::RefCell::new(Screen { ahead, read, between, now: 0, images: VecDeque::new() });
         let (_, changes, asleep) = played_from(CpuBound::left_to_ours(true), 30_000, |n, sleeps| {
             let uneven = [0, 700, 300, 1_100, 200, 900][n as usize % 6];
-            (screen.borrow_mut().image(1_000_000 / images_a_second - 533 + uneven, refresh_us, sleeps), 90)
+            (screen.borrow_mut().step(1_000_000 / steps_a_second - 533 + uneven, refresh_us, sleeps), 90)
         });
         (changes, asleep)
     }
@@ -1159,7 +1179,7 @@ mod tests {
     fn a_screen_that_keeps_finished_images_waiting_gets_the_sleep_back_and_is_seldom_asked_again() {
         const HZ_60: u64 = 16_667;
         for (images_a_second, ahead, read, soon) in [(75, 3, true, 60), (62, 3, true, 120), (75, 2, true, 60), (75, 3, false, 60)] {
-            let (changes, asleep) = on_a_screen(images_a_second, HZ_60, ahead, read);
+            let (changes, asleep) = on_a_screen(images_a_second, HZ_60, ahead, read, false);
             let name = format!("{images_a_second} a second, {ahead} ahead, read: {read}; {asleep} with the sleep, {changes:?}");
             assert_eq!(changes[0], (CALM_FRAMES - 1, Change::Begins), "{name}");
             assert!(changes[1].0 < CALM_FRAMES + soon && changes[1].1 == Change::Ends(Keeps::Screen), "{name}");
@@ -1226,11 +1246,69 @@ mod tests {
     fn a_screen_that_takes_each_image_leaves_the_wait_to_the_engine() {
         for (images_a_second, refresh_us) in [(62, 6_944), (100, 6_944), (58, 16_667), (62, 13_333)] {
             for read in [true, false] {
-                let (changes, asleep) = on_a_screen(images_a_second, refresh_us, 3, read);
+                let (changes, asleep) = on_a_screen(images_a_second, refresh_us, 3, read, false);
                 assert_eq!(changes, [(CALM_FRAMES - 1, Change::Begins)], "{images_a_second} a second, a refresh of {refresh_us} us");
                 assert_eq!(asleep, CALM_FRAMES);
             }
         }
+    }
+
+    #[test]
+    fn a_screen_is_judged_by_both_images_of_a_step() {
+        for (steps_a_second, refresh_us, slow) in [(38, 16_667, true), (45, 13_333, true), (29, 16_667, false), (28, 6_944, false)] {
+            for read in [true, false] {
+                let (changes, _) = on_a_screen(steps_a_second, refresh_us, 3, read, true);
+                let name = format!("{steps_a_second} steps a second, a refresh of {refresh_us} us, read: {read}; {changes:?}");
+                assert_eq!(changes[0], (CALM_FRAMES - 1, Change::Begins), "{name}");
+                let back = changes.get(1).map(|(_, change)| *change);
+                assert_eq!(back, slow.then_some(Change::Ends(Keeps::Screen)), "{name}");
+            }
+        }
+    }
+
+    const STEP_US: u64 = 33_500;
+
+    fn with_an_image_between(seen_after_us: u64, called_before_us: u64, known: bool) -> Vec<(u32, Change)> {
+        let of = |half_steps: &u64| half_steps * STEP_US / 2;
+        let queued = 1 + (1..=8).filter(|n| of(n) < called_before_us + seen_after_us).count() as u32;
+        let on_card = |odd: u64| (1..=8).filter(|n| n % 2 == odd && of(n) < called_before_us).count() as u64;
+        let queued = crate::presentation::lead::waiting_of(queued, on_card(0) + if known { on_card(1) } else { 0 });
+        let load = Load { queued: Some(queued), between: known, ..FREE };
+        played_from(CpuBound::left_to_ours(true), 30_000, |_, _| (load, 90)).1
+    }
+
+    #[test]
+    fn an_image_between_two_of_the_title_s_is_not_one_the_screen_keeps_waiting() {
+        for (seen_after_us, called_before_us) in
+            [7_000, 14_000, 18_000, 22_000].into_iter().flat_map(|seen| [38_000, 31_000, 18_000].map(|called| (seen, called)))
+        {
+            let changes = with_an_image_between(seen_after_us, called_before_us, true);
+            assert_eq!(changes, [(CALM_FRAMES - 1, Change::Begins)], "seen {seen_after_us} us after, called {called_before_us} us before");
+        }
+        for (seen_after_us, called_before_us) in [(18_000, 31_000), (22_000, 38_000)] {
+            let changes = with_an_image_between(seen_after_us, called_before_us, false);
+            assert_eq!(changes, [], "the driver kept its sleep: seen {seen_after_us} us after, called {called_before_us} us before");
+        }
+    }
+
+    #[test]
+    fn with_an_image_between_a_long_present_alone_leaves_the_wait_to_the_engine() {
+        let changes = |between: bool, present_us: &dyn Fn(u32) -> u64| {
+            let of = |n: u32, sleeps: bool| (Load { present_us: if sleeps { 300 } else { present_us(n) }, between, ..FREE }, 90);
+            played_from(CpuBound::left_to_ours(true), 2_000, of).1
+        };
+        let one_long = |n: u32| if n % 300 == 299 { 20_400 } else { 300 };
+        assert_eq!(changes(true, &one_long), [(CALM_FRAMES - 1, Change::Begins)]);
+        assert_eq!(changes(false, &one_long)[1], (299, Change::Ends(Keeps::Present)));
+        assert_eq!(changes(true, &|_| 9_000)[..2].iter().map(|&(_, change)| change).collect::<Vec<_>>(), [Change::Begins, Change::Ends(Keeps::Present)]);
+    }
+
+    #[test]
+    fn a_screen_that_keeps_a_whole_step_waiting_gets_the_sleep_back_with_an_image_between_too() {
+        let mut s = left();
+        assert!(matches!(until(&mut s, Load { queued: Some(3), between: true, ..FREE }, 90, 40), Some((_, Change::Ends(Keeps::Screen)))));
+        let mut s = left();
+        assert_eq!(until(&mut s, Load { queued: Some(2), between: true, ..FREE }, 90, 4_000), None);
     }
 
     #[test]

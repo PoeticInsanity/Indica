@@ -1,16 +1,27 @@
 use super::*;
+use crate::diag::long_send::{self, Call};
 
 mod admission;
+pub(crate) mod constants_kept;
 mod deferred_record;
 pub(crate) mod folded;
+mod left_out;
 pub(crate) mod notes;
 mod rate;
 mod recording;
 mod root_arguments;
 mod spent;
 pub(crate) mod tally;
+pub(super) use deferred_record::again;
+pub(crate) use deferred_record::behind;
+pub(crate) use deferred_record::beside_present;
+pub(crate) use deferred_record::constant_rows;
+pub(crate) use deferred_record::put_back;
+pub(crate) use deferred_record::copy_rows;
 pub(crate) use deferred_record::depth_first;
 pub(crate) use deferred_record::draw_runs::report as report_draw_runs;
+pub(crate) use deferred_record::first_bind;
+pub(crate) use deferred_record::launch_runs::Begun;
 pub(crate) use deferred_record::{Arg as RootView, TargetSet, helps, work_first};
 pub(crate) use folded::Folded;
 pub(crate) use recording::{Recording, work};
@@ -170,15 +181,25 @@ impl ComputeQueue {
                 *serial = serial.checked_add(1).expect("compute fence exhausted");
                 let value = *serial;
                 unsafe {
-                    owner.Signal(&self.incoming, value)?;
-                    self.queue.Wait(&self.incoming, value)?;
-                    crate::host::queue_lock::serial(|| self.queue.ExecuteCommandLists(run));
+                    {
+                        let _long = long_send::inside(Call::Signal, "compute", "before the list", 0);
+                        owner.Signal(&self.incoming, value)?;
+                        self.queue.Wait(&self.incoming, value)?;
+                    }
+                    crate::host::queue_lock::serial(|| {
+                        let _long = long_send::inside(Call::Execute, "compute", "beside the graphics queue", run.len());
+                        self.queue.ExecuteCommandLists(run);
+                    });
+                    let _long = long_send::inside(Call::Signal, "compute", "after the list", 0);
                     self.queue.Signal(&self.outgoing, value)?;
                     owner.Wait(&self.outgoing, value)?;
                 }
                 super::queue_trail::wait(owner, &self.outgoing, value);
             } else {
-                crate::host::queue_lock::serial(|| unsafe { owner.ExecuteCommandLists(run) });
+                crate::host::queue_lock::serial(|| {
+                    let _long = long_send::inside(Call::Execute, "compute", "its own", run.len());
+                    unsafe { owner.ExecuteCommandLists(run) }
+                });
             }
         }
         Ok(())

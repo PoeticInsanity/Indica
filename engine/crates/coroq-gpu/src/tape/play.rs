@@ -3,6 +3,7 @@
 
 mod after;
 mod again;
+mod alone;
 mod compared;
 mod hooks;
 mod memory;
@@ -29,11 +30,12 @@ use super::event::WORDS;
 use super::methods::{self, Arg, Method};
 use super::pack::{Kind, Reader};
 use super::picture::{Difference, Likeness, Picture};
-use super::record::{AREAS, FILE, PHOTOGRAPHED, PRESENTED};
+use super::record::{AREAS, COPIES, FILE, PHOTOGRAPHED, PRESENTED};
 use super::{room, taps};
 use crate::device::object::This;
 use crate::host::frame_time::played::{CardTime, since_the_last};
-use crate::memory::fed_heap::{frame_pages, lasting};
+use crate::memory::fed_heap::{frame_pages, image_heaps, lasting};
+use crate::memory::shadow::recorded as copies;
 use crate::submission::descriptor::recorded;
 use crate::submission::list::notes;
 use crate::textures::events::Hosted;
@@ -296,7 +298,7 @@ impl Player {
         crate::pipeline::feed_watchdog_at(&raw const WATCHDOG as usize);
         let costs = self.costs.take();
         self.stand()?;
-        self.frame_pages_handed_over();
+        self.frame_pages_handed_over()?;
         self.begun_again()?;
         self.costs = costs;
         if super::nothing_sent() {
@@ -323,20 +325,42 @@ impl Player {
         Ok(())
     }
 
-    fn frame_pages_handed_over(&self) {
+    fn frame_pages_handed_over(&self) -> Result<()> {
         let told = || self.program.steps.iter().filter(|step| matches!(step.what, Do::Hook(Hook::HeapWritten)));
         if lasting::in_card::wanted()
             && let Some((at, len)) = told().find_map(|step| lasting::of_the_data(step.words[0], step.words[1], step.words[2]))
         {
             lasting::in_card::hand_over(at, len, &[], 0);
         }
-        if !frame_pages::wanted() {
-            return;
+        if image_heaps::in_card::wanted()
+            && let Some((from, to)) = self.image_heaps()
+        {
+            image_heaps::in_card::replayed(from, to);
         }
         let pages = told().filter_map(|step| frame_pages::of_a_page(step.words[0], step.words[1], step.words[2]));
-        if let Some((from, to)) = pages.reduce(|all, page| (all.0.min(page.0), all.1.max(page.1))) {
+        if frame_pages::wanted()
+            && let Some((from, to)) = pages.reduce(|all, page| (all.0.min(page.0), all.1.max(page.1)))
+        {
             frame_pages::hand_over(from, to - from);
         }
+        if frame_pages::some_in_card() || image_heaps::in_card::some_there() {
+            self.copies_made(&copies::fed(&self.rows(COPIES, 0)?), true)?;
+        }
+        Ok(())
+    }
+
+    fn image_heaps(&self) -> Option<(usize, usize)> {
+        const PIECE_GRAIN: usize = 128;
+        let steps = &self.program.steps;
+        let told = |n: usize| matches!(steps[n].what, Do::Hook(Hook::HeapWritten)).then(|| steps[n].words);
+        let is_the_data = |[at, len, event, ..]: [u64; WORDS]| lasting::of_the_data(at, len, event).is_some();
+        let data = (0..steps.len()).find(|&n| told(n).is_some_and(is_the_data))?;
+        let of_the_job = (0..data).rev().filter(|&n| steps[n].thread == steps[data].thread).filter_map(told);
+        let heaps: Vec<usize> = of_the_job.take(3).map(|words| words[0] as usize).collect();
+        let [third, _, first] = heaps[..] else { return None };
+        let ends = (0..steps.len()).filter_map(told).map(|[at, len, ..]| (at as usize, (at + len) as usize));
+        let last = ends.filter(|&(at, end)| first <= at && end <= third).map(|(_, end)| end).max()?;
+        Some((first, last.next_multiple_of(PIECE_GRAIN)))
     }
 
     fn made_device(&self) -> Result<()> {
@@ -487,7 +511,7 @@ impl Player {
             planes.insert(chunk.a, Plane { number: chunk.a, recorded, played: played.remove(&chunk.a) });
         }
         let slots = self.window_ended(frame)?;
-        if frame_pages::watching() || lasting::in_card::watching() {
+        if frame_pages::watching() || lasting::in_card::watching() || image_heaps::in_card::watching() {
             crate::memory::fed_heap::line(1.0);
             crate::memory::shadow::object_pages_line();
         }

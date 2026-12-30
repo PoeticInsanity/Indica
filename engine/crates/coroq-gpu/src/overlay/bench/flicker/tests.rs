@@ -106,16 +106,9 @@ fn a_picture_that_flickers_is_kept_beside_its_neighbours() {
 
 #[test]
 fn small_pictures_come_back_from_their_own_places() {
-    use windows::Win32::Graphics::Direct3D::D3D_FEATURE_LEVEL_11_0;
-    use windows::Win32::Graphics::Dxgi::*;
-    let _alone = crate::host::software_device_alone();
     let gray = |slot: usize, x: usize, y: usize| (slot * 20 + x * 3 + y) as u8;
     unsafe {
-        let factory: IDXGIFactory4 = CreateDXGIFactory2(DXGI_CREATE_FACTORY_FLAGS(0)).expect("factory");
-        let adapter: IDXGIAdapter = factory.EnumWarpAdapter().expect("WARP");
-        let mut device: Option<ID3D12Device> = None;
-        D3D12CreateDevice(&adapter, D3D_FEATURE_LEVEL_11_0, &mut device).expect("WARP device");
-        let device = device.expect("WARP device");
+        let device = crate::host::software_device();
         let queue: ID3D12CommandQueue = device.CreateCommandQueue(&D3D12_COMMAND_QUEUE_DESC::default()).expect("queue");
         let fence: ID3D12Fence = device.CreateFence(0, D3D12_FENCE_FLAG_NONE).expect("fence");
         let pictures = Pictures::new(&device, [90, 50]).expect("small pictures");

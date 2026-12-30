@@ -22,7 +22,7 @@ Everything is in `%APPDATA%\Indica`: **Help**, then **Open** under **Logs**.
 | `launcher-crash-<date>.txt` | the launcher's own crash report |
 | `benchmarks\<date>\` | each benchmark run, with the benchmark's logs |
 
-Saves, caches and mods live in `%LOCALAPPDATA%\Indica`.
+Saves, caches and mods live in `%LOCALAPPDATA%\Indica`. In [portable mode](settings.md#portable-mode), both folders are in Indica's own, under `portable`.
 
 > [!NOTE]
 > The 20 most recent crash reports are kept, each with its snapshot; older ones are deleted.
@@ -71,6 +71,7 @@ When a game ends with a code other than 0, the launcher opens a window.
 - What happened, in plain words, then what to do. If the game cannot start on this PC, the window says why; the main button then opens the place to fix it, and **Report a problem** moves to **Details**.
 - **Play again**, or **Play once without mods** when mods were loaded, and **Report a problem**: see [Report a problem](#report-a-problem).
 - The saves from before the session are in the game's **Saves** tab, under **Copies**.
+- When the whole PC froze or restarted, no window can open then. The launcher says at its next start that the last session did not end normally, with **Report a problem**. If Windows is set never to restart a graphics card that stops responding (`TdrLevel` at 0), it says so too: that setting turns such a stop into a freeze of the whole PC.
 - **Details**: the exit code, the module at fault when it is known, the engine's own sentence, the crash report's path and the last lines of `session.log`; **Open the report**, **Copy a summary** (versions, cause, code, duration and the last calls: no path, no name), **Logs folder**, **Check this PC**.
 
 | Exit code | The cause |
@@ -114,7 +115,7 @@ summary: <one sentence>
 ```
 
 - `summary` is the engine's sentence. When a mod acted on the game, it adds "A game mod was active: …". When other programs' DLLs were in the game (a trainer, an overlay, a mod or a script hook you chose), it adds "Third-party modules in the game: …": the stop may come from them.
-- After an empty line, the detail: the graphics card and its driver, the thread that stopped, each third-party module and game mod, the exception, a short backtrace, the game's script that was running (`script:`, by its number and its place in it, the same for every player), the state of frame generation and of the driver's background work, and the last 200 log lines.
+- After an empty line, the detail: the graphics card and its driver, the thread that stopped, each third-party module and game mod, the exception, a short backtrace, the game's script that was running (`script:`, by its number and its place in it, the same for every player), the state of frame generation and of the driver's background work, and the last 200 log lines. After `0xC0000374`, what each thread had just asked of the graphics driver, in place of the log lines.
 - Beside it, `crash-<date>.dmp`, a memory snapshot of at most 24 MB. There is none for a start-up error or a PC that does not meet the requirements.
 
 Mods that cause stops: [Mods](mods.md).
@@ -133,7 +134,7 @@ Mods that cause stops: [Mods](mods.md).
 | **Crash logs** | the crash reports found |
 | **Shader logs** | what was prepared, and the engine's messages |
 | **Launcher log** | launcher starts, sessions and the engine profile used |
-| **System summary** | GPU, driver, Windows, memory, the PC check, TrueKeys if it is installed, Indica's and the game's settings |
+| **System summary** | GPU, driver, Windows, memory, the PC check, TrueKeys if it is installed, Indica's and the game's settings, and what Windows logged about the graphics card, the engine and the PC's sudden restarts around the last stop |
 
 From Help, the engine log, the shader logs, the launcher log and the system summary are on. After a stop, and with **Export…**, every part found is on.
 

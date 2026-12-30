@@ -19,7 +19,7 @@ Le profil contient `coroq-engine.exe` et les exécutables des jeux de votre bibl
 | Resizable BAR | activé, jusqu'à 1 Go, si le PC l'a activé et si le paramètre **Resizable BAR** n'est pas coupé | le moteur écrit directement dans la VRAM |
 
 > [!NOTE]
-> Changer les paramètres du pilote demande les droits d'administrateur : Windows peut les demander une fois. Les profils propres à NVIDIA ne sont jamais modifiés.
+> Changer les paramètres du pilote demande les droits d'administrateur : Windows peut les demander une fois. Les profils propres à NVIDIA ne sont jamais modifiés, et un paramètre que vous ajoutez vous-même au profil Indica reste quand le lanceur le réapplique.
 
 | Commande | Ce qu'elle fait | Par défaut |
 | --- | --- | --- |
@@ -42,7 +42,7 @@ La ligne sous l'interrupteur donne l'état :
 
 Le pilote peut perdre le profil sans que le lanceur le voie : une installation propre du pilote, des paramètres NVIDIA remis à zéro ou importés. Tant que **Tenir le profil NVIDIA à jour** est activé, le lanceur relit donc le pilote avant chaque partie (en lecture seule) et vérifie trois choses : le profil est là, le moteur y est, chaque paramètre a sa valeur.
 
-- Quelque chose d'absent ou de modifié, ou les jeux de la bibliothèque changés depuis la dernière fois : le profil est réappliqué avant la partie.
+- Quelque chose d'absent ou de modifié, ou les jeux de la bibliothèque changés depuis la dernière fois : le profil est réappliqué avant la partie. S'il avait été perdu ou modifié, le lanceur le dit.
 - Droits d'administrateur refusés auparavant : le lanceur ne redemande pas, et le dit en une ligne : **Profil NVIDIA de Indica absent ou modifié : Paramètres › Ce PC › Réparer les paramètres NVIDIA**
 - Aucun pilote NVIDIA ne répond : rien n'est vérifié.
 

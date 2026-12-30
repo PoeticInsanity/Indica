@@ -162,7 +162,7 @@ internal static class DisplayColor {
 
     const uint Lvds = 6, EmbeddedDisplayPort = 11, EmbeddedUdi = 13, Internal = 0x80000000;
     internal sealed class Link {
-        internal string Device, Name; internal uint Technology; internal double Hz, PreferredHz; internal long Adapter;
+        internal string Device, Name; internal uint Technology; internal double Hz, PreferredHz; internal long Adapter; internal bool Drawn;
         internal bool BuiltIn { get { return Technology == Internal || Technology == EmbeddedDisplayPort || Technology == Lvds || Technology == EmbeddedUdi; } }
     }
     internal static List<Link> Links() {

@@ -6,13 +6,15 @@ use std::time::Duration;
 
 use coroq_game::hooks::{AssetPool, AssetRequests, TitleHeaps};
 
-use super::title_has;
 use super::trees::read_into;
+use super::{small_constants, title_has};
 
 mod full;
 mod main_heap;
 #[cfg(test)]
 mod tests;
+
+pub(super) use main_heap::larger as larger_when_farther;
 
 const TIMES: u32 = 4;
 const MORE_BYTES: u32 = 8 << 20;
@@ -31,7 +33,7 @@ struct Placed {
 
 static PLACED: OnceLock<Placed> = OnceLock::new();
 
-fn on(value: Option<&str>) -> bool {
+pub(super) fn on(value: Option<&str>) -> bool {
     !matches!(value.map(|v| v.trim().to_ascii_lowercase()).as_deref(), Some("0" | "off" | "false" | "no"))
 }
 
@@ -190,7 +192,7 @@ fn watch(base: usize, table: AssetRequests, refuses: bool, lines: bool) {
             fills.push(format!("{} {}/{}/{}", pool.holds, fill.used, watch.most[place], fill.room));
         }
         let main = heap_fill(base, &table.heaps, table.heaps.main);
-        fullest = fullest.max(main.map_or(0, HeapFill::percent_now));
+        fullest = fullest.max(main.map_or(0, HeapFill::percent_now)).max(small_constants::percent_used());
         coroq_hle::settings::title_reserves_fill(fullest);
         if let Some(heap) = main.filter(|&heap| watch.heap_worth_saying(heap)) {
             tracing::warn!(
@@ -208,7 +210,8 @@ fn watch(base: usize, table: AssetRequests, refuses: bool, lines: bool) {
                 reserves = %fills.join("; "),
                 main_heap = %main,
                 heap_of_the_pools = %of_pools,
-                "asset requests: in use, the most since the start and the room of each reserve and of the title's two heaps \
+                small_constants = %small_constants::text(),
+                "asset requests: in use, the most since the start and the room of each reserve and of the title's heaps \
                  (COROQ_ASSET_POOL_LOG)"
             );
         }

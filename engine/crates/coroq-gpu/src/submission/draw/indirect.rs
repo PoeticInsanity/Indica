@@ -1,6 +1,7 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use std::sync::OnceLock;
 #[cfg(feature = "diagnostics")]
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -12,13 +13,20 @@ use windows::Win32::Graphics::Direct3D12::{
 use crate::device::object::This;
 use crate::diag::hair_trace::{Call, Dispatch};
 use crate::diag::refresh_asks::{Ask, Who};
+use crate::diag::turns::Turns;
 use crate::host::HostList;
-use crate::pipeline::host::Named;
+use crate::host::middle::carried::Launched;
+use crate::pipeline::host::{HostPipeline, Named};
+use crate::raytracing::rested;
 use crate::submission::indirect::emulated::DRAW_STRIDE;
-use crate::submission::indirect::{Bound, unwritten};
+use crate::submission::indirect::lists::Groups;
+use crate::submission::indirect::{Bound, held, unwritten, whole};
 
 use super::memo::{Asker, ReadCopy};
+use super::rested::Rest;
 use super::{RECTANGLES, State, drops};
+
+const CULLS_TOGETHER: &str = "COROQ_WINDOW_CULLS_TOGETHER";
 
 pub(super) fn left_unbound(p: &crate::pipeline::host::HostPipeline) {
     let walks = |stage: &crate::pipeline::host::Stage| {
@@ -43,6 +51,36 @@ pub(super) fn window_cull_order(named: Named) -> Option<crate::submission::barri
         return None;
     }
     window_cull_barrier(crate::pipeline::window_emissives())
+}
+
+#[inline]
+pub(super) fn joins_window_culls(list: &HostList) -> bool {
+    window_culls_together() && list.list7.joins_launch()
+}
+
+pub(super) fn card_name(p: &HostPipeline) -> std::borrow::Cow<'static, str> {
+    use crate::diag::card_time::{pipeline, pipeline_together};
+    if p.dispatch.named.is(Named::WINDOW_CULL) && window_culls_together() { pipeline_together(p) } else { pipeline(p) }
+}
+
+fn window_culls_together() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    static TURNS: Turns = Turns::of(CULLS_TOGETHER);
+    let on = *ON.get_or_init(|| {
+        let on = std::env::var(CULLS_TOGETHER).map_or(true, |v| !matches!(v.trim(), "0" | "off"));
+        tracing::info!(
+            target: "coroq_gpu::host",
+            on,
+            "distant window culls: {} (COROQ_WINDOW_CULLS_TOGETHER: on by default, 0 off)",
+            if on {
+                "those the title starts one after the other run together, behind one wait and before one wait"
+            } else {
+                "each waits for the one before it"
+            }
+        );
+        on
+    });
+    on && TURNS.on()
 }
 
 fn window_cull_prepare(enabled: bool) -> Option<crate::submission::barriers::GlobalBarrier> {
@@ -91,14 +129,16 @@ mod window_cull_tests {
 }
 
 impl State {
-    pub(crate) fn clamps_in_parts(&self, kind: u32, max: u32, counted: bool) -> bool {
+    pub(crate) fn clamps_in_parts(&self, kind: u32, max: u32, counted: bool, record: u64) -> bool {
         const DISPATCH: u32 = 2;
         if kind != DISPATCH || max != 1 || counted || crate::pipeline::is_skipped(self.pipeline as This) {
             return false;
         }
         let doubted = unwritten::doubted();
-        crate::pipeline::host_pipeline(self.pipeline as This)
-            .is_some_and(|p| p.dispatch.group_base.is_some() && (doubted || !p.dispatch.bound.is_some_and(Bound::holds)))
+        crate::pipeline::host_pipeline(self.pipeline as This).is_some_and(|p| {
+            let as_made = || p.dispatch.bound.is_some_and(Bound::holds) || whole::goes(&p, record);
+            p.dispatch.group_base.is_some() && (doubted || !as_made())
+        })
     }
 
     pub(crate) fn left_out_on_purpose(&self) -> bool {
@@ -174,6 +214,16 @@ impl State {
         if kind == DISPATCH && crate::presentation::upscale::raw_shadows::armed() && self.raw_chains.skip_pipeline(p) {
             return true;
         }
+        if kind == DISPATCH {
+            self.counts_for_launches(p);
+        }
+        let rest = if kind == DISPATCH && rested::asked() { self.at_rest(list, p, Some(arguments)) } else { None };
+        let p = match &rest {
+            Some(Rest::LeftOut) => return true,
+            Some(Rest::With(ours)) => ours,
+            Some(Rest::Over(ours, groups)) => return self.runs_over(list, ours, *groups),
+            Some(Rest::FirstGroupOnly) | None => p,
+        };
         let len = u64::from(stride) * u64::from(max.max(1));
         let Some(args) = self.memo.find(arguments, len, Asker::Indirect).map(|copy| ReadCopy::held(list, copy)) else {
             return numbers("arguments outside title buffers");
@@ -194,6 +244,7 @@ impl State {
         } else {
             None
         };
+        let asked_at = arguments;
         let arguments = water.as_ref().map_or(arguments, |r| r.address);
         let (host_kind, host_stride) = if p.emulated.is_some() { (DRAW, DRAW_STRIDE) } else { (kind, stride) };
         let Some(signature) = matches!(kind, DRAW | INDEXED | DISPATCH | MESH)
@@ -213,14 +264,21 @@ impl State {
             let phase = crate::diag::card_time::guest_phase().unwrap_or("no phase");
             list.watched_place(&p.name, phase).unwrap_or(0)
         });
-        let exempt = based
-            .and(p.dispatch.bound)
-            .filter(|bound| watched.is_none() && bound.holds())
-            .filter(|_| !water.as_ref().is_some_and(|r| r.needs_split));
+        let as_made = watched.is_none() && !water.as_ref().is_some_and(|r| r.needs_split);
+        let exempt = based.and(p.dispatch.bound).filter(|bound| as_made && bound.holds());
+        let whole = as_made && based.is_some() && exempt.is_none() && whole::goes(p, arguments);
+        if whole && !whole::goes_again(p, arguments) {
+            crate::host::middle::not_again(list);
+        }
         let parts = based
-            .filter(|_| exempt.is_none())
+            .filter(|_| exempt.is_none() && !whole)
             .zip(find_signature(DISPATCH, crate::submission::indirect::PART_STRIDE as u32));
         let split = crate::submission::indirect::parts();
+        let hold = (kind == DISPATCH && parts.is_none() && watched.is_none()).then(|| held::how(p, whole)).flatten();
+        let mut in_one = hold.filter(|_| max == 1 && counter.is_none()).and_then(|how| {
+            Some((how, find_signature(DISPATCH, crate::submission::indirect::PART_STRIDE as u32)?))
+        });
+        let watched = watched.or(hold.filter(|_| in_one.is_none()).map(|_| 0));
         let (bounded, at) = {
             args.refresh(list, arguments, len, Ask::sized(Who::Indirect, len));
             crate::memory::census_paths::bound(&args, arguments, len);
@@ -257,7 +315,14 @@ impl State {
                     watched,
                 )
             };
-            let unclamped = parts.is_none() && guarded.is_none();
+            let held = in_one.and_then(|(how, _)| {
+                let program = p.stages.first().map_or("", |stage| stage.shader.hash.as_str());
+                let read_by = |before: &HostList| args.refresh(before, arguments, len, Ask::sized(Who::Indirect, len));
+                let records = ((&args.buffer, offset), arguments);
+                crate::submission::indirect::clamp_into_parts(list, records, held::PARTS, (how, program), None, &read_by)
+            });
+            in_one = in_one.filter(|_| held.is_some());
+            let unclamped = parts.is_none() && guarded.is_none() && held.is_none();
             if unclamped
                 && watched.is_some()
                 && !unwritten::may_run_unbounded()
@@ -268,11 +333,21 @@ impl State {
                 }
                 return numbers("not bounded after a dispatch that went without its program");
             }
+            let mut ours = !unclamped;
             let bounded = if parts.is_some() {
-                let flags = p.dispatch.split_flags;
+                let program = p.stages.first().map_or("", |stage| stage.shader.hash.as_str());
+                let how = (p.dispatch.split_flags, program);
                 let read_by = |before: &HostList| args.refresh(before, arguments, len, Ask::sized(Who::Indirect, len));
-                crate::submission::indirect::clamp_into_parts(list, (&args.buffer, offset), split, flags, watched, &read_by)
-                    .map(|(scratch, at)| (std::borrow::Cow::Owned(scratch), at))
+                let records = ((&args.buffer, offset), arguments);
+                crate::submission::indirect::clamp_into_parts(list, records, split, how, watched, &read_by).map(
+                    |(scratch, at, recorded)| {
+                        ours = recorded;
+                        (std::borrow::Cow::Owned(scratch), at)
+                    },
+                )
+            } else if let Some((scratch, at, recorded)) = held {
+                ours = recorded;
+                Some((std::borrow::Cow::Owned(scratch), at))
             } else if let Some((scratch, at)) = guarded {
                 Some((std::borrow::Cow::Owned(scratch), at))
             } else {
@@ -285,13 +360,18 @@ impl State {
             #[cfg(feature = "diagnostics")]
             count_group_base_dispatch(exempt, parts.is_some().then_some(p));
             #[cfg(feature = "diagnostics")]
-            let checked = exempt.is_some() && unclamped && {
+            let checked = (exempt.is_some() || whole) && unclamped && {
                 let tag = p.stages.first().and_then(|s| u32::from_str_radix(s.shader.hash.get(..8)?, 16).ok());
-                crate::submission::indirect::record_check(list, (&*bounded, at), tag.unwrap_or(u32::MAX))
+                let most = if whole { whole::LEAST } else { crate::submission::indirect::GROUPS_PER_PART };
+                list.budget().is_some_and(|budget| {
+                    crate::submission::indirect::record_check(list, (&*bounded, at), budget, most, tag.unwrap_or(u32::MAX))
+                })
             };
             #[cfg(not(feature = "diagnostics"))]
             let checked = false;
-            if !unclamped || checked {
+            let noted = based.is_some()
+                && crate::submission::indirect::numbers::note(list, (&args.buffer, offset), whole::program(p), whole);
+            if ours || checked || noted {
                 self.host_pipeline = 0;
                 self.host_roots[1] = 0;
             }
@@ -305,9 +385,13 @@ impl State {
                 }
                 drawn
             }
+            None if kind == MESH && max == 1 && counter.is_none() && watched.is_none() => {
+                self.drawn_from_lists(list, p, Groups::Written(&bounded, at))
+            }
             None => None,
         };
         let ran = match kind {
+            _ if drawn.is_some() && p.emulated.is_none() => true,
             DRAW | INDEXED => self.prepare(list, kind == INDEXED),
             MESH => self.prepare_raster(list, false, true),
             DISPATCH => {
@@ -326,6 +410,9 @@ impl State {
                 left_unbound(p);
             }
             return false;
+        }
+        if kind == DISPATCH {
+            self.pieces_go_as_far(list, p);
         }
         if kind == DISPATCH
             && p.dispatch.named.is(Named::WATCHED)
@@ -392,7 +479,7 @@ impl State {
         let part_of = parts
             .as_ref()
             .map(|&((param, dword), _)| (param, dword, split));
-        let signature = parts.map_or(signature, |(_, part_signature)| part_signature);
+        let signature = parts.map(|(_, signature)| signature).or(in_one.map(|(_, signature)| signature)).unwrap_or(signature);
         {
             use crate::submission::barriers::stages::{DISPATCHED, DRAWN, INDIRECT};
             list.list.notes().next_call(if kind == DISPATCH { DISPATCHED | INDIRECT } else { DRAWN | INDIRECT });
@@ -409,8 +496,33 @@ impl State {
             return true;
         }
         let run = Execution { at, count_at: count.map_or(0, |(_, at)| at), max, part_of };
+        #[cfg(test)]
+        if crate::submission::list::parts_tests::mark_instead(list, signature, &bounded, run) {
+            return true;
+        }
+        if whole && in_one.is_none() {
+            crate::submission::indirect::together::sent_whole();
+        }
         let held = matches!(bounded, std::borrow::Cow::Borrowed(_)).then_some(&args);
-        execute(list, (as_mesh, signature, run), (held, &bounded), counter.as_ref().map(|(s, _)| s));
+        {
+            let _once = if kind == DISPATCH {
+                let of_a_lamp = self.launched_for_the_lamps(list, p);
+                of_a_lamp.or_else(|| crate::host::middle::once(list, p.stages.first(), || self.unordered_textures(true)))
+            } else {
+                let counted = counter.as_ref().map_or(0, |&(_, at)| at);
+                self.drawn_once(list, &[(arguments, arguments + len), (counted, counted + 4)])
+            };
+            if kind == DISPATCH && part_of.is_none() {
+                let counted = counter.as_ref().map_or((0, 0), |&(_, at)| (at, 4));
+                self.reaches(list, p, &[(arguments, len), counted]);
+            }
+            execute(list, (as_mesh, signature, run), (held, &bounded), counter.as_ref().map(|(s, _)| s));
+            if kind == DISPATCH
+                && let [stage] = p.stages.as_slice()
+            {
+                self.rays_follow_the_scene(list, &stage.shader.hash);
+            }
+        }
         if let Some(barrier) = order.after {
             list.list7.global_barrier(barrier);
         }
@@ -426,6 +538,11 @@ impl State {
             && let [stage] = p.stages.as_slice()
         {
             self.light_records(list, &stage.shader.hash);
+            let launched = counter.is_none().then_some(Launched { signature, run, sizes: &bounded });
+            self.carries_over(list, &stage.shader.hash, launched);
+            self.beer_follows(list, &stage.shader.hash, counter.is_some());
+            self.bins_follow(list, &stage.shader.hash);
+            crate::submission::indirect::bins::launched(asked_at, &stage.shader.hash);
         }
         #[cfg(feature = "diagnostics")]
         crate::diag::pass_recorder::record_execution_outputs(list, recorded);
@@ -448,6 +565,7 @@ impl State {
             super::count_dispatched();
         } else {
             super::count_drawn();
+            self.beer_follows_a_draw(list, counter.is_some());
         }
         true
     }
@@ -483,8 +601,22 @@ impl Execution {
         Execution { at, count_at, max, part_of: None }
     }
 
+    #[cfg(test)]
+    pub(crate) fn place_and_parts(&self) -> (u64, Option<(u32, u32, u32)>) {
+        (self.at, self.part_of)
+    }
+
     pub(crate) fn once(at: u64) -> Self {
         Execution { at, count_at: 0, max: 1, part_of: None }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn in_parts(at: u64, parts: u32) -> Self {
+        Execution { at, count_at: 0, max: 1, part_of: Some((u32::MAX, u32::MAX, parts)) }
+    }
+
+    pub(crate) fn counted_at(self, param: u32, dword: u32) -> Self {
+        Execution { part_of: self.part_of.map(|(_, _, parts)| (param, dword, parts)), ..self }
     }
 
     pub(crate) fn one_record(&self) -> Option<u64> {
@@ -538,7 +670,8 @@ fn count_group_base_dispatch(exempt: Option<Bound>, split: Option<&crate::pipeli
 
 #[cfg(feature = "diagnostics")]
 pub(super) fn split_report(frames: f64) {
-    let [cpu, writer, screen, unread, half] = [0, 1, 2, 3, 4].map(|i| UNSPLIT_DISPATCHES[i].swap(0, Ordering::Relaxed) as f64 / frames);
+    let [cpu, writer, screen, unread, half, tiles]: [f64; Bound::KINDS] =
+        std::array::from_fn(|i| UNSPLIT_DISPATCHES[i].swap(0, Ordering::Relaxed) as f64 / frames);
     let mut by: Vec<(String, u64)> =
         SPLIT_DISPATCHES.lock().unwrap_or_else(|e| e.into_inner()).take().unwrap_or_default().into_iter().collect();
     by.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
@@ -547,19 +680,20 @@ pub(super) fn split_report(frames: f64) {
     tracing::debug!(
         "  indirect dispatches of programs that take their first group's number, per frame: {:.1} executed as the \
          title made them ({cpu:.1} bounded by the CPU's caps, {writer:.1} by their writer's groups, {screen:.1} by \
-         the screen's tiles, {half:.1} by the reflections' half size, {unread:.1} with no bound read and nothing read \
-         that passes the limit); {split:.1} \
+         the screen's tiles, {half:.1} by the reflections' half size, {tiles:.1} by the render size, {unread:.1} \
+         with no bound read and nothing read that passes the limit); {split:.1} \
          executed in parts through our clamp pass ({} programs), by program, most first: {}",
-        cpu + writer + screen + unread + half,
+        cpu + writer + screen + unread + half + tiles,
         by.len(),
         most.join(", "),
     );
     let asked = &crate::submission::indirect::EXEMPT_ASKED;
     let [over, largest, tag] = [0, 1, 2].map(|i| asked[i].swap(0, Ordering::Relaxed));
     tracing::debug!(
-        "  indirect records executed as made that asked more than 65,535 groups in a dimension (must be 0; a \
-         program that does belongs in indirect.rs OVER): {:.1} per frame; the most groups in x one asked: \
-         {largest}; a program one of them was of: {}",
+        "  indirect records executed as made that asked more than 65,535 groups in a dimension, or, sent whole, more than \
+         {} or in more than one dimension (must be 0; a program that does belongs in indirect.rs OVER): {:.1} per frame; the \
+         most groups in x one asked: {largest}; a program one of them was of: {}",
+        whole::LEAST,
         over as f64 / frames,
         if over == 0 { "none".to_owned() } else { format!("{tag:08x}") },
     );

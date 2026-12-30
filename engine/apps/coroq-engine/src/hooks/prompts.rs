@@ -4,7 +4,7 @@
 use coroq_game::hooks::GuestFunction;
 use coroq_game::prompts::Pictures;
 use coroq_game::prompts::hook::{self, AssignText, Builder, MOST_COPIES, Report, Wiring};
-use coroq_game::prompts::keys::{Glyphs, Keycaps};
+use coroq_game::prompts::keys::{Glyphs, Keycaps, Place, PlacedKeys};
 
 const OWN: &str = "the title's own Xbox pictures for every pad and the keyboard";
 
@@ -18,7 +18,9 @@ fn trace(text: &str) {
 
 fn report(report: Report) {
     match report {
-        Report::Layered { tag, icons, bytes } => tracing::info!("prompts: {icons} live icons in {tag} ({bytes} bytes)"),
+        Report::Layered { tag, icons, bytes, layouts } => {
+            tracing::info!(layouts, "prompts: {icons} live icons in {tag} ({bytes} bytes)")
+        }
         Report::Drawn { pictures, tag, bytes, icons, keys } => tracing::info!(
             "prompts: the icon movie copied with {pictures} pictures under {tag} ({icons} icons drawn, {bytes} bytes), kept for the run{}",
             keys.map(|keys| format!("; keys lettered in {keys}")).unwrap_or_default()
@@ -67,6 +69,7 @@ pub fn install(
     base: usize,
     pictures: fn() -> Pictures,
     keycaps: fn() -> Keycaps,
+    (placed_keys, place): (fn() -> PlacedKeys, fn() -> Place),
     glyphs: fn() -> Option<Box<dyn Glyphs>>,
 ) {
     if std::env::var_os("COROQ_PS_PROMPTS").is_some_and(|v| v == "0") {
@@ -93,6 +96,8 @@ pub fn install(
             assign_text: std::mem::transmute::<usize, AssignText>(base + table.assign_text.rva),
             pictures,
             keycaps,
+            placed_keys,
+            place,
             glyphs,
             frameless,
             trace: std::env::var_os("COROQ_PROMPTS_LOG").is_some_and(|v| v == "1").then_some(trace as fn(&str)),

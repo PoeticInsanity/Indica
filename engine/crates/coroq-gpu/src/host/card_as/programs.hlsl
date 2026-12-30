@@ -6,6 +6,8 @@ RWStructuredBuffer<uint64_t> Wide : register(u1);
 RWTexture2D<uint64_t> Tiles : register(u2);
 RasterizerOrderedTexture2D<float4> Ordered : register(u3);
 RaytracingAccelerationStructure World : register(t0);
+Texture2D<float4> Picture : register(t1);
+SamplerState Held : register(s9);
 groupshared uint64_t Shared;
 
 struct Corner {
@@ -51,6 +53,11 @@ float4 rate(uint at : SV_ShadingRate) : SV_Target {
 [numthreads(1, 1, 1)]
 void plain(uint3 id : SV_DispatchThreadID) {
     Out.Store(0, id.x);
+}
+
+[numthreads(1, 1, 1)]
+void sampled() {
+    Out.Store4(0, asuint(Picture.SampleLevel(Held, float2(1.375, 0.375), 0)));
 }
 
 [numthreads(1, 1, 1)]

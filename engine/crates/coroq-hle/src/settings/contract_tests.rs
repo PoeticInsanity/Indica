@@ -4,6 +4,7 @@
 use super::graphics_live::{Key, RETIRED, key as kind};
 use super::lang::Lang;
 use super::locale;
+use super::profile_text::Speaker;
 use coroq_game::settings::{PLAYER_OPTIONS, PlayerOption};
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -152,11 +153,116 @@ fn a_row_hidden_by_another_setting_names_a_value_that_shows_it() {
         let keys: Vec<&String> = object(needs).keys().collect();
         assert!(!keys.is_empty() && keys.is_sorted(), "{row}: {keys:?}");
         for (key, value) in object(needs) {
-            let taken = match key.strip_prefix("title_settings.") {
-                Some(setting) => offers(setting, value.as_str().unwrap()),
-                None => accepts(&contract, key, value) || contract["keys"][key]["default"] == *value,
+            let taken = match key.split_once('.') {
+                Some(("title_settings", setting)) => offers(setting, value.as_str().unwrap()),
+                Some(("dualsense", "adaptive_triggers" | "light_bar")) => value.is_boolean(),
+                Some(("dualsense", "speaker")) => Speaker::of_word(value.as_str().unwrap()).is_some_and(|way| way != Speaker::Off),
+                _ => accepts(&contract, key, value) || contract["keys"][key]["default"] == *value,
             };
             assert!(taken, "{row}: {key} takes no {value}");
+        }
+    }
+}
+
+fn values_of(at: &Value) -> Vec<&Value> {
+    at.as_array().map_or_else(|| vec![at], |values| values.iter().collect())
+}
+
+#[test]
+fn a_row_greyed_by_another_setting_says_why_and_never_keeps_both_on() {
+    let contract = contract();
+    let places = places(&contract);
+    let apart = object(&contract["menu"]["apart"]);
+    let greys = |row: &str, with: &str| {
+        let rules = apart.get(row).and_then(Value::as_array).into_iter().flatten();
+        rules.into_iter().any(|rule| rule["with"] == with && rule.get("while").is_none())
+    };
+    for (row, rules) in apart {
+        assert!(places.contains_key(row), "{row} has no row");
+        for rule in rules.as_array().unwrap() {
+            let with = rule["with"].as_str().unwrap();
+            assert!(with != row && places.contains_key(with), "{row}: {with} has no row");
+            assert!(values_of(&rule["at"]).iter().all(|at| accepts(&contract, with, at)), "{row}: {with} takes no {}", rule["at"]);
+            assert!(rule.get("while").is_none_or(|own| accepts(&contract, row, own)), "{row} takes no {}", rule["while"]);
+            assert!(!greys(row, with) || !greys(with, row), "{row} and {with}: neither could be turned off");
+            let goes = |what: &Value| match with {
+                "frame_generation" => ["generated", "generator", "room"].iter().any(|known| what == known),
+                "dlss_nr" => what == "neural",
+                "fsr_rr" => what == "regeneration",
+                _ => false,
+            };
+            assert!(rule.get("but_with").is_none_or(goes), "{row}: {rule}");
+            labelled(rule["why"].as_str().unwrap());
+        }
+    }
+}
+
+#[test]
+fn a_row_that_changes_nothing_keeps_its_place_and_says_why() {
+    let contract = contract();
+    let places = places(&contract);
+    let absent = object(&contract["menu"]["absent"]);
+    let together = || object(&contract["menu"]["together"]).values().flat_map(|levels| object(levels).values());
+    assert!(absent["map_msaa"].get("card").is_none() && absent["vrs_enabled"]["card"] == "shading_rates");
+    for (row, said) in absent {
+        assert!(places.contains_key(row) && PLAYER_OPTIONS.iter().any(|def| def.key == row), "{row} has no row");
+        assert!(object(said).keys().all(|key| key == "card" || key == "why"), "{row}: {said}");
+        assert!(together().all(|level| level.get(row).is_none()), "{row} would gray a whole group");
+        labelled(said["why"].as_str().unwrap());
+    }
+}
+
+#[test]
+fn a_row_kept_back_has_a_place_and_a_variable_that_shows_it() {
+    let contract = contract();
+    let places = places(&contract);
+    for (row, variable) in object(&contract["menu"]["kept_back"]) {
+        assert!(places.contains_key(row), "{row} has no row");
+        assert!(variable.as_str().is_some_and(|name| name.starts_with("COROQ_")), "{row}: {variable}");
+    }
+}
+
+#[test]
+fn the_extra_frames_wait_for_the_upscalers_the_card_cannot_draw_them_with() {
+    use coroq_gpu::presentation::middle_image::{FSR4, FSR4_LIGHT, RECONSTRUCTION, unsupported};
+    let contract = contract();
+    let rules = contract["menu"]["apart"]["middle_image"].as_array().unwrap();
+    assert_eq!(rules.iter().any(|rule| rule["with"] == "dlss_rr"), unsupported(RECONSTRUCTION));
+    let rule = rules.iter().find(|rule| rule["with"] == "upscaler");
+    for upscaler in contract["keys"]["upscaler"]["values"].as_array().unwrap() {
+        let waits = rule.is_some_and(|rule| !values_of(&rule["at"]).contains(&upscaler));
+        assert_eq!(waits, unsupported(upscaler.as_str().unwrap()), "{upscaler}");
+    }
+    let rule = rules.iter().find(|rule| rule["with"] == "fsr_version");
+    for version in contract["keys"]["fsr_version"]["values"].as_array().unwrap() {
+        let waits = rule.is_some_and(|rule| !values_of(&rule["at"]).contains(&version));
+        let apart = match version.as_str().unwrap() {
+            "4" => unsupported(FSR4),
+            "4-light" => unsupported(FSR4_LIGHT),
+            _ => false,
+        };
+        assert_eq!(waits, apart, "FSR {version}");
+    }
+}
+
+#[test]
+fn a_reason_that_names_a_setting_gives_the_name_its_row_has() {
+    let named = [
+        ("menu.sw.middle_image.why.fsr_rr", "menu.fsr_rr"),
+        ("menu.sw.middle_image.why.dlss_rr", "menu.dlss_rr"),
+        ("menu.sw.middle_image.state.queue", "menu.sw.frame_latency"),
+        ("menu.sw.middle_image.state.shared", "panel.alias_share"),
+        ("title.full_water_reflections.why", "menu.sw.full_reflections"),
+        ("menu.sw.full_reflections.why", "menu.sw.rr_reflections"),
+        ("title.reflection_rays.why", "menu.sw.rr_reflections"),
+        ("menu.sw.rr_reflections.why", "menu.dlss_rr"),
+        ("menu.sw.mfg_unlocker_version.why.unlock", "menu.mfg_unlocker"),
+        ("menu.sw.mfg_unlocker_version.why.route", "menu.dlss_fg_route"),
+    ];
+    for (reason, row) in named {
+        for lang in Lang::ALL {
+            let name = locale::text(lang, row).split(['(', '（']).next().unwrap().trim_end();
+            assert!(locale::text(lang, reason).contains(name), "{reason} in {}", lang.code());
         }
     }
 }
@@ -331,11 +437,11 @@ fn ps5_pro_native_matches_the_upstream_ps5_pro_profile_without_a_display_overrid
             "title_settings": {
                 "frame_rate": "60", "resolution": "2560x1440", "global_illumination_quality": "high",
                 "bvh_quality": "ultra", "rt_lod_light_shadows": "on", "rt_dynamic_shadows": "on",
-                "reflection_quality": "high", "mirror_quality": "high", "shadow_alpha_shadow_quality": "high",
+                "reflection_rays": "high", "mirror_quality": "high", "shadow_alpha_shadow_quality": "high",
                 "directional_shadow_quality": "high", "local_shadow_quality": "high", "shadow_soft_shadows": "high",
-                "directional_screen_space_shadow_quality": "2", "motion_blur": null, "motion_blur_limit": null,
-                "motion_blur_scale": "1.5", "texture_streaming_quality": "high", "ped_max_texture_quality": "ultra",
-                "ped_prop_max_texture_quality": "ultra", "weapon_max_texture_quality": "high", "max_tex_upgrades_per_frame": "20"
+                "sun_screen_shadows": "high", "motion_blur": null, "motion_blur_limit": null,
+                "motion_blur_scale": "1.5", "texture_streaming_quality": "high", "people_texture_quality": "ultra",
+                "ped_prop_max_texture_quality": "ultra", "weapon_texture_quality": "medium", "max_tex_upgrades_per_frame": "20"
             }
         }"#,
     )
@@ -367,19 +473,20 @@ fn ultra_equals_the_approved_1440p_profile_field_by_field() {
             "display": {"mode": "borderless", "width": 2560, "height": 1440},
             "title_settings": {
                 "async_compute_enabled": "on", "bvh_quality": "high", "desired_fps": "60",
-                "directional_shadow_quality": "high", "frame_rate": "60", "global_illumination_quality": "ultra",
-                "graphics_quality_preset": "3", "grass_lod": "4", "hair_gpu_memory_budget": "ultra",
-                "lighting_quality": "medium", "local_shadow_quality": "medium", "map_msaa": "on",
-                "ped_max_texture_quality": "ultra", "ped_prop_max_texture_quality": "ultra", "pom_quality": "ultra",
-                "reflection_quality": "medium", "resolution": "2560x1440",
+                "directional_shadow_quality": "ultra", "frame_rate": "60", "global_illumination_quality": "ultra",
+                "graphics_quality_preset": "3", "grass_distance": "100%", "hair_gpu_memory_budget": "ultra",
+                "lighting_quality": "medium", "local_shadow_quality": "ultra", "map_msaa": "on",
+                "people_texture_quality": "ultra", "ped_prop_max_texture_quality": "ultra", "surface_relief": "medium",
+                "reflection_rays": "medium", "resolution": "2560x1440",
                 "rt_directional_shadows": "medium", "rt_dynamic_shadows": "on", "rt_local_shadows": "medium",
-                "rt_lod_light_shadows": "on", "shadow_alpha_shadow_quality": "high", "shadow_long_shadows": "on",
-                "shadow_soft_shadows": "medium", "sharpen_intensity": "2", "ssro_sample_count": "8",
-                "subsurface_scatter_quality": "high", "texture_quality": "ultra", "texture_streaming_quality": "medium",
-                "timecycle_quality": "high", "transfer_queues_enabled": "on", "vehicle_max_texture_quality": "high",
-                "volumetrics_lighting_quality": "ultra", "volumetrics_quality": "ultra",
-                "volumetrics_raymarch_resolution_unclamped": "on", "water_lighting_quality": "medium",
-                "water_quality": "ultra", "water_reflection_ssr": "on"
+                "rt_lod_light_shadows": "on", "shadow_alpha_shadow_quality": "high", "long_shadows": "off",
+                "shadow_soft_shadows": "medium", "sharpen_intensity": "2", "screen_occlusion": "high",
+                "skin_scattering": "high", "texture_quality": "ultra", "texture_streaming_quality": "medium",
+                "timecycle_quality": "high", "transfer_queues": "on", "vehicle_texture_quality": "ultra",
+                "volumetrics_lighting_quality": "ultra", "volumetrics_raymarch_quality": "ultra",
+                "volumetrics_raymarch_resolution_unclamped": "on", "water_lighting": "medium",
+                "water_simulation_quality": "ultra", "water_surface_wave_sim_quality": "ultra",
+                "water_tessellation_quality": "ultra", "water_screen_reflections": "on"
             }
         }"#,
     )
@@ -409,7 +516,7 @@ fn ultrawide_uses_the_ps5_pro_base_with_dlss_quality_fixed_x2_and_raw_rays() {
     assert_eq!(preset["switch"], "COROQ_PRESET_PS5PRO");
     let title = settings["title_settings"].as_object().unwrap();
     assert_eq!(title.len(), 21, "the PS5 Pro base title rows stay whole");
-    for (key, value) in [("frame_rate", json!("60")), ("resolution", json!("2560x1440")), ("global_illumination_quality", json!("high")), ("bvh_quality", json!("ultra")), ("reflection_quality", json!("high")), ("mirror_quality", json!("high")), ("motion_blur", Value::Null), ("motion_blur_limit", Value::Null), ("motion_blur_scale", json!("1.5")), ("max_tex_upgrades_per_frame", json!("20"))] {
+    for (key, value) in [("frame_rate", json!("60")), ("resolution", json!("2560x1440")), ("global_illumination_quality", json!("high")), ("bvh_quality", json!("ultra")), ("reflection_rays", json!("high")), ("mirror_quality", json!("high")), ("motion_blur", Value::Null), ("motion_blur_limit", Value::Null), ("motion_blur_scale", json!("1.5")), ("max_tex_upgrades_per_frame", json!("20"))] {
         assert_eq!(title.get(key), Some(&value), "{key}");
     }
     assert_eq!(preset["rest"], "default");
@@ -432,20 +539,22 @@ fn ultrawidemax_mirrors_the_corrected_ultra_on_a_32_9_display() {
     expected["display"] = json!({"mode": "borderless", "shape": "32:9", "wide_ui": "edges", "width": 5120, "height": 1440});
     assert_eq!(max["settings"], expected);
     let title = max["settings"]["title_settings"].as_object().unwrap();
-    assert_eq!(title.len(), 38, "Ultra Max carries the corrected Ultra title rows");
+    assert_eq!(title.len(), 40, "Ultra Max carries the corrected Ultra title rows");
     for (key, value) in [
         ("shadow_alpha_shadow_quality", json!("high")), ("desired_fps", json!("60")),
         ("graphics_quality_preset", json!("3")), ("texture_quality", json!("ultra")),
-        ("water_quality", json!("ultra")), ("async_compute_enabled", json!("on")),
-        ("transfer_queues_enabled", json!("on")), ("grass_lod", json!("4")),
-        ("shadow_long_shadows", json!("on")), ("hair_gpu_memory_budget", json!("ultra")),
-        ("pom_quality", json!("ultra")), ("sharpen_intensity", json!("2")),
-        ("water_reflection_ssr", json!("on")), ("map_msaa", json!("on")),
-        ("reflection_quality", json!("medium")), ("lighting_quality", json!("medium")),
-        ("texture_streaming_quality", json!("medium")), ("local_shadow_quality", json!("medium")),
+        ("water_simulation_quality", json!("ultra")), ("water_surface_wave_sim_quality", json!("ultra")),
+        ("water_tessellation_quality", json!("ultra")), ("async_compute_enabled", json!("on")),
+        ("transfer_queues", json!("on")), ("grass_distance", json!("100%")),
+        ("long_shadows", json!("off")), ("hair_gpu_memory_budget", json!("ultra")),
+        ("surface_relief", json!("medium")), ("sharpen_intensity", json!("2")),
+        ("water_screen_reflections", json!("on")), ("map_msaa", json!("on")),
+        ("reflection_rays", json!("medium")), ("lighting_quality", json!("medium")),
+        ("texture_streaming_quality", json!("medium")), ("local_shadow_quality", json!("ultra")),
         ("rt_directional_shadows", json!("medium")), ("rt_local_shadows", json!("medium")),
-        ("shadow_soft_shadows", json!("medium")), ("water_lighting_quality", json!("medium")),
-        ("directional_shadow_quality", json!("high")), ("global_illumination_quality", json!("ultra")),
+        ("shadow_soft_shadows", json!("medium")), ("water_lighting", json!("medium")),
+        ("directional_shadow_quality", json!("ultra")), ("global_illumination_quality", json!("ultra")),
+        ("volumetrics_raymarch_quality", json!("ultra")),
         ("volumetrics_raymarch_resolution_unclamped", json!("on")), ("resolution", json!("2560x1440")),
     ] {
         assert_eq!(title.get(key), Some(&value), "{key}");
@@ -553,6 +662,22 @@ fn the_settings_that_are_gone_are_those_of_the_contract() {
         assert!(retired_option(option), "a settings.ini that still holds {option} is read without a warning");
     }
     assert!(!PLAYER_OPTIONS.iter().any(|def| retired_option(def.key)) && !retired_option("no_such_setting"));
+}
+
+#[test]
+fn a_setting_that_got_another_key_has_a_level_for_each_one_of_before() {
+    use super::graphics_live::{Key, RETIRED, key};
+    let contract = contract();
+    for (from, rule) in contract["moved"].as_object().unwrap() {
+        let to = rule["to"].as_str().unwrap();
+        let of_the_title = |path: &str| path.strip_prefix("title_settings.").unwrap().to_owned();
+        assert!(game(&of_the_title(from)).is_none() && !RETIRED.contains(&from.as_str()), "{from} is now {to}");
+        assert!(matches!(key(to), Key::Title(_)), "{to}");
+        let def = game(&of_the_title(to)).unwrap_or_else(|| panic!("{to} has no row"));
+        for (word, level) in rule["words"].as_object().unwrap() {
+            assert!(def.choices.iter().any(|choice| level == choice.text), "{from} {word}: {level} is no level of {to}");
+        }
+    }
 }
 
 #[test]

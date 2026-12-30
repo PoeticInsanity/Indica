@@ -18,15 +18,17 @@ internal static class CliChanges {
         internal GameEntry Entry;
         internal List<string> Changes = new List<string>();
         internal bool Nothing;
+        internal List<string> Notes = new List<string>(), Needs = new List<string>();
+        internal object Data;
     }
 
-    static string Hash(string text) {
+    internal static string Hash(string text) {
         using (var sha = System.Security.Cryptography.SHA256.Create())
             return BitConverter.ToString(sha.ComputeHash(new UTF8Encoding(false).GetBytes(text ?? ""))).Replace("-","").ToLowerInvariant();
     }
     static string What(Cli.Request r) { return r.Command + (r.Sub != null ? " " + r.Sub : ""); }
-    static int Busy() { return Cli.Fail(Cli.Busy,"engine_running","an engine runs: this changes only while the game is closed"); }
-    static int WindowBusy() { return Cli.Fail(Cli.Busy,"window_busy","the launcher's window is open and keeps this in memory: close it first"); }
+    internal static int Busy() { return Cli.Fail(Cli.Busy,"engine_running","an engine runs: this changes only while the game is closed"); }
+    internal static int WindowBusy() { return Cli.Fail(Cli.Busy,"window_busy","the launcher's window is open and keeps this in memory: close it first"); }
 
     internal static int Ask(Cli.Request r,string home,Preferences prefs) {
         r.ApprovedChange = null;
@@ -40,7 +42,7 @@ internal static class CliChanges {
             if (AgentPolicy.FullScreen(AgentPolicy.NotificationState()))
                 return Audit(r,home,null,Cli.Fail(Cli.Busy,"player_busy_fullscreen","a program is in full screen: the player is busy (an agent stops its own game with its job's stop)"));
         }
-        var ask = new AgentPolicy.Ask { Kind = plan.Kind + (r.Agent ? "" : "-cli"), Game = plan.Game, Changes = plan.Changes, DetailKey = plan.Detail, DetailArgs = plan.Args,
+        var ask = new AgentPolicy.Ask { Kind = plan.Kind + (r.Agent ? "" : "-cli"), Game = plan.Game, Changes = plan.Changes, DetailKey = plan.Detail, DetailArgs = plan.Args, Notes = plan.Notes, Needs = plan.Needs,
             Language = prefs.language, Seconds = bounds.Consent };
         string answer = AgentPolicy.Consent(ask);
         if (r.Agent) AgentStore.Audit(home,"agent",What(r),AgentStore.ArgsOf(r),answer,answer == "granted" ? Cli.Ok : Cli.Consent,0);
@@ -59,7 +61,7 @@ internal static class CliChanges {
             case "settings": return r.Sub == "reset" ? ResetPlan(r,home,prefs,out code) : SetPlan(r,home,prefs,out code);
             case "recommend": return ApplyPlan(r,home,prefs,out code);
             case "saves": return r.Sub == "restore" ? RestorePlan(r,home,prefs,out code) : SnapshotPlan(r,home,prefs,out code);
-            case "mods": return ModPlan(r,home,prefs,out code);
+            case "mods": return CliMods.PlanOf(r,home,prefs,out code);
             case "shaders": return ClearPlan(r,home,prefs,out code);
             case "controls": return ControlsPlan(r,home,prefs,out code);
         }
@@ -72,7 +74,7 @@ internal static class CliChanges {
         int code;
         var plan = PlanOf(r,home,prefs,out code);
         if (plan == null) return code;
-        if (plan.Nothing) return Nothing(r,plan);
+        if (plan.Nothing) return r.Command == "mods" ? CliMods.Nothing(r,prefs,plan) : Nothing(r,plan);
         if (r.ApprovedChange == null) return Cli.Fail(Cli.Consent,"consent_refused","the player did not allow this change");
         if (r.ApprovedChange != plan.Seal) return Cli.Fail(Cli.Consent,"consent_refused","what the player allowed changed before it ran: nothing done");
         r.ApprovedChange = null;
@@ -81,17 +83,12 @@ internal static class CliChanges {
             case "settings": return r.Sub == "reset" ? Reset(r,home,prefs,plan) : Set(r,home,prefs,plan);
             case "recommend": return ApplyAdvice(r,home,prefs,plan);
             case "saves": return r.Sub == "restore" ? Restore(r,home,prefs,plan) : TakeSnapshot(r,home,prefs,plan);
-            case "mods": return SetMod(r,home,plan);
+            case "mods": return CliMods.Run(r,home,plan);
             case "shaders": return ClearShaders(home,prefs,plan);
             default: return ImportControls(r,home,prefs,plan);
         }
     }
     static int Nothing(Cli.Request r,Plan plan) {
-        if (r.Command == "mods") {
-            Cli.Say("result",new Dictionary<string,object> { {"schema",Cli.Schema}, {"command","mods"}, {"name",r.Words[0]}, {"enabled",r.Sub == "enable"}, {"changed",false} },
-                r.Words[0] + " is already " + (r.Sub == "enable" ? "on." : "off."));
-            return Cli.Ok;
-        }
         Cli.Say("result",new Dictionary<string,object> { {"schema",Cli.Schema}, {"command",r.Command}, {"mode",r.Command == "recommend" ? "apply" : r.Sub}, {"game",plan.Game},
             {"changed",new Dictionary<string,object>()}, {"backup",null}, {"applied",false}, {"changes",0} },(plan.Game != null ? plan.Game + ": " : "") + "nothing to change.");
         return Cli.Ok;
@@ -194,9 +191,10 @@ internal static class CliChanges {
         var shown = changed.Select(p => p.Key + "=" + p.Value).ToList();
         return new Plan { Kind = "apply", Game = g.Title, Entry = g, Changes = shown, Seal = Hash("set\n" + g.Title + "\n" + (text ?? "none") + "\n" + String.Join("\n",shown)) };
     }
-    static Func<string,bool> NextStart(string home,string titleHome) {
-        bool warp = ConfigReasons.WarpAtNextStart(Confined.ReadJson(home,Path.Combine(titleHome,"capabilities.json"),AgentStore.MostResults));
-        return key => CliSettings.Find(key).Waits || warp && ConfigReasons.WarpSettings.Contains(key);
+    static Func<string,bool> NextStart(string home,string titleHome,GraphicsSettings now) {
+        var caps = Confined.ReadJson(home,Path.Combine(titleHome,"capabilities.json"),AgentStore.MostResults);
+        bool warp = ConfigReasons.WarpAtNextStart(caps), flow = ConfigReasons.FlowReady(caps) == false && now.SwitchWord(SwitchKeys.MiddleImage) != "off";
+        return key => CliSettings.Find(key).Waits || warp && ConfigReasons.WarpSettings.Contains(key) || flow && key == SwitchKeys.MiddleImage;
     }
     static int Set(Cli.Request r,string home,Preferences prefs,Plan plan) {
         var g = plan.Entry;
@@ -221,7 +219,7 @@ internal static class CliChanges {
         } catch (Problem e) { return Cli.Fail(Cli.Refused,null,CliExtras.English.Error(e)); }
         catch (IOException e) { return Cli.Fail(Cli.Refused,"outside_root","the game's settings could not be written: " + e.Message); }
         var imposed = changed.Keys.Where(k => CliSettings.Imposed(CliSettings.Find(k)) != null).ToList();
-        var waits = EngineRuns() ? changed.Keys.Where(NextStart(home,titleHome)).ToList() : new List<string>();
+        var waits = EngineRuns() ? changed.Keys.Where(NextStart(home,titleHome,now)).ToList() : new List<string>();
         var lockOf = CliPlanner.StaticLock(CliExtras.HardwareOf(home),Shell.NextConsoleOf(now.ConsoleRequest,g.console,prefs.console));
         var refused = changed.Where(p => !CliSettings.Find(p.Key).AtRest(p.Value) && lockOf(p.Key,p.Value) != null).ToDictionary(p => p.Key,p => (object)lockOf(p.Key,p.Value));
         if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Command line: settings set on " + g.Title + " (" + changed.Count + " setting(s), backup " + id + ")");
@@ -401,37 +399,6 @@ internal static class CliChanges {
         string backup = kept != null ? CliExtras.SaveId(kept) : null;
         Cli.Say("result",new Dictionary<string,object> { {"schema",Cli.Schema}, {"command","saves"}, {"mode","restore"}, {"game",plan.Game}, {"restored",id}, {"backup",backup} },
             "Restored the saves from " + id + (backup != null ? "; the saves replaced are kept as " + backup : "") + ".");
-        return Cli.Ok;
-    }
-
-    static Plan ModPlan(Cli.Request r,string home,Preferences prefs,out int code) {
-        code = Cli.Ok;
-        string name = r.Words[0];
-        bool on = r.Sub == "enable";
-        if (!Mods.ValidName(name)) { code = Cli.Fail(Cli.Usage,"bad_id","a mod's name: its file name, such as mod.dll (see \"mods list\")"); return null; }
-        var enabled = CliExtras.ModNames(prefs);
-        var found = Mods.Scan(CliExtras.ModFolders());
-        var file = found.FirstOrDefault(f => Files.Names.Equals(f.Name,name));
-        bool isOn = enabled.Contains(name,Files.Names);
-        if (on && file == null) { code = Cli.Fail(Cli.NoGame,"not_found","no mod " + name + " in the mods folder (see \"mods list\")","missing.mod"); return null; }
-        if (!on && !isOn && file == null) { code = Cli.Fail(Cli.NoGame,"not_found","no mod " + name + " (see \"mods list\")","missing.mod"); return null; }
-        if (on == isOn) return new Plan { Nothing = true, Game = null };
-        if (CliExtras.WindowOpen(home)) { code = WindowBusy(); return null; }
-        if (EngineRuns()) { code = Busy(); return null; }
-        string shown = file != null ? file.Name : name;
-        return new Plan { Kind = on ? "mod-on" : "mod-off", Detail = "agentConsentMod", Args = new object[]{ shown }, Seal = Hash("mod\n" + shown + "\n" + on + "\n" + String.Join(";",enabled)) };
-    }
-    static int SetMod(Cli.Request r,string home,Plan plan) {
-        string name = r.Words[0];
-        bool on = r.Sub == "enable";
-        Preferences fresh;
-        try { fresh = Preferences.Load(home); } catch (Problem e) { return Cli.Fail(Cli.Refused,null,CliExtras.English.Error(e)); }
-        var found = Mods.Scan(CliExtras.ModFolders()).FirstOrDefault(f => Files.Names.Equals(f.Name,name));
-        string shown = found != null ? found.Name : (fresh.mods ?? new List<string>()).FirstOrDefault(n => Files.Names.Equals(n,name)) ?? name;
-        if (fresh.mods == null) fresh.mods = new List<string>();
-        Mods.Toggle(fresh.mods,shown,on);
-        try { fresh.Write(home); } catch (IOException e) { return Cli.Fail(Cli.Failed,null,"the launcher's settings could not be written: " + e.Message); }
-        Cli.Say("result",new Dictionary<string,object> { {"schema",Cli.Schema}, {"command","mods"}, {"name",shown}, {"enabled",on} },(on ? "Turned on " : "Turned off ") + shown + " (from the next start).");
         return Cli.Ok;
     }
 

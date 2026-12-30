@@ -48,7 +48,14 @@ internal sealed partial class Shell {
         AutoBackup("keys");
         try { OverlayKey.Change(SettingsHome,before => GameMenu.WithPad(before,map,context)); } finally { KeyWritten(); }
     }
-    void ResetContextKeys() { SaveContextKeys(GameMenu.IndicaContext(KeyContextNow),GameMenu.YawDefaults()); }
+    void ResetContextKeys() {
+        string section = GameMenu.ContextSection(KeyContextNow) + ".";
+        var extras = ExtrasOf(KeyContextNow,GameMenu.ContextsOn).Except(GameMenu.YawExtras).Select(name => section + name.ToLowerInvariant()).ToList();
+        Func<string,string> without = before => GameMenu.WithoutFields(before,extras.Contains);
+        if (demo) demoMouse = without(DemoOverlayBase());
+        else { try { OverlayKey.Change(SettingsHome,without); } finally { KeyWritten(); } }
+        SaveContextKeys(KeyBaseNow == KeyBase.Pc ? GameMenu.ContextDefaults(KeyContextNow,KeyBase.Pc) : GameMenu.IndicaContext(KeyContextNow),GameMenu.YawDefaults());
+    }
     void PadKeyPressed(int vk) {
         var keys = ContextKeys();
         int context = KeyContextNow, old = keys[bindAction][bindSlot];

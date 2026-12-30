@@ -1,12 +1,57 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 use std::sync::atomic::{AtomicU8, AtomicU32, Ordering::Relaxed};
 
 use crate::presentation::framewarp;
 
-pub const VERSION: &str = "1.7.3";
+pub const SWITCH: &str = "COROQ_MFG_UNLOCKER";
+pub const RELEASE_SWITCH: &str = "COROQ_MFG_UNLOCKER_VERSION";
+pub const RELEASES: [&str; 2] = ["1.7.3", "1.8.1"];
+pub const OWN: &str = "own";
+pub const FILE_SWITCH: &str = "COROQ_MFG_UNLOCKER_FILE";
+
+pub fn release_named(words: &str) -> Option<&'static str> {
+    words.split(',').rev().find_map(|word| RELEASES.into_iter().find(|release| *release == word.trim()))
+}
+
+pub fn release_given_up() -> Option<&'static str> {
+    static GIVEN_UP: OnceLock<Option<&'static str>> = OnceLock::new();
+    *GIVEN_UP.get_or_init(|| given_up_by(&std::env::var("COROQ_MFG_UNLOCKER_GIVEN_UP").ok()?))
+}
+
+fn given_up_by(word: &str) -> Option<&'static str> {
+    if word.trim() == OWN { Some(OWN) } else { release_named(word) }
+}
+
+pub fn own_file() -> Option<&'static Path> {
+    static FILE: OnceLock<Option<PathBuf>> = OnceLock::new();
+    FILE.get_or_init(|| std::env::var_os(FILE_SWITCH).filter(|path| !path.is_empty()).map(PathBuf::from)).as_deref()
+}
+
+pub fn own_file_name() -> Option<String> {
+    Some(own_file()?.file_name()?.to_string_lossy().into_owned())
+}
+
+static VERSION: OnceLock<&'static str> = OnceLock::new();
+
+pub fn set_version(version: &'static str) {
+    let _ = VERSION.set(version);
+}
+
+pub fn version() -> &'static str {
+    VERSION.get().copied().unwrap_or("(no version)")
+}
+
+pub fn name() -> String {
+    named(version())
+}
+
+pub fn named(version: &str) -> String {
+    if version == OWN { "the player's own file".to_owned() } else { format!("MFG Unlocker {version}") }
+}
 
 pub const MOST_GENERATED: u32 = 5;
 
@@ -24,7 +69,7 @@ pub fn set_setting(on: Option<bool>) {
 }
 
 pub fn setting() -> bool {
-    SETTING.load(Relaxed) != 2
+    SETTING.load(Relaxed) == 1
 }
 
 pub fn setting_given() -> Option<bool> {
@@ -57,8 +102,22 @@ pub fn loaded() -> bool {
     OUTCOME.get().is_some_and(|o| o.loaded)
 }
 
+pub const STREAMLINE_SWITCH: &str = "COROQ_FG_STREAMLINE";
+
+pub fn streamline_presents_instead() -> bool {
+    streamline_instead(route_native() && route_taken(), OUTCOME.get())
+}
+
+fn streamline_instead(taken: bool, outcome: Option<&Outcome>) -> bool {
+    taken || outcome.is_some_and(|o| matches!(o.reason_id, "rtx40_streamline" | "rtx50_streamline"))
+}
+
 pub fn ceiling() -> u32 {
-    match OUTCOME.get() {
+    ceiling_with(OUTCOME.get())
+}
+
+fn ceiling_with(outcome: Option<&Outcome>) -> u32 {
+    match outcome {
         Some(o) if o.loaded && o.tier == "rtx40" => MOST_GENERATED,
         _ => 0,
     }
@@ -78,7 +137,9 @@ pub fn family() -> &'static str {
 
 pub fn report_line() -> String {
     let unlocker = match OUTCOME.get() {
-        Some(o) if o.loaded => format!("loaded: MFG Unlocker {VERSION} (unofficial) on this {} ({})", o.tier, o.reason_id),
+        Some(o) if o.loaded => {
+            format!("loaded: {} (unofficial) on this {} ({})", name(), o.tier, o.reason_id)
+        }
         Some(o) => format!("not loaded ({}): {}", o.reason_id, o.reason),
         None => "not decided (the run stopped before NGX was made ready)".to_owned(),
     };
@@ -472,8 +533,33 @@ pub fn opened_card_let_go() {
 #[cfg(test)]
 mod tests {
     use super::{
-        MOST_GENERATED, ROUTE_MOST, ROUTE_MOST_BEFORE, Route, RouteState, Step, ceiling_of, count_wired, drives_no_display,
+        MOST_GENERATED, Outcome, ROUTE_MOST, ROUTE_MOST_BEFORE, Route, RouteState, Step, ceiling_of, ceiling_with, count_wired,
+        drives_no_display, release_named, streamline_instead,
     };
+
+    #[test]
+    fn what_is_loaded_lifts_the_limit_of_an_rtx_40_alone() {
+        let with = |loaded, tier| ceiling_with(Some(&Outcome { loaded, reason_id: "loaded", reason: String::new(), tier }));
+        assert_eq!((with(true, "rtx40"), with(false, "rtx40"), ceiling_with(None)), (MOST_GENERATED, 0, 0));
+        for tier in ["rtx20", "rtx30", "rtx50", "nvidia", "amd", "unknown"] {
+            assert_eq!(with(true, tier), 0, "{tier}: the count NVIDIA's library gives");
+        }
+    }
+
+    #[test]
+    fn streamline_keeps_the_players_own_file_out_even_once_it_gave_up() {
+        let with = |taken, loaded, reason_id| {
+            streamline_instead(taken, Some(&Outcome { loaded, reason_id, reason: String::new(), tier: "rtx50" }))
+        };
+        assert!(streamline_instead(true, None) && !streamline_instead(false, None));
+        assert!(with(true, false, "rtx50_native"), "picked during a session that began on Auto");
+        for reason_id in ["rtx40_streamline", "rtx50_streamline"] {
+            assert!(with(true, false, reason_id) && with(false, false, reason_id), "{reason_id}");
+        }
+        for (loaded, reason_id) in [(true, "loaded"), (false, "load_failed"), (false, "rtx30_no_streamline"), (false, "rtx50_native")] {
+            assert!(!with(false, loaded, reason_id), "{reason_id}");
+        }
+    }
 
     #[test]
     fn a_hybrid_pcs_display_counts_on_the_card_it_is_wired_to() {
@@ -492,6 +578,16 @@ mod tests {
         assert!(!elsewhere([1, 0], &[]));
         assert!(!elsewhere([1, 0], &[VIRTUAL]));
         assert!(elsewhere([0, 1], &[]));
+    }
+
+    #[test]
+    fn a_release_is_named_alone_or_among_the_other_words() {
+        for (words, release) in [("1.7.3", "1.7.3"), (" 1.8.1 ", "1.8.1"), ("force, 1.7.3", "1.7.3"), ("1.7.3,1.8.1", "1.8.1")] {
+            assert_eq!(release_named(words), Some(release), "{words}");
+        }
+        for words in ["", "0", "1", "force", "1.8", "1.9.0", "auto"] {
+            assert_eq!(release_named(words), None, "{words}");
+        }
     }
 
     fn route(state: RouteState, reason_id: &'static str) -> Route {

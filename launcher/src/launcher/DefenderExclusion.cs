@@ -3,11 +3,10 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
-using System.Text;
-using System.Text.RegularExpressions;
+using System.Management;
+using System.Runtime.InteropServices;
 
 namespace Coroq {
 internal enum DefenderState { Unknown, Active, Inactive }
@@ -22,7 +21,12 @@ internal static class DefenderExclusion {
     internal static bool Dangerous(string path) {
         return path.Any(c => c < 32 || c == 127 || "\"`$;|<>%^*?[]".IndexOf(c) >= 0 || (c >= '‘' && c <= '‟'));
     }
-    static string Quoted(string folder) { return "'" + folder.Replace("'","''") + "'"; }
+    static string Quoted(IEnumerable<string> folders) {
+        var list = folders.ToList();
+        if (list.Count == 0) throw new ArgumentException("no folder");
+        if (list.Any(Dangerous)) throw new ArgumentException("dangerous path");
+        return String.Join(",",list.Select(f => "'" + f.Replace("'","''") + "'"));
+    }
     static string Canonical(string path) {
         string full = Path.GetFullPath(path);
         return full.Length > 3 ? full.TrimEnd('\\') : full;
@@ -83,23 +87,8 @@ internal static class DefenderExclusion {
     }
 
     internal static string Script(bool add,IEnumerable<string> folders,IEnumerable<string> former = null) {
-        var list = folders.ToList();
-        if (list.Count == 0) throw new ArgumentException("no folder");
-        var text = new StringBuilder("$ErrorActionPreference='Stop';try{");
-        foreach (string folder in list) {
-            if (Dangerous(folder)) throw new ArgumentException("dangerous path");
-            text.Append(add ? "Add-MpPreference" : "Remove-MpPreference").Append(" -ExclusionPath ").Append(Quoted(folder)).Append(';');
-        }
-        text.Append("}catch{exit 1};");
-        if (former != null) {
-            text.Append("try{");
-            foreach (string folder in former) {
-                if (Dangerous(folder)) throw new ArgumentException("dangerous path");
-                text.Append("Remove-MpPreference -ExclusionPath ").Append(Quoted(folder)).Append(';');
-            }
-            text.Append("}catch{};");
-        }
-        return text.Append("exit 0").ToString();
+        return WindowsPowerShell.Strict + (add ? "Add" : "Remove") + "-MpPreference -ExclusionPath " + Quoted(folders) + " -ErrorAction Stop; "
+            + (former == null ? "" : "try { Remove-MpPreference -ExclusionPath " + Quoted(former) + " } catch {}; ") + "exit 0";
     }
     internal static DefenderOutcome Change(bool add,string root,IEnumerable<string> wanted,Func<string,string,int> elevate,out List<string> done,List<string> former = null) {
         done = null;
@@ -115,33 +104,22 @@ internal static class DefenderExclusion {
         done = list;
         return DefenderOutcome.Done;
     }
-    internal static DefenderState Parse(string output) {
-        if (String.IsNullOrWhiteSpace(output)) return DefenderState.Unknown;
-        var service = Regex.Match(output,"\"AMServiceEnabled\"\\s*:\\s*(true|false)",RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-        var realTime = Regex.Match(output,"\"RealTimeProtectionEnabled\"\\s*:\\s*(true|false)",RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-        if (!service.Success || !realTime.Success) return DefenderState.Unknown;
-        bool a = service.Groups[1].Value.ToLowerInvariant() == "true", b = realTime.Groups[1].Value.ToLowerInvariant() == "true";
-        return a && b ? DefenderState.Active : DefenderState.Inactive;
+    internal static DefenderState Of(object service,object realTime) {
+        if (!(service is bool && realTime is bool)) return DefenderState.Unknown;
+        return (bool)service && (bool)realTime ? DefenderState.Active : DefenderState.Inactive;
     }
-    internal static DefenderState Read() {
-        if (Product.TestHeadless) return DefenderState.Unknown;
+    internal const string Place = @"root\Microsoft\Windows\Defender";
+    internal static DefenderState Read() { return Product.TestHeadless ? DefenderState.Unknown : Ask(Place); }
+    internal static DefenderState Ask(string place) {
+        var most = TimeSpan.FromSeconds(15);
         try {
-            var start = new ProcessStartInfo(WindowsPowerShell.Executable,"-NoProfile -NonInteractive -Command \"Get-MpComputerStatus | Select-Object AMServiceEnabled,RealTimeProtectionEnabled | ConvertTo-Json -Compress\"") {
-                UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true,
-                StandardOutputEncoding = Encoding.UTF8, WorkingDirectory = Environment.SystemDirectory };
-            using (var p = Process.Start(start)) {
-                var output = p.StandardOutput.ReadToEndAsync();
-                p.StandardError.ReadToEndAsync();
-                if (!p.WaitForExit(15000)) {
-                    try { p.Kill(); } catch (InvalidOperationException) {} catch (Win32Exception) {}
-                    return DefenderState.Unknown;
-                }
-                return p.ExitCode == 0 ? Parse(output.Result) : DefenderState.Unknown;
-            }
+            using (var search = new ManagementObjectSearcher(new ManagementScope(place,new ConnectionOptions { Timeout = most }),
+                new ObjectQuery("SELECT AMServiceEnabled, RealTimeProtectionEnabled FROM MSFT_MpComputerStatus"),new System.Management.EnumerationOptions { Timeout = most }))
+            foreach (ManagementObject item in search.Get()) return Of(item["AMServiceEnabled"],item["RealTimeProtectionEnabled"]);
         } catch (Exception e) {
-            if (e is Win32Exception || e is InvalidOperationException || e is IOException) return DefenderState.Unknown;
-            throw;
+            if (!(e is ManagementException || e is COMException || e is UnauthorizedAccessException || e is TypeInitializationException)) throw;
         }
+        return DefenderState.Unknown;
     }
 }
 }

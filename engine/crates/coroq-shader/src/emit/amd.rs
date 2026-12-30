@@ -4,6 +4,8 @@ use super::container::SigElement;
 use super::shader::{Shader, flags};
 use std::sync::atomic::{AtomicU8, Ordering};
 
+pub const OWN_SWITCHES: &[&str] = &["COROQ_AMD_WHOLE_LANE_READS"];
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Generation {
     Rdna2,
@@ -397,6 +399,12 @@ pub fn places_values() -> bool {
     lever(asked.as_deref(), amd_profile().radeon())
 }
 
+pub fn whole_lane_reads() -> bool {
+    static ASKED: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    let asked = ASKED.get_or_init(|| std::env::var("COROQ_AMD_WHOLE_LANE_READS").ok());
+    !super::was::held() && lever(asked.as_deref(), amd_profile().key() != 0)
+}
+
 const WIDE_JOIN: usize = 16;
 
 thread_local! {
@@ -426,11 +434,15 @@ pub(super) fn an_rdna2_card() -> AmdProfile {
 fn a_lever_is_on_for_its_cards_alone_unless_switched() {
     assert!(lever(None, true) && !lever(None, false));
     assert!(!lever(Some(" Off "), true) && lever(Some("1"), false) && lever(Some("x"), true));
-    assert!(on(an_rdna2_card(), || lane_bits_stay() && places_values()));
+    assert!(on(an_rdna2_card(), || lane_bits_stay() && places_values() && whole_lane_reads()));
     for newer in [Generation::Rdna3, Generation::Rdna4].map(|g| AmdProfile::select(g, false, false, false)) {
-        assert!(on(newer, || !lane_bits_stay() && places_values()), "{newer:?}");
+        assert!(on(newer, || !lane_bits_stay() && places_values() && whole_lane_reads()), "{newer:?}");
     }
-    assert!(!on(AmdProfile::default(), || lane_bits_stay() || places_values()));
+    assert!(!on(AmdProfile::default(), || lane_bits_stay() || places_values() || whole_lane_reads()));
+    let unknown = AmdProfile::default().with_rdna(true);
+    assert!(on(unknown, || whole_lane_reads() && !places_values()), "a card made after this version");
+    let kept = || super::was::as_it_was(whole_lane_reads);
+    assert!(!on(an_rdna2_card(), kept), "a program kept from the version before");
 }
 
 pub(super) fn nonuniform_index(index: V, nonuniform: bool) -> bool {

@@ -54,7 +54,6 @@ pub(super) fn written<const WORDS: usize>(
     shader: &[u8],
     count: usize,
 ) -> Result<Vec<[u32; WORDS]>> {
-    let size = (count * size_of::<[u32; WORDS]>()) as u64;
     let output = D3D12_ROOT_PARAMETER {
         ParameterType: D3D12_ROOT_PARAMETER_TYPE_UAV,
         Anonymous: D3D12_ROOT_PARAMETER_0 {
@@ -66,6 +65,31 @@ pub(super) fn written<const WORDS: usize>(
         ShaderVisibility: D3D12_SHADER_VISIBILITY_ALL,
     };
     let root = root_signature_from_params(device, &[output])?;
+    let pso: ID3D12PipelineState = unsafe {
+        device.CreateComputePipelineState(&D3D12_COMPUTE_PIPELINE_STATE_DESC {
+            pRootSignature: std::mem::transmute_copy(&root),
+            CS: D3D12_SHADER_BYTECODE { pShaderBytecode: shader.as_ptr().cast(), BytecodeLength: shader.len() },
+            ..Default::default()
+        })?
+    };
+    read_back(device, queue, count, |list, written| {
+        unsafe {
+            list.SetPipelineState(&pso);
+            list.SetComputeRootSignature(&root);
+            list.SetComputeRootUnorderedAccessView(0, written);
+            list.Dispatch(count as u32, 1, 1);
+        }
+        Ok((root, pso))
+    })
+}
+
+pub(crate) fn read_back<const WORDS: usize, T>(
+    device: &ID3D12Device,
+    queue: &ID3D12CommandQueue,
+    count: usize,
+    record: impl FnOnce(&ID3D12GraphicsCommandList, u64) -> Result<T>,
+) -> Result<Vec<[u32; WORDS]>> {
+    let size = (count * size_of::<[u32; WORDS]>()) as u64;
     let written = buffer(
         device,
         size,
@@ -81,18 +105,10 @@ pub(super) fn written<const WORDS: usize>(
         D3D12_RESOURCE_FLAG_NONE,
     )?;
     unsafe {
-        let pso: ID3D12PipelineState = device.CreateComputePipelineState(&D3D12_COMPUTE_PIPELINE_STATE_DESC {
-            pRootSignature: std::mem::transmute_copy(&root),
-            CS: D3D12_SHADER_BYTECODE { pShaderBytecode: shader.as_ptr().cast(), BytecodeLength: shader.len() },
-            ..Default::default()
-        })?;
         let allocator: ID3D12CommandAllocator = device.CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT)?;
-        let list: ID3D12GraphicsCommandList =
-            device.CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, &allocator, &pso)?;
+        let list: ID3D12GraphicsCommandList = device.CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, &allocator, None)?;
         let fence: ID3D12Fence = device.CreateFence(0, D3D12_FENCE_FLAG_NONE)?;
-        list.SetComputeRootSignature(&root);
-        list.SetComputeRootUnorderedAccessView(0, written.GetGPUVirtualAddress());
-        list.Dispatch(count as u32, 1, 1);
+        let held = record(&list, written.GetGPUVirtualAddress())?;
         list.ResourceBarrier(&[transition(
             &written,
             D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
@@ -106,7 +122,7 @@ pub(super) fn written<const WORDS: usize>(
             queue.Signal(&fence, 1)
         });
         if let Err(e) = sent {
-            std::mem::forget((root, pso, written, readback, allocator, list, lists, fence));
+            std::mem::forget((held, written, readback, allocator, list, lists, fence));
             return Err(e);
         }
         if fence.SetEventOnCompletion(1, HANDLE::default()).is_err() {
@@ -128,7 +144,7 @@ pub(super) fn written<const WORDS: usize>(
     }
 }
 
-fn buffer(
+pub(crate) fn buffer(
     device: &ID3D12Device,
     size: u64,
     kind: D3D12_HEAP_TYPE,

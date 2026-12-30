@@ -243,7 +243,20 @@ fn tier(device: &ID3D12Device) -> i32 {
 }
 
 pub(crate) fn reserves(device: &ID3D12Device, class: Class) -> bool {
-    tier(device) >= class.tier()
+    tier(device) >= class.tier() && !(class.pool() == crate::memory::host_pools::Pool::RayTracing && rays_whole())
+}
+
+fn rays_whole() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = std::env::var("COROQ_RAY_MEMORY_WHOLE").is_ok_and(|v| v.trim() == "1");
+        tracing::info!(
+            on,
+            "ray tracing's structure memory and positions' pool: {} (COROQ_RAY_MEMORY_WHOLE=1: made whole)",
+            if on { "made whole, none of their pages is mapped or taken back in play" } else { "mapped where they are used" }
+        );
+        on
+    })
 }
 
 fn geometry_on_copy_queue() -> bool {

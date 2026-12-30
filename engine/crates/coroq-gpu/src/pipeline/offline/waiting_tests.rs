@@ -8,7 +8,10 @@ use std::time::Duration;
 
 use coroq_base::store::CONTAINERS_TAG;
 
-use super::{Built, Essential, Job, Left, Plan, Scope, Step, Stop, holding, sources, stop_wait_of};
+use super::{
+    Before, Built, Essential, Job, Left, Plan, Scope, Step, Stop, fits, holding, journal_line, parse, sources,
+    stop_wait_of,
+};
 use crate::pipeline::{containers, created};
 
 const COUNT: &str = include_str!("../../../../../../launcher/src/launcher/testdata/case-prep-count.txt");
@@ -22,7 +25,7 @@ fn listed(shader: &[u8]) -> created::Listed {
     created::listed(&body).unwrap()
 }
 
-fn plan(saved: usize, unsaved: usize, own: usize, made: usize) -> Plan {
+pub(super) fn plan(saved: usize, unsaved: usize, own: usize, made: usize) -> Plan {
     let shaders: Vec<Vec<u8>> = (0..saved + unsaved).map(|n| format!("shader {n}").into_bytes()).collect();
     let mut bytes = CONTAINERS_TAG.to_vec();
     for shader in &shaders[..saved] {
@@ -43,6 +46,7 @@ fn plan(saved: usize, unsaved: usize, own: usize, made: usize) -> Plan {
         containers: OnceLock::from(containers::index_containers(&bytes, true)),
         source: PathBuf::new(),
         without: None,
+        renewed: None,
     }
 }
 
@@ -66,6 +70,37 @@ fn a_preparation_made_without_some_programs_only_counts_where_they_are_left_out(
     assert!(counts(&whole, None) && counts(&whole, Some(7)));
     assert!(counts(&partial, Some(7)));
     assert!(!counts(&partial, None) && !counts(&partial, Some(8)));
+}
+
+#[test]
+fn a_preparation_counts_while_its_programs_stand_where_this_start_has_them() {
+    let mark = |start| sources::completion(&sources::since("host", start), "stamp", sources::Token::Used("digest"));
+    let counts = |saved: &str, today, before| {
+        let (saved, start) = sources::start_of(saved);
+        fits(start, today, before) && sources::completes(&saved, "host", "stamp", Some("digest"))
+    };
+    let earlier = sources::completion("host", "stamp", sources::Token::Used("digest"));
+    assert_eq!(mark(None), earlier);
+    for before in [Before::NotAsked, Before::Fits] {
+        assert!(counts(&earlier, None, before) && counts(&earlier, Some(7), before), "of a version that asked nothing");
+        assert!(counts(&mark(Some(7)), Some(7), before) && counts(&mark(Some(7)), None, before));
+        assert!(!counts(&mark(Some(7)), Some(8), before));
+        assert!(!counts(&mark(Some(7)).replace("host", "other"), Some(7), before));
+    }
+    assert!(!counts(&earlier, Some(7), Before::Elsewhere), "those of earlier versions are made again");
+    assert!(counts(&mark(Some(7)), Some(7), Before::Elsewhere) && counts(&earlier, None, Before::Elsewhere));
+
+    let entries = PathBuf::from("blobs");
+    let name = "0123456789abcdef0123456789abcdef";
+    let start_in = |line: &str| {
+        let keys = parse(line, "host", &entries);
+        let entry = &keys[name];
+        (entry.blob.clone(), entry.stamp.clone(), entry.start)
+    };
+    let told = |start| (name.to_owned(), Some("p9-00000001".to_owned()), start);
+    assert_eq!(start_in(&journal_line(name, "host", name, "p9-00000001", Some(0xAB))), told(Some(0xAB)));
+    assert_eq!(start_in(&journal_line(name, "host", name, "p9-00000001", None)), told(None));
+    assert_eq!(start_in(&format!("{name} host {name}\n")), (name.to_owned(), None, None));
 }
 
 fn numbers(line: &str) -> Vec<usize> {
@@ -123,13 +158,14 @@ fn a_stop_leaves_the_pipeline_whose_making_goes_on() {
             std::thread::sleep(Duration::from_millis(takes));
             Ok(Left::NoBlob)
         };
-        let halt = Stop { asked: &stop, wait: wait.map(Duration::from_millis) };
+        let halt = Stop { asked: &stop, wait: wait.map(Duration::from_millis), rest: None };
         let mut told = Vec::new();
         plan(3, 0, 3, 0)
             .pass(&[0, 1, 2], 1, "stopped", &halt, &gone, &make, |step| {
                 told.push(match step {
                     Step::Made(i, _) => format!("{i} made"),
                     Step::Leaves(under_way) => format!("{under_way} left"),
+                    Step::Stuck(found) => format!("{} stuck", found.name),
                 });
                 Ok(())
             })

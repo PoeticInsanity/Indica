@@ -10,14 +10,14 @@ using System.Linq;
 namespace Coroq {
 internal sealed class LiveFigures {
     internal sealed class Use { internal string Name; internal double Mb; }
-    internal sealed class Step { internal string Value, Name, Cost; }
+    internal sealed class Step { internal string Value, Name, Cost; internal bool Paused; }
 
     internal long At, FramesEnd;
     internal int Pid;
     internal double[] Frames = new double[0];
-    internal double? Displayed, Rendered, FrameMs, Low1, Low01, Longest, Limit, TargetMs, FullMs;
+    internal double? Displayed, Rendered, FrameMs, Latency, Low1, Low01, Longest, Limit, TargetMs, FullMs;
     internal int? Hitches;
-    internal bool LargeRendered;
+    internal bool LargeRendered, LatencyEstimated;
     internal string Holds;
     internal double? CpuMs, CpuLoad, CpuBusiest;
     internal double? GpuMs, GpuLoad, GpuTemp, GpuClock, GpuPower;
@@ -27,6 +27,7 @@ internal sealed class LiveFigures {
     internal string Note;
     internal bool NoteWarns;
     internal readonly List<Step> Path = new List<Step>();
+    internal string ExtraName, ExtraSaid;
     internal string[] Foot = new string[0];
 
     internal bool Generating { get { return Displayed.HasValue && Rendered > 0; } }
@@ -38,6 +39,7 @@ internal sealed class LiveFigures {
         double d = Convert.ToDouble(v,CultureInfo.InvariantCulture);
         return Double.IsNaN(d) || Double.IsInfinity(d) || d < 0 ? null : (double?)d;
     }
+    static double? NotZero(object v) { var d = Real(v); return d >= 1 ? d : null; }
     static int? Whole(object v) { var d = Real(v); return d < Int32.MaxValue ? (int?)(int)Math.Round(d.Value) : null; }
     static string Word(object v) {
         var s = v as string;
@@ -54,16 +56,16 @@ internal sealed class LiveFigures {
         var panel = doc.Get("panel") as Dictionary<string,object>;
         if (!pid.HasValue || panel == null) return null;
         Func<string,Dictionary<string,object>> part = key => panel.Get(key) as Dictionary<string,object>;
-        Dictionary<string,object> cpu = part("cpu"), gpu = part("gpu"), vram = part("vram"), ram = part("ram"), note = part("note");
+        Dictionary<string,object> cpu = part("cpu"), gpu = part("gpu"), vram = part("vram"), ram = part("ram"), note = part("note"), extra = part("extra_frames");
         var f = new LiveFigures { At = (long)at.Value, Pid = pid.Value,
             Displayed = Real(panel.Get("displayed_fps")), Rendered = Real(panel.Get("rendered_fps")), FrameMs = Real(panel.Get("frame_ms")), Low1 = Real(panel.Get("low1_fps")),
-            Low01 = Real(panel.Get("low01_fps")), Longest = Real(panel.Get("longest_ms")), Hitches = Whole(panel.Get("hitches")), Limit = Real(panel.Get("limit_fps")),
+            Latency = NotZero(panel.Get("latency_ms")), LatencyEstimated = object.Equals(panel.Get("latency_estimated"),true), Low01 = Real(panel.Get("low01_fps")), Longest = Real(panel.Get("longest_ms")), Hitches = Whole(panel.Get("hitches")), Limit = Real(panel.Get("limit_fps")),
             LargeRendered = object.Equals(panel.Get("large_rendered"),true), TargetMs = Real(panel.Get("target_ms")), FullMs = Real(panel.Get("full_ms")), Holds = OneOf(panel.Get("held_by"),"cpu","gpu"),
             CpuMs = Real(cpu.Get("ms")), CpuLoad = Real(cpu.Get("load_percent")), CpuBusiest = Real(cpu.Get("busiest_percent")),
             GpuMs = Real(gpu.Get("ms")), GpuLoad = Real(gpu.Get("load_percent")), GpuTemp = Real(gpu.Get("temp_c")), GpuClock = Real(gpu.Get("clock_mhz")), GpuPower = Real(gpu.Get("power_w")),
             VramUsed = Real(vram.Get("used_mb")), VramTotal = Real(vram.Get("total_mb")), VramLevel = OneOf(vram.Get("level"),"high","full"),
             RamUsed = Real(ram.Get("used_mb")), RamTotal = Real(ram.Get("total_mb")), RamOwn = Real(ram.Get("own_mb")),
-            Note = Word(note.Get("text")), NoteWarns = object.Equals(note.Get("warning"),true),
+            Note = Word(note.Get("text")), NoteWarns = object.Equals(note.Get("warning"),true), ExtraName = Word(extra.Get("name")), ExtraSaid = Word(extra.Get("said")),
             FramesEnd = (long)(Real(panel.Get("frames_end")) ?? 0), Frames = Many(panel.Get("frames_ms")).Select(Real).Where(v => v > 0).Select(v => v.Value).ToArray(),
             Foot = Many(panel.Get("foot")).Select(Word).Where(w => w != null).Take(MostFoot).ToArray() };
         foreach (var use in Many(vram.Get("uses")).OfType<Dictionary<string,object>>().Take(MostUses)) {
@@ -72,7 +74,7 @@ internal sealed class LiveFigures {
         }
         foreach (var step in Many(panel.Get("path")).OfType<Dictionary<string,object>>().Take(MostSteps)) {
             string value = Word(step.Get("value")), name = Word(step.Get("name"));
-            if (value != null && name != null) f.Path.Add(new Step { Value = value, Name = name, Cost = Word(step.Get("cost")) });
+            if (value != null && name != null) f.Path.Add(new Step { Value = value, Name = name, Cost = Word(step.Get("cost")), Paused = object.Equals(step.Get("paused"),true) });
         }
         return f;
     }

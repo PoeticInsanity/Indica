@@ -54,7 +54,7 @@ fn now(opts: &[Opt]) -> Setup {
             .map(|g| (g.word(), dlssfg::generated_each() + 1, dlssfg::dynamic()))
             .filter(|&(_, n, _)| n > 1),
         regeneration: coroq_gpu::presentation::upscale::regeneration::asked(),
-        ray_tracing: !coroq_gpu::raytracing::structures::title_shadows_off(),
+        ray_tracing: coroq_gpu::raytracing::structures::rays_run(),
         title_rate,
         cap: (cap != NO_CAP).then_some(cap),
     }

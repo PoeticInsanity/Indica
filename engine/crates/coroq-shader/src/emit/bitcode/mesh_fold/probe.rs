@@ -1,11 +1,12 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
 use super::super::opt::{Effect, effect};
-use super::super::{Attr, Bin, Cast, Const, Module, Op, Term, Ty, TypeDef, V, code, for_each_operand, opt, pred};
+use super::super::{Attr, Bin, Cast, Const, Module, Op, Term, Ty, TypeDef, V, code, for_each_operand, opt, pred, successors};
 use super::{Folded, Why};
 
 const SPREAD: u32 = 0x9e37_79b1;
@@ -14,14 +15,32 @@ const FIELDS: u32 = 0x0020_4081;
 const PACKED: [u32; 4] = [127 * FIELDS, 127 * FIELDS, 63 * FIELDS, 31 * FIELDS];
 const LOOSE: u32 = 0x83ff_ffff;
 const QUARTER: u32 = 0x3e80_0000;
+const ROUNDS: u32 = 7;
 const MATHS: std::ops::RangeInclusive<i64> = 6..=56;
 pub(crate) const WINDOW: u32 = 8192;
+
+thread_local! {
+    static TWICE: RefCell<Vec<(u32, u32)>> = const { RefCell::new(Vec::new()) };
+}
+
+pub(in crate::emit) fn made_twice(with: &HashMap<u32, V>) {
+    let copy = |(&i, &with): (&u32, &V)| if let V::Inst(copy) = with { Some((i, copy)) } else { None };
+    TWICE.set(with.iter().filter_map(copy).collect());
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Use {
+    Number,
+    Word,
+    Rounds,
+}
 
 #[derive(Debug, Clone)]
 pub(crate) struct Served {
     pub kept: Range<u32>,
     pub low: Option<(u32, V)>,
     pub zeros: (V, V),
+    pub salt: u32,
 }
 
 impl Module {
@@ -118,6 +137,16 @@ impl Module {
         self.fold_as_planned(&plan, None, threads)
     }
 
+    pub(crate) fn blind_to_the_copy(&mut self, guard: u32) {
+        let no = self.bool(false);
+        for i in self.blocks[guard as usize].body.clone() {
+            let op = &mut self.insts[i as usize].op;
+            if matches!(op, Op::Cmp(..)) {
+                *op = Op::Bin(Bin::And, no, no);
+            }
+        }
+    }
+
     pub(crate) fn has_loops(&self) -> bool {
         self.analyze().0.into_iter().any(|b| self.comes_back(b))
     }
@@ -135,7 +164,7 @@ impl Module {
                 _ => false,
             })
             .collect();
-        let whole = self.used_as_words();
+        let uses = self.what_reads_are_for();
         let mut words: HashMap<u32, V> = HashMap::new();
         let mut with: HashMap<u32, V> = HashMap::new();
         let mut count = 0;
@@ -146,13 +175,13 @@ impl Module {
                     Op::Extract(V::Inst(r), k) if words.contains_key(&r) => {
                         let k = self.i32(k.wrapping_add(1).wrapping_mul(0x85eb_ca6b));
                         let h = self.mixed(b, words[&r], k);
-                        let v = self.typed(b, h, self.insts[i as usize].ty, whole[i as usize], served)?;
+                        let v = self.typed(b, h, self.insts[i as usize].ty, uses[i as usize], served)?;
                         with.insert(i, v);
                     }
                     Op::Call(f, args) if hidden[f as usize] => {
                         count += 1;
                         let name = self.funcs[f as usize].name.bytes().fold(7u32, |h, c| h.wrapping_mul(31) ^ u32::from(c));
-                        let mut h = self.i32(name);
+                        let mut h = self.i32(name ^ served.salt);
                         for a in args {
                             let w = self.word_for(b, a, &words)?;
                             h = self.mixed(b, h, w);
@@ -168,7 +197,7 @@ impl Module {
                         if matches!(self.types[ty.0 as usize], TypeDef::Struct(..)) {
                             words.insert(i, h);
                         } else {
-                            let v = self.typed(b, h, ty, whole[i as usize], served)?;
+                            let v = self.typed(b, h, ty, uses[i as usize], served)?;
                             with.insert(i, v);
                         }
                     }
@@ -180,32 +209,90 @@ impl Module {
         Ok(count)
     }
 
-    fn used_as_words(&self) -> Vec<bool> {
+    fn what_reads_are_for(&self) -> Vec<Use> {
         let passes = |i: u32| matches!(self.insts[i as usize].op, Op::Cast(Cast::Bitcast, _) | Op::Phi(_) | Op::Select(..));
-        let mut whole = vec![false; self.insts.len()];
+        let mut uses = vec![Use::Number; self.insts.len()];
         let mut work = Vec::new();
+        let seen = |uses: &mut Vec<Use>, work: &mut Vec<u32>, v: V, now: Use| {
+            if let V::Inst(j) = v
+                && uses[j as usize] < now
+            {
+                uses[j as usize] = now;
+                work.push(j);
+            }
+        };
         for &i in self.blocks.iter().flat_map(|b| b.phis.iter().chain(&b.body)).filter(|&&i| !passes(i)) {
             for_each_operand(&self.insts[i as usize].op, |v| {
-                if let V::Inst(j) = v
-                    && matches!(self.types[self.insts[j as usize].ty.0 as usize], TypeDef::Int(_))
-                    && !std::mem::replace(&mut whole[j as usize], true)
-                {
-                    work.push(j);
+                if matches!(v, V::Inst(j) if matches!(self.types[self.insts[j as usize].ty.0 as usize], TypeDef::Int(_))) {
+                    seen(&mut uses, &mut work, v, Use::Word);
                 }
             });
         }
+        self.ends_of_rounds().into_iter().for_each(|v| seen(&mut uses, &mut work, v, Use::Rounds));
+        let scales = |i: u32| match self.insts[i as usize].op {
+            Op::Bin(Bin::And, _, by) => self.int_value(by).is_some_and(|mask| !(0..64).contains(&mask)),
+            Op::Bin(Bin::Add | Bin::Mul | Bin::Shl | Bin::LShr, _, by) => self.is_constant(by),
+            _ => false,
+        };
         while let Some(i) = work.pop() {
-            if passes(i) {
-                for_each_operand(&self.insts[i as usize].op, |v| {
-                    if let V::Inst(j) = v
-                        && !std::mem::replace(&mut whole[j as usize], true)
-                    {
-                        work.push(j);
-                    }
-                });
+            let now = uses[i as usize];
+            if passes(i) || now == Use::Rounds && scales(i) {
+                for_each_operand(&self.insts[i as usize].op, |v| seen(&mut uses, &mut work, v, now));
             }
         }
-        whole
+        for (i, copy) in TWICE.take().into_iter().filter(|x| (x.1 as usize) < self.insts.len()) {
+            let most = uses[i as usize].max(uses[copy as usize]);
+            (uses[i as usize], uses[copy as usize]) = (most, most);
+        }
+        uses
+    }
+
+    fn ends_of_rounds(&self) -> Vec<V> {
+        let tree = self.tree();
+        let after = |v: V| match v {
+            V::Inst(i) => match self.insts[i as usize].op {
+                Op::Bin(Bin::Add, from, by) if self.int_value(by) == Some(1) => Some(from),
+                _ => None,
+            },
+            _ => None,
+        };
+        let counter = |v: V| match v {
+            V::Inst(i) => match &self.insts[i as usize].op {
+                Op::Phi(from) => from.iter().any(|&(next, _)| after(next) == Some(v)),
+                _ => false,
+            },
+            _ => false,
+        };
+        let counts = |v: V| counter(v) || after(v).is_some_and(counter);
+        let mut ends = Vec::new();
+        for &last in &tree.order {
+            for &first in successors(self.blocks[last].term).iter().filter(|&&b| tree.dominates(b, last)) {
+                let mut inside = vec![false; self.blocks.len()];
+                inside[first] = true;
+                let mut work = vec![last];
+                while let Some(b) = work.pop() {
+                    if !std::mem::replace(&mut inside[b], true) {
+                        work.extend(&tree.preds[b]);
+                    }
+                }
+                let mut asked: Vec<V> = Vec::new();
+                for b in (0..inside.len()).filter(|&b| inside[b]) {
+                    if let Some(Term::CondBr(c, t, f)) = self.blocks[b].term {
+                        asked.extend((inside[t] != inside[f]).then_some(c));
+                    }
+                }
+                while let Some(v) = asked.pop() {
+                    let V::Inst(i) = v else { continue };
+                    match self.insts[i as usize].op {
+                        Op::Bin(Bin::Or | Bin::And, x, y) => asked.extend([x, y]),
+                        Op::Cmp(_, x, y) if counts(x) => ends.push(y),
+                        Op::Cmp(_, x, y) if counts(y) => ends.push(x),
+                        _ => {}
+                    }
+                }
+            }
+        }
+        ends
     }
 
     fn mixed(&mut self, b: usize, h: V, w: V) -> V {
@@ -243,8 +330,12 @@ impl Module {
         }
     }
 
-    fn typed(&mut self, b: usize, h: V, ty: Ty, whole: bool, served: &Served) -> Result<V, Why> {
+    fn typed(&mut self, b: usize, h: V, ty: Ty, used: Use, served: &Served) -> Result<V, Why> {
         match self.types[ty.0 as usize] {
+            TypeDef::Int(32) if used == Use::Rounds && served.low.is_none() => {
+                let few = self.i32(ROUNDS);
+                Ok(self.bin(b, Bin::And, h, few))
+            }
             TypeDef::Int(32) => {
                 let (down, three) = (self.i32(30), self.i32(3));
                 let which = self.bin(b, Bin::LShr, h, down);
@@ -264,9 +355,9 @@ impl Module {
             }
             TypeDef::Float => {
                 let Some((fixed, given)) = served.low else {
-                    if whole {
+                    if used != Use::Number {
                         let word = self.int(32);
-                        let v = self.typed(b, h, word, whole, served)?;
+                        let v = self.typed(b, h, word, used, served)?;
                         return Ok(self.cast(b, Cast::Bitcast, v, ty));
                     }
                     let (loose, quarter) = (self.i32(LOOSE), self.i32(QUARTER));

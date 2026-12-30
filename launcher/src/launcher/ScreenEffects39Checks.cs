@@ -132,6 +132,23 @@ internal sealed partial class Shell {
             shell.demoGraphics = GraphicsSettings.Defaults(); ScreenEffects.Set(shell.demoGraphics,"aim_vignette",false);
             shell.RowsShown(part.Page.Id);
             need(keys.All(k => LogicalAll<CheckBox>(shell.pane.Rows[k].Control).Single().IsChecked == (k != "aim_vignette")),code + ": the file's values shown");
+
+            shell.demoGraphics = GraphicsSettings.Defaults();
+            Action<string,string> stands = (want,what) => { string is_ = shell.RowNow(PictureLook.Row).Value; need(is_ == want,code + ": the image look, " + what + " (" + is_ + ")"); };
+            Func<string,bool> told = id => { string gone = shell.T("pictureLookGone",shell.PresetTitle(GraphicsPresets.Find(id))); return LogicalTexts(shell.toastHost).Any(t => t == gone || t == Tied(gone)); };
+            stands(shell.T("pictureLookConsole"),"as on console by default");
+            shell.RowChoose(PictureLook.Row,1);
+            stands(shell.T("pictureLookPc"),"PC look picked");
+            need(GameMenu.Chosen(shell.demoGraphics,blur) == "off" && Equals(shell.demoGraphics.Field("vignette"),false) && keys.Skip(1).All(k => shell.demoGraphics.Field(k) == null),code + ": PC look turns motion blur and the vignette off, nothing else");
+            shell.PickPreset(shell.current,GraphicsPresets.Find("balanced"));
+            stands(shell.T("pictureLookPc"),"kept by a preset");
+            need(!told("balanced"),code + ": nothing said when the look stays");
+            shell.PickPreset(shell.current,GraphicsPresets.Find("ps5pro"));
+            stands(shell.M("menu.mixed"),"motion blur put back by a preset");
+            need(told("ps5pro"),code + ": a preset that changes the look says so (" + String.Join(" | ",LogicalTexts(shell.toastHost)) + ")");
+            shell.RowChoose(PictureLook.Row,0);
+            stands(shell.T("pictureLookConsole"),"as on console again");
+            need(shell.demoGraphics.Field("vignette") == null && GameMenu.Chosen(shell.demoGraphics,blur) == null,code + ": as on console removes the two keys");
         }
         Console.WriteLine("screenEffects39: " + keys.Length + " independent effects, all live, title motion blur, shared settings and controls in " + Locale.Codes.Length + " languages");
     }

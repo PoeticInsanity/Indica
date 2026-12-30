@@ -21,6 +21,7 @@ pub(crate) struct Known {
     pub(crate) seldom_hit: HashSet<String>,
     met: Vec<u32>,
     dispatched: Vec<u32>,
+    games: Vec<u32>,
 }
 
 impl Known {
@@ -64,6 +65,7 @@ impl Known {
                 Some(_) => known.dispatched.push(i),
             }
         }
+        known.games = drawn.iter().map(|met| met.2).collect();
         known.drawn = drawn.into_iter().map(|(_, key, ..)| key).collect();
         known.drawn_set = known.drawn.iter().cloned().collect();
         known
@@ -71,6 +73,10 @@ impl Known {
 
     pub(crate) fn most_met(&self) -> impl Iterator<Item = &str> {
         self.met.iter().map(|&i| self.drawn[i as usize].as_str())
+    }
+
+    pub(crate) fn drawn_in(&self, games: u32) -> HashSet<&str> {
+        self.drawn.iter().zip(&self.games).filter(|&(_, &met)| met >= games).map(|(key, _)| key.as_str()).collect()
     }
 
     pub(crate) fn dispatched(&self) -> impl Iterator<Item = &str> {

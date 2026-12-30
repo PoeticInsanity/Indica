@@ -57,6 +57,8 @@ internal sealed class PrepFinishState {
             + " counted=" + (value.Counted.HasValue ? value.Counted.Value.ToString() : "unknown"));
     }
 
+    internal void Again() { seen.Remove("exit"); seen.Remove("result"); }
+
     internal void Released(GameEntry g,bool failed,bool paused,bool held) {
         Note("release","failed=" + failed + " paused=" + paused + " held=" + held
             + " checked=" + g.fullChecked + " left=" + g.fullLeft + " due=" + Shell.CompleteDue(g)

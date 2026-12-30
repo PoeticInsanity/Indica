@@ -12,6 +12,16 @@ pub use translation_format::*;
 
 pub const SOURCES_DIGEST: &str = env!("COROQ_SHADER_SOURCES_DIGEST");
 
+#[cfg(feature = "test-kernels")]
+pub const TOLD: &str = include_str!(concat!(env!("OUT_DIR"), "/sources-told.txt"));
+
+pub const MAKERS: [&str; 3] = ["nvidia", "amd", "intel"];
+
+pub fn lists(vendor: Vendor) -> &'static [u8; 32] {
+    const LISTS: [[u8; 32]; 4] = include!(concat!(env!("OUT_DIR"), "/lists.rs"));
+    &LISTS[vendor as usize]
+}
+
 pub fn release_build() -> bool {
     env!("COROQ_SHADER_RELEASE") == "1" && !cfg!(debug_assertions)
 }
@@ -38,7 +48,7 @@ pub const LATER_SWITCHES: &[&str] = &[
     "COROQ_BOUNDED_SCALAR_READS",
     "COROQ_COMPACT_EXPORTS",
     "COROQ_CUBE_ARRAYS",
-    "COROQ_EVEN_WAITS",
+    "COROQ_EARLY_LEAF_KILLS",
     "COROQ_GI_LOW_HISTORY",
     "COROQ_HAIR_SHADOWS_WIDE",
     "COROQ_HALVES_MEET",
@@ -46,16 +56,23 @@ pub const LATER_SWITCHES: &[&str] = &[
     "COROQ_LANE_SLOTS",
     "COROQ_LIGHT_WORDS_SHARED",
     "COROQ_LOCAL_WAVE_BODY",
-    "COROQ_LOOP_LIMIT_NESTS",
     "COROQ_MESH_FOLD",
+    "COROQ_MESH_FOLD_FORKS",
+    "COROQ_MESH_KEEP",
+    "COROQ_PLAIN_PRODUCTS",
     "COROQ_RAY_ID_READS",
-    "COROQ_ROAD_RELIEF",
     "COROQ_SHADOW_ATLAS_ORDER",
-    "COROQ_STORE_WAITS",
     "COROQ_SUBMERGED_VOLUME_COLUMNS",
     "COROQ_SUN_TILE_PACK",
+    "COROQ_SURFACE_RELIEF",
+    "COROQ_WHOLE_WIRES",
     "COROQ_WIDE_TILES",
 ];
+
+pub fn makers_switches() -> impl Iterator<Item = &'static str> {
+    use super::{amd, bitcode::opt::own_lights, lower::intel};
+    [own_lights::OWN_SWITCHES, amd::OWN_SWITCHES, intel::OWN_SWITCHES].into_iter().flatten().copied()
+}
 
 pub const EMULATION: &[&str] = &[
     "COROQ_VIEW_LIMIT",
@@ -92,6 +109,10 @@ pub struct EffectiveSettings {
 }
 
 pub fn effective_settings() -> EffectiveSettings {
+    effective_settings_with(super::global_promote_bindings_enabled())
+}
+
+pub fn effective_settings_with(promote_bindings: bool) -> EffectiveSettings {
     let max_wave = super::lower::host_max_wave();
     let vendor = super::host_vendor();
     EffectiveSettings {
@@ -113,12 +134,14 @@ pub fn effective_settings() -> EffectiveSettings {
         kill_exits: super::kill_exits(),
         kills_go_on: super::kills_go_on(),
         dynamic_row: super::dynamic_row_mode().takes(vendor),
-        promote_bindings: super::global_promote_bindings_enabled(),
+        promote_bindings,
         root_budget_guard: super::root_budget_guard(),
         switches: crate::SWITCHES.iter().map(|&name| (name, std::env::var_os(name))).collect(),
         later: LATER_SWITCHES
             .iter()
-            .filter_map(|&name| std::env::var_os(name).map(|v| (name, v)))
+            .copied()
+            .chain(makers_switches())
+            .filter_map(|name| std::env::var_os(name).map(|v| (name, v)))
             .collect(),
     }
 }

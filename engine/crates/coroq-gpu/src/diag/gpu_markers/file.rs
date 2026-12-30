@@ -163,7 +163,7 @@ impl Writer {
         let _ = writeln!(
             self.text,
             "Indica {} GPU markers, process {}",
-            "0.3.3",
+            env!("CARGO_PKG_VERSION"),
             std::process::id()
         );
         let _ = writeln!(

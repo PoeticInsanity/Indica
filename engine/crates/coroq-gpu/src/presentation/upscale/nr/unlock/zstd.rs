@@ -443,7 +443,7 @@ fn block(data: &[u8], kept: &mut Kept, out: &mut Vec<u8>, most: usize) -> Option
     (bits.left == 0 && out.len() <= most).then_some(())
 }
 
-pub(super) fn decompress(frame: &[u8], size: usize) -> Option<Vec<u8>> {
+pub(in crate::presentation::upscale) fn decompress(frame: &[u8], size: usize) -> Option<Vec<u8>> {
     let mut from = Forward { data: frame, at: 0 };
     if from.number(4)? != u64::from(MAGIC) {
         return None;

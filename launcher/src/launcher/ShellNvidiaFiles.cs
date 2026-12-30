@@ -26,7 +26,7 @@ internal sealed partial class Shell {
     }
     static List<string> NvidiaFilesInUse(GraphicsSettings g) {
         var names = new List<string> { NvidiaFiles.Dlss };
-        if (g != null && g.RayReconstruction) names.Add(NvidiaFiles.RayReconstruction);
+        if (g != null && g.ReconstructsRays) names.Add(NvidiaFiles.RayReconstruction);
         return names;
     }
     void CheckNvidiaFiles() {

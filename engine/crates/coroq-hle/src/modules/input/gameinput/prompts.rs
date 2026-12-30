@@ -6,10 +6,12 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use coroq_game::prompts::Pictures;
-use coroq_game::prompts::keys::{Cap, Contour, Control, Glyph, Glyphs, KeySymbol, Keycaps, MouseMark, Segment};
+use coroq_game::prompts::keys::{
+    Cap, Contour, Control, Glyph, Glyphs, KeySymbol, Keycaps, MouseMark, Place, PlacedKeys, Segment,
+};
 
 use super::{Family, PADS, PadState, YAW_LEFT, YAW_RIGHT};
-use crate::settings::bindings::{self, Action, Bindings, WHEEL_DOWN, WHEEL_UP};
+use crate::settings::bindings::{self, Action, Bindings, Context, WHEEL_DOWN, WHEEL_UP};
 use crate::settings::profile_text::PromptStyle;
 
 mod automatic;
@@ -289,11 +291,13 @@ fn control_of(action: Action) -> Option<Control> {
         | Action::SensitivityUp
         | Action::FreeCursor
         | Action::FirstPerson
+        | Action::Dlss5
         | Action::YawLeft
         | Action::YawRight
         | Action::RollLeft
         | Action::RollRight
-        | Action::AircraftFire => return None,
+        | Action::AircraftFire
+        | Action::Focus => return None,
     })
 }
 
@@ -309,20 +313,64 @@ pub(crate) fn keycaps_of(bindings: &Bindings, mouse_look: bool, printed: impl Fn
 }
 
 pub fn keycaps() -> Keycaps {
-    let profile = crate::settings::profile::current();
-    let context = if super::native::serving() && crate::settings::bindings::contexts_on() {
+    let context = if super::native::serving() && bindings::contexts_on() {
         super::driving::context_now()
     } else {
-        crate::settings::bindings::Context::OnFoot
+        Context::OnFoot
     };
-    let bound = if *crate::settings::profile::KEYS_FIXED {
-        Bindings::of_context(context)
-    } else {
-        *profile.layout(context)
-    };
-    let mut caps = keycaps_of(&bound, super::mouse::enabled(), bindings::printed);
+    keycaps_in(&super::key_context::layout_now(context), super::mouse::enabled())
+}
+
+fn keycaps_in(layout: &Bindings, mouse_look: bool) -> Keycaps {
+    let mut caps = keycaps_of(layout, mouse_look, bindings::printed);
     caps.stick_pushes_as_keys = stick_pushes_as_keys();
     caps
+}
+
+fn context_of(place: Place) -> Context {
+    match place {
+        Place::OnFoot => Context::OnFoot,
+        Place::Vehicle => Context::Vehicle,
+        Place::Boat => Context::Boat,
+        Place::Aircraft => Context::Aircraft,
+        Place::Passenger => Context::Passenger,
+        Place::Menu => Context::Menu,
+    }
+}
+
+fn place_of(context: Context) -> Place {
+    Place::ALL.into_iter().find(|&place| context_of(place) == context).unwrap_or(Place::OnFoot)
+}
+
+fn looks_by_mouse(context: Context, enabled: bool) -> bool {
+    enabled && context != Context::Menu
+}
+
+pub fn placed_keys() -> PlacedKeys {
+    if !by_place() || !bindings::contexts_on() {
+        return PlacedKeys::everywhere(keycaps());
+    }
+    placed_by(super::key_context::layout_now, super::mouse::enabled())
+}
+
+fn placed_by(layout: impl Fn(Context) -> Bindings, mouse: bool) -> PlacedKeys {
+    PlacedKeys::of(|place| {
+        let context = context_of(place);
+        keycaps_in(&layout(context), looks_by_mouse(context, mouse))
+    })
+}
+
+pub fn place() -> Place {
+    place_of(super::driving::last_context())
+}
+
+fn by_place() -> bool {
+    static ON: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| {
+        let on = std::env::var("COROQ_PROMPT_PLACES").is_ok_and(|v| v.trim() == "1");
+        tracing::info!(on, "prompts: the icons show the keys of the moment, on foot, at the wheel, in a menu (COROQ_PROMPT_PLACES)");
+        on
+    });
+    *ON
 }
 
 fn stick_pushes_as_keys() -> bool {
@@ -371,4 +419,37 @@ impl Glyphs for SystemGlyphs {
 
 pub fn glyphs() -> Option<Box<dyn Glyphs>> {
     coroq_gpu::outlines::Face::system().map(|face| Box::new(SystemGlyphs(face)) as Box<dyn Glyphs>)
+}
+
+#[cfg(test)]
+mod place_tests {
+    use super::*;
+    use crate::settings::bindings::Base;
+
+    fn caps(context: Context, mouse: bool) -> Keycaps {
+        placed_by(|context| Bindings::of_base(Base::Action, context), mouse).at(place_of(context)).clone()
+    }
+
+    #[test]
+    fn each_place_shows_the_key_that_works_there() {
+        let shown = |context, control| caps(context, true).cap(control).to_string();
+        assert_eq!(shown(Context::OnFoot, Control::RightShoulder), "Q");
+        assert_eq!(shown(Context::Vehicle, Control::RightShoulder), "Mouse Left");
+        assert_eq!([Control::LeftShoulder, Control::RightShoulder].map(|c| shown(Context::Menu, c)), ["Q", "E"]);
+        assert_eq!([Control::LeftTrigger, Control::RightTrigger].map(|c| shown(Context::Menu, c)), ["Mouse Right", "Mouse Left"]);
+        assert_eq!([Control::LeftTrigger, Control::RightTrigger].map(|c| shown(Context::Vehicle, c)), ["S", "W"]);
+    }
+
+    #[test]
+    fn the_mouse_turns_nothing_in_a_menu() {
+        assert!(caps(Context::OnFoot, true).mouse_look && !caps(Context::OnFoot, false).mouse_look);
+        assert!(!caps(Context::Menu, true).mouse_look);
+    }
+
+    #[test]
+    fn every_context_has_its_place() {
+        for context in Context::ALL {
+            assert_eq!(context_of(place_of(context)), context);
+        }
+    }
 }

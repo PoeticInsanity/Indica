@@ -2,10 +2,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 pub(super) use super::effects::SCREEN_EFFECTS;
+use super::stamps::Stamp;
 use super::{
     Opt, Pick,
     apart::Place,
     graphics_live::{Flat, OBJECTS, Shared},
+    later,
 };
 use coroq_game::settings::PlayerOption;
 use coroq_gpu::presentation::upscale::sharpen::Sharpener;
@@ -207,8 +209,14 @@ pub(super) fn shared() -> MutexGuard<'static, Shared<Value>> {
     SHARED.lock().unwrap_or_else(|e| e.into_inner())
 }
 
+static DATE: Stamp = Stamp::of(|| fs::metadata(path()).and_then(|m| m.modified()).ok());
+
 pub(super) fn stamp() -> Option<SystemTime> {
-    fs::metadata(path()).and_then(|m| m.modified()).ok()
+    DATE.now()
+}
+
+pub(super) fn last_stamp() -> Option<SystemTime> {
+    DATE.last()
 }
 
 pub(super) fn flat(fields: &Map<String, Value>) -> Flat<Value> {
@@ -245,30 +253,55 @@ pub(super) fn initial_fields(opts: &[Opt]) -> io::Result<Map<String, Value>> {
 }
 
 pub fn edit(opts: &[Opt], change: impl FnOnce(&mut Map<String, Value>) -> io::Result<()>) -> io::Result<()> {
+    let lock = super::write_lock::for_a_choice(path());
+    let fields = edit_as(lock.is_some(), || initial_fields(opts), change)?;
+    super::switches::adopt(&fields);
+    Ok(())
+}
+
+pub(super) fn write_waiting(start: Option<Map<String, Value>>) -> io::Result<()> {
+    edit_as(true, || start.map_or_else(|| initial_fields(&[]), Ok), |_| Ok(())).map(drop)
+}
+
+fn edit_as(
+    held: bool,
+    start: impl FnOnce() -> io::Result<Map<String, Value>>,
+    change: impl FnOnce(&mut Map<String, Value>) -> io::Result<()>,
+) -> io::Result<Map<String, Value>> {
     let path = path();
-    let _lock = super::write_lock::hold(path);
-    let mut read = None;
+    let mut seen = stamp();
+    let mut started = None;
     let mut fields = match patiently(EDIT_RETRIES, || fs::read_to_string(path)) {
         Ok(t) => {
-            let fields = serde_json::from_str::<Map<String, Value>>(t.trim_start_matches('\u{feff}'))?;
+            let mut fields = serde_json::from_str::<Map<String, Value>>(t.trim_start_matches('\u{feff}'))?;
             if !fields.get("format").and_then(Value::as_str).is_some_and(|f| f == FORMAT)
                 || fields.get("version").is_some_and(|v| v.as_u64() != Some(1))
             {
                 return Err(io::Error::other("Unsupported graphics.json format or version"));
             }
-            read = Some(flat(&fields));
+            super::moved::into_place(&mut fields);
             fields
         }
-        Err(e) if e.kind() == io::ErrorKind::NotFound => initial_fields(opts)?,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => started.insert(start()?).clone(),
         Err(e) => return Err(e),
     };
+    let waiting = later::graphics_over(&mut fields)?;
+    let before = flat(&fields);
     change(&mut fields)?;
-    fields.insert("updated_by".into(), json!("overlay"));
-    fields.insert("updated_at".into(), json!(now_utc()));
-    replace(path, &(serde_json::to_string_pretty(&fields)? + "\n"))?;
-    shared().edited(Instant::now(), stamp(), read.as_ref(), &flat(&fields));
-    super::switches::adopt(&fields);
-    Ok(())
+    super::moved::box_written(&mut fields);
+    let read = started.is_none().then_some(&before);
+    if held {
+        fields.insert("updated_by".into(), json!("overlay"));
+        fields.insert("updated_at".into(), json!(now_utc()));
+        replace(path, &(serde_json::to_string_pretty(&fields)? + "\n"))?;
+        later::graphics_written(&waiting);
+        seen = stamp();
+        shared().edited(Instant::now(), seen, read, &flat(&fields));
+    } else {
+        shared().edited(Instant::now(), seen, read, &flat(&fields));
+        later::keep_graphics(&before, &flat(&fields), started);
+    }
+    Ok(fields)
 }
 
 pub(super) fn block<'a>(fields: &'a mut Map<String, Value>, name: &str) -> io::Result<&'a mut Map<String, Value>> {
@@ -302,6 +335,14 @@ pub(super) fn hdr_paper_white_field(nits: u32) -> (&'static str, Value) {
 
 pub(super) fn hdr_black_field(units: u32) -> (&'static str, Value) {
     ("hdr_black", json!(units))
+}
+
+pub(super) fn color_filter_field(percent: u32) -> (&'static str, Value) {
+    ("color_filter", json!(percent))
+}
+
+pub(super) fn hdr_look_field(look: coroq_gpu::presentation::hdr::Look) -> (&'static str, Value) {
+    ("hdr_look", json!(look.word()))
 }
 
 pub(super) const ANTI_LAG: &str = "anti_lag";
@@ -447,11 +488,11 @@ pub(super) struct Launch {
     pub alias_share: usize,
     pub texture_budget: coroq_gpu::memory::pager::texture_budget::Mode,
     pub fg_route: bool,
-    pub xefg_mfg_off: bool,
+    pub xefg_mfg: bool,
     pub rt_off: bool,
     pub light_off: bool,
     pub effects_off: [bool; SCREEN_EFFECTS.len()],
-    pub mfg_unlocker_off: bool,
+    pub mfg_unlocker: bool,
     pub placement: usize,
     pub ecores: usize,
     pub workers: usize,
@@ -503,7 +544,7 @@ pub(super) fn launch_of(fields: &Map<String, Value>) -> Launch {
             .get("dlss_fg_rtx2030")
             .and_then(Value::as_bool)
             .unwrap_or_else(coroq_gpu::presentation::framegen::unlocker::route_default),
-        xefg_mfg_off: fields.get("xefg_mfg").and_then(Value::as_bool) == Some(false),
+        xefg_mfg: fields.get("xefg_mfg").and_then(Value::as_bool) == Some(true),
         rt_off: fields
             .get("ray_tracing_mode")
             .and_then(Value::as_str)
@@ -514,7 +555,7 @@ pub(super) fn launch_of(fields: &Map<String, Value>) -> Launch {
             .is_some_and(|w| w.trim().eq_ignore_ascii_case("off")),
         effects_off: SCREEN_EFFECTS
             .map(|(key, _)| fields.get(key).and_then(Value::as_bool) == Some(false)),
-        mfg_unlocker_off: fields.get("mfg_unlocker").and_then(Value::as_bool) == Some(false),
+        mfg_unlocker: fields.get("mfg_unlocker").and_then(Value::as_bool) == Some(true),
         placement: word_at(fields, "cpu_placement", &PLACEMENTS),
         ecores: word_at(fields, "efficient_cores", &ECORES),
         workers: fields
@@ -524,7 +565,7 @@ pub(super) fn launch_of(fields: &Map<String, Value>) -> Launch {
             .unwrap_or(0),
         keep_awake_off: fields.get("keep_awake").and_then(Value::as_bool) == Some(false),
         vendor_latency: fields.get(VENDOR_LATENCY).and_then(Value::as_bool) == Some(true),
-        switches: super::switches::picks_of(fields),
+        switches: super::switches::in_effect(fields),
     }
 }
 

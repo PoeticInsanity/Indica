@@ -137,6 +137,10 @@ internal sealed partial class Shell {
         FootLength(sheet,length);
     }
 
+    static bool ShowsMore(BenchConfigs.Row r) {
+        var o = r.Result.Overall;
+        return o.Displayed.HasValue && r.Settings.FrameGeneration != "off";
+    }
     void SettingsRunView(StackPanel body,GameEntry g,string folder) {
         body.Children.Add(ViewHead(T("benchCfgResults"),PerfBack,MoreMenu(() => new[]{ new MenuEntry("folder-open",T("benchOpenFolder"),delegate { if (!demo) Reveal(folder); }) })));
         var rest = new StackPanel { MinHeight = 300 };
@@ -147,8 +151,11 @@ internal sealed partial class Shell {
             var rows = BenchConfigs.Table(s,d.Results);
             var lead = Words(Cap(Moment(s.Started,true)) + Comma + T("perfZones",s.Zones.Length),14,20,P("Muted")); lead.Margin = new Thickness(0,-8,0,18); rest.Children.Add(lead);
             if (s.Ended != null) rest.Children.Add(Warning(T("benchCfgEnded_" + s.Ended)));
-            bool made = rows.Any(r => r.Complete && r.Settings.FrameGeneration != "off" && r.Result.Overall.Displayed.HasValue);
+            var figured = rows.Where(r => r.Complete).Select(r => r.Result.Overall).ToList();
+            bool flows = figured.Any(o => o.Extra >= 1) && FlowShown, made = (perfWide || !flows) && rows.Any(r => r.Complete && ShowsMore(r));
+            if (flows && figured.Any(o => !(o.Extra >= 1))) rest.Children.Add(Warning(T("perfFlowSome")));
             var columns = new List<KitColumn> { new KitColumn(T("benchHistorySettings")), FigureColumn(T("perfRendered"),perfWide ? 96 : 72) };
+            if (flows) columns.Add(FigureColumn(FlowHead,perfWide ? 96 : 72));
             if (made) columns.Add(FigureColumn(T("perfDisplayed"),perfWide ? 96 : 72));
             columns.Add(FigureColumn(T("benchLow1"),perfWide ? 84 : 64));
             columns.Add(FigureColumn(T("perfAgainstYours"),perfWide ? 148 : 96));
@@ -162,9 +169,10 @@ internal sealed partial class Shell {
                 name.Inlines.Add(new Run(said));
                 if (r.Config == 1) name.Inlines.Add(new Run("  " + UncapNoun(T("benchMode_player"))) { Foreground = P("Faint"), FontWeight = FontWeights.Normal });
                 string trouble = r.Complete ? null : T(r.Result == null ? "benchRunNotRun" : r.Result.Failure == "crashed" ? "benchOutcome_crash" : "benchOutcome_interrupted");
-                var cells = new List<object> { name, o != null ? (object)Rate(o.Fps) : Words(trouble,13.5,18,P(r.Result == null ? "Faint" : r.Result.Failure == "crashed" ? "Danger" : "Amber")) };
-                if (made) cells.Add(o != null && o.Displayed.HasValue && r.Settings.FrameGeneration != "off" ? Rate(o.Displayed) : "");
-                cells.Add(o != null && o.HasLow1 ? Rate(o.Low1) : "");
+                var cells = new List<object> { name, o != null ? (object)Rate(o.Seen.Fps) : Words(trouble,13.5,18,P(r.Result == null ? "Faint" : r.Result.Failure == "crashed" ? "Danger" : "Amber")) };
+                if (flows) cells.Add(o != null ? FlowRate(o.Extra >= 1 ? o.Extra : null) : "");
+                if (made) cells.Add(o != null && ShowsMore(r) ? Rate(o.Displayed) : "");
+                cells.Add(o != null && o.Seen.HasLow1 ? Rate(o.Seen.Low1) : "");
                 cells.Add(ChangeCell(r.Config == 1 ? null : r.Change,BenchConfigs.Same));
                 if (r.Config > 1 && r.Complete) {
                     Button apply = null;
@@ -173,7 +181,10 @@ internal sealed partial class Shell {
                     cells.Add(new Border { Child = apply });
                 }
                 var row = table.Add(cells.ToArray());
-                AutomationProperties.SetName(row.Host,said + (o != null ? Comma + T("perfFps",Rate(o.Fps)) : Comma + trouble) + (r.Change.HasValue ? Comma + Signed(r.Change.Value) : ""));
+                string rowName = said + (o != null ? Comma + T("perfRendered") + " " + RenderedWords(o.Seen.Fps,o.Extra) : Comma + trouble)
+                    + (o != null && o.Displayed.HasValue && r.Settings.FrameGeneration != "off" ? Comma + T("perfDisplayed") + " " + T("perfFps", Rate(o.Displayed)) : "")
+                    + (r.Change.HasValue ? Comma + Signed(r.Change.Value) : "");
+                AutomationProperties.SetName(row.Host,rowName);
                 if (r.Result != null) row.Act = delegate { PerfGo("run",BenchConfigs.ConfigFolder(folder,r.Config)); };
             }
             rest.Children.Add(table.View);

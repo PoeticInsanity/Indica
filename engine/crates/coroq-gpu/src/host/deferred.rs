@@ -3,6 +3,17 @@
 
 use super::*;
 use super::behind_flights::{CARD_COPIES, CARD_ORDER, MirrorCopy, PLANNED, Planned};
+use super::compute_queue::{constant_rows, constants_kept};
+use crate::presentation::between::{self, Block, Table};
+use crate::submission::tablefill::Described;
+
+mod fills;
+mod sources;
+
+#[cfg(test)]
+pub(crate) use fills::done_together_for_test;
+pub(super) use fills::line as fills_line;
+pub(super) use sources::line as sources_line;
 
 pub(crate) static PREPARING: [std::sync::atomic::AtomicU64; 2] = [
     std::sync::atomic::AtomicU64::new(0),
@@ -56,6 +67,33 @@ pub(super) enum IndexedViews {
     Refresh(u64),
 }
 
+pub(super) struct HeapWrite {
+    pub(super) copy: std::sync::Arc<crate::memory::shadow::Shadow>,
+    pub(super) address: u64,
+    pub(super) len: u64,
+    pub(super) program: u64,
+    pub(super) phase: Option<&'static str>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Stored {
+    pub(super) from: u64,
+    pub(super) to: u64,
+    pub(super) once: bool,
+    pub(super) begins: bool,
+    pub(super) sized: bool,
+    pub(super) program: u64,
+}
+
+const FIRST_WORD: u64 = 4;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Filled {
+    pub(super) from: usize,
+    pub(super) to: usize,
+    pub(super) len: usize,
+}
+
 #[derive(Default)]
 pub(super) struct Deferred {
     pub(super) copies: Vec<Step>,
@@ -78,6 +116,7 @@ pub(super) struct Deferred {
     readbacks: Vec<(std::sync::Arc<crate::memory::shadow::Shadow>, crate::memory::copy_back::readbacks::Ranges)>,
     pub(super) readback_backs: Vec<crate::memory::copy_back::readbacks::Back>,
     pub(super) budget_zeroed: bool,
+    pub(super) budget_unread: bool,
     pub(super) watched: Option<super::budget::Watched>,
     pub(super) indirect_used: u64,
     pub(super) indirect_inputs: Vec<indirect::Inputs>,
@@ -87,6 +126,32 @@ pub(super) struct Deferred {
     pub(super) heap_constants: crate::diag::heap_constants::HeapConstantSnapshot,
     pub(super) ends_at_write: bool,
     pub(super) gpu_written: Vec<(usize, usize)>,
+    pub(super) heap_writes: Vec<HeapWrite>,
+    pub(super) stored: Vec<Stored>,
+    pub(super) goes_only_once: bool,
+    pub(super) fills_shared_pages: bool,
+    pub(super) holds_no_words: bool,
+    pub(super) goes_in_the_first_image: bool,
+    pub(super) tops: Vec<u64>,
+    pub(super) tops_read: Vec<super::middle::Read>,
+    pub(super) grows_hair: bool,
+    pub(super) called_again: Option<super::middle::Noted>,
+    pub(super) stores_anywhere: bool,
+    pub(super) begun_anew: Vec<usize>,
+    pub(super) alike: super::middle::Alike,
+    pub(super) lamps: super::middle::LampNotes,
+    pub(super) histories: Vec<std::sync::Arc<crate::textures::resource::HostTexture>>,
+    pub(super) carried: super::middle::CarriedOver,
+    pub(super) read_again: Vec<usize>,
+    pub(super) taken_back: Vec<usize>,
+    pub(super) followed: super::middle::Followed,
+    pub(super) tables: Vec<Table>,
+    pub(super) programs: Vec<(u64, u64)>,
+    pub(super) seen: Option<between::Seen>,
+    pub(super) read_aside: Option<super::middle::ReadAside>,
+    pub(super) filled: Vec<Filled>,
+    pub(super) copied: Vec<Block>,
+    pub(super) views_of_their_own: Vec<super::middle::pieces::Own>,
 }
 
 fn upload_allocation(size: u64) -> u64 {
@@ -150,6 +215,7 @@ impl Deferred {
             readbacks,
             readback_backs,
             budget_zeroed,
+            budget_unread,
             watched,
             indirect_used,
             indirect_inputs,
@@ -159,6 +225,32 @@ impl Deferred {
             heap_constants,
             ends_at_write,
             gpu_written,
+            heap_writes,
+            stored,
+            goes_only_once,
+            fills_shared_pages,
+            holds_no_words,
+            goes_in_the_first_image,
+            tops,
+            tops_read,
+            grows_hair,
+            called_again,
+            stores_anywhere,
+            begun_anew,
+            alike,
+            lamps,
+            histories,
+            carried,
+            read_again,
+            taken_back,
+            followed,
+            tables,
+            programs,
+            seen,
+            read_aside,
+            filled,
+            copied,
+            views_of_their_own,
         } = self;
         ALIVE[6].fetch_sub(uploads.len() as u64, Ordering::Relaxed);
         ALIVE[7].fetch_sub(*upload_bytes, Ordering::Relaxed);
@@ -187,6 +279,7 @@ impl Deferred {
         readbacks.reuse();
         readback_backs.reuse();
         *budget_zeroed = false;
+        *budget_unread = false;
         *watched = None;
         *indirect_used = 0;
         indirect_inputs.reuse();
@@ -196,6 +289,32 @@ impl Deferred {
         heap_constants.reuse();
         *ends_at_write = false;
         gpu_written.reuse();
+        heap_writes.reuse();
+        stored.reuse();
+        *goes_only_once = false;
+        *fills_shared_pages = false;
+        *holds_no_words = false;
+        *goes_in_the_first_image = false;
+        tops.reuse();
+        tops_read.reuse();
+        *grows_hair = false;
+        *called_again = None;
+        *stores_anywhere = false;
+        begun_anew.reuse();
+        *alike = Default::default();
+        lamps.forget();
+        histories.reuse();
+        *carried = Default::default();
+        read_again.reuse();
+        taken_back.reuse();
+        followed.clear();
+        tables.reuse();
+        programs.reuse();
+        *seen = None;
+        *read_aside = None;
+        filled.reuse();
+        copied.reuse();
+        views_of_their_own.reuse();
         released
     }
 }
@@ -210,6 +329,157 @@ impl Drop for Deferred {
 impl HostList {
     pub(super) fn deferred(&self) -> std::sync::MutexGuard<'_, Deferred> {
         self.deferred.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub(crate) fn note_store(&self, copy: &std::sync::Arc<crate::memory::shadow::Shadow>, address: u64, len: u64) {
+        self.follows_a_store(copy);
+        let writer = crate::submission::draw::Writer::now();
+        let fills_shared_pages = writer.in_the_title_s_only && super::middle::shares_the_memory_of_others(copy);
+        if !(writer.stores || writer.once || writer.begins || fills_shared_pages) || !self.is_noted() {
+            return;
+        }
+        let mut work = self.deferred();
+        work.fills_shared_pages |= fills_shared_pages;
+        if !(writer.stores || writer.once || writer.begins) {
+            return;
+        }
+        let left = copy.left(address);
+        let sized = len < left || !copy.fed();
+        let to = address + if sized { len.min(left) } else { FIRST_WORD.min(left) };
+        let stored = Stored { from: address, to, once: writer.once, begins: writer.begins, sized, program: writer.program };
+        if !work.stored.iter().rev().take(16).any(|lately| *lately == stored) {
+            work.stored.push(stored);
+        }
+        if writer.stores && copy.fed() {
+            let lately = work.heap_writes.iter().rev().take(16);
+            if !{ lately }.any(|write| write.address == address && write.len == len) {
+                let phase = crate::diag::card_time::guest_phase();
+                work.heap_writes.push(HeapWrite { copy: copy.clone(), address, len, program: writer.program, phase });
+            }
+        }
+    }
+
+    pub(crate) fn note_stores_anywhere(&self) {
+        self.deferred().stores_anywhere = true;
+    }
+
+    pub(crate) fn note_begun_anew(&self, texture: usize) {
+        self.deferred().begun_anew.push(texture);
+    }
+
+    pub(super) fn notes_the_lamps(&self, note: impl FnOnce(&mut super::middle::LampNotes)) {
+        note(&mut self.deferred().lamps);
+    }
+
+    pub(super) fn leaves_alike_out(&self) -> bool {
+        self.deferred().alike.is_left_out()
+    }
+
+    pub(super) fn note_left_out_alike(&self, kind: usize) {
+        self.deferred().alike.note(kind);
+    }
+
+    pub(super) fn note_alike_cut(&self) {
+        self.deferred().alike.is_cut();
+    }
+
+    pub(super) fn note_history(&self, texture: std::sync::Arc<crate::textures::resource::HostTexture>) {
+        self.deferred().histories.push(texture);
+    }
+
+    pub(super) fn note_carried(&self, carried: super::middle::CarriedOver) {
+        let mut work = self.deferred();
+        work.carried = work.carried.with(carried);
+    }
+
+    pub(super) fn note_read_again(&self, textures: &[usize]) {
+        self.deferred().read_again.extend_from_slice(textures);
+    }
+
+    pub(crate) fn note_taken_back(&self, texture: usize) {
+        self.deferred().taken_back.push(texture);
+    }
+
+    pub(crate) fn note_fills_shared_pages(&self) {
+        self.deferred().fills_shared_pages = true;
+    }
+
+    #[cfg(test)]
+    pub(crate) fn may_run_again_for_test(&self) -> bool {
+        !self.deferred().holds_no_words
+    }
+
+    pub(super) fn note_holds_no_words(&self) {
+        self.deferred().holds_no_words = true;
+    }
+
+    pub(crate) fn note_goes_only_once(&self) {
+        if super::middle::asked() {
+            self.deferred().goes_only_once = true;
+        }
+    }
+
+    pub(crate) fn note_goes_in_the_first_image(&self) {
+        self.deferred().goes_in_the_first_image = true;
+    }
+
+    pub(crate) fn note_builds_tops(&self, tops: Vec<u64>) {
+        self.deferred().tops = tops;
+    }
+
+    pub(super) fn note_reads_a_top(&self, read: super::middle::Read) {
+        let read_so_far = &mut self.deferred().tops_read;
+        if !read_so_far.contains(&read) {
+            read_so_far.push(read);
+        }
+    }
+
+    pub(super) fn note_grows_hair(&self) {
+        self.deferred().grows_hair = true;
+    }
+
+    pub(crate) fn note_called_again(&self, call: super::middle::Call) {
+        let noted = super::middle::Noted::of(call);
+        self.deferred().called_again = Some(noted);
+    }
+
+    pub(crate) fn note_table(&self, at: u64, described: Described) {
+        if described != Described::None && self.is_noted() && super::middle::moves() {
+            let table = Table { at, described };
+            let tables = &mut self.deferred().tables;
+            if tables.last() != Some(&table) {
+                tables.push(table);
+            }
+        }
+    }
+
+    pub(crate) fn note_drawn_from(&self, hash: &str, tables: impl Iterator<Item = u64>) {
+        if self.is_noted() && super::middle::reads_are_noted() {
+            let by = u64::from_str_radix(hash, 16).unwrap_or(0);
+            let programs = &mut self.deferred().programs;
+            for of in tables.map(|table| (table, by)) {
+                if programs.iter().rev().take(8).all(|known| *known != of) {
+                    programs.push(of);
+                }
+            }
+        }
+    }
+
+    pub(crate) fn note_view_of_its_own(&self, own: super::middle::pieces::Own) {
+        self.deferred().views_of_their_own.push(own);
+    }
+
+    fn note_filled(&self, to: *mut u8, from: *const u8, len: usize) {
+        if self.is_noted() && super::middle::moves() {
+            self.deferred().filled.push(Filled { from: from as usize, to: to as usize, len });
+            self.note_copied(from as u64, len as u64);
+        }
+    }
+
+    pub(crate) fn note_copied(&self, from: u64, len: u64) {
+        if self.is_noted() && super::middle::moves() && between::follows_the_copy_of(len) && crate::memory::fed_heap::holds(from, len) {
+            self.deferred().copied.push(Block { at: from, len: len as u32 });
+        }
     }
 
     pub(crate) fn begin_indexed_views(&self, table: u64) -> bool {
@@ -299,6 +569,18 @@ impl HostList {
         } else {
             return None;
         };
+        let read = constants_kept::on().then(|| constants_kept::Read {
+            buffer: shadow.buffer.as_raw() as usize,
+            offset,
+            address,
+            bytes: len,
+            reach,
+            refresh: self.refresh_key().1,
+        });
+        if let Some(copy) = read.as_ref().and_then(|read| self.list.notes().kept.found(read)) {
+            return Some(copy);
+        }
+        let kept = self.list.notes().kept.set_aside();
         let room = (len + tail).next_multiple_of(256);
         self.touch(super::lists::touched::CARD_CONSTANTS);
         let mut c = self.card_constants.lock().unwrap_or_else(|e| e.into_inner());
@@ -309,40 +591,49 @@ impl HostList {
             | D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
         let (to, from) = (buffer.clone(), shadow.buffer.clone());
         let scoped = self.list.on_compute() || crate::submission::barriers::card_copy::scoped();
-        self.list.call(move |l| unsafe {
-            use crate::submission::barriers::card_copy;
-            let sides =
-                scoped.then(|| (card_copy::on_compute(l), Some(from.as_raw()), to.as_raw()));
-            if let Some((compute, source, slab)) = sides {
-                card_copy::record(
-                    l,
-                    &card_copy::before_copy(compute, source, slab, was_readable),
-                );
-            } else {
-                if was_readable {
-                    l.ResourceBarrier(&[transition(
-                        &to,
-                        constants,
-                        D3D12_RESOURCE_STATE_COPY_DEST,
-                    )]);
+        if scoped && constant_rows::on() {
+            let zeros = zeros.map(|zeros| (zeros, tail));
+            let copied = constant_rows::Copied { to: (to, at), from: (from, offset), bytes: len, zeros };
+            self.list.copies_constants((address, len), was_readable, copied);
+        } else {
+            self.list.call(move |l| unsafe {
+                use crate::submission::barriers::card_copy;
+                let sides =
+                    scoped.then(|| (card_copy::on_compute(l), Some(from.as_raw()), to.as_raw()));
+                if let Some((compute, source, slab)) = sides {
+                    card_copy::record(
+                        l,
+                        &card_copy::before_copy(compute, source, slab, was_readable),
+                    );
+                } else {
+                    if was_readable {
+                        l.ResourceBarrier(&[transition(
+                            &to,
+                            constants,
+                            D3D12_RESOURCE_STATE_COPY_DEST,
+                        )]);
+                    }
+                    l.ResourceBarrier(&[D3D12_RESOURCE_BARRIER {
+                        Type: D3D12_RESOURCE_BARRIER_TYPE_UAV,
+                        ..Default::default()
+                    }]);
                 }
-                l.ResourceBarrier(&[D3D12_RESOURCE_BARRIER {
-                    Type: D3D12_RESOURCE_BARRIER_TYPE_UAV,
-                    ..Default::default()
-                }]);
-            }
-            l.CopyBufferRegion(&to, at, &from, offset, len);
-            if let Some(zeros) = &zeros {
-                l.CopyBufferRegion(&to, at + len, zeros, 0, tail);
-            }
-            if let Some((compute, source, slab)) = sides {
-                card_copy::record(l, &card_copy::after_copy(compute, source, slab));
-            } else {
-                l.ResourceBarrier(&[transition(&to, D3D12_RESOURCE_STATE_COPY_DEST, constants)]);
-            }
-        });
+                l.CopyBufferRegion(&to, at, &from, offset, len);
+                if let Some(zeros) = &zeros {
+                    l.CopyBufferRegion(&to, at + len, zeros, 0, tail);
+                }
+                if let Some((compute, source, slab)) = sides {
+                    card_copy::record(l, &card_copy::after_copy(compute, source, slab));
+                } else {
+                    l.ResourceBarrier(&[transition(&to, D3D12_RESOURCE_STATE_COPY_DEST, constants)]);
+                }
+            });
+        }
         c.readable = true;
         drop(c);
+        if let Some(read) = read {
+            self.list.keeps_constants(kept, read, (buffer.clone(), at));
+        }
         self.touch(super::lists::touched::CARD_READS);
         self.card_reads.lock().unwrap_or_else(|e| e.into_inner()).push((
             std::ptr::from_ref(shadow) as usize,
@@ -384,6 +675,7 @@ impl HostList {
     }
 
     pub(crate) fn defer_fill(&self, dst: *mut u8, src: *const u8, len: usize, from: StepFrom) {
+        self.note_filled(dst, src, len);
         let src = crate::memory::streamed::card_pieces::readable(src as u64, len as u64, crate::memory::streamed::card_pieces::Reader::Fill) as *const u8;
         let mut deferred = self.deferred();
         if deferred.at_close.hold(dst as usize, src as usize, len, from) {
@@ -393,6 +685,7 @@ impl HostList {
     }
 
     pub(crate) fn fill_now(&self, dst: *mut u8, src: *const u8, len: usize, from: StepFrom) {
+        self.note_filled(dst, src, len);
         let src = crate::memory::streamed::card_pieces::readable(src as u64, len as u64, crate::memory::streamed::card_pieces::Reader::Fill) as *const u8;
         let read = crate::memory::safe_copy::step();
         copy_mapped(dst, src, len, false);
@@ -522,6 +815,15 @@ impl HostList {
         self.card_declared.lock().unwrap_or_else(|e| e.into_inner()).clear();
         self.card_closed.lock().unwrap_or_else(|e| e.into_inner()).clear();
         for step in &self.deferred().copies {
+            if batch.fills.is_some() || !matches!(step, Step::Copy(..) | Step::Fill(..) | Step::Refresh(..) | Step::Exact(..)) {
+                batch.told.lot_ends();
+            }
+            if batch.fills.as_mut().is_some_and(|fills| fills.hold(step)) {
+                if let &Step::Fill(_, _, len, made) = step {
+                    batch.told.add(made.source(), len);
+                }
+                continue;
+            }
             let _zone = if coroq_telemetry::fine() {
                 use coroq_telemetry::location as at;
                 coroq_telemetry::Zone::at(match step {
@@ -536,19 +838,18 @@ impl HostList {
             } else {
                 coroq_telemetry::Zone::off()
             };
-            let (copied, started) = match step {
+            let (copied, made) = match step {
                 &Step::Copy(dst, src, len, made) => {
                     #[cfg(feature = "diagnostics")]
                     {
                         add(C::Copies, 1);
                         add(C::CopyBytes, len as u64);
                     }
-                    #[cfg(not(feature = "diagnostics"))]
-                    let _ = made;
                     if let Some((source, dest, extra)) = PLANNED.with(|p| match p.borrow().get(&(step as *const Step as usize)) {
                         Some(Planned::Copy(a, b, _, _, extra)) => Some((a.clone(), b.clone(), extra.clone())),
                         _ => None,
                     }) {
+                        batch.told.lot_ends();
                         self.queue_mirror_copy(&source, &dest, dst, src, len, batch);
                         CARD_ORDER[0].fetch_add(1, Ordering::Relaxed);
                         CARD_ORDER[1].fetch_add(len as u64, Ordering::Relaxed);
@@ -560,8 +861,11 @@ impl HostList {
                         crate::memory::safe_copy::count_step(made, crate::memory::safe_copy::how::CARD, len);
                         continue;
                     }
-                    let started = std::time::Instant::now();
+                    if !batch.refreshes.is_empty() {
+                        batch.told.lot_ends();
+                    }
                     batch.flush_before_guest_write();
+                    batch.told.lot_begins();
                     let _phase = crate::diag::vm_calls::enter_phase(crate::diag::vm_calls::SubmissionPhase::Steps);
                     let read = crate::memory::safe_copy::step();
                     copy_mapped(dst as *mut u8, src as *const u8, len, true);
@@ -569,7 +873,7 @@ impl HostList {
                     crate::memory::safe_copy::count_step(made, read.how(), len);
                     drop(read);
                     crate::memory::watch::wrote(dst, len);
-                    (len, started)
+                    (len, made)
                 }
                 &Step::Fill(dst, src, len, made) => {
                     #[cfg(feature = "diagnostics")]
@@ -577,17 +881,15 @@ impl HostList {
                         add(C::Copies, 1);
                         add(C::CopyBytes, len as u64);
                     }
-                    #[cfg(not(feature = "diagnostics"))]
-                    let _ = made;
-                    let started = std::time::Instant::now();
+                    batch.told.lot_begins();
                     let _phase = crate::diag::vm_calls::enter_phase(crate::diag::vm_calls::SubmissionPhase::Steps);
                     let read = crate::memory::safe_copy::step();
                     copy_mapped(dst as *mut u8, src as *const u8, len, false);
-                    crate::host::fill_way(crate::host::FILL_ON_CPU);
+                    batch.told.filled();
                     #[cfg(feature = "diagnostics")]
                     crate::memory::safe_copy::count_step(made, read.how(), len);
                     drop(read);
-                    (len, started)
+                    (len, made)
                 }
                 Step::Refresh(shadow, address, len, ask) => {
                     #[cfg(feature = "diagnostics")]
@@ -675,9 +977,9 @@ impl HostList {
                     continue;
                 }
             };
-            PREPARING[0].fetch_add(started.elapsed().as_micros() as u64, Ordering::Relaxed);
-            PREPARING[1].fetch_add(copied as u64, Ordering::Relaxed);
+            batch.told.copied(made, copied);
         }
+        batch.told.lot_ends();
     }
 }
 
@@ -689,6 +991,8 @@ pub(super) static PARALLEL_FLUSH_COUNTERS: [std::sync::atomic::AtomicU64; 6] = [
 pub(super) struct Batch {
     refreshes: Vec<MirrorRefresh>,
     index: FastMap<usize, usize>,
+    fills: Option<fills::Fills>,
+    told: sources::Told,
 }
 
 struct MirrorRefresh {
@@ -703,6 +1007,11 @@ struct MirrorRefresh {
 }
 
 impl Batch {
+    pub(super) fn of_a_submission() -> Batch {
+        let fills = fills::on().then(fills::Fills::of_a_submission);
+        Batch { fills, told: sources::Told::of_a_submission(), ..Batch::default() }
+    }
+
     fn entry(&mut self, shadow: &std::sync::Arc<crate::memory::shadow::Shadow>) -> &mut MirrorRefresh {
         let key = std::sync::Arc::as_ptr(shadow) as usize;
         let at = match self.index.get(&key) {
@@ -760,11 +1069,12 @@ impl Batch {
         if let Some(moved) = self.refreshes.get(at) {
             self.index.insert(std::sync::Arc::as_ptr(&moved.shadow) as usize, at);
         }
-        Self::update(gathered);
+        self.told.buffer(Self::update(gathered));
     }
 
-    fn update(gathered: MirrorRefresh) {
+    fn update(gathered: MirrorRefresh) -> [usize; 2] {
         let MirrorRefresh { shadow, from, to, .. } = &gathered;
+        let mut bytes = [0; 2];
         if from <= to {
             #[cfg(feature = "diagnostics")]
             let why = !gathered.members.is_empty();
@@ -774,22 +1084,22 @@ impl Batch {
             }
             let started = std::time::Instant::now();
             let copied = shadow.update(*from, to - from);
-            let us = started.elapsed().as_micros() as u64;
+            let took = started.elapsed();
             #[cfg(feature = "diagnostics")]
             if why {
                 crate::diag::refresh_asks::end(shadow, *from, *to, &gathered.members, crate::diag::refresh_asks::RefreshPath::Update);
             }
             #[cfg(feature = "diagnostics")]
-            crate::diag::copy_counts::record_refresh_span(*from, to - from, us, 0);
-            PREPARING[0].fetch_add(us, Ordering::Relaxed);
-            PREPARING[1].fetch_add(copied as u64, Ordering::Relaxed);
+            crate::diag::copy_counts::record_refresh_span(*from, to - from, took.as_micros() as u64, 0);
+            PREPARING[0].fetch_add(took.as_nanos() as u64, Ordering::Relaxed);
+            bytes[0] = copied;
         }
         if !gathered.exact.is_empty() {
             let started = std::time::Instant::now();
             let (ranges, copied, busy) = shadow.take_exact(&gathered.exact);
-            let us = started.elapsed().as_micros() as u64;
+            let took = started.elapsed();
             #[cfg(feature = "diagnostics")]
-            crate::device::root_size::taken_exact(ranges, copied as u64, busy as u64, us);
+            crate::device::root_size::taken_exact(ranges, copied as u64, busy as u64, took.as_micros() as u64);
             #[cfg(not(feature = "diagnostics"))]
             let _ = (ranges, busy);
             #[cfg(feature = "diagnostics")]
@@ -798,16 +1108,24 @@ impl Batch {
                 let high = gathered.exact.iter().map(|r| r.1).max().unwrap_or(0);
                 crate::diag::refresh_asks::end(shadow, low, high, &gathered.exact_members, crate::diag::refresh_asks::RefreshPath::Exact);
             }
-            PREPARING[0].fetch_add(us, Ordering::Relaxed);
-            PREPARING[1].fetch_add(copied as u64, Ordering::Relaxed);
+            PREPARING[0].fetch_add(took.as_nanos() as u64, Ordering::Relaxed);
+            bytes[1] = copied;
         }
+        bytes
     }
 
     fn flush_before_guest_write(&mut self) {
         self.flush();
     }
 
+    pub(super) fn fills_done(&mut self) {
+        if let Some(fills) = &mut self.fills {
+            fills.run();
+        }
+    }
+
     pub(super) fn flush(&mut self) {
+        self.fills_done();
         let _zone = coroq_telemetry::zone!("flush: refreshes");
         self.index.clear();
         let _phase = crate::diag::vm_calls::enter_phase(if self.refreshes.len() >= PARALLEL_FLUSH_MIRRORS {
@@ -825,7 +1143,7 @@ impl Batch {
                 .map(|r| (r.from, r.to))
                 .collect();
             crate::memory::watch::ask_ahead(&ranges);
-            PREPARING[0].fetch_add(started.elapsed().as_micros() as u64, Ordering::Relaxed);
+            PREPARING[0].fetch_add(started.elapsed().as_nanos() as u64, Ordering::Relaxed);
         }
         if self.refreshes.len() >= PARALLEL_FLUSH_MIRRORS {
             let started = std::time::Instant::now();
@@ -833,14 +1151,18 @@ impl Batch {
             let me = std::thread::current().id();
             let times = std::sync::Arc::new([const { std::sync::atomic::AtomicU64::new(0) }; 3]);
             let n = self.refreshes.len() as u64;
+            let copied: std::sync::Arc<[[std::sync::atomic::AtomicU64; 2]]> = self.refreshes.iter().map(|_| Default::default()).collect();
             let jobs: Vec<Box<dyn FnOnce() + Send>> = self
                 .refreshes
                 .drain(..)
-                .map(|gathered| {
-                    let times = times.clone();
+                .enumerate()
+                .map(|(which, gathered)| {
+                    let (times, copied) = (times.clone(), copied.clone());
                     Box::new(move || {
                         let at = std::time::Instant::now();
-                        Self::update(gathered);
+                        for (to, bytes) in copied[which].iter().zip(Self::update(gathered)) {
+                            to.store(bytes as u64, Ordering::Relaxed);
+                        }
                         let us = at.elapsed().as_micros() as u64;
                         times[0].fetch_add(us, Ordering::Relaxed);
                         times[1].fetch_max(us, Ordering::Relaxed);
@@ -851,6 +1173,9 @@ impl Batch {
                 })
                 .collect();
             crate::memory::shadow::wide_run(jobs);
+            for bytes in copied.iter() {
+                self.told.buffer(bytes.each_ref().map(|n| n.load(Ordering::Relaxed) as usize));
+            }
             let wall = started.elapsed().as_micros() as u64;
             for (i, v) in [1, wall, n, times[0].load(Ordering::Relaxed), times[1].load(Ordering::Relaxed), times[2].load(Ordering::Relaxed)]
                 .into_iter()
@@ -859,10 +1184,10 @@ impl Batch {
                 PARALLEL_FLUSH_COUNTERS[i].fetch_add(v, Ordering::Relaxed);
             }
             let summed = PREPARING[0].load(Ordering::Relaxed).saturating_sub(before);
-            PREPARING[0].fetch_sub(summed.saturating_sub(started.elapsed().as_micros() as u64), Ordering::Relaxed);
+            PREPARING[0].fetch_sub(summed.saturating_sub(started.elapsed().as_nanos() as u64), Ordering::Relaxed);
         } else {
             for gathered in self.refreshes.drain(..) {
-                Self::update(gathered);
+                self.told.buffer(Self::update(gathered));
             }
         }
         if ahead {

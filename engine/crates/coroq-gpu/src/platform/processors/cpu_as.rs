@@ -210,6 +210,11 @@ pub fn processors() -> Option<usize> {
     POSED.get().map(|posed| posed.shape.processors())
 }
 
+pub(super) fn by_speed() -> Option<Vec<usize>> {
+    let Shape { fast, efficient, low, .. } = POSED.get()?.shape;
+    Some(vec![fast, efficient + low])
+}
+
 pub fn cores(found: Vec<(u8, u64)>) -> Vec<(u8, u64)> {
     match POSED.get() {
         Some(posed) => posed.cores(found),

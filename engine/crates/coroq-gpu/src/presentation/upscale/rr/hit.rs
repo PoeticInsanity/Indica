@@ -13,19 +13,20 @@ use super::water::REFUSED_BEFORE_SAID;
 use crate::device::object::This;
 use crate::diag::turns::Turns;
 use crate::host::HostList;
+use crate::presentation::middle_image::RECONSTRUCTION;
 use crate::submission::barriers::{
     ACCESS_SHADER_RESOURCE, ACCESS_UNORDERED_ACCESS, LAYOUT_UNORDERED_ACCESS, SYNC_ALL, TextureBarrier,
 };
 
 pub(crate) const RESOLVE: &str = "71883e40620a567a";
 const VIEWS_SLOT: usize = 1;
-const RESOLVES: [(&str, u64); 6] = [
-    (RESOLVE, 2),
-    ("0ffd3b911e35e7d0", 7),
-    ("6547aeeef562cc81", 7),
-    ("4031c6c05fa7ec48", 5),
-    ("81c535cf85fd9fd5", 5),
-    ("3c9d23fa83d63d43", 5),
+const RESOLVES: [(&str, u64, MeasuredFrom); 6] = [
+    (RESOLVE, 2, MeasuredFrom::TheSurface),
+    ("0ffd3b911e35e7d0", 7, MeasuredFrom::TheSurface),
+    ("6547aeeef562cc81", 7, MeasuredFrom::TheSurface),
+    ("4031c6c05fa7ec48", 5, MeasuredFrom::TheEye),
+    ("81c535cf85fd9fd5", 5, MeasuredFrom::TheEye),
+    ("3c9d23fa83d63d43", 5, MeasuredFrom::TheEye),
 ];
 const WATER_RESOLVES: [(&str, [u64; 2]); 5] = [
     ("9a33a94e28209a2f", [2, 6]),
@@ -43,15 +44,21 @@ const READS: u32 = 5;
 const VIEWS: u32 = READS + 1;
 const WATER_KEPT: u32 = 32;
 const WATER_HIT: u32 = 64;
+const FROM_THE_EYE: u32 = 1;
 const SETS: u32 = 64;
 const GROUP: u32 = 8;
 const RING: usize = 4;
 const ALONE: usize = 0;
 const LATELY: u64 = 3;
 const HIT_FORMAT: DXGI_FORMAT = DXGI_FORMAT_R16_FLOAT;
-const NON_PIXEL_SHADER_RESOURCE: D3D12_RESOURCE_STATES = D3D12_RESOURCE_STATES(0x40);
 const LAYOUT_SHADER_RESOURCE: u32 = 6;
 const SYNC_COMPUTE_SHADING: u32 = 0x80;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum MeasuredFrom {
+    TheSurface,
+    TheEye,
+}
 
 pub(crate) fn wanted() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
@@ -122,7 +129,51 @@ fn filter_by(value: Option<&str>) -> Filter {
 }
 
 pub(crate) fn view(program: &str) -> Option<(usize, u64)> {
-    RESOLVES.iter().find(|(resolve, _)| *resolve == program).map(|&(_, entry)| (VIEWS_SLOT, entry))
+    #[cfg(test)]
+    let program = for_test::known_as(program);
+    RESOLVES.iter().find(|(resolve, ..)| *resolve == program).map(|&(_, entry, _)| (VIEWS_SLOT, entry))
+}
+
+pub(crate) fn measured(program: &str) -> MeasuredFrom {
+    RESOLVES.iter().find(|(resolve, ..)| *resolve == program).map_or(MeasuredFrom::TheSurface, |&(.., from)| from)
+}
+
+#[cfg(test)]
+pub(crate) mod for_test {
+    use super::*;
+    use crate::submission::barriers::{ACCESS_COPY_SOURCE, LAYOUT_COPY_SOURCE, record_textures};
+
+    static PROGRAM: OnceLock<String> = OnceLock::new();
+
+    pub(crate) fn resolves_of_the_ground() -> &'static [(&'static str, u64, MeasuredFrom)] {
+        &RESOLVES
+    }
+
+    pub(crate) fn resolves(program: &str) {
+        PROGRAM.set(program.to_owned()).expect("set once");
+        while MADE.get().is_none() {
+            _ = pass();
+            std::thread::yield_now();
+        }
+    }
+
+    pub(super) fn known_as(program: &str) -> &str {
+        if PROGRAM.get().is_some_and(|resolves| resolves == program) { RESOLVE } else { program }
+    }
+
+    pub(crate) fn copies(list: &ID3D12GraphicsCommandList, onto: &ID3D12Resource) {
+        let rings = RINGS[Surface::Ground as usize].lock().unwrap_or_else(|e| e.into_inner());
+        let kept = rings.as_ref().and_then(|ring| ring.newest.map(|(index, _)| &ring.slots[index].texture)).expect("the distances kept");
+        let read = (ACCESS_SHADER_RESOURCE, LAYOUT_SHADER_RESOURCE);
+        let copied = (ACCESS_COPY_SOURCE, LAYOUT_COPY_SOURCE);
+        let turned = |from: (u32, u32), to: (u32, u32)| {
+            let whole = TextureBarrier { access: [from.0, to.0], layout: [from.1, to.1], ..written(kept, true) };
+            record_textures(list, &[TextureBarrier { sync: [SYNC_ALL; 2], ..whole }]);
+        };
+        turned(read, copied);
+        unsafe { list.CopyResource(onto, kept) };
+        turned(copied, read);
+    }
 }
 
 pub(crate) fn water_views(program: &str) -> Option<[(usize, u64); 2]> {
@@ -256,23 +307,7 @@ fn pipeline(device: &ID3D12Device, root: &ID3D12RootSignature, part: Option<&str
 }
 
 fn texture(device: &ID3D12Device, size: [u32; 2]) -> Option<ID3D12Resource> {
-    let desc = D3D12_RESOURCE_DESC {
-        Dimension: D3D12_RESOURCE_DIMENSION_TEXTURE2D,
-        Width: u64::from(size[0]),
-        Height: size[1],
-        DepthOrArraySize: 1,
-        MipLevels: 1,
-        Format: HIT_FORMAT,
-        SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
-        Flags: D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS,
-        ..Default::default()
-    };
-    let heap = D3D12_HEAP_PROPERTIES { Type: D3D12_HEAP_TYPE_DEFAULT, ..Default::default() };
-    let mut made: Option<ID3D12Resource> = None;
-    unsafe { device.CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &desc, NON_PIXEL_SHADER_RESOURCE, None, &mut made) }.ok()?;
-    let made = made?;
-    crate::memory::host_pools::committed(crate::memory::host_pools::Pool::Sharpen, &heap, &made);
-    Some(made)
+    crate::presentation::upscale::own_texture::laid_out_to_read(device, size, HIT_FORMAT).ok()
 }
 
 fn written(texture: &ID3D12Resource, to_write: bool) -> TextureBarrier {
@@ -385,9 +420,10 @@ fn comes(at: u64, frame: u64, kept: [u32; 2], render: [u32; 2]) -> bool {
 }
 
 const ON_THE_WATER: usize = 3;
-static READ: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
+const IN_THE_MIDDLE: usize = 4;
+static READ: [AtomicU64; 5] = [const { AtomicU64::new(0) }; 5];
 
-pub(super) fn counts() -> [u64; 4] {
+pub(super) fn counts() -> [u64; 5] {
     READ.each_ref().map(|count| count.swap(0, Relaxed))
 }
 
@@ -410,6 +446,63 @@ fn newest(of: Surface, render: [u32; 2]) -> Option<Snapshot> {
     Some(Snapshot { texture: slot.texture.clone(), size: ring.size, lease: Arc::clone(&slot.lease) })
 }
 
+fn goes_with_the_middle() -> bool {
+    const SWITCH: &str = "COROQ_MIDDLE_IMAGE_RR_HIT";
+    static ON: OnceLock<bool> = OnceLock::new();
+    static TURNS: Turns = Turns::of(SWITCH);
+    let on = || {
+        let on = wanted_by(std::env::var(SWITCH).ok().as_deref()) && crate::host::middle::upscaled_too(RECONSTRUCTION);
+        tracing::info!(
+            on,
+            "DLSS Ray Reconstruction: the reflections' hit distance goes to where the image in the middle sees them \
+             ({SWITCH}=0: it stays where the title's image saw them)"
+        );
+        on
+    };
+    *ON.get_or_init(on) && TURNS.on()
+}
+
+pub(crate) struct Taken {
+    texture: ID3D12Resource,
+    lease: Arc<()>,
+}
+
+unsafe impl Send for Taken {}
+
+impl Taken {
+    pub(crate) fn stays_with(&self, list: &HostList) {
+        list.keep(&self.texture);
+        list.hold(Box::new(Arc::clone(&self.lease)));
+    }
+
+    pub(crate) fn turned(&self, to_write: bool) -> TextureBarrier {
+        written(&self.texture, to_write)
+    }
+}
+
+pub(crate) fn taken_for_the_middle(traced: [u32; 2]) -> Option<Taken> {
+    if !asked() || !goes_with_the_middle() {
+        return None;
+    }
+    let taken = taken_now(traced)?;
+    READ[IN_THE_MIDDLE].fetch_add(1, Relaxed);
+    Some(taken)
+}
+
+fn taken_now(traced: [u32; 2]) -> Option<Taken> {
+    let frame = crate::submission::frame::current();
+    let rings = RINGS[Surface::Ground as usize].lock().unwrap_or_else(|e| e.into_inner());
+    let ring = rings.as_ref().filter(|ring| ring.size == traced)?;
+    let (index, _) = ring.newest.filter(|&(_, at)| at == frame)?;
+    let slot = &ring.slots[index];
+    Some(Taken { texture: slot.texture.clone(), lease: Arc::clone(&slot.lease) })
+}
+
+pub(crate) fn written_by(device: &ID3D12Device, taken: Option<&Taken>, place: D3D12_CPU_DESCRIPTOR_HANDLE) {
+    let texture = taken.map(|taken| &taken.texture);
+    unsafe { device.CreateUnorderedAccessView(texture, None::<&ID3D12Resource>, Some(&uav()), place) };
+}
+
 #[cfg(test)]
 pub(crate) fn water_kept_for(render: [u32; 2]) -> Option<[u32; 2]> {
     newest(Surface::Water, render).map(|kept| kept.size)
@@ -426,6 +519,14 @@ pub(crate) fn read_size(at: u64, len: u32) -> Option<[f32; 2]> {
     Some([f32::from_le_bytes(bytes[0..4].try_into().ok()?), f32::from_le_bytes(bytes[4..8].try_into().ok()?)])
 }
 
+pub(crate) fn read_word(at: u64, len: u32, from: u32) -> Option<u32> {
+    let held = at != 0 && from.checked_add(4).is_some_and(|end| end <= len);
+    let at = at.checked_add(from.into()).filter(|_| held)? as usize;
+    let mut bytes = [0u8; 4];
+    let read = !crate::memory::regions::touches_taken(at, 4) && crate::host::read_title(at as *const u8, &mut bytes);
+    read.then(|| u32::from_le_bytes(bytes))
+}
+
 fn distance_format(format: DXGI_FORMAT) -> Option<DXGI_FORMAT> {
     Some(match format {
         DXGI_FORMAT_R16G16B16A16_FLOAT | DXGI_FORMAT_R16G16B16A16_TYPELESS => DXGI_FORMAT_R16G16B16A16_FLOAT,
@@ -434,7 +535,7 @@ fn distance_format(format: DXGI_FORMAT) -> Option<DXGI_FORMAT> {
     })
 }
 
-fn active_size(source: [u32; 2], constants: Option<[f32; 2]>, full_resolution: bool) -> Option<[u32; 2]> {
+pub(crate) fn active_size(source: [u32; 2], constants: Option<[f32; 2]>, full_resolution: bool) -> Option<[u32; 2]> {
     if source[0] == 0 || source[1] == 0 {
         return None;
     }
@@ -455,7 +556,7 @@ fn active_size(source: [u32; 2], constants: Option<[f32; 2]>, full_resolution: b
     }
 }
 
-pub(crate) fn snapshot(list: &HostList, source: This, constants: Option<[f32; 2]>) -> bool {
+pub(crate) fn snapshot(list: &HostList, source: This, constants: Option<[f32; 2]>, measured: MeasuredFrom) -> bool {
     let Some(pass) = pass() else { return false };
     let Some(copy) = crate::textures::resource::host_copy_made(source) else { return false };
     let desc = unsafe { copy.texture.GetDesc() };
@@ -492,7 +593,8 @@ pub(crate) fn snapshot(list: &HostList, source: This, constants: Option<[f32; 2]
         }
         return false;
     };
-    if !take(list, pass, Surface::Ground, &[Source { title: source, copy, format }], active) {
+    let flags = if measured == MeasuredFrom::TheEye { FROM_THE_EYE } else { 0 };
+    if !take(list, pass, Surface::Ground, &[Source { title: source, copy, format }], active, flags) {
         return false;
     }
     static SAID: AtomicBool = AtomicBool::new(false);
@@ -500,6 +602,7 @@ pub(crate) fn snapshot(list: &HostList, source: This, constants: Option<[f32; 2]
         tracing::info!(
             active = format_args!("{}x{}", active[0], active[1]),
             source = format_args!("{}x{}", source_size[0], source_size[1]),
+            from = ?measured,
             "DLSS Ray Reconstruction: the reflections' hit distance is taken at their temporal resolve"
         );
     }
@@ -573,7 +676,7 @@ fn keep_of_the_water(list: &HostList, read: [Option<This>; 2]) -> Result<(), Str
         Source { title: distance, copy: distance_copy, format: kept.distance },
         Source { title: rays, copy: rays_copy, format: kept.rays },
     ];
-    if !take(list, pass, Surface::Water, &from, kept.active) {
+    if !take(list, pass, Surface::Water, &from, kept.active, 0) {
         return Err("no texture to keep it in".to_owned());
     }
     static SAID: AtomicBool = AtomicBool::new(false);
@@ -593,7 +696,7 @@ struct Source {
     format: DXGI_FORMAT,
 }
 
-fn take(list: &HostList, pass: &Pass, of: Surface, from: &[Source], active: [u32; 2]) -> bool {
+fn take(list: &HostList, pass: &Pass, of: Surface, from: &[Source], active: [u32; 2], flags: u32) -> bool {
     const READ: u32 = 0x40;
     let Some(host) = crate::host::host() else { return false };
     let frame = crate::submission::frame::current();
@@ -634,7 +737,7 @@ fn take(list: &HostList, pass: &Pass, of: Surface, from: &[Source], active: [u32
         list.uses(read.title, &read.copy, READ);
     }
     let (i, target, lease) = slot;
-    let constants_words = [active[0], active[1], 0, 0, 0, 0, 0, 0];
+    let constants_words = [active[0], active[1], flags, 0, 0, 0, 0, 0];
     let mut reads = [None; READS as usize];
     for (at, read) in reads.iter_mut().zip(from) {
         *at = Some((&read.copy.texture, read.format));
@@ -718,6 +821,11 @@ fn packed(size: [u32; 2]) -> u32 {
     size[0] | size[1] << 16
 }
 
+fn decoding(render: [u32; 2], flags: u32, water_size: u32, planes: [f32; 2], traced: [u32; 2]) -> [u32; 8] {
+    let [near, far] = [planes[0].min(planes[1]), planes[0].max(planes[1])].map(f32::to_bits);
+    [render[0], render[1], flags, water_size, near, far, traced[0], traced[1]]
+}
+
 pub(crate) struct Frame<'a> {
     pub(crate) render: [u32; 2],
     pub(crate) depth: &'a ID3D12Resource,
@@ -752,8 +860,7 @@ pub(crate) fn decode(list: &HostList, normals: *mut c_void, f: &Frame, water: Op
         | (u32::from(water.is_some()) * WATER_KEPT)
         | (u32::from(on_water.is_some()) * WATER_HIT);
     let water_size = on_water.as_ref().map_or(0, |hit| packed(hit.size));
-    let words =
-        [f.render[0], f.render[1], flags, water_size, f.planes[0].to_bits(), f.planes[1].to_bits(), hit.size[0], hit.size[1]];
+    let words = decoding(f.render, flags, water_size, f.planes, hit.size);
     let reads = [
         Some((normals, DXGI_FORMAT_R16G16B16A16_FLOAT)),
         Some((&hit.texture, HIT_FORMAT)),
@@ -860,9 +967,11 @@ mod tests {
         for (program, words) in half_size.into_iter().chain(full_size).chain(one_pass) {
             assert_eq!(view(program).map(|(slot, entry)| (slot, entry * ENTRY_BYTES)), Some((1, words * 4)), "{program}");
         }
+        assert!(half_size.iter().chain(&full_size).all(|(program, _)| measured(program) == MeasuredFrom::TheSurface));
+        assert!(one_pass.iter().all(|(program, _)| measured(program) == MeasuredFrom::TheEye));
         assert_eq!(SIZE_VIEW.1 * ENTRY_BYTES, 1032 * 4);
-        for (at, (program, _)) in RESOLVES.iter().enumerate() {
-            assert!(RESOLVES[..at].iter().all(|(other, _)| other != program), "{program}");
+        for (at, (program, ..)) in RESOLVES.iter().enumerate() {
+            assert!(RESOLVES[..at].iter().all(|(other, ..)| other != program), "{program}");
         }
         for of_the_water in ["9a33a94e28209a2f", "cdaa46da629ca631", "441c0b3940ddfa2d", "049459e0c78e0d50"] {
             assert_eq!(view(of_the_water), None);
@@ -881,7 +990,7 @@ mod tests {
             assert!(view(program).is_none() && !super::super::water::traces(program), "{program}");
         }
         assert_eq!(WATER_RESOLVES.len(), two_steps.len() + one_step.len());
-        assert!(RESOLVES.iter().all(|(program, _)| water_views(program).is_none()) && water_views("").is_none());
+        assert!(RESOLVES.iter().all(|(program, ..)| water_views(program).is_none()) && water_views("").is_none());
     }
 
     #[test]
@@ -990,6 +1099,78 @@ mod tests {
         match (raw >> 23 & 255).checked_sub(112) {
             Some(exponent @ 1..) => sign | (exponent as u16) << 10 | (raw >> 13 & 1023) as u16,
             _ => sign,
+        }
+    }
+
+    fn depth_at(metres: f32, [near, far]: [f32; 2]) -> f32 {
+        (near * far / metres - near) / (far - near)
+    }
+
+    #[test]
+    fn a_reflection_is_as_far_as_its_ray_is_long_whether_the_title_adds_the_depth_or_not() {
+        use super::super::bench::{Bench, half};
+        const CELL: u32 = 16;
+        const NOTHING_HIT: f32 = 10000.0;
+        assert!(SOURCE.contains(&format!("static const uint FROM_THE_EYE = {FROM_THE_EYE}u;")));
+        let rays = [Some(0.0), Some(0.5), Some(4.0), Some(60.0), Some(NOTHING_HIT), None];
+        let eyes = [1.0, 5.0, 24.0, 150.0];
+        let render = [rays.len(), eyes.len()].map(|cells| cells as u32 * CELL);
+        let filters = [Filter::Bilateral, Filter::Nearest, Filter::Legacy];
+        let sizes = [(MeasuredFrom::TheEye, 1), (MeasuredFrom::TheSurface, 1), (MeasuredFrom::TheSurface, 2)];
+        let cases: Vec<_> = sizes.iter().flat_map(|&(from, step)| filters.map(|filter| (from, step, filter))).collect();
+        let mut b = Bench::new();
+        let pass = make_on(&b.device).expect("the passes");
+        let normals = b.picture(DXGI_FORMAT_R16G16B16A16_FLOAT, render, |_, _| [0u16, 0, 0x3C00, bits(0.1)]);
+        let depth = b.picture(DXGI_FORMAT_R32_FLOAT, render, |_, y| depth_at(eyes[(y / CELL) as usize], PLANES));
+        let mut kept = Vec::new();
+        for &(from, step, filter) in &cases {
+            let traced = render.map(|side| side / step);
+            let stored = |x: u32, y: u32| {
+                let eye = eyes[(y * step / CELL) as usize];
+                let sign = if x.is_multiple_of(2) { -1.0 } else { 1.0 };
+                let length = match (from, rays[(x * step / CELL) as usize]) {
+                    (MeasuredFrom::TheEye, Some(ray)) => eye + ray,
+                    (MeasuredFrom::TheEye, None) => eye * 0.5,
+                    (MeasuredFrom::TheSurface, ray) => ray.unwrap_or(0.0),
+                };
+                [bits(sign * length), 0, 0, 0]
+            };
+            let titles = b.picture(DXGI_FORMAT_R16G16B16A16_FLOAT, traced, stored);
+            let [snapshot, out] = [traced, render].map(|size| b.picture(HIT_FORMAT, size, |_, _| 0x7BFFu16));
+            let mark = if from == MeasuredFrom::TheEye { FROM_THE_EYE } else { 0 };
+            let reads = [Some((&titles, DXGI_FORMAT_R16G16B16A16_FLOAT)), None, None, None, None];
+            let words = [traced[0], traced[1], mark, 0, 0, 0, 0, 0];
+            run(&b.list, &pass, &pass.snapshots[Surface::Ground as usize], reads, &snapshot, &words, traced);
+            let words = decoding(render, 1 | 2 | 4 | ((filter as u32) << 3), 0, [PLANES[1], PLANES[0]], traced);
+            let reads = [
+                Some((&normals, DXGI_FORMAT_R16G16B16A16_FLOAT)),
+                Some((&snapshot, HIT_FORMAT)),
+                Some((&depth, DXGI_FORMAT_R32_FLOAT)),
+                None,
+                None,
+            ];
+            run(&b.list, &pass, &pass.decode, reads, &out, &words, render);
+            kept.push((titles, snapshot, out));
+        }
+        let pictures = b.read::<u16>(&kept.iter().map(|(.., out)| out).collect::<Vec<_>>());
+        for (&(from, step, filter), picture) in cases.iter().zip(&pictures) {
+            for (row, eye) in eyes.iter().enumerate() {
+                for (column, &ray) in rays.iter().enumerate() {
+                    let [x, y] = [column, row].map(|cell| cell as u32 * CELL + CELL / 2);
+                    let given = half(picture[(y * render[0] + x) as usize]);
+                    let [least, most] = if filter == Filter::Legacy { [0.12, 64.0] } else { [0.05, 1000.0] };
+                    let expected = match (from, ray) {
+                        (_, None) | (MeasuredFrom::TheSurface, Some(0.0)) if filter == Filter::Legacy => 64.0,
+                        (_, None) | (MeasuredFrom::TheSurface, Some(0.0)) => 0.0,
+                        (_, Some(ray)) => ray.clamp(least, most),
+                    };
+                    let step_of_the_format = (eye + expected) / 1024.0;
+                    assert!(
+                        (given - expected).abs() <= 0.005 + step_of_the_format,
+                        "{from:?}, {filter:?}, one of {step}, a ray of {ray:?} seen from {eye}: {given}, not {expected}"
+                    );
+                }
+            }
         }
     }
 
@@ -1115,15 +1296,16 @@ mod tests {
         });
         let kept = b.picture(KEPT_FORMAT, SCENE, |x, _| [0u16, 0, u16::from(is_water(x)), 0]);
         let of_the_ground = b.picture(HIT_FORMAT, ground, |x, y| bits(2.0 + (x + y) as f32 * 0.25));
-        let cases = [Some(ground), Some(SCENE), None];
+        let orders = [PLANES, [PLANES[1], PLANES[0]]];
+        let cases: Vec<([f32; 2], Option<[u32; 2]>)> =
+            orders.map(|planes| [Some(ground), Some(SCENE), None].map(|traced| (planes, traced))).concat();
         let given: Vec<_> = cases
             .iter()
-            .map(|traced| {
+            .map(|&(planes, traced)| {
                 let of_the_water = traced.map(|traced| b.picture(HIT_FORMAT, traced, |x, y| bits(water_distance([x, y], traced))));
                 let out = b.picture(HIT_FORMAT, SCENE, |_, _| 0x7BFFu16);
                 let flags = 1 | 2 | 4 | WATER_KEPT | (u32::from(traced.is_some()) * WATER_HIT);
-                let [near, far] = PLANES.map(f32::to_bits);
-                let words = [SCENE[0], SCENE[1], flags, traced.map_or(0, packed), near, far, ground[0], ground[1]];
+                let words = decoding(SCENE, flags, traced.map_or(0, packed), planes, ground);
                 let reads = [
                     Some((&normals, DXGI_FORMAT_R16G16B16A16_FLOAT)),
                     Some((&of_the_ground, HIT_FORMAT)),
@@ -1135,7 +1317,7 @@ mod tests {
                 out
             })
             .collect();
-        for (given, traced) in b.read::<u16>(&given.iter().collect::<Vec<_>>()).iter().zip(cases) {
+        for (given, (planes, traced)) in b.read::<u16>(&given.iter().collect::<Vec<_>>()).iter().zip(cases) {
             for (at, given) in given.iter().map(|&bits| half(bits)).enumerate() {
                 let pixel = [at as u32 % SCENE[0], at as u32 / SCENE[0]];
                 let expected = match traced {
@@ -1143,7 +1325,10 @@ mod tests {
                     None if is_water(pixel[0]) => 0.0,
                     _ => reference(pixel, ground, |[x, y]| 2.0 + (x + y) as f32 * 0.25),
                 };
-                assert!((given - expected).abs() <= expected * 1e-3, "{pixel:?}, traced {traced:?}: {given}, not {expected}");
+                assert!(
+                    (given - expected).abs() <= expected * 1e-3,
+                    "{pixel:?}, traced {traced:?}, planes {planes:?}: {given}, not {expected}"
+                );
             }
         }
         assert_eq!(reference([10, 4], ground, |at| water_distance(at, ground)), 1000.0, "a reflection of the sky");

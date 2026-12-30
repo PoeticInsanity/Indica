@@ -84,16 +84,7 @@ pub(crate) fn presented() {
     );
 }
 
-#[cfg(test)]
-thread_local! {
-    pub(crate) static TEST_IN_FORCE: std::cell::Cell<Option<u8>> = const { std::cell::Cell::new(None) };
-}
-
 pub(crate) fn in_force() -> u8 {
-    #[cfg(test)]
-    if let Some(v) = TEST_IN_FORCE.get() {
-        return v;
-    }
     LIVE.in_force()
 }
 
@@ -103,9 +94,4 @@ pub(crate) fn left_out_by(in_force: u8) -> u8 {
     } else {
         in_force & !CHANGED
     }
-}
-
-#[cfg(test)]
-pub(crate) fn in_force_of(out: u8, start: u8) -> u8 {
-    if out == start { 0 } else { CHANGED | out }
 }

@@ -10,15 +10,21 @@ use coroq_shader::emit::key;
 
 pub(super) struct Trust {
     marker: PathBuf,
+    own: Option<PathBuf>,
     rejected: AtomicBool,
     publication: Mutex<()>,
 }
 
+pub(super) fn unlike_marker(root: &Path, here: &str) -> PathBuf {
+    root.join(format!("generation-distrust-{}", &here[..here.len().min(16)]))
+}
+
 impl Trust {
-    fn new(root: &Path, sources: &str, signature: [u8; 16]) -> Self {
+    fn new(root: &Path, sources: &str, signature: [u8; 16], own: Option<PathBuf>) -> Self {
         let marker = root.join(format!("translation-distrust-{}-{}", &sources[..16], key::hex(&signature)));
         let trust = Self {
             marker,
+            own,
             rejected: AtomicBool::new(false),
             publication: Mutex::new(()),
         };
@@ -78,7 +84,7 @@ impl Trust {
             actual = ?actual.map(|d| format!("{d:016x}")),
             "shader cache: a translation differs from the release tables, they are no longer used on this PC"
         );
-        if let Err(error) = std::fs::File::create_new(&self.marker)
+        if let Err(error) = std::fs::File::create_new(self.own.as_ref().unwrap_or(&self.marker))
             && error.kind() != std::io::ErrorKind::AlreadyExists
         {
             tracing::warn!(%error, "shader cache: the tables' withdrawal cannot be kept for the next starts");
@@ -104,11 +110,19 @@ pub(super) struct Trusts(Mutex<Vec<([u8; 16], Arc<Trust>)>>);
 
 impl Trusts {
     pub(super) fn of(&self, root: &Path, sources: &str, signature: [u8; 16]) -> Arc<Trust> {
+        self.of_with(root, sources, signature, None)
+    }
+
+    pub(super) fn before(&self, root: &Path, sources: &str, signature: [u8; 16], here: &str) -> Arc<Trust> {
+        self.of_with(root, sources, signature, Some(unlike_marker(root, here)))
+    }
+
+    fn of_with(&self, root: &Path, sources: &str, signature: [u8; 16], own: Option<PathBuf>) -> Arc<Trust> {
         let mut list = self.0.lock().unwrap_or_else(|e| e.into_inner());
         if let Some((_, trust)) = list.iter().find(|(s, _)| *s == signature) {
             return trust.clone();
         }
-        let trust = Arc::new(Trust::new(root, sources, signature));
+        let trust = Arc::new(Trust::new(root, sources, signature, own));
         list.push((signature, trust.clone()));
         trust
     }

@@ -3,6 +3,7 @@
 
 mod doubts;
 pub mod in_card;
+pub mod taken_items;
 
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use std::sync::{Mutex, OnceLock, PoisonError};
@@ -39,6 +40,9 @@ struct Known {
     read: Vec<u8>,
     pieces: Vec<(usize, usize)>,
     next_look: usize,
+    marks: [Option<u32>; taken_items::TIMES],
+    goes: Vec<u64>,
+    turned: usize,
 }
 
 #[derive(Clone, Copy)]
@@ -128,6 +132,9 @@ impl Known {
             read: Vec::new(),
             pieces: Vec::new(),
             next_look: 0,
+            marks: [None; taken_items::TIMES],
+            goes: Vec::new(),
+            turned: 0,
         }
     }
 
@@ -142,7 +149,7 @@ impl Known {
     fn begin(&mut self, doubts: &Doubts, range: (usize, usize), card: Card) -> bool {
         if (self.range, self.card) != (range, card) {
             doubts.put_at(range);
-            (self.range, self.card, self.wholes) = (range, card, 2);
+            (self.range, self.card, self.wholes, self.marks) = (range, card, 2, [None; taken_items::TIMES]);
             if self.held.len() != range.1 - range.0 {
                 self.held = vec![0; range.1 - range.0];
             }
@@ -154,6 +161,10 @@ impl Known {
     }
 
     fn compare(&mut self, doubts: &Doubts, whole: bool) -> u64 {
+        self.compare_and(doubts, whole, |_, _, _| ())
+    }
+
+    fn compare_and(&mut self, doubts: &Doubts, whole: bool, mut otherwise: impl FnMut(usize, &[u8], &[u8])) -> u64 {
         self.pieces.clear();
         let (start, pages) = (self.range.0, self.pages());
         let (mut raised, mut doubted) = (0, 0);
@@ -171,8 +182,12 @@ impl Known {
             for page in first..(first + AT_ONCE).min(pages) {
                 let (at, end) = (self.page(page), self.page(page + 1));
                 let sure = unsure >> (page - first) & 1 == 0;
-                if sure && alike(&self.read[at - from..end - from], &self.held[at - start..end - start]) {
+                let (title, held) = (&self.read[at - from..end - from], &self.held[at - start..end - start]);
+                if sure && alike(title, held) {
                     continue;
+                }
+                if sure {
+                    otherwise(at, title, held);
                 }
                 match self.pieces.last_mut() {
                     Some(last) if last.1 == at => last.1 = end,
@@ -248,7 +263,7 @@ pub(super) fn sent((at, len): (usize, usize), event: Event, send: impl Fn(usize,
     }
     let compares = took();
     let whole = known.begin(&DOUBTS, range, card);
-    let doubted = known.compare(&DOUBTS, whole);
+    let doubted = taken_items::looked(&mut known, &DOUBTS, whole);
     add(COMPARING_NS, took() - compares);
     let bytes = known.send(send);
     add(PIECES, known.pieces.len() as u64);
@@ -302,6 +317,7 @@ pub(super) fn in_doubt(from: usize, to: usize) {
 
 pub(super) fn line(frames: f64) {
     in_card::line(frames);
+    taken_items::line();
     let sums: [u64; 9] = std::array::from_fn(|i| SUMS[i].swap(0, Relaxed));
     if sums[COMPARED] + sums[LEFT_ALONE] == 0 {
         return;
@@ -332,4 +348,4 @@ pub(super) fn line(frames: f64) {
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

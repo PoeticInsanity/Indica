@@ -2,10 +2,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use super::*;
-use super::flights::{line_snapshot, say_reports};
+use super::flights::{FlightReport, line_snapshot, oldest, say_reports};
 use super::objects::DROP_COUNTS;
 use super::submit::{FINISHED, STARTED};
 
+mod breadcrumbs;
+mod pictures;
 mod traced;
 pub(crate) use traced::ended_well;
 
@@ -110,6 +112,7 @@ pub(crate) fn removal_context() -> String {
     );
     super::submit_check::append_to(&mut text);
     super::list_fence::append_to(&mut text);
+    let _ = write!(text, "; {}", pictures::told());
     if let Some(note) = crate::presentation::antilag::diagnostic() {
         let _ = write!(text, "; {note}");
     }
@@ -154,9 +157,13 @@ pub(crate) fn log_removal_context() {
         }
     }
     match line_snapshot(0) {
-        Some(reports) if !reports.is_empty() => say_reports(&reports, "in the line at the removal", true),
-        Some(_) => {}
-        None => tracing::error!(target: "coroq_gpu::host", "device removal: flights unavailable"),
+        Some(reports) => {
+            oldest::keep(oldest::Seen::AtLoss, &reports);
+            if !reports.is_empty() {
+                say_reports(&reports, "in the line at the removal", true);
+            }
+        }
+        None => oldest::not_read(),
     }
 }
 
@@ -164,12 +171,14 @@ pub(super) fn removal_reason(
     status: windows::core::Result<()>,
     code: windows::core::HRESULT,
 ) -> Option<windows::core::Error> {
-    status.err().or_else(|| match code {
-        DXGI_ERROR_DEVICE_REMOVED | DXGI_ERROR_DEVICE_HUNG | DXGI_ERROR_DEVICE_RESET | DXGI_ERROR_DRIVER_INTERNAL_ERROR => {
-            Some(windows::core::Error::from_hresult(code))
-        }
-        _ => None,
-    })
+    status.err().or_else(|| card_gone(code).then(|| windows::core::Error::from_hresult(code)))
+}
+
+pub(super) fn card_gone(code: windows::core::HRESULT) -> bool {
+    matches!(
+        code,
+        DXGI_ERROR_DEVICE_REMOVED | DXGI_ERROR_DEVICE_HUNG | DXGI_ERROR_DEVICE_RESET | DXGI_ERROR_DRIVER_INTERNAL_ERROR
+    )
 }
 
 pub(super) fn publish_dred(data: &str) {
@@ -204,13 +213,37 @@ fn removal_name(code: u32) -> Option<&'static str> {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct After {
+    just_before: bool,
+    traced: bool,
+    rests: traced::Ours,
+}
+
+static AFTER: OnceLock<After> = OnceLock::new();
+
+static FLOW_GAVE_WAY: AtomicBool = AtomicBool::new(false);
+
+static SHADERS_GAVE_WAY: AtomicBool = AtomicBool::new(false);
+
+fn after(lost: Option<&traced::Lost>, by_itself: bool) -> After {
+    let Some(lost) = lost else { return After { just_before: false, traced: false, rests: traced::Ours::NOTHING } };
+    let just_before = lost.just_before();
+    let rests = match (by_itself, just_before) {
+        (true, _) => traced::Ours::ALL,
+        (false, true) => lost.ours(),
+        (false, false) => traced::Ours::NOTHING,
+    };
+    After { just_before, traced: by_itself, rests }
+}
+
 pub(crate) fn dred_on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
         let lost = traced::begin();
-        LOST_BEFORE.store(lost.as_ref().is_some_and(traced::Lost::just_before), std::sync::atomic::Ordering::Relaxed);
-        let (after, trouble) = trouble_before(lost, crate::diag::unclean_end::before());
-        AFTER_TROUBLE.store(after, std::sync::atomic::Ordering::Relaxed);
+        let now = *AFTER.get_or_init(|| after(lost.as_ref(), traced::by_itself()));
+        let trouble = trouble_before(lost, crate::diag::unclean_end::before());
+        let after = now.traced;
         let asked = std::env::var_os("COROQ_D3D12_DRED");
         let by_card = dred_by_card(super::vendor_profile::vendor());
         let value = asked.as_deref().map(|v| v.to_str().unwrap_or(""));
@@ -219,8 +252,9 @@ pub(crate) fn dred_on() -> bool {
             (Some(why), None) if after => tracing::info!(
                 target: "coroq_gpu::host",
                 "DRED on for this session: {why}; the breadcrumbs and the faulting address go into the report if the \
-                 card is lost (COROQ_D3D12_DRED=0 keeps it off; COROQ_DRED_SESSIONS: in three sessions at most, 0 for \
-                 the one after the loss alone)"
+                 card is lost (COROQ_D3D12_DRED=0 keeps it off; COROQ_DRED_SESSIONS: in how many sessions at most, not \
+                 set: in none by itself; COROQ_DRED_LEAST_MINUTES: until one of 20 min or more ends well, 0 for one as \
+                 long as the one that lost the card)"
             ),
             (_, None) if by_card => tracing::info!(
                 target: "coroq_gpu::host",
@@ -230,8 +264,8 @@ pub(crate) fn dred_on() -> bool {
             ),
             (Some(why), None) => tracing::info!(
                 target: "coroq_gpu::host",
-                "DRED off: {why}, and only a lost card turns it on for the sessions after it \
-                 (COROQ_D3D12_DRED=1 turns it on)"
+                "DRED off: {why}, and only the player turns it on, in the launcher, for one session \
+                 (COROQ_D3D12_DRED=1; COROQ_DRED_SESSIONS=3: by itself in three sessions at most after a lost card)"
             ),
             (Some(why), Some(_)) => tracing::info!(
                 target: "coroq_gpu::host",
@@ -241,18 +275,23 @@ pub(crate) fn dred_on() -> bool {
             (None, Some(_)) => tracing::info!(target: "coroq_gpu::host", "DRED {} by COROQ_D3D12_DRED", if on { "on" } else { "off" }),
             (None, None) => {}
         }
+        if now.rests != traced::Ours::NOTHING {
+            tracing::info!(
+                target: "coroq_gpu::host",
+                coroq_flow_on_auto = now.rests.flow,
+                our_shaders = now.rests.shaders,
+                "after the lost card, what may have done it rests in this session"
+            );
+        }
+        TRACED.store(on, Ordering::Relaxed);
         on
     })
 }
 
-fn trouble_before(lost: Option<traced::Lost>, unclean: bool) -> (bool, Option<String>) {
-    match (lost, unclean) {
-        (Some(lost), _) => (true, Some(lost.why())),
-        (None, true) => (
-            false,
-            Some("the session before ended without its clean exit".to_owned()),
-        ),
-        (None, false) => (false, None),
+fn trouble_before(lost: Option<traced::Lost>, unclean: bool) -> Option<String> {
+    match lost {
+        Some(lost) => Some(lost.why()),
+        None => unclean.then(|| "the session before ended without its clean exit".to_owned()),
     }
 }
 
@@ -284,18 +323,66 @@ fn page_faults_rule(asked: Option<&str>, dred: bool) -> bool {
     }
 }
 
-static LOST_BEFORE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static TRACED: AtomicBool = AtomicBool::new(false);
 
-static AFTER_TROUBLE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
-pub(crate) fn lost_before() -> bool {
+fn after_a_loss() -> After {
     dred_on();
-    LOST_BEFORE.load(std::sync::atomic::Ordering::Relaxed)
+    *AFTER.get().expect("set with DRED")
 }
 
-pub(crate) fn diagnostics_after_trouble() -> bool {
-    dred_on();
-    AFTER_TROUBLE.load(std::sync::atomic::Ordering::Relaxed)
+pub(crate) fn lost_before() -> bool {
+    after_a_loss().just_before
+}
+
+pub(crate) fn traced_after_a_loss() -> bool {
+    after_a_loss().traced
+}
+
+pub(crate) fn flow_rests() -> bool {
+    after_a_loss().rests.flow
+}
+
+pub(crate) fn our_shaders_rest() -> bool {
+    after_a_loss().rests.shaders
+}
+
+pub(crate) fn flow_gave_way() {
+    FLOW_GAVE_WAY.store(true, Ordering::Relaxed);
+}
+
+pub(crate) fn our_shaders_gave_way() {
+    SHADERS_GAVE_WAY.store(true, Ordering::Relaxed);
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Slower {
+    Traced,
+    AfterALoss { flow: bool, shaders: bool },
+}
+
+impl Slower {
+    pub(crate) fn without_flow(self) -> Self {
+        match self {
+            Slower::AfterALoss { flow: true, .. } => Slower::AfterALoss { flow: false, shaders: false },
+            _ => self,
+        }
+    }
+}
+
+pub fn traced_now() -> bool {
+    TRACED.load(Ordering::Relaxed) || crate::diag::gpu_markers::known_on()
+}
+
+pub fn gave_way_to_a_loss() -> (bool, bool) {
+    (FLOW_GAVE_WAY.load(Ordering::Relaxed), SHADERS_GAVE_WAY.load(Ordering::Relaxed))
+}
+
+pub(crate) fn slower() -> Option<Slower> {
+    match (traced_now(), gave_way_to_a_loss()) {
+        (true, _) => Some(Slower::Traced),
+        (false, (false, false)) => None,
+        (false, (flow, shaders)) => Some(Slower::AfterALoss { flow, shaders }),
+    }
 }
 
 pub(crate) fn page_faults_on() -> bool {
@@ -307,7 +394,7 @@ pub(crate) fn page_faults_on() -> bool {
             target: "coroq_gpu::host",
             on,
             "DRED page faults: a lost card's report names the faulting address and the allocations under it, with the \
-             breadcrumbs: in the sessions after a lost card, or with COROQ_D3D12_DRED=1 \
+             breadcrumbs: with COROQ_D3D12_DRED=1, or in the sessions of COROQ_DRED_SESSIONS after a lost card \
              (COROQ_D3D12_DRED_PAGE_FAULTS=1: in every session, =0: never)"
         );
         on
@@ -315,11 +402,130 @@ pub(crate) fn page_faults_on() -> bool {
 }
 
 pub(super) fn leave_dred_mark() {
+    crate::submission::indirect::numbers::the_card_is_lost();
+    crate::presentation::upscale::int8::card_lost();
+    crate::presentation::middle_image::card_lost();
+    crate::presentation::framegen::losses::card_lost();
+    crate::presentation::picture_looks::card_lost();
+    if let Some(dir) = traced::folder() {
+        traced::leave(dir, ours_at_loss);
+    }
     if let Some(dir) = coroq_base::logging::log_dir() {
-        traced::leave(dir);
         super::arc::traces::after_a_loss(dir, super::vendor_profile::vendor());
+        super::arc::early::after_a_loss(dir);
         crate::memory::alias_pool::tiles::lost::after_a_loss(dir);
     }
+}
+
+const NOT_SEEN: u8 = 0;
+
+const OTHERS_ALONE: u8 = 1;
+
+const OURS_TOO: u8 = 2;
+
+static AT_LOSS: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(NOT_SEEN);
+
+fn runs_ours(flights: &[FlightReport]) -> bool {
+    let ours = crate::pipeline::host::HostPipeline::by_hand_in_use();
+    !ours.is_empty() && oldest::may_run_one_of(flights, &ours)
+}
+
+pub(super) fn seen_at_loss(flights: &[FlightReport]) {
+    if !flights.is_empty() {
+        AT_LOSS.fetch_max(if runs_ours(flights) { OURS_TOO } else { OTHERS_ALONE }, Ordering::Relaxed);
+    }
+}
+
+fn of_ours(shaders: bool) -> traced::Ours {
+    if lost_before() {
+        return traced::Ours::ALL;
+    }
+    traced::Ours { flow: crate::presentation::middle_image::ran_lately(), shaders }
+}
+
+fn ours_at_loss() -> traced::Ours {
+    match line_snapshot(0) {
+        Some(flights) => seen_at_loss(&flights),
+        None => AT_LOSS.store(OURS_TOO, Ordering::Relaxed),
+    }
+    let any = !crate::pipeline::host::HostPipeline::by_hand_in_use().is_empty();
+    of_ours(any && AT_LOSS.load(Ordering::Relaxed) != OTHERS_ALONE)
+}
+
+const STANDING_SAID: usize = 2;
+
+const NOT_SENT_SAID: u32 = 4;
+
+fn not_shown_to_stand(stood_ms: u64, why: &str) {
+    static SAID: AtomicU32 = AtomicU32::new(0);
+    if SAID.fetch_add(1, Ordering::Relaxed) >= NOT_SENT_SAID {
+        return;
+    }
+    let (made, lined) = super::issue::call_counts();
+    tracing::warn!(
+        target: "coroq_gpu::host",
+        stood_ms,
+        calls_left = lined.saturating_sub(made),
+        "a wait for the card goes on, and nothing shows that the card has the work: {why}; coroq-card-calls is the thread \
+         that gives it"
+    );
+    coroq_base::logging::flush();
+}
+
+pub(crate) fn card_stands(stood_ms: u64) -> bool {
+    if super::fence_state::lost() {
+        return true;
+    }
+    let mut flights = line_snapshot(0).unwrap_or_default();
+    let why = flights.first().map_or_else(|| Some("no work was seen in flight".to_owned()), |oldest| oldest.not_sent());
+    if let Some(why) = why {
+        not_shown_to_stand(stood_ms, &why);
+        return false;
+    }
+    oldest::keep(oldest::Seen::Standing, &flights);
+    if let Some(dir) = traced::folder() {
+        traced::leave_standing(dir, of_ours(runs_ours(&flights)));
+    }
+    tracing::warn!(
+        target: "coroq_gpu::host",
+        stood_ms,
+        "the card stands: a work sent to it has not ended; the programs of the two oldest follow, and unless it goes on, \
+         the next session is told of it (COROQ_CARD_STANDS_S: said after so many seconds, 0 never)"
+    );
+    flights.truncate(STANDING_SAID);
+    say_reports(&flights, "in the line while the card stands", false);
+    let told = [
+        ("the pictures: ", Some(pictures::told())),
+        ("the image in the middle: ", super::middle::stands_at()),
+        ("queue trail: ", super::queue_trail::report()),
+        ("GPU markers: ", crate::diag::gpu_markers::told()),
+    ];
+    for (what, text) in told {
+        for line in text.iter().flat_map(|text| cut_lines(&format!("the card stands: {what}"), text)) {
+            tracing::warn!(target: "coroq_gpu::host", "{line}");
+        }
+    }
+    coroq_base::logging::flush();
+    true
+}
+
+pub(crate) fn card_goes_on(stood_ms: u64) {
+    if super::fence_state::lost() {
+        return;
+    }
+    if let Some(reason) = made().and_then(|host| super::fence_state::removed_reason(&host.device)) {
+        tracing::warn!(
+            target: "coroq_gpu::host",
+            stood_ms,
+            "the wait for the card that stands ended because the card is lost ({}): the next session is told of it",
+            reason.message().trim()
+        );
+        return;
+    }
+    if let Some(dir) = traced::folder() {
+        traced::forget_standing(dir);
+    }
+    tracing::warn!(target: "coroq_gpu::host", stood_ms, "the card goes on: the work that had not ended has");
 }
 
 impl Host {
@@ -333,6 +539,7 @@ impl Host {
             sections.push(state);
         }
         text.push_str(&self.findings(runs, &mut sections, meshes.as_mut()));
+        oldest::placed(|index| scope.location(index));
         if let Some(meshes) = meshes {
             meshes.append(runs, scope, &mut sections);
         }
@@ -418,16 +625,35 @@ impl Host {
                     let none = if dred_on() {
                         format!("no breadcrumbs ({e})")
                     } else {
-                        "no breadcrumbs (on in the sessions after a lost card, or with COROQ_D3D12_DRED=1)".to_owned()
+                        "no breadcrumbs (on where the player asks for them in the launcher, or with COROQ_D3D12_DRED=1)".to_owned()
                     };
                     text.push_str(&format!("; {none}"));
                     sections.push(none);
                     return text;
                 }
             };
-            let mut progress = Vec::new();
+            text.push_str(&self.lists_left(crumbs.pHeadAutoBreadcrumbNode, runs, fault_va, sections, meshes.as_deref_mut(), indirect.as_mut()));
+        }
+        if let Some(report) = indirect {
+            report.append(runs, fault_va, sections);
+        }
+        text
+    }
+
+    pub(super) unsafe fn lists_left(
+        &self,
+        mut node: *const D3D12_AUTO_BREADCRUMB_NODE,
+        runs: &[&HostList],
+        fault_va: Option<u64>,
+        sections: &mut Vec<String>,
+        mut meshes: Option<&mut mesh_trail::Report>,
+        mut indirect: Option<&mut indirect::Report>,
+    ) -> String {
+        let mut text = String::new();
+        unsafe {
+            let mut lists = Vec::new();
+            let mut stopped = Vec::new();
             let mut mesh = super::mesh_lifetime::Report::new(self);
-            let mut node = crumbs.pHeadAutoBreadcrumbNode;
             while let Some(p) = node.as_ref() {
                 let done = p.pLastBreadcrumbValue.as_ref().copied().unwrap_or(0);
                 let ours = p.pCommandList.as_ref().map(|l| l.as_raw() as usize);
@@ -446,9 +672,13 @@ impl Host {
                     };
                     meshes.record(ours, done as usize, history, fault_va);
                 }
-                progress.push(format!("{done}/{} {index:?}", p.BreadcrumbCount));
-                sections.push(format!("breadcrumbs: list {index:?}, {done} of {} commands done", p.BreadcrumbCount));
-                if let Some(report) = &mut indirect {
+                let queue = p.pCommandQueue.as_ref().map_or("no queue", |q| super::queue_trail::queue_of(self, q).name());
+                let list = breadcrumbs::Traced { done, of: p.BreadcrumbCount, index, queue };
+                lists.push(list);
+                if list.stands() != breadcrumbs::Stands::Done && !p.pCommandHistory.is_null() {
+                    stopped.push((list, p));
+                }
+                if let Some(report) = indirect.as_deref_mut() {
                     let history = if done > 0
                         && done < p.BreadcrumbCount
                         && !p.pCommandHistory.is_null()
@@ -461,59 +691,72 @@ impl Host {
                 }
                 node = p.pNext;
             }
-            text.push_str(&format!("; breadcrumbs (done/count, list) {progress:?}"));
-            let mut plain = crumbs.pHeadAutoBreadcrumbNode;
-            while let Some(p) = plain.as_ref() {
-                let done = p.pLastBreadcrumbValue.as_ref().copied().unwrap_or(0);
-                if done < p.BreadcrumbCount && !p.pCommandHistory.is_null() {
-                    let history =
-                        std::slice::from_raw_parts(p.pCommandHistory, p.BreadcrumbCount as usize);
-                    let stopped = format!("a list stopped at command {done} of {} (op {})", p.BreadcrumbCount, history[done as usize].0);
-                    text.push_str(&format!("; {stopped}"));
-                    sections.push(stopped);
-                    let list = p.pCommandList.as_ref().map(|l| l.as_raw() as usize);
-                    let run = runs.iter().find(|r| Some(r.list.breadcrumb_id()) == list);
-                    let markers: Vec<(u32, String)> = run.map_or_else(Vec::new, |r| {
-                        let Some(notes) = try_snapshot(&r.notes, |notes| notes.to_vec()) else {
-                            if let Some(stopped) = sections.last_mut() {
-                                stopped.push_str(", list markers unavailable");
-                            }
-                            return Vec::new();
-                        };
-                        history
-                            .iter()
-                            .enumerate()
-                            .filter(|(_, op)| **op == D3D12_AUTO_BREADCRUMB_OP_SETMARKER)
-                            .zip(notes.iter())
-                            .map(|((at, _), (note, range))| {
-                                let place = fault_va.zip(*range).map(|(va, r)| locate_fault(va, r));
-                                (at as u32, format!("{note}{}", place.unwrap_or_default()))
-                            })
-                            .collect()
-                    });
-                    let what = if done > 0 {
-                        describe_running_commands(history, &markers, done as usize)
-                    } else if let Some(r) = run {
-                        format!(", its pipelines {}", pipelines(r))
-                    } else {
-                        String::new()
-                    };
-                    text.push_str(&what);
-                    if let Some(s) = sections.last_mut() {
-                        s.push_str(&what);
-                    }
-                    if let Some(report) = &mut mesh
-                        && let Some(line) =
-                            report.describe(p, history, done as usize, runs, fault_va)
-                    {
-                        sections.push(line);
-                    }
+            let counted = breadcrumbs::counted(&lists);
+            text.push_str(&format!("; {counted}"));
+            sections.push(counted);
+            stopped.sort_by_key(|(list, _)| list.turn());
+            let mut first = true;
+            for (list, p) in stopped {
+                let done = list.done as usize;
+                let history = std::slice::from_raw_parts(p.pCommandHistory, p.BreadcrumbCount as usize);
+                let named = p.pCommandListDebugNameW;
+                let named = (!named.is_null()).then(|| named.to_string().unwrap_or_default()).filter(|name| !name.is_empty());
+                let mut told = list.told(history[done].0, runs.len());
+                if let Some(name) = named {
+                    told.push_str(&format!(", \"{name}\""));
                 }
-                plain = p.pNext;
+                text.push_str(&format!("; {told}"));
+                sections.push(told);
+                let run = list.index.map(|index| runs[index]);
+                let noted = match run {
+                    _ if done == 0 => None,
+                    Some(run) => Some(run.notes.clone()),
+                    None => p.pCommandList.as_ref().and_then(|l| super::lists::notes_of(l.as_raw() as usize)),
+                };
+                let markers: Vec<(u32, String)> = noted.map_or_else(Vec::new, |noted| {
+                    let Some(notes) = try_snapshot(&noted, |notes| notes.to_vec()) else {
+                        if let Some(told) = sections.last_mut() {
+                            told.push_str(", list markers unavailable");
+                        }
+                        return Vec::new();
+                    };
+                    let marked = || history.iter().enumerate().filter(|(_, op)| **op == D3D12_AUTO_BREADCRUMB_OP_SETMARKER);
+                    let markers = marked().count();
+                    if run.is_none() && notes.len() != markers {
+                        if let Some(told) = sections.last_mut() {
+                            told.push_str(&format!(", {} names noted for its {markers} markers: none told", notes.len()));
+                        }
+                        return Vec::new();
+                    }
+                    marked()
+                        .zip(notes.iter())
+                        .map(|((at, _), (note, range))| {
+                            let place = fault_va.zip(*range).map(|(va, r)| locate_fault(va, r));
+                            (at as u32, format!("{note}{}", place.unwrap_or_default()))
+                        })
+                        .collect()
+                });
+                let what = if done > 0 {
+                    describe_running_commands(history, &markers, done)
+                } else if let Some(r) = run {
+                    format!(", its pipelines {}", pipelines(r))
+                } else {
+                    String::new()
+                };
+                text.push_str(&what);
+                if let Some(s) = sections.last_mut() {
+                    s.push_str(&what);
+                }
+                if std::mem::take(&mut first) {
+                    oldest::stopped_at(list.index, format!("{}{what}", list.told(history[done].0, runs.len())));
+                }
+                if let Some(report) = &mut mesh
+                    && let Some(line) = report.describe(p, history, done, runs, fault_va)
+                {
+                    sections.push(line);
+                }
             }
-        }
-        if let Some(report) = indirect {
-            report.append(runs, fault_va, sections);
+            sections.extend(breadcrumbs::by_queue(&lists));
         }
         text
     }
@@ -630,11 +873,12 @@ fn describe_running_commands(history: &[D3D12_AUTO_BREADCRUMB_OP], markers: &[(u
             continue;
         }
         shown += 1;
-        let marker = i
-            .checked_sub(1)
-            .filter(|&m| history[m] == D3D12_AUTO_BREADCRUMB_OP_SETMARKER)
-            .and_then(|m| markers.iter().find(|(at, _)| *at as usize == m))
-            .map_or("no marker", |(_, s)| s.as_str());
+        let last = markers.iter().rev().find(|(at, _)| (*at as usize) < i);
+        let marker = match last {
+            Some((at, own)) if *at as usize + 1 == i => own.clone(),
+            Some((at, last)) if i == done => format!("no marker (the last one before it, for command {}: {last})", at + 1),
+            _ => "no marker".to_owned(),
+        };
         text.push_str(&format!("; command {i} (op {}): {marker}", op.0));
     }
     text
@@ -653,8 +897,9 @@ fn a_stopped_list_names_the_commands_between_its_barriers() {
     let op = work.0;
     let named = format!("; command 4 (op {op}): first; command 6 (op {op}): second; command 7 (op {op}): no marker");
     for done in 3..8 {
+        let last = if done == 7 { " (the last one before it, for command 6: second)" } else { "" };
         let text = describe_running_commands(&history, &notes, done);
-        assert_eq!(text, format!(", commands 3..8 between its barriers:{named}"), "stopped at {done}");
+        assert_eq!(text, format!(", commands 3..8 between its barriers:{named}{last}"), "stopped at {done}");
     }
     assert_eq!(
         describe_running_commands(&history, &notes, 9),

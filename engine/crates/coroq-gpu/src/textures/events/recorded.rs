@@ -110,7 +110,9 @@ pub(crate) fn rows() -> (Vec<u64>, Vec<Arc<Hosted>>) {
         let mut words = Vec::with_capacity(r.entries.len() * ROW);
         let mut textures = Vec::with_capacity(r.entries.len());
         let waiting = r.waiting.iter().flat_map(|(address, entries)| entries.iter().map(|e| (*address, e, true)));
-        for (address, entry, waits) in r.entries.iter().map(|(address, e)| (*address, e, false)).chain(waiting) {
+        let mut standing: Vec<_> = r.entries.all().collect();
+        standing.sort_unstable_by_key(|(address, _)| *address);
+        for (address, entry, waits) in standing.into_iter().map(|(address, e)| (address, e, false)).chain(waiting) {
             words.extend(row(address, entry, waits));
             textures.push(entry.hosted.clone());
         }
@@ -190,7 +192,10 @@ pub(crate) fn stand(words: &[u64], known: &Known) -> [usize; 3] {
 
 pub(crate) fn left(words: &[u64]) -> usize {
     let standing: std::collections::BTreeSet<u64> = words.as_chunks::<ROW>().0.iter().map(|row| row[0]).collect();
-    let gone: Vec<u64> = with_tracker(|r| r.entries.keys().copied().filter(|address| !standing.contains(address)).collect());
+    let mut gone: Vec<u64> = with_tracker(|r| {
+        r.entries.all().map(|(address, _)| address).filter(|address| !standing.contains(address)).collect()
+    });
+    gone.sort_unstable();
     for &address in &gone {
         with_tracker(|r| r.clear_address(address));
         invalidate_views(address);

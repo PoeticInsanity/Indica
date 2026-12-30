@@ -124,6 +124,54 @@ internal static class PcReadinessChecks {
         var twins = new PcFacts(); twins.Links.Add(screen(hdmi,gameLuid));
         PcReadiness.ScreenCard(twins,new Hardware { gpus = new[]{ twin, same } },new Dictionary<long,long> { {key(twin),gameLuid} });
         need(twins.ScreenCard == null && !twins.ScreenApart,"two cards of one model: not told apart, nothing said");
+        VirtualScreens(need,screen,key);
+    }
+    static void VirtualScreens(Action<bool,string> need,Func<uint,long,DisplayColor.Link> screen,Func<Gpu,long> key) {
+        const long real = 0x10000A1B2L, drawn = 0x20000B2C3L, second = 0x30000C3D4L, other = 0x40000D4E5L;
+        Func<Gpu> fast = () => Chip(0x10de,0x2d04,"NVIDIA GeForce RTX 5060 Ti",false);
+        Func<Gpu> small = () => Chip(0x1002,0x13c0,"AMD Radeon(TM) Graphics",true);
+        Func<long,bool> isDrawn = luid => luid == drawn;
+        Func<Gpu,long,KeyValuePair<long,long>> at = (gpu,luid) => new KeyValuePair<long,long>(key(gpu),luid);
+        Func<Gpu[],long[],Gpu[]> cards = (gpus,luids) => HardwareProbe.Cards(gpus,() => gpus.Select((g,i) => at(g,luids[i])),isDrawn);
+        foreach (var luids in new[]{ new[]{real,drawn}, new[]{drawn,real} }) {
+            var alone = new Hardware { gpus = cards(new[]{ fast(), fast() },luids) };
+            need(alone.gpus.Length == 1 && !alone.Multiple,"a card and a virtual screen: one card");
+            var found = HardwareProbe.Luids(luids.Select(luid => at(fast(),luid)),isDrawn);
+            need(found.Count == 1 && found.Values.Single() == real,"the number of the card, not the virtual screen's");
+            Func<long,PcFacts> on = luid => {
+                var f = new PcFacts { PrimaryDevice = @"\\.\DISPLAY1" };
+                f.Links.Add(screen(17,luid)); f.Links[0].Drawn = isDrawn(luid);
+                PcReadiness.ScreenCard(f,alone,found);
+                return f;
+            };
+            var words = new Locale("en","en");
+            var seen = on(drawn);
+            need(seen.ScreenCard == null && !seen.ScreenApart && PcReadiness.Rows(seen,words,null,null,new string[0]).All(c => c.Key != "screenCard") && PcReadiness.TwinScreen(alone,seen,words) == null,
+                "a virtual screen is on no other card");
+            need(PcReadiness.Report(seen,null,null).Contains("display        virtual, 144 Hz") && !PcReadiness.Report(on(real),null,null).Contains("virtual"),"the report names it");
+            need(on(real).ScreenCard == alone.Preferred.name && !on(real).ScreenApart,"a screen on the card");
+            var counted = new Hardware { gpus = new[]{ fast(), fast() } }; var asBefore = HardwareProbe.Luids(luids.Select(luid => at(fast(),luid)),luid => false);
+            foreach (var pc in new[]{ counted, new Hardware { gpus = new[]{ fast(), small(), fast() } } }) {
+                var f = new PcFacts { PrimaryDevice = @"\\.\DISPLAY1" };
+                f.Links.Add(screen(17,drawn)); f.Links[0].Drawn = true;
+                PcReadiness.ScreenCard(f,pc,asBefore);
+                need(f.ScreenCard == null && !f.ScreenApart && PcReadiness.TwinScreen(pc,f,words) == null,"counted as a card, a virtual screen is still on no other card");
+            }
+            need(PcReadiness.TwinScreen(counted,new PcFacts(),words) != null,"two cards and no virtual screen: the last session decides");
+        }
+        need(new[]{ null, "", "0", "on", "2" }.All(v => !HardwareProbe.Told(v)) && new[]{ "1", " 1 " }.All(HardwareProbe.Told),"left out only where it is asked for");
+        var hybrid = new Hardware { gpus = cards(new[]{ fast(), small(), fast() },new[]{ real, other, drawn }) };
+        need(hybrid.gpus.Length == 2 && hybrid.OneDiscrete && hybrid.gpus[1].uma == true && GpuPreference.Dedicated(hybrid) == "10de:2d04","a hybrid PC with a virtual screen: the game goes to its fast card");
+        need(cards(new[]{ fast(), fast(), fast() },new[]{ real, second, drawn }).Length == 2,"two real cards of one model stay two");
+        need(HardwareProbe.Cards(new[]{ fast(), fast() },() => new[]{ at(fast(),real), at(fast(),drawn), at(fast(),second) },isDrawn).Length == 2,"two real cards stay two where the list has no virtual one");
+        need(cards(new[]{ fast(), small() },new[]{ drawn, other }).Length == 2,"the only one of its model stays");
+        need(HardwareProbe.Cards(null,() => new KeyValuePair<long,long>[0],isDrawn) == null,"no card read");
+        var before = new[]{ fast(), fast() };
+        need(HardwareProbe.Cards(before,() => new[]{ at(fast(),real), at(fast(),drawn) },luid => false) == before,"not asked for: the list as it is");
+        need(HardwareProbe.Cards(new[]{ new Gpu { name = "unknown" }, fast(), fast() },() => new[]{ at(fast(),real), at(fast(),drawn) },isDrawn).Length == 2,"a card whose number is not known stays");
+        need(!HardwareProbe.VirtualScreen(Int64.MaxValue) && HardwareProbe.AdapterInfo(Int64.MaxValue,HardwareProbe.AdapterType) == null,"no such adapter: nothing told");
+        var here = HardwareProbe.Adapters();
+        need(here.All(a => HardwareProbe.AdapterInfo(a.Value,HardwareProbe.AdapterType).HasValue),"Windows tells the kind of every adapter of this PC (" + here.Count + ")");
     }
     internal static void Run() {
         Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("pcReadiness: " + what); };
@@ -143,6 +191,22 @@ internal static class PcReadinessChecks {
             && PcReadiness.GpuSupport(gpu("AMD Radeon RX 5700 XT",0x1002)) == PcReadiness.Possible.Yes
             && PcReadiness.GpuSupport(gpu("Radeon RX 580 Series",0x1002)) == PcReadiness.Possible.No
             && PcReadiness.GpuSupport(gpu("Intel(R) Arc(TM) B580 Graphics",0x8086)) == PcReadiness.Possible.Yes,"the graphics card table");
+        foreach (var pro in new[]{ new object[]{"Quadro RTX 3000",0x1F36,false}, new object[]{"Quadro RTX 4000",0x1EB1,false}, new object[]{"Quadro RTX 5000 with Max-Q Design",0x1EB5,false},
+            new object[]{"Quadro RTX 6000",0x1E30,false}, new object[]{"Quadro RTX 8000",0x1E78,false}, new object[]{"NVIDIA RTX A2000 12GB",0x2571,true}, new object[]{"NVIDIA RTX A4000",0x24B0,true},
+            new object[]{"NVIDIA RTX A6000",0x2230,true}, new object[]{"NVIDIA RTX 2000 Ada Generation",0x28B0,true}, new object[]{"NVIDIA RTX 4000 Ada Generation",0x27B2,true},
+            new object[]{"NVIDIA RTX 6000 Ada Generation",0x26B1,true} }) {
+            var want = (bool)pro[2] ? PcReadiness.Possible.Yes : PcReadiness.Possible.No;
+            var named = gpu((string)pro[0],0x10de);
+            need(PcReadiness.GpuSupport(named) == want,pro[0] + " by its name: " + PcReadiness.GpuSupport(named) + ", not " + want);
+            named.device = (int)pro[1];
+            need(PcReadiness.GpuSupport(named) == want,pro[0] + " by its PCI id: " + PcReadiness.GpuSupport(named) + ", not " + want);
+        }
+        var unsaid = gpu("NVIDIA RTX PRO 4000",0x10de);
+        need(PcReadiness.GpuSupport(unsaid) == PcReadiness.Possible.Unknown,"a name that does not say its family: unknown");
+        unsaid.device = 0x2786;
+        need(PcReadiness.GpuSupport(unsaid) == PcReadiness.Possible.Yes,"the PCI id places it");
+        unsaid = gpu("NVIDIA GeForce RTX 4070",0x10de); unsaid.device = 0x1EB1;
+        need(PcReadiness.GpuSupport(unsaid) == PcReadiness.Possible.No,"the PCI id before the name");
         need(PcReadiness.CpuSupport("AMD Ryzen 9 7950X 16-Core Processor") == PcReadiness.Possible.Yes
             && PcReadiness.CpuSupport("AMD Ryzen 5 3600 6-Core Processor") == PcReadiness.Possible.Likely
             && PcReadiness.CpuSupport("AMD Ryzen 5 3400G with Radeon Vega Graphics") == PcReadiness.Possible.No
@@ -174,6 +238,8 @@ internal static class PcReadinessChecks {
             string steps = PcReadiness.RebarAdvice(pc("NVIDIA GeForce RTX 3080",0x10de,8),legacy,l);
             need(steps.Contains(l.T("rebarStep_msi")) && steps.Contains(l.T("rebarStepMbr")) && steps.Contains(l.T("rebarStepVbios"))
                 && steps.Contains(l.T("rebarBiosOld")) && steps.Contains("\n1. "),"the BIOS steps in " + code);
+            string ada = PcReadiness.RebarAdvice(pc("NVIDIA RTX 3000 Ada Generation Laptop GPU",0x10de,8),legacy,l);
+            need(ada.Contains(l.T("rebarStep_msi")) && !ada.Contains(l.T("rebarStepVbios")),"the first RTX 30 cards' own firmware, not asked of an RTX 3000 Ada, in " + code);
             string none = PcReadiness.RebarAdvice(pc("NVIDIA GeForce GTX 1070",0x10de,8),legacy,l);
             need(none.Contains(l.T("rebarGpuOld")) && !none.Contains("\n1. "),"no steps for a card without it in " + code);
             need(steps.StartsWith(l.T("rebarOffWhy"),StringComparison.Ordinal) && none.StartsWith(l.T("rebarOffWhy"),StringComparison.Ordinal)
@@ -183,7 +249,7 @@ internal static class PcReadinessChecks {
             facts.Seek["D:"] = true; facts.Seek["C:"] = false;
             facts.Links.Add(new DisplayColor.Link { Device = @"\\.\DISPLAY1", Technology = 5, Hz = 30, PreferredHz = 60 });
             facts.PrimaryDevice = @"\\.\DISPLAY1";
-            var rows = PcReadiness.Rows(facts,l,@"D:\XboxGames\Title\Content",@"C:\Coroq\cache",new[]{"ds4windows","rtss","explorer"});
+            var rows = PcReadiness.Rows(facts,l,@"d:\XboxGames\Title\Content",@"C:\Coroq\cache",new[]{"ds4windows","rtss","explorer"});
             var keys = rows.Select(r => r.Key).ToList();
             foreach (string key in new[]{"cpuFeatures","ramSpeed","tdr","gameDrive","remappers","overlays","gameMode","power","display"})
                 need(keys.Contains(key),"the " + key + " row in " + code);

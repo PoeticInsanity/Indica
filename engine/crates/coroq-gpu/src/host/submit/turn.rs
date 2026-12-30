@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard, OnceLock, TryLockError};
 use std::time::Instant;
 
-use crate::diag::{frame_chain, submit_zones};
+use crate::diag::{frame_chain, long_present, submit_zones};
 use crate::host::flights::{WHY_MOST, late, late_most, relay_wait};
 
 pub(in crate::host) struct Turn<'a>(MutexGuard<'a, [u64; 2]>);
@@ -46,6 +46,7 @@ fn take_counted<'a>(submitted: &'a Mutex<[u64; 2]>, waits: &Waits) -> Turn<'a> {
             let _zone = submit_zones::enter_inner_zone(submit_zones::Kind::Lock);
             let waiting = Instant::now();
             let chained = frame_chain::mark();
+            let _part = long_present::inside(long_present::Part::Submissions);
             let held = submitted.lock().unwrap_or_else(|e| e.into_inner());
             frame_chain::waited_by(chained, frame_chain::key::TURN, frame_chain::Kind::Turn);
             waits.add(waiting.elapsed().as_micros() as u64);

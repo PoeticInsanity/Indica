@@ -1,5 +1,9 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
+// IndicaFX and CandyBody integration adapted from Candy v1.5.1 source stand
+// be98f993ba31daf14b76654d35b8aee0ebde0852 (archive SHA-256
+// 82321c38155c4743efe7db6423adbe64db52c33305745cf5e59459c7e6652936). Candy credits its
+// Candy-LARP build, larp-more-better v0.8.1 and Beer by Foxhound via larp-more-better.
 
 pub(crate) mod addons;
 mod advised;
@@ -19,9 +23,14 @@ mod graphics;
 mod graphics_live;
 mod hdr_refresh;
 mod lang;
+mod later;
+pub mod levels;
 mod locale;
 mod measured;
 mod menu;
+mod achievements_view;
+mod achievement_notice;
+mod moved;
 pub(crate) mod notice;
 mod offered;
 pub(crate) mod padmap;
@@ -29,7 +38,8 @@ pub(crate) mod profile;
 pub(crate) mod profile_text;
 mod quality_change;
 mod retail_caps;
-pub use retail_caps::hold_async_compute_off;
+pub use retail_caps::{hold_async_compute_off, take_async_compute};
+mod stamps;
 mod switches;
 mod title_menu;
 pub mod trees;
@@ -51,20 +61,24 @@ use coroq_game::settings::{
 };
 
 pub use editor::path as graphics_file;
+pub(crate) use editor::replace as replace_file;
+pub(crate) fn read_patiently(path: &std::path::Path) -> std::io::Result<String> {
+    editor::patiently(editor::START_RETRIES, || std::fs::read_to_string(path))
+}
 pub use effects::{arm_camera_vignette, camera_vignette_off, effects_live};
 pub use ffx_gi::fixed_ultra_gi;
 pub use graphics::{
     DlssFgAtStart, configure_display, dlss_fg_at_start, frame_warp_at_start, more_than_2x_at_start, ray_tracing_ahead,
-    read_route_setting, read_start_settings, select_console, xess_at_start,
+    read_route_setting, read_start_settings, select_console, try_other_screen, xess_at_start,
 };
-pub(crate) use menu::{CYCLE, PANEL, poll, search_typing};
+pub(crate) use menu::{CYCLE, PANEL, dlss5_key, poll, search_typing};
 pub use menu::{
     BACK, CHANGES, CLEAR, CLOSE, CONFIRM, DEFAULT, DOWN, FIND, FIRST, LAST, LEFT, NEXT_PAGE, PREV_PAGE, RIGHT, SEE, TOGGLE, UP, input,
 };
 #[cfg(feature = "overlay-shot")]
 pub use coroq_gpu::overlay::menu::cut_texts as cut_now;
 #[cfg(feature = "overlay-shot")]
-pub use menu::{PANEL_KEYS, cut_texts, show_card, show_own, show_pad, show_row, show_sound, show_truekeys, type_text};
+pub use menu::{PANEL_KEYS, cut_texts, show_card, show_extra_image, show_own, show_pad, show_row, show_sound, show_truekeys, type_text};
 pub use quality_change::quality_reset;
 pub use switches::export as export_switches;
 pub(crate) use window_place::{find_window_place, keep_window_place};
@@ -88,6 +102,11 @@ fn advice_text(lang: lang::Lang, key: &str) -> String {
 
 pub fn graphics_folder() -> PathBuf {
     editor::asked().parent().map(Path::to_path_buf).unwrap_or_default()
+}
+
+#[cfg(test)]
+pub(crate) fn text_in_every_language(key: &str) -> bool {
+    lang::Lang::ALL.iter().all(|&l| locale::get(l, key).is_some_and(|text| !text.is_empty()))
 }
 
 type Pick = Option<usize>;
@@ -155,7 +174,8 @@ impl Opt {
                 )
             }
             TakesEffect::Reset
-                if matches!(self.def.target, Target::Upscaler | Target::UpscalerScale | Target::RenderScale)
+                if (levels::held_here(self.def.key)
+                    || matches!(self.def.target, Target::Upscaler | Target::UpscalerScale | Target::RenderScale))
                     && !coroq_gpu::presentation::upscale::dlss::live() =>
             {
                 TakesEffect::Start("neither DLSS nor FSR is there, or no hook of the title's frame reset")
@@ -269,6 +289,11 @@ fn state() -> std::sync::MutexGuard<'static, Option<State>> {
 }
 
 pub(crate) fn keep_choices_for_next_start() {
+    keep_menu_choices();
+    later::at_end(write_lock::WAIT);
+}
+
+fn keep_menu_choices() {
     use std::sync::TryLockError;
     use std::time::{Duration, Instant};
     const MOST: Duration = Duration::from_millis(500);
@@ -427,6 +452,15 @@ fn put_in_force(opts: &mut [Opt]) {
         o.running = o.wanted;
         o.apply_clock_cap();
         ours(o.def.target, o.written());
+        if o.def.key == levels::TRANSFER_QUEUES.key() {
+            coroq_gpu::send_by_plain_copies(o.written() == Some(0.0));
+        }
+        if o.def.target == Target::TextureDetail
+            && o.env.is_none()
+            && let Some(large_too) = advised::full_textures()
+        {
+            coroq_gpu::memory::card_budget::full_textures_only_advised(large_too);
+        }
     }
 }
 
@@ -510,7 +544,8 @@ pub fn load(path: PathBuf) {
         );
     }
     for e in file.entries() {
-        let Some(o) = opts.iter_mut().find(|o| o.def.key == e.key) else {
+        let Some((key, value)) = moved::line(&file, e.key, e.value) else { continue };
+        let Some(o) = opts.iter_mut().find(|o| o.def.key == key) else {
             if graphics_live::retired_option(e.key) {
                 continue;
             }
@@ -522,7 +557,7 @@ pub fn load(path: PathBuf) {
             );
             continue;
         };
-        match parse(o.def, e.value) {
+        match parse(o.def, value) {
             Some(pick) => o.wanted = pick,
             None => tracing::warn!(
                 "settings: {} line {}: `{}` is not a value of {} ({}), ignored",
@@ -535,6 +570,8 @@ pub fn load(path: PathBuf) {
         }
     }
     graphics::load(&mut opts);
+    crate::body_shape::load();
+    crate::candyfx::load();
     put_in_force(&mut opts);
     coroq_gpu::presentation::framegen::swap_maker::decide();
     let set: Vec<String> = opts
@@ -594,8 +631,11 @@ pub fn load(path: PathBuf) {
     });
     coroq_gpu::memory::card_budget::observed::observe_settings(editor::path(), vram_choices);
     crate::modules::online::xstore::dlc_at_start();
+    coroq_gpu::overlay::set_extra_image(menu::extra_image);
     capabilities::start();
     notice::start();
+    achievement_notice::start();
+    coroq_gpu::raytracing::structures::when_the_setup_fails(tell_failed_rays);
 }
 
 const VRAM_KEYS: [&str; 6] = [
@@ -604,7 +644,7 @@ const VRAM_KEYS: [&str; 6] = [
     "frame_generator",
     "texture_detail",
     "bvh_quality",
-    "vehicle_max_texture_quality",
+    "vehicle_texture_quality",
 ];
 
 fn vram_choices() -> Option<Vec<(&'static str, String)>> {
@@ -921,16 +961,16 @@ fn quality_held(key: &str) -> bool {
     *HOLD
         && matches!(
             key,
-            "global_illumination_quality"
+            "ambient_lighting_quality"
+                | "global_illumination_quality"
                 | "lighting_quality"
                 | "mirror_quality"
+                | "particle_lighting_quality"
                 | "particle_quality"
-                | "subsurface_scatter_quality"
+                | "skin_scattering"
                 | "tessellation"
-                | "volumetrics_quality"
                 | "volumetrics_lighting_quality"
-                | "water_quality"
-                | "water_lighting_quality"
+                | "volumetrics_raymarch_quality"
                 | "water_simulation_quality"
                 | "water_surface_wave_sim_quality"
                 | "water_tessellation_quality"
@@ -938,7 +978,7 @@ fn quality_held(key: &str) -> bool {
 }
 
 fn is_rt_setting(key: &str) -> bool {
-    key.starts_with("rt_") || matches!(key, "reflection_quality" | "bvh_quality")
+    key.starts_with("rt_") || key == "bvh_quality"
 }
 
 fn unlisted_output(def: &PlayerOption, was: f64) -> Option<f64> {
@@ -1115,11 +1155,28 @@ pub(crate) fn output_unchosen(series_s: bool, screen: Option<[u32; 2]>) -> [u32;
     fit.unwrap_or_else(|| coroq_game::output::console_output(series_s))
 }
 
+fn tell_refused_output(asked: f64, given: f64) {
+    static TOLD: AtomicBool = AtomicBool::new(false);
+    if output_starts(asked) || TOLD.swap(true, Ordering::Relaxed) {
+        return;
+    }
+    let size = |v| {
+        let (w, h) = unpack_size(v);
+        format!("{w} \u{d7} {h}")
+    };
+    notice::offer("resolution.refused", "resolution.refused", &[&size(asked), &size(given)]);
+}
+
+fn tell_failed_rays() {
+    notice::offer("rays.failed", "menu.rt.failed", &[]);
+}
+
 fn pool_held(o: &Opt, v: f64) -> f64 {
     let held = pool_output();
     if !matches!(o.def.target, Target::OutputSize { .. }) || output_held(v) {
         return v;
     }
+    tell_refused_output(v, held);
     static SAID: AtomicBool = AtomicBool::new(false);
     if !SAID.swap(true, Ordering::Relaxed) {
         println!(
@@ -1180,12 +1237,27 @@ pub unsafe fn applying(block: *mut u8) {
     }
     for (i, o) in s.opts.iter_mut().enumerate() {
         ask_own_scale(o);
-        let Some(was) = (unsafe { get(block, o.def.target) }) else {
+        let Some(was) = (unsafe { get(block, levels::alone_from(o.def)) }) else {
             continue;
         };
+        let was = levels::own(o.def.key, was);
         if first {
             own.push((o.def.key, o.number(was)));
         } else if s.title_menu.takes(i, o, was) {
+            continue;
+        }
+        if levels::held_here(o.def.key) {
+            o.title = Some(was);
+            levels::given(o.def.key, o.written());
+            if o.def.key == levels::REFLECTION_RAYS.key() && coroq_gpu::presentation::upscale::rr::beer::armed() {
+                unsafe { put(block, o.def.target, levels::ULTRA) };
+                if first {
+                    tracing::info!("settings: the quality of the reflections is held at Ultra while beer's reflections are on");
+                }
+            }
+            if first && let Some(v) = o.written() {
+                ours.push(format!("{} {} (the title's {})", o.def.key, o.number(v), o.number(was)));
+            }
             continue;
         }
         if o.def.key == hdr_refresh::KEY && o.written().is_none() {
@@ -1193,6 +1265,7 @@ pub unsafe fn applying(block: *mut u8) {
             continue;
         }
         o.apply_clock_cap();
+        levels::given(o.def.key, None);
         if trees::waits(o.def.key, live)
             && let Some(v) = o.written()
         {
@@ -1241,6 +1314,7 @@ pub unsafe fn applying(block: *mut u8) {
                 let v = retail_caps::cap(o.def.key, Some(v), o.title.or(Some(was))).unwrap_or(v);
                 let v = if first { v } else { texture_yielded(o, v) };
                 tell_scale(o.def, v);
+                levels::given(o.def.key, Some(v));
                 if first {
                     o.title = Some(was);
                 }
@@ -1396,6 +1470,7 @@ pub unsafe fn asking(manager: usize) {
     textures_follow_yield();
     crate::reflections::keep_finite_now();
     crate::rt_tuning::frame();
+    crate::body_shape::tick();
     if !hdr_refresh::done() {
         let m = state().as_ref().and_then(|s| s.manager);
         if let Some(m) = m {
@@ -1427,6 +1502,7 @@ pub unsafe fn asking(manager: usize) {
         std::ptr::copy_nonoverlapping((manager + m.current_at) as *const u8, block, SETTINGS_BLOCK_LEN)
     };
     let mut given = Vec::new();
+    let mut held_here = Vec::new();
     let part = draw_part(&s.opts);
     let mut lod_given = None;
     let mut lod_held = None;
@@ -1437,6 +1513,11 @@ pub unsafe fn asking(manager: usize) {
         let Some(pick) = o.take_queued(coroq_gpu::submission::frame::set_rate) else {
             continue;
         };
+        if levels::held_here(o.def.key) {
+            levels::given(o.def.key, o.written());
+            held_here.push(format!("{}={}", o.def.key, o.text(o.running)));
+            continue;
+        }
         ask_own_scale(o);
         if o.def.key == "frame_rate" {
             rate_given = Some(o.guest_paced_rate());
@@ -1507,6 +1588,9 @@ pub unsafe fn asking(manager: usize) {
     }
     QUEUED.store(false, Ordering::Release);
     drop(guard);
+    if !held_here.is_empty() {
+        println!("settings       taken at once by the engine ({}): {}", thread(), held_here.join(", "));
+    }
     if given.is_empty() {
         return;
     }

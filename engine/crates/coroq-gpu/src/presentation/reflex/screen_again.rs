@@ -4,6 +4,7 @@
 use std::sync::OnceLock;
 
 use super::sleep_cost::{REST_FIRST, REST_MOST};
+use crate::diag::turns::Turns;
 
 pub(super) fn on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
@@ -19,6 +20,24 @@ pub(super) fn on() -> bool {
         );
         on
     })
+}
+
+const MIDDLE: &str = "COROQ_REFLEX_SCREEN_MIDDLE";
+
+pub(super) fn knows_the_middle() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    static TURNS: Turns = Turns::of(MIDDLE);
+    let on = *ON.get_or_init(|| {
+        let on = std::env::var(MIDDLE).map_or(true, |value| value.trim() != "0");
+        tracing::info!(
+            on,
+            "Reflex: with an image between two of the title's, that image counts among those the card still draws, one \
+             more may wait for the screen and one long present alone says nothing, before the driver's sleep takes the \
+             place of the engine's own wait ({MIDDLE}=0: as without it)"
+        );
+        on
+    });
+    on && TURNS.on()
 }
 
 pub(super) fn rest(before: u32, again: bool) -> u32 {

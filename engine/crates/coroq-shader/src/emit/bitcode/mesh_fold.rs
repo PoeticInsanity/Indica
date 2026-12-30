@@ -4,8 +4,9 @@
 use std::collections::HashMap;
 
 use super::opt::{Effect, effect};
-use super::{Bin, Cast, Const, Module, Op, Term, TypeDef, V, code, for_each_operand, map_operands, pred, successors};
+use super::{Attr, Bin, Cast, Const, Module, Op, Term, TypeDef, V, code, for_each_operand, map_operands, pred, successors};
 
+pub(in crate::emit) mod keep;
 #[cfg(feature = "test-kernels")]
 pub(in crate::emit) mod probe;
 
@@ -15,6 +16,8 @@ const COUNT_BITS: u32 = 12;
 const COUNT_DEPTH: u32 = 8;
 const LEAST: i64 = 40;
 const LIFTED: u32 = 24;
+const FORKS: u32 = 8;
+const BESIDE: usize = 64;
 const NOWHERE: usize = usize::MAX;
 
 pub(crate) type Why = &'static str;
@@ -55,6 +58,7 @@ pub struct Folded {
     pub left: u32,
     pub fixed: Option<&'static str>,
     pub first_thread: bool,
+    pub levelled: u32,
 }
 
 struct Tree {
@@ -108,7 +112,7 @@ impl Plan {
 }
 
 impl Module {
-    pub(crate) fn fold_mesh_threads(&self, threads: u32) -> Result<(Module, Folded), Why> {
+    pub(crate) fn fold_mesh_threads(&self, threads: u32, levels: bool) -> Result<(Module, Folded), Why> {
         let mut plain = self.clone();
         plain.forget_unreached();
         let fixed = match plain.take_requests()[..] {
@@ -117,7 +121,18 @@ impl Module {
                 match counted.fold_threads(threads, Some(word)) {
                     Ok(folded) => return Ok((counted, folded)),
                     Err(NOTHING) => return Err(NOTHING),
-                    Err(why) => why,
+                    Err(why) => {
+                        let (mut level, mut levelled) = (plain.clone(), 0);
+                        let parted = levels && matches!(why, ASKED_BELOW | ASKED_PER_THREAD);
+                        while parted && levelled < FORKS && level.level_a_fork() {
+                            levelled += 1;
+                            let mut counted = level.clone();
+                            if let Ok(folded) = counted.fold_threads(threads, Some(word)) {
+                                return Ok((counted, Folded { levelled, ..folded }));
+                            }
+                        }
+                        why
+                    }
                 }
             }
             _ => NOT_ASKED,
@@ -360,6 +375,64 @@ impl Module {
         Ok(plan)
     }
 
+    fn level_a_fork(&mut self) -> bool {
+        let Some((b, on, sides, join)) = self.fork_to_level() else { return false };
+        for side in sides.into_iter().filter(|&side| side != join) {
+            let mut body = std::mem::take(&mut self.blocks[side].body);
+            self.blocks[b].body.append(&mut body);
+            self.blocks[side].term = Some(Term::Ret);
+        }
+        self.blocks[b].term = Some(Term::Br(join));
+        let from = sides.map(|side| if side == join { b } else { side });
+        for p in self.blocks[join].phis.clone() {
+            let Op::Phi(mut incoming) = self.insts[p as usize].op.clone() else { continue };
+            if let [Some(yes), Some(no)] = from.map(|from| incoming.iter().find(|x| x.1 == from).map(|x| x.0)) {
+                let v = if yes == no { yes } else { self.select(b, on, yes, no) };
+                incoming.retain(|x| !from.contains(&x.1));
+                incoming.push((v, b));
+                self.insts[p as usize].op = Op::Phi(incoming);
+            }
+        }
+        true
+    }
+
+    fn fork_to_level(&self) -> Option<(usize, V, [usize; 2], usize)> {
+        let tree = self.tree();
+        let (alike, _) = self.alike_in_group(&tree);
+        let (b, on, sides) = tree.order.iter().find_map(|&b| match self.blocks[b].term {
+            Some(Term::CondBr(V::Inst(c), t, f)) if !alike[c as usize] => Some((b, V::Inst(c), [t, f])),
+            _ => None,
+        })?;
+        let after = |side: usize| match self.blocks[side].term {
+            Some(Term::Br(to)) if tree.preds[side] == [b] && self.blocks[side].phis.is_empty() => to,
+            _ => NOWHERE,
+        };
+        let join = match sides.map(after) {
+            [to, _] if to == sides[1] => to,
+            [_, to] if to == sides[0] => to,
+            [to, other] if to == other => to,
+            _ => NOWHERE,
+        };
+        if join == NOWHERE || join == b {
+            return None;
+        }
+        let kind = |i: u32| &self.types[self.insts[i as usize].ty.0 as usize];
+        let plain = |i: u32| match &self.insts[i as usize].op {
+            Op::Bin(Bin::UDiv | Bin::SDiv | Bin::URem, ..) => !matches!(kind(i), TypeDef::Int(_)),
+            Op::Bin(..) | Op::Cast(..) | Op::Cmp(..) | Op::Select(..) | Op::Extract(..) => true,
+            Op::Call(f, args) => match self.op_code(i) {
+                Some(code::READ_LANE_FIRST) => !matches!(args[1], V::Inst(j) if !alike[j as usize]),
+                _ => self.funcs[*f as usize].attr == Some(Attr::ReadNone) && !self.is_handle(i),
+            },
+            _ => false,
+        };
+        let beside: Vec<u32> =
+            sides.iter().filter(|&&side| side != join).flat_map(|&side| self.blocks[side].body.iter().copied()).collect();
+        let selects = |&p: &u32| !matches!(kind(p), TypeDef::Ptr(..) | TypeDef::Struct(..));
+        let level = beside.len() <= BESIDE && beside.iter().all(|&i| plain(i)) && self.blocks[join].phis.iter().all(selects);
+        level.then_some((b, on, sides, join))
+    }
+
     fn alike_in_group(&self, tree: &Tree) -> (Vec<bool>, Vec<bool>) {
         let mut alike = vec![false; self.insts.len()];
         let mut together = vec![false; self.blocks.len()];
@@ -553,6 +626,7 @@ impl Module {
             left,
             fixed: None,
             first_thread,
+            levelled: 0,
         })
     }
 

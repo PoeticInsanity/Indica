@@ -54,42 +54,121 @@ internal sealed partial class Shell {
             + " one game given the variables then the switch off, an agent's start untouched");
     }
 
-    internal static void MarkersLoss46Checks(string home) {
+    internal static void MarkersLoss46Checks(string root,string home) {
         Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("markersLoss46: " + what); };
-        string h = Path.Combine(home,"markers46");
-        if (Directory.Exists(h)) Directory.Delete(h,true);
-        Directory.CreateDirectory(h);
-        Func<bool,ProcessStartInfo> launch = lost => {
-            var s = new ProcessStartInfo(); s.EnvironmentVariables.Remove(Product.GpuMarkersVariable);
-            Product.ApplyMarkersAfterLoss(s,lost);
-            return s;
-        };
-        bool running = false;
+        System.Windows.Media.RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
+        UiContext();
+        string h = Path.Combine(home,"markers46"), title = Path.Combine(root,"title46"), mark = Path.Combine(h,LostCard.Mark);
+        foreach (string dir in new[]{ h, title }) { if (Directory.Exists(dir)) Directory.Delete(dir,true); Directory.CreateDirectory(dir); }
+        File.WriteAllText(Path.Combine(title,"MicrosoftGame.config"),
+            "<Game><ExecutableList><Executable Name='title.exe' TargetDeviceFamily='Scarlett'/></ExecutableList></Game>");
+        File.WriteAllText(Path.Combine(title,"title.exe"),"a stand-in, not a title");
+        Action<string,string> lose = (line,ours) => File.WriteAllText(mark,line + "\n" + (ours == null ? "" : ours + "\n"));
+        const string Lost = "unix time 1796851931, coroq 1.6.0, lost after 900 s, traced ";
+        bool running = false, clean = Product.CleanEngineEnvironment, still = Motion.Still, quiet = NoWindowsNotice;
+        string byItself = Environment.GetEnvironmentVariable(LostCard.ByItself);
+        ProcessStartInfo start = null;
         GpuMarkers.EngineProbe = () => running;
         try {
-            need(!MarkersAfterLoss(h) && !launch(MarkersAfterLoss(h)).EnvironmentVariables.ContainsKey(Product.GpuMarkersVariable),"K1 no mark: nothing");
-            File.WriteAllText(Path.Combine(h,RunningMark),"unix time 1796851200, process 12345, coroq 0.3.1\n");
-            need(UnfinishedSession(h) != null,"K1 the unclean end read");
-            need(!MarkersAfterLoss(h) && !launch(MarkersAfterLoss(h)).EnvironmentVariables.ContainsKey(Product.GpuMarkersVariable),
-                "K1 an unclean end alone turns the markers on");
-            File.WriteAllText(Path.Combine(h,LostCardMark),"unix time 1796851931, coroq 0.3.1\n");
-            need(LostCardSession(h) == "unix time 1796851931, coroq 0.3.1" && MarkersAfterLoss(h),"K2 the lost card's mark read");
-            need(launch(MarkersAfterLoss(h)).EnvironmentVariables[Product.GpuMarkersVariable] == "1","K2 the markers on after a lost card");
-            var set = new ProcessStartInfo(); set.EnvironmentVariables[Product.GpuMarkersVariable] = "0";
-            Product.ApplyMarkersAfterLoss(set,MarkersAfterLoss(h));
-            need(set.EnvironmentVariables[Product.GpuMarkersVariable] == "0","K2 a value set beforehand stays");
-            running = true;
-            need(!MarkersAfterLoss(h),"K3 an engine running: its own session's mark");
-            running = false;
-            bool clean = Product.CleanEngineEnvironment;
-            try {
-                Product.CleanEngineEnvironment = true;
-                need(!launch(MarkersAfterLoss(h)).EnvironmentVariables.ContainsKey(Product.GpuMarkersVariable),"K3 never for an agent's measure");
-            } finally { Product.CleanEngineEnvironment = clean; }
-            File.Delete(Path.Combine(h,LostCardMark));
-            need(!MarkersAfterLoss(h) && File.Exists(Path.Combine(h,RunningMark)),"K3 the mark taken by the next session: one session");
-        } finally { GpuMarkers.EngineProbe = null; }
-        Console.WriteLine("markersLoss46: nothing without a mark nor after an unclean end alone; on after a lost card, a set value kept; one session; never for an agent");
+            Environment.SetEnvironmentVariable(LostCard.ByItself,null);
+            need(LostCard.Read(h) == null,"K1 no mark: nothing");
+            File.WriteAllText(Path.Combine(h,RunningMark),"unix time 1796851200, process 12345, coroq 1.6.0\n");
+            need(UnfinishedSession(h) != null && LostCard.Read(h) == null,"K1 an unclean end alone is no lost card");
+            foreach (var said in new[]{ new[]{ null,"True True" }, new[]{ "ours: flow shaders","True True" }, new[]{ "ours: flow","True False" }, new[]{ "ours: shaders","False True" },
+                    new[]{ "ours: none","False False" }, new[]{ "ours:","True True" }, new[]{ "ours: other","True True" } }) {
+                lose(Lost + "0",said[0]);
+                var read = LostCard.Read(h);
+                need(read != null && read.Line == Lost + "0" && read.Flow + " " + read.Shaders == said[1],"K2 what ran: " + (said[0] ?? "not said"));
+            }
+            lose("unix time 1796851931, coroq 1.5.1",null);
+            need(LostCard.Read(h) != null,"K2 the short mark of an earlier version");
+            foreach (string traced in new[]{ "1","2","10" }) { lose(Lost + traced,null); need(LostCard.Read(h) == null,"K2 left by an earlier version for later sessions: " + traced); }
+            lose(Lost + "0","ours: flow shaders");
+            running = true; need(LostCard.Read(h) == null,"K3 an engine running: its own session's mark"); running = false;
+
+            Motion.Still = true; NoWindowsNotice = true;
+            EngineRunningProbe = () => false; EnginePidsProbe = () => new int[0]; CommitRowProbe = null; Product.CleanEngineEnvironment = false;
+            LaunchProbe = s => start = s;
+            Func<string,Shell> open = code => {
+                var made = new Shell(h,new Preferences { onboarded = true, language = code },false);
+                var entry = made.AddGame(Path.Combine(title,"title.exe")); entry.preload = false; entry.shaders = "ready";
+                made.commitAccepted = true; start = null;
+                return made;
+            };
+            Func<Shell,string[]> asked = s => LogicalTexts(s.overlay).ToArray();
+            Func<bool> started = () => { Pump(() => start != null,8000); return start != null; };
+            Action<Shell,string> press = (s,key) => LogicalAll<Button>(s.TopLayer.Face).First(b => NameOf(b) == s.T(key))
+                .RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            Func<string[]> given = () => Product.CardDiagnosticVariables.Where(v => start.EnvironmentVariables[v] == "1").ToArray();
+            foreach (string code in Locale.Codes) {
+                var s = open(code); var g = s.prefs.library[0];
+                s.Launch(g,true);
+                var texts = asked(s); string all = String.Join("\n",texts);
+                need(start == null && texts.Contains(s.T("lostCardTitle")),code + ": told before the game starts");
+                need(all.Contains(s.T("lostCardPaused",s.M("menu.sw.middle_image") + s.Comma + s.T("lostCardShaders"))) && all.Contains(s.T("lostCardBody")),code + ": what is paused, and what the diagnostics cost: " + all);
+                need(all.IndexOf('{') < 0 && NameOf(s.TopLayer.Enter()) == s.T("lostCardPlay"),code + ": Enter plays normally");
+                press(s,"lostCardPlay");
+                need(started() && given().Length == 0 && !s.prefs.cardDiagnostics,code + ": played normally, no diagnostics");
+                start = null; s.Launch(g,true);
+                need(started(),code + ": asked once");
+            }
+            {
+                var s = open("en"); var g = s.prefs.library[0];
+                s.Launch(g,true); press(s,"lostCardTrace");
+                need(started() && given().Length == Product.CardDiagnosticVariables.Length,"K4 one session with diagnostics: " + String.Join(" ",given()));
+                need(!s.prefs.cardDiagnostics,"K4 that session alone");
+                File.Delete(mark); start = null; s.Launch(g,true);
+                need(started() && given().Length == 0,"K4 the next one as before");
+            }
+            foreach (var paused in new[]{ new[]{ "ours: flow","auto","flow" }, new[]{ "ours: flow","on","" }, new[]{ "ours: flow shaders","off","shaders" }, new[]{ "ours: none","auto","" } }) {
+                lose(Lost + "0",paused[0]);
+                var s = open("en"); var g = s.prefs.library[0]; string folder = s.TitleHome(g);
+                var graphics = GraphicsSettings.Ensure(folder,"en"); graphics.SetSwitch(SwitchKeys.MiddleImage,paused[1]); graphics.Save(folder,"launcher");
+                s.Launch(g,true); string all = String.Join("\n",asked(s)), flow = s.M("menu.sw.middle_image");
+                need(all.Contains(s.T("lostCardBody")) && all.Contains(flow) == (paused[2] == "flow") && all.Contains(s.T("lostCardShaders")) == (paused[2] == "shaders"),"K5 " + String.Join(", ",paused) + ": " + all);
+            }
+            foreach (string code in Locale.Codes) foreach (bool twice in new[]{ true,false }) {
+                lose(Lost + "0","ours: none");
+                var s = open(code); var g = s.prefs.library[0]; string folder = s.TitleHome(g), generation = Path.Combine(h,GenerationMark);
+                var graphics = GraphicsSettings.Ensure(folder,"en"); graphics.FrameGeneration = "2x"; graphics.FrameGenerator = null; graphics.Save(folder,"launcher");
+                s.hardware = CardOf("NVIDIA GeForce RTX 5080",0x10de,16); s.hardware.gpus[0].driver = "32.0.16.2114";
+                File.WriteAllText(generation,"coroq " + Product.Version + ", driver 32.0.16.2114, lost " + (twice ? 2 : 1) + ", by dlss, with auto\n");
+                s.Launch(g,true); string all = String.Join("\n",asked(s)), why = s.T("pair",s.M("panel.frame_generation"),s.M("menu.fg_lost"));
+                need(all.Contains(s.T("lostCardBody")) && all.Contains(why) == twice,code + ": K5b frame generation after " + (twice ? "two losses" : "one loss") + ": " + all);
+                need(!all.Contains("menu.fg_lost") && all.Contains("F10") == twice,code + ": K5b in words: " + all);
+                need(GraphicsSettings.Load(folder).FrameGeneration == "2x",code + ": K5b the choice is kept");
+                graphics.FrameGeneration = "off"; graphics.Save(folder,"launcher"); File.Delete(generation);
+            }
+            lose(Lost + "0",null);
+            {
+                var s = open("en"); var g = s.prefs.library[0]; string error;
+                s.prefs.cardDiagnostics = true; s.Launch(g,true);
+                need(started() && given().Length == Product.CardDiagnosticVariables.Length,"K6 the diagnostics already chosen in the settings: nothing to ask");
+                CliRun = Cli.Parse(new[]{ "launch","1" },out error); start = null;
+                try { open("en").Launch(g,true); } finally { CliRun = null; }
+                need(started() && given().Length == 0,"K6 coroq-cli launch asks nothing");
+                Environment.SetEnvironmentVariable(LostCard.ByItself,"3");
+                open("en").Launch(g,true);
+                need(started(),"K6 " + LostCard.ByItself + " set: the engine does it by itself");
+                Environment.SetEnvironmentVariable(LostCard.ByItself,null);
+                foreach (int vendor in new[]{ 0x8086,0x10DE,0x1002 }) {
+                    s = open("en"); s.hardware = Hardware.Sample(); s.hardware.gpus = new[]{ new Gpu { name = "A card", vendor = vendor, vram = 12L << 30 } };
+                    s.Launch(s.prefs.library[0],true);
+                    bool told = asked(s).Contains(s.T("lostCardTitle"));
+                    need(told == (vendor != 0x8086) && started() == !told,"K6 an Arc is traced in the next game by itself: nothing to ask; the others are asked: " + vendor.ToString("X"));
+                }
+            }
+            var bench = new ProcessStartInfo(); bench.EnvironmentVariables.Remove(LostCard.LeftForLater);
+            LostCard.LeaveForLater(bench);
+            need(bench.EnvironmentVariables[LostCard.LeftForLater] == "0","K7 a benchmark leaves it to the next game");
+            bench.EnvironmentVariables[LostCard.LeftForLater] = "1"; LostCard.LeaveForLater(bench);
+            need(bench.EnvironmentVariables[LostCard.LeftForLater] == "1","K7 a value set beforehand stays");
+        } finally {
+            GpuMarkers.EngineProbe = null; LaunchProbe = null; EngineRunningProbe = null; EnginePidsProbe = null; CliRun = null;
+            Motion.Still = still; NoWindowsNotice = quiet; Product.CleanEngineEnvironment = clean; Environment.SetEnvironmentVariable(LostCard.ByItself,byItself);
+        }
+        Console.WriteLine("markersLoss46: a lost card is told before the next game in " + Locale.Codes.Length + " languages, with what is paused; played normally by default, or one session with"
+            + " diagnostics; asked once; nothing after an unclean end alone, for a mark of later sessions, from coroq-cli or in a benchmark");
     }
 }
 
@@ -110,20 +189,20 @@ internal static class AgentSwitches46Checks {
             AgentPolicy.CleanStart(agent);
             if (Product.EngineSwitchesForGames) EngineSwitches.ForGame(agent,dir);
             need(agent.EnvironmentVariables["COROQ_SMALL_CARD_STREAM"] == "0" && agent.EnvironmentVariables["COROQ_SEND_EARLY"] == "0",
-                "A1 the file's switches on an agent's start");
+                "1 the file's switches on an agent's start");
             need(!agent.EnvironmentVariables.ContainsKey("COROQ_GPU_MARKERS") && agent.EnvironmentVariables["COROQ_PROFILE_DIR"] == dir,
-                "A1 the PC's other variables cleaned, the kept ones kept");
+                "1 the PC's other variables cleaned, the kept ones kept");
             var preparation = new ProcessStartInfo();
             preparation.EnvironmentVariables.Remove("COROQ_SMALL_CARD_STREAM"); preparation.EnvironmentVariables.Remove("COROQ_SEND_EARLY");
             Precompile.PreparationSwitches(preparation,dir);
             need(preparation.EnvironmentVariables["COROQ_SMALL_CARD_STREAM"] == "0" && preparation.EnvironmentVariables["COROQ_SEND_EARLY"] == "0",
-                "A2 an agent's preparation as its game");
+                "2 an agent's preparation as its game");
             Product.CleanEngineEnvironment = false;
             var player = new ProcessStartInfo();
             player.EnvironmentVariables["COROQ_SEND_EARLY"] = "1";
             player.EnvironmentVariables.Remove("COROQ_SMALL_CARD_STREAM");
             EngineSwitches.ForGame(player,dir);
-            need(player.EnvironmentVariables["COROQ_SEND_EARLY"] == "1" && player.EnvironmentVariables["COROQ_SMALL_CARD_STREAM"] == "0","A3 a player's game, the player first");
+            need(player.EnvironmentVariables["COROQ_SEND_EARLY"] == "1" && player.EnvironmentVariables["COROQ_SMALL_CARD_STREAM"] == "0","3 a player's game, the player first");
         } finally {
             Product.CleanEngineEnvironment = clean;
             try { Directory.Delete(dir,true); } catch (IOException) { } catch (UnauthorizedAccessException) { }

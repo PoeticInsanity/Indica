@@ -187,6 +187,10 @@ pub fn sends() -> Option<Sends> {
 
 static NOTHING_SENT: AtomicBool = AtomicBool::new(false);
 
+pub fn waits_by_origin() {
+    crate::submission::barriers::origins::line(1);
+}
+
 pub fn send_nothing(on: bool) {
     NOTHING_SENT.store(on, Relaxed);
 }
@@ -225,6 +229,11 @@ pub(crate) fn went_without_its_program() {
 
 pub fn without_their_program() -> u64 {
     WITHOUT.load(Relaxed)
+}
+
+pub fn passes_in_order() -> Option<String> {
+    use crate::host::pass_order;
+    pass_order::on().then(|| pass_order::tally::line(1))
 }
 
 pub fn passes_told() {

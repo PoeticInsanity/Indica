@@ -153,6 +153,7 @@ internal sealed class Hardware {
           catch (BadImageFormatException) {}
         if (machine == null) machine = new Hardware();
         if (machine.gpus == null || machine.gpus.Length == 0) machine.gpus = HardwareProbe.Dxgi() ?? HardwareProbe.Wmi();
+        machine.gpus = HardwareProbe.Cards(machine.gpus,HardwareProbe.Adapters,HardwareProbe.LeftOut);
         HardwareProbe.Fill(machine);
         RebarProbe.Fill(machine.gpus);
         machine.Cpu = ReadName(@"HKEY_LOCAL_MACHINE\HARDWARE\DESCRIPTION\System\CentralProcessor\0","ProcessorNameString");

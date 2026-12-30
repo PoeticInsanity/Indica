@@ -1,5 +1,9 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
+// IndicaFX and CandyBody integration adapted from Candy v1.5.1 source stand
+// be98f993ba31daf14b76654d35b8aee0ebde0852 (archive SHA-256
+// 82321c38155c4743efe7db6423adbe64db52c33305745cf5e59459c7e6652936). Candy credits its
+// Candy-LARP build, larp-more-better v0.8.1 and Beer by Foxhound via larp-more-better.
 
 use std::collections::HashMap;
 use std::sync::OnceLock;
@@ -26,6 +30,11 @@ fn table(lang: Lang) -> &'static HashMap<String, String> {
         let mut extra: HashMap<String, HashMap<String, String>> =
             serde_json::from_str(include_str!("regeneration.json")).expect("regeneration translations");
         table.extend(extra.remove(lang.code()).expect("regeneration language"));
+        for own in [include_str!("candybody.json"), include_str!("candyfx.json")] {
+            let mut own: HashMap<String, HashMap<String, String>> =
+                serde_json::from_str(own).expect("Candy port translations");
+            table.extend(own.remove(lang.code()).expect("Candy port language"));
+        }
         table
     })
 }

@@ -212,7 +212,25 @@ pub(super) fn history_delta(
     if discard || !now.adjacent(before) {
         return None;
     }
-    Some(std::array::from_fn(|i| now.jitter[i] - before.jitter[i]))
+    Some(to_the_last_image(now.jitter, before.jitter))
+}
+
+fn follows_the_jitter() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = std::env::var("COROQ_LAST_IMAGE_JITTER").map_or(true, |value| value.trim() != "0");
+        tracing::info!(
+            on,
+            "upscaler: a point is looked for in the last image where that image's jitter put it (COROQ_LAST_IMAGE_JITTER=0: on the \
+             other side, by twice what the two differ, as before)"
+        );
+        on
+    })
+}
+
+pub(in crate::presentation::upscale) fn to_the_last_image(now: [f32; 2], before: [f32; 2]) -> [f32; 2] {
+    let on = follows_the_jitter();
+    std::array::from_fn(|i| if on { before[i] - now[i] } else { now[i] - before[i] })
 }
 
 fn without_rr_on() -> bool {

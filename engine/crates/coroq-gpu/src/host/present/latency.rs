@@ -55,7 +55,7 @@ impl Mode {
 }
 
 fn layer_frames() -> bool {
-    dlssfg::requested() || dlssfg::running().is_some()
+    dlssfg::requested_now() || dlssfg::running().is_some()
 }
 
 fn driver() -> Driver {
@@ -134,6 +134,34 @@ impl Binding {
             (Self::Ordinary, true) | (Self::Waitable(_), false)
         )
     }
+}
+
+const LETS_GO: &str = "COROQ_SWAP_CHAIN_LET_GO";
+
+fn lets_go_by(value: Option<&str>) -> bool {
+    value.is_none_or(|v| v.trim() != "0")
+}
+
+pub(crate) fn generator_lets_go() -> bool {
+    static ON: LazyLock<bool> = LazyLock::new(|| {
+        let on = lets_go_by(std::env::var(LETS_GO).ok().as_deref());
+        tracing::info!(
+            target: "coroq_gpu::host",
+            on,
+            "swap chain: before it is made again for the limit of images waiting, frame generation {} ({LETS_GO}: on unless 0)",
+            if on { "lets go of the one before" } else { "keeps the one before" }
+        );
+        on
+    });
+    if !*ON {
+        return true;
+    }
+    let gone = dlssfg::lets_go_of_the_chain();
+    static KEPT: AtomicBool = AtomicBool::new(false);
+    if !gone && !KEPT.swap(true, Relaxed) {
+        tracing::warn!(target: "coroq_gpu::host", "swap chain: frame generation still holds it, the same one goes on (said once)");
+    }
+    gone
 }
 
 static CURRENT: Mutex<Weak<Waiter>> = Mutex::new(Weak::new());
@@ -291,12 +319,14 @@ impl SwapChain {
     }
 
     pub(crate) fn simulation_ended_on_card(us: u64) {
-        let mut ahead = super::presents_ahead();
-        ahead
-            .get_or_insert_with(Default::default)
-            .latency
-            .course
-            .record(us);
+        if Self::measuring_latency() {
+            let mut ahead = super::presents_ahead();
+            ahead
+                .get_or_insert_with(Default::default)
+                .latency
+                .course
+                .record(us);
+        }
     }
 }
 

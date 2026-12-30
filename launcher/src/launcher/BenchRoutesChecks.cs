@@ -58,6 +58,31 @@ internal sealed partial class Shell {
         VerifySuggestion(BenchHistory.Comparable(new List<BenchRecord> { records[0] },records[1]).Count == 0,"no comparison with the standard route");
         VerifySuggestion(Benchmark.Ranked(records[0].Folder) && !Benchmark.Ranked(records[1].Folder),"only the standard route ranks");
     }
+    internal static void BenchRouteAskedChecks(string home) {
+        UiContext();
+        string at = Directory.CreateDirectory(Path.Combine(home,"routes-asked")).FullName, log = Path.Combine(at,"launcher.log");
+        string before = Environment.GetEnvironmentVariable(Benchmark.RouteVariable), tracksBefore = Benchmark.TracksForTests;
+        var routeBefore = Benchmark.RouteForTests;
+        try {
+            Benchmark.RouteForTests = null;
+            Benchmark.TracksForTests = Path.Combine(at,Benchmark.TracksFile);
+            File.WriteAllText(Benchmark.TracksForTests,BenchChecks.Fixture(BenchChecks.CameraFixture));
+            var shell = new Shell(at,new Preferences { language = "en" },true);
+            shell.hardware = Hardware.Sample();
+            var game = shell.prefs.library[0];
+            Func<string,string> flown = asked => {
+                Environment.SetEnvironmentVariable(Benchmark.RouteVariable,asked);
+                if (File.Exists(log)) File.Delete(log);
+                var run = shell.PrepareBench(game,false,false,1,Path.Combine(at,"run-" + asked));
+                return run == null ? null : run.Route.Name;
+            };
+            VerifySuggestion(flown("virage-nothing") == Benchmark.DefaultRoute,"a route this package does not have: the usual one is flown, the player is not held back");
+            var said = File.ReadAllLines(log).Where(l => l.Contains("virage-nothing")).ToList();
+            VerifySuggestion(said.Count == 1 && said[0].Contains(Benchmark.BuiltinRoute + ", " + Benchmark.DefaultRoute + ", atlantic, atlantic-day-night") && said[0].EndsWith("the route " + Benchmark.DefaultRoute + " is flown",StringComparison.Ordinal),
+                "one line of the log names the route asked for, those of this package and the one flown: " + String.Join(" | ",said));
+            VerifySuggestion(flown("atlantic") == "atlantic" && !File.ReadAllText(log).Contains("no such route"),"a route it has: flown, nothing to say");
+        } finally { Benchmark.TracksForTests = tracksBefore; Benchmark.RouteForTests = routeBefore; Environment.SetEnvironmentVariable(Benchmark.RouteVariable,before); }
+    }
     static void RouteWindow(string home) {
         var shell = new Shell(home,new Preferences { language = "en" },true);
         shell.hardware = Hardware.Sample();

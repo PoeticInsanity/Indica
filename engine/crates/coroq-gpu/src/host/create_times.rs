@@ -5,6 +5,8 @@ use std::cell::Cell;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
+use crate::memory::host_pools::Place;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(usize)]
 pub(crate) enum Kind {
@@ -98,7 +100,7 @@ pub(crate) fn on() -> bool {
     *ON.get_or_init(|| super::frame_time::split_enabled(std::env::var_os("COROQ_CARD_WAIT_SPLIT").as_deref()))
 }
 
-fn count(kind: Kind, thread: Thread, micros: u64) {
+fn count(kind: Kind, thread: Thread, micros: u64, heap: Option<(u64, Place)>) {
     let c = &COUNTS[kind as usize][thread as usize];
     c[0].fetch_add(1, Relaxed);
     for (i, over) in OVER_MS.iter().enumerate() {
@@ -114,13 +116,21 @@ fn count(kind: Kind, thread: Thread, micros: u64) {
         crate::diag::hitch::Activity::LayerKernelCreations
     };
     crate::diag::hitch::note_us(activity, micros);
-    crate::diag::hitch::long_calls::note(kind.name(), micros);
+    crate::diag::hitch::long_calls::made(kind.name(), micros, heap);
+}
+
+fn noted(kind: Kind, since: std::time::Instant, heap: Option<(u64, Place)>) {
+    if on() {
+        count(kind, thread_kind(), since.elapsed().as_micros() as u64, heap);
+    }
 }
 
 pub(crate) fn note(kind: Kind, since: std::time::Instant) {
-    if on() {
-        count(kind, thread_kind(), since.elapsed().as_micros() as u64);
-    }
+    noted(kind, since, None);
+}
+
+pub(crate) fn heap(since: std::time::Instant, bytes: u64, place: Place) {
+    noted(Kind::CopiesHeap, since, Some((bytes, place)));
 }
 
 #[inline]
@@ -137,7 +147,7 @@ pub(crate) fn end(kind: Kind, started: Option<std::time::Instant>) {
 
 pub(crate) extern "C" fn from_allocator(kind: u32, micros: u64) {
     let kind = if kind == 0 { Kind::TextureHeap } else { Kind::TextureOwn };
-    count(kind, thread_kind(), micros);
+    count(kind, thread_kind(), micros, None);
 }
 
 pub(crate) fn line() {

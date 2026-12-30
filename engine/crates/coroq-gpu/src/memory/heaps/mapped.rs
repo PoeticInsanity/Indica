@@ -160,7 +160,7 @@ fn heap(device: &ID3D12Device, properties: D3D12_HEAP_PROPERTIES, size: u64) -> 
     host_pools::prioritize(&heap, Kind::Card.place());
     COUNTS[1].fetch_add(1, Relaxed);
     COUNTS[2].fetch_add(started.elapsed().as_micros() as u64, Relaxed);
-    create_times::note(create_times::Kind::CopiesHeap, started);
+    create_times::heap(started, size, Kind::Card.place());
     crate::diag::objects_made::at("heap of objects written on the card", size);
     crate::host::name(&heap, || "a reusable heap of objects the processor writes on the card".into());
     creation().reopen();

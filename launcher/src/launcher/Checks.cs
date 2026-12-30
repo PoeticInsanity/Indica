@@ -149,14 +149,23 @@ internal static class Checks {
         File.Copy(self,engine);
         try {
             using (var root = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(self,"--stand-in-engine play \"" + engine + "\"") { UseShellExecute = false, CreateNoWindow = true })) {
-                Precompile.RegisterRoot(root);
                 List<int> below = new List<int>();
                 for (var until = DateTime.UtcNow.AddSeconds(20); below.Count == 0 && DateTime.UtcNow < until; System.Threading.Thread.Sleep(100)) below = ProcessTree.Of(root);
                 need(below.Count == 1,"the stand-in engine under the play command (" + below.Count + ")");
+                Func<List<int>> live = () => Product.EnginePids().Where(below.Contains).ToList();
+                need(Precompile.ForeignNow(live),"an engine that runs and that the preparation did not start is foreign");
+                Precompile.RegisterRoot(root);
                 need(!Precompile.Foreign(below) && !Precompile.Foreign(new[]{ root.Id }),"the engine the preparation's engine started is the preparation's");
                 need(Precompile.Foreign(new[]{ below[0] + 1000000 }),"another engine is foreign");
-                ProcessTree.Quit(root,Product.EngineNames,ProcessTree.QuitWait,line => {});
-                root.WaitForExit(30000);
+                int ended = 0;
+                need(!Precompile.ForeignNow(delegate {
+                    var asked = live();
+                    if (asked.Count == 0) return asked;
+                    ended += asked.Count;
+                    ProcessTree.Quit(root,Product.EngineNames,ProcessTree.QuitWait,line => {});
+                    root.WaitForExit(30000);
+                    return asked;
+                }) && ended == 1,"an engine of the preparation that ends between the asking and the tree is the preparation's (" + ended + ")");
                 Precompile.Forget(root.Id);
             }
         } finally { try { Directory.Delete(folder,true); } catch (IOException) {} catch (UnauthorizedAccessException) {} }
@@ -284,7 +293,8 @@ internal static class Checks {
         need(Shell.BenchGenerator(caps("foo","fsr"),"dlss") == "dlss" && Shell.BenchGenerator(caps("foo","fsr"),null) == "fsr","an unknown word: the one asked, then the engine's pick");
         var t0 = new DateTime(2026,12,7,20,0,0,DateTimeKind.Utc);
         Func<int,string,BenchRecord> run = (minutes,generator) => new BenchRecord { Folder = "f" + minutes, At = t0.AddMinutes(minutes), Status = "complete", Fps = 60, Warm = true,
-            Settings = new Dictionary<string,object> { {"console","series-x"}, {"frame_generation","2x"}, {"frame_multiplier",2}, {"frame_generator",generator} } };
+            Settings = new Dictionary<string,object> { {"console","series-x"}, {"frame_generation","2x"}, {"frame_multiplier",2}, {"frame_generator",generator},
+                {"engine","4f0c1d7a92be"}, {"scaling_mode",null}, {"middle_image","auto"}, {"dlss_rr",false}, {"fsr_rr",false}, {"dlss_preset","default"}, {"texture_budget","game"} } };
         BenchRecord dlss = run(0,"dlss"), fsr = run(10,"fsr"), unknown = run(20,null), now = run(30,"fsr");
         need(BenchHistory.Differences(dlss,fsr).SequenceEqual(new[]{"frame_generator"}),"DLSS then FSR: not comparable");
         need(BenchHistory.AllDifferences(dlss,fsr).SequenceEqual(new[]{"frame_generator"}),"the comparison names the generator");
@@ -604,7 +614,7 @@ internal static class Checks {
         var today = new DateTime(2026,11,28);
         long? free = 200L << 30;
         const string enginePath = @"C:\Program Files\Coroq\native\coroq-engine.exe";
-        Func<List<HardwareCheck>> checks = () => Requirements.Checks(machine,locale,today,free,@"D:\cache",n => n.ToString(),enginePath);
+        Func<List<HardwareCheck>> checks = () => Requirements.Checks(machine,locale,today,free,@"C:\cache",n => n.ToString(),enginePath);
         Func<string,CheckState> state = key => checks().Single(c => c.Key == key).State;
         Func<string,string> advice = key => checks().Single(c => c.Key == key).Advice;
         Check(gpu.VendorName == "NVIDIA" && Requirements.Verdict(checks()) == CheckState.Ok);
@@ -632,7 +642,7 @@ internal static class Checks {
         gpu.cpu_visible = 16L << 30; gpu.upload_heap = false; Check(state("rebar") == CheckState.Ok && !Tuning.For(machine,true).NoRebar);
         gpu.cpu_visible = null; Check(state("rebar") == CheckState.Unknown && advice("rebar") == locale.T("adviceRebarUnknown") && !Tuning.For(machine,true).NoRebar);
         machine.Build = "22631"; Check(advice("rebar") == locale.T("adviceRebarWindows") && state("rebar") == CheckState.Unknown && state("windows") == CheckState.Ok);
-        machine.Build = "19044"; Check(state("windows") == CheckState.Warn);
+        foreach (string build in new[]{"19044","19045","22000","22620"}) { machine.Build = build; Check(state("windows") == CheckState.Ok && advice("windows") == null); }
         machine.Build = "18363"; Check(state("windows") == CheckState.Fail && Requirements.Verdict(checks()) == CheckState.Fail);
         machine.Build = "26100"; gpu.upload_heap = null; Check(state("rebar") == CheckState.Unknown);
         gpu.upload_heap = true; gpu.vram = 6L << 30; Check(state("vram") == CheckState.Warn && Requirements.Tier(machine) == "low");
@@ -699,7 +709,7 @@ internal static class Checks {
         Check(!machine.OneDiscrete && advice("gpu") == locale.T("gpuEnginePicks",gpu.name) && state("gpu") == CheckState.Ok);
         Check(checks().Single(c => c.Key == "gpu").Copy == enginePath && checks().Count(c => c.Copy != null) == 1);
         machine.gpus = new[]{integrated,gpu};
-        var held = new Func<string,string,List<HardwareCheck>>((name,data) => Requirements.Checks(machine,locale,today,free,@"D:\cache",n => n.ToString(),enginePath,null,
+        var held = new Func<string,string,List<HardwareCheck>>((name,data) => Requirements.Checks(machine,locale,today,free,@"C:\cache",n => n.ToString(),enginePath,null,
             GpuPreference.Find(new[]{ new KeyValuePair<string,string>(name,data) },enginePath)));
         foreach (var data in new[]{ "GpuPreference=2;", "gpupreference=2;", "SpecificAdapter=4318.8467.0.0.0.0;", "GpuPreference=1;SpecificAdapter=1002.4098;" }) {
             var row = held(enginePath.ToUpperInvariant(),data).Single(c => c.Key == "gpu");
@@ -853,8 +863,8 @@ internal static class Checks {
         Check(loaded.mods.SequenceEqual(new[]{"b.dll","gone.dll"}));
         var on = loaded.mods;
         Mods.Toggle(on,"A.DLL",true); Mods.Toggle(on,"a.dll",true); Check(on.SequenceEqual(new[]{"b.dll","gone.dll","A.DLL"}));
-        Mods.Move(on,"a.dll",-1); Check(on.SequenceEqual(new[]{"b.dll","A.DLL","gone.dll"}));
-        Mods.Move(on,"b.dll",-1); Mods.Move(on,"gone.dll",1); Mods.Move(on,"absent.dll",1); Check(on.SequenceEqual(new[]{"b.dll","A.DLL","gone.dll"}));
+        Check(Mods.Move(on,n => true,"a.dll",1) && on.SequenceEqual(new[]{"b.dll","A.DLL","gone.dll"}));
+        Check(!Mods.Move(on,n => true,"b.dll",-1) && !Mods.Move(on,n => true,"gone.dll",3) && !Mods.Move(on,n => true,"absent.dll",1) && on.SequenceEqual(new[]{"b.dll","A.DLL","gone.dll"}));
         var rows = Mods.Rows(on,found);
         Check(rows.Select(r => r.Name).SequenceEqual(new[]{"b.dll","A.DLL","gone.dll","C.dll"}));
         Check(rows[0].Order == 1 && rows[1].File == found[0] && rows[2].Order == 3 && rows[2].File == null && rows[3].Order == 0 && rows[3].File.Legacy);
@@ -868,7 +878,6 @@ internal static class Checks {
         Check(start.EnvironmentVariables[Mods.Variable] == "b.dll;A.DLL");
         loaded.mods.Clear(); Product.Configure(start,game,loaded,new Locale("en"),true);
         Check(!start.EnvironmentVariables.ContainsKey(Mods.Variable));
-        Check(Mods.Scripts(new[]{@"C:\a\b.dll",@"D:\x\Camera.ASI"}) && !Mods.Scripts(new[]{@"C:\a\b.dll",@"C:\a\asi.txt",null}) && !Mods.Scripts(null));
         string package = Path.Combine(root,"package"), docs = Path.Combine(package,"docs");
         Directory.CreateDirectory(docs);
         Check(Mods.Guide(package,"en") == null && Mods.Guide(package,"fr") == null && Mods.Guide(null,"en") == null);
@@ -961,30 +970,36 @@ internal static class Checks {
         Action<string,string> receipt = (of,key) => File.WriteAllText(file,"{\"patched_tree\":\"" + of + "\",\"cache_digest\":\"" + key + "\"}");
         receipt(tree,"k1");
         need(Product.Build(root).cache_digest == "k1" && Product.Build(root).patched_tree == tree && Product.CacheKeyIn(root) == "k1","the engine's own receipt");
+        File.WriteAllText(file,"{\"patched_tree\":\"" + tree + "\",\"cache_digest\":\"every\",\"cache_digests\":{\"nvidia\":\"n1\",\"amd\":\"a1\",\"intel\":\"i1\"}}");
+        var own = Product.Build(root);
+        Func<int,string> on = vendor => ShaderKeys.Of(own,ShaderKeys.Maker(new Gpu { vendor = vendor }));
+        need(on(0x10DE) == "n1" && on(0x1002) == "a1" && on(0x8086) == "i1" && Product.CacheKeyIn(root,ShaderKeys.Amd) == "a1","the key of the card's maker");
+        need(on(0x1414) == "every" && ShaderKeys.Of(own,null) == "every" && Product.CacheKeyIn(root) == "every" && ShaderKeys.Maker((Hardware)null) == null,"another card, or none known yet");
+        need(new[]{"every","n1","a1","i1"}.All(key => ShaderKeys.In(own,key)) && !ShaderKeys.In(own,"k1") && !ShaderKeys.In(own,null) && !ShaderKeys.In(null,"n1"),"the keys of this package");
         receipt(new string('0',64),"k1");
         need(Product.Build(root).cache_digest == null && Product.Build(root).patched_tree == tree,"the receipt of another engine");
         File.WriteAllText(file,"{");
         need(Product.Build(root).patched_tree == tree && Product.CacheKeyIn(root) == null,"an unreadable receipt");
-        Console.WriteLine("cacheKey: from a version without a key, the same key, another key, back to a version without a key; a receipt counts for its own engine only");
+        Console.WriteLine("cacheKey: from a version without a key, the same key, another key, back to a version without a key; the key of the card's maker; a receipt counts for its own engine only");
     }
     static void PrepPartialChecks() {
         Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("partial preparation: " + what); };
         var whole = new WarmupProgress { Done = 900, Total = 900 };
-        var said = new List<int>();
         int calls = 0;
-        var r = Precompile.Twice(() => { if (++calls == 1) throw new Problem("warmupFailed"); return whole; },() => false,n => said.Add(n));
-        need(r == whole && calls == 2 && said.SequenceEqual(new[]{ 1 }),"started again once");
-        calls = 0; said.Clear();
-        r = Precompile.Twice(() => { calls++; throw new Problem("warmupFailed"); },() => false,n => said.Add(n));
-        need(r == null && calls == 2 && said.SequenceEqual(new[]{ 1, 2 }),"not a third time");
+        var runs = new PrepRestarts(false);
+        var r = runs.Through(report => { if (++calls == 1) throw new Problem("warmupFailed"); return whole; },null,() => false,null);
+        need(r == whole && calls == 2 && runs.Ended == 1,"started again once");
+        calls = 0; runs = new PrepRestarts(false);
+        r = runs.Through(report => { calls++; throw new Problem("warmupFailed"); },null,() => false,null);
+        need(r == null && calls == 2 && runs.Ended == 2,"not a third time");
         var crashed = Precompile.Crashed(new WarmupProgress { Done = 812, Total = 900 },900);
         need(Precompile.Ended(crashed) && Precompile.Partial(crashed) && crashed.Done == 812 && crashed.Total == 900,"two errors: partial");
         need(Precompile.Partial(Precompile.Crashed(null,900)),"two errors before any progress: partial");
         calls = 0; bool thrown = false;
-        try { Precompile.Twice(() => { calls++; throw new Problem("warmupFailed"); },() => true,null); } catch (Problem) { thrown = true; }
+        try { new PrepRestarts(false).Through(report => { calls++; throw new Problem("warmupFailed"); },null,() => true,null); } catch (Problem) { thrown = true; }
         need(thrown && calls == 1,"paused: not started again");
         calls = 0; thrown = false;
-        try { Precompile.Twice(() => { calls++; throw new Problem("warmupUnsupported","x"); },() => false,null); } catch (Problem e) { thrown = e.Message == "warmupUnsupported"; }
+        try { new PrepRestarts(false).Through(report => { calls++; throw new Problem("warmupUnsupported","x"); },null,() => false,null); } catch (Problem e) { thrown = e.Message == "warmupUnsupported"; }
         need(thrown && calls == 1,"another failure: not started again");
         need(Precompile.Partial(new WarmupProgress { Done = 880, Total = 900, Failed = 20 }),"failed pipelines: partial");
         need(!Precompile.Partial(new WarmupProgress { Done = 900, Total = 900, Failed = 12, Waiting = 12 }) && !Precompile.Partial(whole),"whole: not partial");
@@ -1049,11 +1064,13 @@ internal static class Checks {
     }
     static void RtNextLaunchChecks() {
         var held = GameMenu.Settings.Where(s => GameMenu.RtHeld(s.Key)).Select(s => s.Key).OrderBy(k => k,StringComparer.Ordinal).ToArray();
-        Check(held.SequenceEqual(new[]{"bvh_quality","reflection_quality","rt_directional_shadows","rt_dynamic_shadows","rt_local_shadows","rt_lod_light_shadows"}));
+        Check(held.SequenceEqual(new[]{"bvh_quality","rt_directional_shadows","rt_dynamic_shadows","rt_local_shadows","rt_lod_light_shadows"}));
         Check(GameMenu.Settings.Where(s => GameMenu.RtHeld(s.Key)).All(s => s.When == "start"));
         var others = GameMenu.Settings.Where(s => !GameMenu.RtHeld(s.Key)).ToDictionary(s => s.Key,s => s.When);
-        Check(others["directional_shadow_quality"] == "reset" && others["frame_rate"] == "now" && others["resolution"] == "start" && others["upscaler"] == "reset");
-        foreach (string key in new[]{"global_illumination_quality","lighting_quality","mirror_quality","particle_quality","tessellation","water_quality","volumetrics_quality"})
+        Check(others["directional_shadow_quality"] == "reset" && others["frame_rate"] == "now" && others["reflection_rays"] == "now" && others["distant_sun_shadows"] == "now" && others["screen_occlusion"] == "now" && others["water_lighting"] == "reset" && others["full_water_reflections"] == "start" && others["resolution"] == "start" && others["upscaler"] == "reset");
+        foreach (string key in new[]{"ambient_lighting_quality","global_illumination_quality","lighting_quality","mirror_quality","particle_lighting_quality","particle_quality","tessellation","water_simulation_quality","volumetrics_lighting_quality","volumetrics_raymarch_quality"})
+            Check(Shell.WhenOf(GameMenu.Settings.Single(s => s.Key == key)) == "next");
+        foreach (string key in new[]{"async_compute_enabled","hair_gpu_memory_budget","lens_flares_screen_res_div_exponent","ped_prop_max_texture_quality","shadow_alpha_shadow_quality","vehicle_hd_count","vrs_enabled"})
             Check(Shell.WhenOf(GameMenu.Settings.Single(s => s.Key == key)) == "next");
         Check(Shell.WhenOf(GameMenu.Settings.Single(s => s.Key == "frame_rate")) == "live");
         foreach (string code in Locale.Codes) Check(new Locale(code).Strings["rtHeldNote"].Length > 0);
@@ -1065,6 +1082,10 @@ internal static class Checks {
         s.Push("coroq-state starting");
         var added = s.Take();
         Check(added.Count == 0 && s.Startup == null && !s.InGame);
+        s.Push("coroq-state engine 1284");
+        Check(s.EnginePid == 1284 && s.Take().Count == 0 && s.Phase == "starting");
+        foreach (string unread in new[]{"coroq-state engine","coroq-state engine -1","coroq-state engine x"}) s.Push(unread);
+        Check(s.EnginePid == 1284 && s.Take().Count == 0);
         s.Push("coroq-state startup shaders 414 2913");
         added = s.Take();
         Check(s.Startup == "shaders" && s.StartDone == 414 && s.StartTotal == 2913 && !s.InGame);
@@ -1121,9 +1142,9 @@ internal static class Checks {
         var gpu = machine.Preferred;
         var today = new DateTime(2026,12,8);
         machine.Build = "19045"; machine.Release = "22H2";
-        Check(Requirements.Checks(machine,locale,today,200L << 30,@"D:\cache",n => n.ToString(),"coroq-engine.exe",null).Single(c => c.Key == "rebar").State == CheckState.Ok);
+        Check(Requirements.Checks(machine,locale,today,200L << 30,@"C:\cache",n => n.ToString(),"coroq-engine.exe",null).Single(c => c.Key == "rebar").State == CheckState.Ok);
         gpu.cpu_visible = null; gpu.upload_heap = null; gpu.sm66 = null; gpu.barriers = null; gpu.driver_date = "2026-03-01";
-        Func<IDictionary<string,bool>,List<HardwareCheck>> checks = answers => Requirements.Checks(machine,locale,today,200L << 30,@"D:\cache",n => n.ToString(),"coroq-engine.exe",answers);
+        Func<IDictionary<string,bool>,List<HardwareCheck>> checks = answers => Requirements.Checks(machine,locale,today,200L << 30,@"C:\cache",n => n.ToString(),"coroq-engine.exe",answers);
         Func<List<HardwareCheck>,string,HardwareCheck> row = (list,key) => list.Single(c => c.Key == key);
         var before = checks(null);
         Check(row(before,"rebar").State == CheckState.Unknown && row(before,"rebar").Value == locale.T("notVerifiable") && row(before,"rebar").Advice == locale.T("adviceRebarWindows"));
@@ -1148,6 +1169,7 @@ internal static class Checks {
         Check(row(checks(null),"driver").State == CheckState.Warn);
         gpu.driver_date = "2026-01-15";
         Check(row(checks(null),"driver").State == CheckState.Ok);
+        PcGameChecks.Windows10();
         Console.WriteLine("windows10Checks: Resizable BAR and Shader Model 6.6 not verifiable on Windows 10, the engine's answers win, driver past a year");
     }
     static void PrepEtaChecks() {
@@ -1375,7 +1397,7 @@ internal static class Checks {
         f.Resolution = null;
         Check(eq(OutputShapes.OutputOf(f,"series-x",3440,1440),2560,1440) && eq(OutputShapes.OutputOf(f,"series-s",3440,1440),1920,1080));
         foreach (string code in Locale.Codes) {
-            foreach (string key in new[]{"menu.shape","menu.shape.16_9","menu.shape.screen","menu.shape.21_9","menu.shape.32_9","menu.shape.help"})
+            foreach (string key in new[]{"menu.shape","menu.shape.16_9","menu.shape.screen","menu.shape.16_10","menu.shape.21_9","menu.shape.32_9","menu.shape.help"})
                 Check(!String.IsNullOrEmpty(GameMenu.Text(code,key)));
             foreach (string key in new[]{"menu.wide_ui","menu.wide_ui.edges","menu.wide_ui.centered","menu.wide_ui.help"})
                 Check(!String.IsNullOrEmpty(GameMenu.Text(code,key)));
@@ -1397,7 +1419,10 @@ internal static class Checks {
         Check(text.Split((char)10).Count(l => l.Trim() == "[dualsense]") == 1);
         foreach (string code in Locale.Codes)
             foreach (string key in new[]{"menu.dualsense","menu.dualsense.triggers","menu.dualsense.help",
-                    "menu.dualsense.intensity","menu.dualsense.intensity.help","menu.dualsense.light","menu.dualsense.light.help"}) {
+                    "menu.dualsense.intensity","menu.dualsense.intensity.help","menu.dualsense.trigger_vibration","menu.dualsense.trigger_vibration.help","menu.dualsense.speed_limiter","menu.dualsense.speed_limiter.help","menu.dualsense.light","menu.dualsense.light.help","menu.dualsense.stars","menu.dualsense.stars.help","menu.dualsense.touch_map","menu.dualsense.touch_map.help",
+                    "menu.dualsense.light.rest","menu.dualsense.light.rest.help","menu.dualsense.light.rest.off","menu.dualsense.light.brightness","menu.dualsense.light.brightness.help",
+                    "menu.dualsense.speaker","menu.dualsense.speaker.help","menu.dualsense.speaker.both","menu.dualsense.speaker.controller","menu.dualsense.speaker.volume","menu.dualsense.speaker.volume.help",
+                    "menu.dualsense.speaker.phone","menu.dualsense.speaker.phone.help","menu.dualsense.speaker.radio","menu.dualsense.speaker.radio.help"}) {
                 string said = GameMenu.Text(code,key);
                 Check(!String.IsNullOrEmpty(said) && (code == "en" || key == "menu.dualsense" || said != GameMenu.Text("en",key)));
             }
@@ -1532,7 +1557,8 @@ internal static class Checks {
         foreach (string code in Locale.Codes) {
             var l = new Locale(code);
             Check(l.T("warmupReadFailed","-1").Contains("-1") && l.T("warmupReadFailed","-1").Contains("coroq-engine.exe"));
-            Check(l.T("warmupCrashedTwice","40","6,977").Contains("40") && l.T("warmupCrashedTwice","40","6,977").Contains("6,977"));
+            Check(l.T("warmupGaveUp","40","6,977").Contains("40") && l.T("warmupGaveUp","40","6,977").Contains("6,977") && !l.T("warmupGaveUp","40","6,977").Contains("coroq-engine.exe"));
+            Check(l.T("warmupBlocked").Contains("coroq-engine.exe") && l.T("prepNoMemory").Length > 0);
             Check(l.T("warmupNotRead").Length > 0);
         }
         Console.WriteLine("prepState: never ready before Essential (nothing read, stopped twice, the play's preload), the failures' words in every language");
@@ -1619,7 +1645,7 @@ internal static class Checks {
         string whole = lines.ToString(0,Diagnostics.StartMost + Diagnostics.TailMost - 1) + "\n";
         Check(keep(whole) == whole && Diagnostics.Kept(new MemoryStream(all),all.Length,privacy,Diagnostics.TailMost,false) == null);
         string secrets = "folder " + user + "\\Saved Games of " + Environment.UserName + " on " + Environment.MachineName + ", mail sample.person@example.org, from 192.0.2.17 and 2001:db8::17, "
-            + "id 0a1b2c3d-1111-2222-3333-444455556666, token: sample-secret-word, D:\\Private Shelf\\Title\\save.dat\n";
+            + "id 0a1b2c3d-1111-2222-3333-444455556666, token: sample-secret-word, C:\\Private Shelf\\Title\\save.dat\n";
         var hidden = new[]{ user,"sample.person","192.0.2.17","2001:db8","0a1b2c3d","sample-secret-word","Private Shelf" }
             .Concat(new[]{ Environment.UserName,Environment.MachineName }.Where(DiagnosticPrivacy.IsName)).ToList();
         Check(hidden.All(secrets.Contains));
@@ -1880,7 +1906,7 @@ internal static class Checks {
         g = GraphicsSettings.Defaults(); BenchStandard.ApplyTo(g,"cpu",amd,true);
         need(g.Upscaler == "fsr","the processor's on AMD: FSR");
         if (BenchStandard.Shape169()) {
-            foreach (string shape in new[]{"screen","21:9","32:9"}) {
+            foreach (string shape in new[]{"screen","16:10","21:9","32:9"}) {
                 g = GraphicsSettings.Defaults(); OutputShapes.SetShape(g,shape); OutputShapes.SetSize(g,new[]{3440,1440});
                 BenchStandard.ApplyTo(g,"cpu",rtx,true);
                 need(OutputShapes.ShapeOf(g) == "16:9","the processor's: the 16:9 shape over " + shape);
@@ -1892,17 +1918,47 @@ internal static class Checks {
                 need(output[0] == 3840 && output[1] == 2160,"the card's: 3840x2160 on a 5120x1440 monitor with " + shape);
             }
         }
+        foreach (string mode in BenchStandard.Modes) {
+            g = GraphicsSettings.Defaults(); g.SetSwitch(SwitchKeys.MiddleImage,"on"); g.RayReconstruction = true; g.RayRegeneration = true;
+            BenchStandard.ApplyTo(g,mode,rtx,true);
+            need(g.SwitchWord(SwitchKeys.MiddleImage) == "off" && !g.RayReconstruction && !g.RayRegeneration,mode + ": the extra rendered frames and the ray denoisers off");
+        }
         g = GraphicsSettings.Defaults(); BenchStandard.ApplyTo(g,"cpu",amd,false);
         need(g.Upscaler == "off","without FSR in the package: no upscaler");
         need(BenchStandard.Valid("gpu") && BenchStandard.Valid("cpu") && !BenchStandard.Valid(null) && !BenchStandard.Valid("player") && BenchStandard.Console == "series-x","the modes");
         string root = Files.Unique(Path.GetTempPath()), home = Path.Combine(root,"home"), run = Path.Combine(root,"run");
         Directory.CreateDirectory(home);
         try {
-            var mine = GraphicsSettings.Defaults(); mine.Resolution = "2560x1440"; mine.Upscaler = "dlss"; mine.Save(home,"launcher");
+            var mine = GraphicsSettings.Defaults(); mine.Resolution = "2560x1440"; mine.Upscaler = "dlss"; mine.SetSwitch(SwitchKeys.MiddleImage,"on"); mine.RayReconstruction = true;
+            mine.TextureBudget = GraphicsSettings.TextureBudgets[1]; mine.CpuPlacement = GraphicsSettings.CpuPlacements[1]; mine.PipelineWorkers = 2; mine.AliasShare = "off"; mine.Anisotropy = GraphicsSettings.Anisotropies[1];
+            mine.SetHdr("on"); mine.AllowTearing(false); mine.SetDisplay("mode","windowed"); mine.SetDisplay("monitor",2); mine.SetAudio("volume",20); mine.Language = "fr";
+            mine.Save(home,"launcher");
             string before = File.ReadAllText(GraphicsSettings.PathIn(home));
             string copy = BenchStandard.WriteGraphics(GraphicsSettings.PathIn(home),run,"gpu",rtx,true);
             var read = GraphicsSettings.LoadFile(copy);
-            need(File.ReadAllText(GraphicsSettings.PathIn(home)) == before && read.Resolution == "3840x2160" && read.Upscaler == "off" && read.Cap == 0,"a copy, the player's file untouched");
+            need(File.ReadAllText(GraphicsSettings.PathIn(home)) == before && read.Resolution == "3840x2160" && read.Upscaler == "off" && read.Cap == 0 && read.SwitchWord(SwitchKeys.MiddleImage) == "off" && !read.RayReconstruction,"a copy, the player's file untouched");
+            var rest = GraphicsSettings.Defaults();
+            need(read.TextureBudget == rest.TextureBudget && read.CpuPlacement == rest.CpuPlacement && read.PipelineWorkers == rest.PipelineWorkers && read.AliasShare == rest.AliasShare && read.Anisotropy == rest.Anisotropy
+                && read.DisplayHdr == "off" && read.TearingAllowed && GraphicsSettings.DisplayModeShown(read.DisplayValue("mode") as string) == "borderless","what the test does not name: the defaults, not the player's");
+            need(read.Language == "fr" && read.AudioVolume == 20 && read.DisplayNumber("monitor") == 2,"the language, the sound and the screen of this PC: kept");
+            string bare = BenchStandard.WriteGraphics(GraphicsSettings.PathIn(Path.Combine(root,"nowhere")),Path.Combine(root,"bare"),"gpu",rtx,true);
+            var first = GraphicsSettings.LoadFile(bare); first.Language = "fr"; first.SetAudio("volume",20); first.SetDisplay("monitor",2);
+            Func<object,string> flat = null;
+            flat = v => { var d = v as Dictionary<string,object>; return d == null ? Files.Json.Serialize(v) : "{" + String.Join(",",d.OrderBy(k => k.Key,StringComparer.Ordinal).Select(k => k.Key + "=" + flat(k.Value))) + "}"; };
+            Func<GraphicsSettings,string[]> all = x => { var w = x.Written(); w.Remove("updated_at"); return w.Select(k => k.Key + "=" + flat(k.Value)).ToArray(); };
+            string apart = String.Join(" ; ",all(first).Except(all(read)).Concat(all(read).Except(all(first)).Select(k => "or " + k)));
+            need(apart.Length == 0,"two players, one test: " + apart);
+            string saved = Environment.GetEnvironmentVariable(BenchStandard.DefaultsVariable);
+            Environment.SetEnvironmentVariable(BenchStandard.DefaultsVariable,"0");
+            try {
+                var old = GraphicsSettings.LoadFile(BenchStandard.WriteGraphics(GraphicsSettings.PathIn(home),Path.Combine(root,"old"),"gpu",rtx,true));
+                need(old.TextureBudget == mine.TextureBudget && old.PipelineWorkers == 2 && old.DisplayHdr == "on" && old.Resolution == "3840x2160" && old.Upscaler == "off","the switch: the player's file for the rest, as before");
+            } finally { Environment.SetEnvironmentVariable(BenchStandard.DefaultsVariable,saved); }
+            var lent = new Preferences { onboarded = true, console = "series-s", cardBudget = 4096 }; lent.PickStream(2000);
+            var pc = new Hardware { gpus = new[]{ new Gpu { name = "NVIDIA GeForce RTX 4070", vendor = 0x10de, vram = 12L << 30, fl12 = true, sm66 = true, mesh = true, bindless = true, root11 = true, upload_heap = true, dxr = 11, probed = true, cpu_visible = 12L << 30 } },
+                physical = 8, logical = 16, ram = 32L << 30, Build = "26100" };
+            BenchStandard.ApplyTo(lent,pc);
+            need(lent.streamBudget == Tuning.StreamFor(pc,"series-x") && lent.streamBudget == 5000 && lent.cardBudget == 0,"the memory given: the card's own, not the player's: " + lent.streamBudget);
             File.WriteAllText(Path.Combine(run,Benchmark.SettingsFile),"{\"standard\":\"gpu\",\"console\":\"series-x\"}");
             need(Benchmark.RecordedStandard(run) == "gpu" && Benchmark.RecordedConsole(run) == "series-x","recorded in the run's settings");
             File.WriteAllText(Path.Combine(run,Benchmark.SettingsFile),"{\"standard\":\"other\"}");
@@ -1922,7 +1978,7 @@ internal static class Checks {
         } finally { try { Directory.Delete(root,true); } catch (IOException) {} catch (UnauthorizedAccessException) {} }
         foreach (string code in Locale.Codes) {
             var l = new Locale(code);
-            need(new[]{"benchModeHead","benchMode_player","benchMode_gpu","benchMode_cpu","benchModeHint_gpu","benchModeHint_cpu"}.All(k => l.T(k).Length > 0),"the words in " + code);
+            need(new[]{"benchModeHead","benchMode_player","benchMode_gpu","benchMode_cpu","benchModeHint_gpu","benchModeHint_cpu","benchModeRest"}.All(k => l.T(k).Length > 0),"the words in " + code);
         }
         Console.WriteLine("benchStandard: the card's and the processor's fixed settings, in a copy, recorded, the engine's applied line read");
     }
@@ -1994,6 +2050,25 @@ internal static class Checks {
         Check(found.Text.Contains("window: 2026-12-08T19:38:35.000Z to 2026-12-08T19:50:35.000Z, around 2026-12-08T19:48:35.000Z"));
         Check(found.Text.Contains("%USERPROFILE%\\AppData\\Local\\CrashDumps\\probe.dmp") && found.Text.Contains("[folder]\\notes.txt") && found.Text.Contains("on [private]"));
         foreach (string secret in new[]{ "SampleAccount", "OtherAccount", "SAMPLE-PC" }) Check(found.Text.IndexOf(secret,StringComparison.OrdinalIgnoreCase) < 0);
+        Func<string,string,string,string,string,object[]> logged = (name,app,seventh,eighth,ninth) => new object[]{ "1234567890", 5, name, "Not available", "0",
+            app, "1.6.0.0", "6b2edca9", "nvwgf2umx.dll", "32.0.16.2147", "6a0c1d2e", seventh, eighth, ninth, "",
+            "\n" + users + "SampleAccount\\AppData\\Local\\CrashDumps\\engine.dmp", users + "OtherAccount\\WER\\SAMPLE-PC", "", "0",
+            "0f4c1b7e-5a7d-4f0e-9a52-2f6f1c7f3a10", "268435456", "d41d8cd98f00b204e9800998ecf8427e", "0" };
+        string aborted = WindowsEvents.StopText(logged("BEX64",users + "SampleAccount\\coroq-engine.exe","0000000000fd8ab9","c0000409","0000000000000007"));
+        Check(aborted == "event: BEX64\napp: coroq-engine.exe\nmodule: nvwgf2umx.dll 32.0.16.2147\noffset: 0xfd8ab9\nexception: 0xc0000409\nreason: 7 (the program ended itself)");
+        string broke = WindowsEvents.StopText(logged("APPCRASH","coroq-engine-znver5.exe","c0000005","00000000000c56ca",""));
+        Check(broke == "event: APPCRASH\napp: coroq-engine-znver5.exe\nmodule: nvwgf2umx.dll 32.0.16.2147\noffset: 0xc56ca\nexception: 0xc0000005");
+        Check(WindowsEvents.StopText(logged("BEX64","coroq-engine.exe","1000","c0000005","0000000000000008")).EndsWith("\nexception: 0xc0000005\ndata: 0x8",StringComparison.Ordinal));
+        Check(WindowsEvents.StopText(logged("BEX64","coroq-engine.exe","1000","c0000409","0000000000000063")).EndsWith("\nreason: 99",StringComparison.Ordinal));
+        foreach (string other in new[]{ "LiveKernelEvent", "CLR20r3", "AppHangB1", "" }) Check(WindowsEvents.StopText(logged(other,"coroq-engine.exe","1000","c0000409","7")) == null);
+        Check(WindowsEvents.StopText(logged("BEX64","coroq-engine.exe","1000","not a code","7")) == null && WindowsEvents.StopText(new object[]{ "0", 5, "BEX64" }) == null
+            && WindowsEvents.StopText((IEnumerable<object>)null) == null);
+        var stops = WindowsEvents.Describe(new[]{ ev("Windows Error Reporting",1001,2,"information",aborted), ev("Windows Error Reporting",1001,9,"information",aborted),
+            ev("Windows Error Reporting",1001,3,"information",broke), ev("Windows Error Reporting",1001,5,"information",lke141),
+            ev("Windows Error Reporting",1001,4,"information",WindowsEvents.StopText(logged("BEX64","probe.exe","1000","c0000409","7"))) },at,"test",privacy);
+        Check(stops.Text.StartsWith("summary: stop 0xc0000409 reason 7 nvwgf2umx.dll at 19:48:37Z (x2); stop 0xc0000005 nvwgf2umx.dll at 19:48:38Z; lke 141 at 19:48:40Z\n",StringComparison.Ordinal));
+        Check(stops.Count == 4 && stops.Header == "lke-141" && !stops.Text.Contains("probe.exe") && stops.Text.Contains("    reason: 7 (the program ended itself)\n"));
+        foreach (string secret in new[]{ "SampleAccount", "OtherAccount", "SAMPLE-PC", "0f4c1b7e", "d41d8cd9", "engine.dmp" }) Check(stops.Text.IndexOf(secret,StringComparison.OrdinalIgnoreCase) < 0);
         var many = new List<WindowsEvents.Event>();
         for (int i = 1; i <= 12; i++) { many.Add(ev("amdkmdag",i,i,"error","amd " + i)); many.Add(ev("amdkmdag",i,i + 20,"error","again")); }
         many.Add(ev("Display",4101,1,"warning","reset")); many.Add(ev("Display",4101,3,"warning","reset"));
@@ -2007,6 +2082,21 @@ internal static class Checks {
         int blocks = fifty.Text.Split('\n').Count(l => l.StartsWith("2026-12-08T",StringComparison.Ordinal));
         Check(fifty.Count == 50 && blocks == 50 && fifty.Text.Contains("events: 50 of 73, the nearest the moment") && fifty.Header == "whea"
             && fifty.Text.Contains("2026-12-08T19:48:35.000Z") && !fifty.Text.Contains("2026-12-08T19:38:35.000Z  Microsoft"));
+        string stopped = WindowsEvents.PowerText("<Event xmlns='http://schemas.microsoft.com/win/2004/08/events/event'><EventData><Data Name='BugcheckCode'>278</Data>"
+            + "<Data Name='BugcheckParameter1'>0xffffb20f5a6c3010</Data><Data Name='SleepInProgress'>0</Data><Data Name=\"PowerButtonTimestamp\">0</Data></EventData></Event>");
+        Check(stopped == "the PC started again without a clean shutdown: BugcheckCode 278 (0x116), SleepInProgress 0, PowerButtonTimestamp 0");
+        Check(WindowsEvents.PowerText("<Data Name='BugcheckCode'>0</Data>") == "the PC started again without a clean shutdown: BugcheckCode 0");
+        Check(WindowsEvents.PowerText("<Event><EventData><Data Name='Other'>1</Data></EventData></Event>") == null && WindowsEvents.PowerText(null) == null);
+        flood.Add(ev("Microsoft-Windows-Kernel-Power",41,280,"critical",stopped));
+        flood.Add(ev("EventLog",6008,281,"error","The previous system shutdown at 19:48:36 was unexpected."));
+        flood.Add(ev("Microsoft-Windows-WER-SystemErrorReporting",1001,20000,"error","The computer has rebooted from a bugcheck. The bugcheck was: 0x00000116."));
+        var again = WindowsEvents.Describe(flood,at,"test",privacy);
+        Check(again.Count == 50 && again.Text.Contains("events: 50 of 76, the nearest the moment") && again.Header == "whea");
+        foreach (string kept in new[]{ "2026-12-08T19:53:15.000Z  Microsoft-Windows-Kernel-Power  41  critical\n    " + stopped, "2026-12-08T19:53:16.000Z  EventLog  6008  error", "0x00000116",
+                "; microsoft-windows-kernel-power 41 at 19:53:15Z; eventlog 6008 at 19:53:16Z; microsoft-windows-wer-systemerrorreporting 1001 at 2026-12-09 01:21:55Z" })
+            Check(again.Text.Contains(kept));
+        string restarts = WindowsEvents.RestartsQuery(at);
+        Check(restarts.Contains("EventID=41") && restarts.Contains("EventID=6008") && restarts.Contains("'2026-12-08T19:38:35.000Z'") && restarts.Contains("'2026-12-09T19:48:35.000Z'"));
         string longText = String.Join(" ",Enumerable.Repeat("élément",600));
         string cut = WindowsEvents.Text(longText,privacy);
         Check(Encoding.UTF8.GetByteCount(cut) <= WindowsEvents.TextMost && Encoding.UTF8.GetByteCount(cut) > WindowsEvents.TextMost - 40 && cut.EndsWith("élément [cut]",StringComparison.Ordinal));
@@ -2041,6 +2131,36 @@ internal static class Checks {
         seen = DateTime.MinValue;
         var left = entries(Diagnostics.Write(home,prefs,dest,"system",privacy,4 << 20,noSystem,null,fake,out gpu));
         Check(gpu == null && seen == DateTime.MinValue && !left.ContainsKey(WindowsEvents.Entry) && left["README.txt"].Contains(WindowsEvents.Entry));
+        string mark = Path.Combine(home,Shell.RunningMark), engineLog = Path.Combine(home,"engine.log"), own = Path.Combine(home,"crash-20261208-210030.txt");
+        DateTime began = new DateTime(2026,12,8,20,59,0,DateTimeKind.Utc), froze = began.AddSeconds(95);
+        Func<string> around = () => {
+            string why;
+            DateTime t = WindowsEvents.Moment(home,Directory.GetFiles(home,"crash-*.txt"),out why);
+            return WindowsEvents.Iso(t) + " " + why;
+        };
+        bool runs = false;
+        GpuMarkers.EngineProbe = () => runs;
+        try {
+            File.WriteAllText(engineLog,"the last line before the PC froze\n"); File.SetLastWriteTimeUtc(engineLog,froze);
+            Check(around() == "2026-12-08T19:48:35.000Z the newest crash report's time");
+            File.WriteAllText(mark,"unix time " + ((long)(began - new DateTime(1970,1,1,0,0,0,DateTimeKind.Utc)).TotalSeconds).ToString(CultureInfo.InvariantCulture) + ", process 12345, coroq 1.5.2\n");
+            Check(WindowsEvents.Began(Shell.UnfinishedSession(home)) == began && WindowsEvents.Began("(empty)") == null && WindowsEvents.Began(null) == null);
+            Check(around() == "2026-12-08T21:00:35.000Z engine.log's last write, in a session that did not end");
+            runs = true;
+            Check(around() == "2026-12-08T19:48:35.000Z the newest crash report's time");
+            runs = false;
+            string marked = File.ReadAllText(mark);
+            File.WriteAllText(mark,"unix time " + ((long)(DateTime.UtcNow.AddHours(2) - new DateTime(1970,1,1,0,0,0,DateTimeKind.Utc)).TotalSeconds).ToString(CultureInfo.InvariantCulture) + ", process 12345, coroq 1.5.2\n");
+            Check(around() == "2026-12-08T19:48:35.000Z the newest crash report's time");
+            File.WriteAllText(mark,marked);
+            File.AppendAllText(Path.Combine(home,"launcher.log"),"2026-12-08T21:00:33Z Session exit code 3\n");
+            Check(around() == "2026-12-08T21:00:33.000Z the end of the last session in launcher.log");
+            File.WriteAllText(own,"cause: device lost\ntime: 2026-12-08T21:00:30Z\n\ndetail\n");
+            Check(around() == "2026-12-08T21:00:30.000Z the newest crash report's time");
+            File.Delete(own); File.WriteAllText(Path.Combine(home,"launcher.log"),"2026-12-08T20:05:00Z Session exit code 0\n"); File.Delete(engineLog);
+            Check(around() == "2026-12-08T20:59:00.000Z the start of a session that did not end");
+        } finally { GpuMarkers.EngineProbe = null; }
+        File.Delete(mark);
         const string burstSwitch = "COROQ_WINDOWS_141_BURST";
         string saved = Environment.GetEnvironmentVariable(burstSwitch);
         WindowsEvents.Found real;
@@ -2055,7 +2175,8 @@ internal static class Checks {
         bool notRead = real.Text.StartsWith("windows events: not read (",StringComparison.Ordinal);
         Check(notRead ? real.Header == null && real.Tokens.Count == 0 : real.Text.StartsWith("summary: ",StringComparison.Ordinal));
         Check(real.Tokens.Count <= WindowsEvents.TokensMost && real.Tokens.All(valid) && real.Tokens.Distinct().Count() == real.Tokens.Count && real.Count <= WindowsEvents.Most);
-        Console.WriteLine("windowsEvents: Xid, Display 4101 and LiveKernelEvent summed up and as 8 tokens at most, 50 events, 2 KB each, masked; this PC: "
+        Console.WriteLine("windowsEvents: Xid, Display 4101 and LiveKernelEvent summed up and as 8 tokens at most, 50 events, 2 KB each, masked, "
+            + "the restarts of the PC among them; around a session that did not end; this PC: "
             + real.Text.Split('\n')[0]);
     }
     static void StreamFloorChecks(string root,string home,Preferences p) {
@@ -2079,7 +2200,7 @@ internal static class Checks {
         var heapsPc = pc(8017 * M,65345 * M,true,true,"26100");
         need(Tuning.EarlierStream(heapsPc).SequenceEqual(new[]{0}),"with the upload heaps: the game's own only");
         var own = earlier(); said = Tuning.Settle(own,heapsPc);
-        need(own.streamPicked && !own.streamTuned.HasValue && own.streamBudget == 3500 && said.Count == 2,"a 2000 no table gave: the player's, at the floor");
+        need(own.streamPicked && !own.streamTuned.HasValue && own.streamBudget == 2000 && said.Count == 1,"a 2000 no table gave: the player's, kept for Series X");
         var blind = earlier();
         need(Tuning.Settle(blind,null).Count == 0 && blind.streamBudget == 2000 && !blind.streamTuned.HasValue && !blind.streamPicked,"hardware unknown: kept for later");
         var first = earlier(); first.onboarded = false;
@@ -2126,9 +2247,16 @@ internal static class Checks {
         need(Tuning.Settle(gameOwn,pc(6 * G,32 * G,true,true,"26100")).Count == 0 && gameOwn.streamBudget == 0,"the player's game's own kept where the table says 3500");
         var low = new Preferences { onboarded = true, console = "series-s" }; low.PickStream(2500);
         said = Tuning.Settle(low,tester);
-        need(low.streamBudget == 3500 && low.streamPicked && said.Count == 1 && said[0].Contains("2500 MB raised to 3500 MB"),"the player's 2500 raised to 3500");
+        need(low.streamBudget == 2500 && low.streamPicked && said.Count == 0 && Tuning.Floored(low.streamBudget,"series-s") == 3500,"the player's 2500 kept, 3500 in a Series S run");
+        foreach (string console in new[]{"series-s","series-x"}) {
+            var offered = Optimizer.Change("streamBudget",new Tuning { Console = console, StreamBudget = 3500 },GraphicsSettings.Defaults(),null,low,false);
+            need(Equals(offered.Now,offered.Picked) == (console == "series-s"),"what Series S already gives is not proposed again: " + console + " " + offered.Now + ", " + offered.Picked);
+        }
         var lowBlind = new Preferences { onboarded = true, console = "series-s" }; lowBlind.PickStream(2500);
-        need(Tuning.Settle(lowBlind,null).Count == 1 && lowBlind.streamBudget == 3500,"raised with the hardware unknown");
+        need(Tuning.Settle(lowBlind,null).Count == 0 && lowBlind.streamBudget == 2500,"kept with the hardware unknown");
+        var lowTable = new Preferences { onboarded = true, console = "series-s" }; lowTable.TakeStream(2500);
+        said = Tuning.Settle(lowTable,null);
+        need(lowTable.streamBudget == 3500 && lowTable.streamTuned == 3500 && said.Count == 1 && said[0].Contains("2500 MB raised to 3500 MB"),"the table's 2500 raised to 3500");
         var listS = Tuning.StreamBudgetsFor("series-s");
         need(listS.Contains(0) && listS.Contains(3500) && !listS.Any(x => x > 0 && x < 3500)
             && listS.SequenceEqual(Preferences.StreamBudgets.Where(x => x == 0 || x >= 3500)),"the Series S list: the game's own, then 6000 to 3500");
@@ -2136,7 +2264,7 @@ internal static class Checks {
         var switched = new Preferences { onboarded = true, console = "series-x" }; switched.PickStream(2000);
         need(Tuning.RaiseToFloor(switched) == null && switched.streamBudget == 2000,"Series X: nothing raised");
         switched.console = "series-s";
-        need(Tuning.RaiseToFloor(switched) != null && switched.streamBudget == 3500 && switched.streamPicked,"the Series S picked: raised, still the player's");
+        need(Tuning.RaiseToFloor(switched) == null && switched.streamBudget == 2000 && switched.streamPicked,"Series S picked for new games: the player's value kept for Series X");
 
         var tableOwn = new Preferences { onboarded = true, console = "series-s" }; tableOwn.TakeStream(3500);
         var sixPc = pc(6 * G,32 * G,true,true,"26100");
@@ -2161,6 +2289,13 @@ internal static class Checks {
         need(run.EnvironmentVariables["COROQ_STREAM_BUDGET_MB"] == "3500","a Series S game's run: 3500");
         Product.Configure(run,game,p,new Locale("en"),true,null,"series-x");
         need(run.EnvironmentVariables["COROQ_STREAM_BUDGET_MB"] == "2500","a Series X game's run: 2500");
+        var typed = new Dictionary<string,string> { {"COROQ_STREAM_BUDGET_MB","3000"}, {"COROQ_CARD_BUDGET_MB","6000"}, {Mods.Variable,@"C:\my mods"}, {"COROQ_PIPELINE_SHARE","0"}, {"COROQ_CACHE_DIR",@"C:\my cache"} };
+        string replaced = Product.Replaced(run,name => { string v; return typed.TryGetValue(name,out v) ? v : null; });
+        need(replaced != null && replaced.Contains("COROQ_STREAM_BUDGET_MB now 2500") && replaced.Contains("COROQ_CARD_BUDGET_MB left out") && replaced.Contains(Mods.Variable + " left out")
+            && replaced.Contains("COROQ_CACHE_DIR replaced") && !replaced.Contains("my mods") && !replaced.Contains("my cache") && !replaced.Contains("COROQ_PIPELINE_SHARE"),"the variables of this PC that the launcher replaces: " + replaced);
+        need(Product.Replaced(run,name => null) == null,"none typed: nothing said");
+        string followed = Path.GetDirectoryName(run.EnvironmentVariables["COROQ_CACHE_DIR"]);
+        need(Product.Replaced(run,name => name == "COROQ_CACHE_DIR" ? followed : null) == null,"a shader folder of this PC the launcher follows: nothing said");
         p.PickStream(0); Product.Configure(run,game,p,new Locale("en"),true,null,"series-s");
         need(!run.EnvironmentVariables.ContainsKey("COROQ_STREAM_BUDGET_MB"),"the game's own: no budget given");
 
@@ -2174,7 +2309,7 @@ internal static class Checks {
         json.Remove("streamTuned"); json.Remove("streamPicked"); File.WriteAllText(file,Files.Json.Serialize(json));
         read = Preferences.Load(home);
         need(read.streamBudget == 4000 && !read.streamTuned.HasValue && !read.streamPicked,"settings from before test.30: no origin");
-        Console.WriteLine("streamFloor: Series S never under 3500 MB (table, Options, stored, run), the tester's stale 2000 the game's own again, the player's choice kept, Series X unchanged");
+        Console.WriteLine("streamFloor: Series S never under 3500 MB (table, Options, run), the tester's stale 2000 the game's own again, the player's choice kept, Series X unchanged");
     }
     static void BrandMarksChecks() {
         Func<string,object,string> hardware = (name,vendor) => BrandMarks.HardwareBrand(name,vendor);
@@ -2247,7 +2382,7 @@ internal static class Checks {
             machine.gpus[0].root11 = false;
             List<HardwareCheck> rows = null;
             Func<string,HardwareCheck> row = key => rows.Single(c => c.Key == key);
-            Action read = delegate { rows = Requirements.Checks(machine,locale,new DateTime(2026,12,9),200L << 30,@"D:\cache",n => n.ToString(),@"C:\Program Files\Coroq\native\coroq-engine.exe"); };
+            Action read = delegate { rows = Requirements.Checks(machine,locale,new DateTime(2026,12,9),200L << 30,@"C:\cache",n => n.ToString(),@"C:\Program Files\Coroq\native\coroq-engine.exe"); };
             BrandMarks.OnLinux = false; read();
             Check(row("gpu").Brand == "nvidia" && row("gpu").Shown == "GeForce RTX 5080" && row("gpu").Value == "NVIDIA GeForce RTX 5080");
             Check(row("cpu").Brand == "amd" && row("cpu").Shown.StartsWith("Ryzen 9 7950X, ") && row("cpu").Value.StartsWith("AMD Ryzen 9 7950X, "));
@@ -2594,7 +2729,7 @@ internal static class Checks {
         Console.WriteLine("benchVersion: the engine's bench line read (virage.dll and its SHA-256, an older scenario line too), a malformed hash left out");
     }
     static void KeyLayoutChecks() {
-        Check(Shell.EnginePromptsForChecks && Shell.PromptStyles.Take(3).SequenceEqual(new[]{"auto","xbox","playstation"}));
+        Check(Shell.EnginePrompts && Shell.PromptStyles.Take(3).SequenceEqual(new[]{"auto","xbox","playstation"}));
         foreach (string code in Locale.Codes)
             foreach (string key in new[]{"menu.prompts","menu.prompts.help","menu.prompts.auto","menu.prompts.xbox","menu.prompts.playstation"})
                 Check(!String.IsNullOrEmpty(GameMenu.Text(code,key)));
@@ -2661,7 +2796,7 @@ internal static class Checks {
             Directory.CreateDirectory(Path.GetDirectoryName(path));
             File.WriteAllText(path,"a stand-in, never started");
         }
-        if (inside == "playPreloadInside" || inside == "completeWaitInside" || inside == "shaderActsInside" || inside == "playUpdateInside" || inside == "consolePrepInside" || inside == "emptiedCacheInside" || inside == "seriesXStripInside") {
+        if (inside == "playPreloadInside" || inside == "completeWaitInside" || inside == "prepareWaitInside" || inside == "shaderActsInside" || inside == "playUpdateInside" || inside == "consolePrepInside" || inside == "emptiedCacheInside" || inside == "renewedShadersInside" || inside == "seriesXStripInside") {
             Directory.CreateDirectory(Path.Combine(package,"native","manifest"));
             File.WriteAllText(Path.Combine(package,"native","manifest","pipelines-series-s.cqm"),"stand-in");
             File.WriteAllText(Path.Combine(package,"native","build.json"),"{\"patched_tree\":\"" + Updater.HashFile(Path.Combine(package,"native","coroq-engine.exe")) + "\",\"cache_digest\":\"cache-b\"}");
@@ -2713,7 +2848,7 @@ internal static class Checks {
         Check(NvProfileTable.Parse("0x000F00FF=0x40000000").Qword && NvProfileTable.Parse("00112233=0x100000000").Qword);
         foreach (var bad in new[]{"","xyz","0x1=","=0x1","0x100000000=1","0x1=0x2=0x3"})
             Check(Throws<FormatException>(() => NvProfileTable.Parse(bad)));
-        Check(NvProfileTable.AppName(@"D:\Games\Sample\bin\Sample.exe") == "Sample.exe" && NvProfileTable.AppName("readme.txt") == null && NvProfileTable.AppName(" ") == null);
+        Check(NvProfileTable.AppName(@"C:\Games\Sample\bin\Sample.exe") == "Sample.exe" && NvProfileTable.AppName("readme.txt") == null && NvProfileTable.AppName(" ") == null);
 
         var drs = new FakeDrs();
         var nvidia = new FakeDrs.Profile { Name = "NVIDIA title", Predefined = true }; nvidia.Apps.Add("sample.exe");
@@ -2721,7 +2856,7 @@ internal static class Checks {
         drs.Profiles.Add(nvidia); drs.Profiles.Add(community);
         var shown = NvProfile.Show(drs,new[]{"sample.exe"});
         Check(!shown.Exists && shown.Elsewhere.Count == 2 && shown.Text().Contains("profile: none"));
-        var applied = NvProfile.Apply(drs,new[]{@"D:\Games\Sample\sample.exe","extra.exe"},NvProfile.Recommended,false);
+        var applied = NvProfile.Apply(drs,new[]{@"C:\Games\Sample\sample.exe","extra.exe"},NvProfile.Recommended,false);
         Check(applied.Changed && drs.Saves == 1 && applied.Apps.SequenceEqual(new[]{"coroq-engine-znver5.exe","coroq-engine-znver4.exe","extra.exe"}) && applied.Elsewhere.Count == 2);
         Check(applied.Settings.Count == 2 && applied.Settings[0x001ABC0F] == 0x40000000 && applied.Settings[0x00AC8497] == 0x2800);
         Check(applied.Text().Contains("setting: 0x001ABC0F = 0x40000000 (shader-heap)") && applied.Text().Contains("setting: 0x00AC8497 = 0x00002800 (shader-cache)"));
@@ -2731,6 +2866,12 @@ internal static class Checks {
         var wide = NvProfile.Apply(drs,null,new[]{NvProfileTable.Find("rebar-size")},false);
         Check(wide.Settings.Count == 1 && wide.Settings[0x000F00FF] == 0x40000000);
         Check(NvProfile.Apply(drs,null,new NvSetting[0],false).Settings.Count == 0);
+        const uint players = 0x10F9DC81;
+        drs.Set(drs.FindProfile(NvProfileTable.ProfileName),players,2,false);
+        var both = NvProfile.Apply(drs,null,NvProfile.Recommended,false);
+        Check(both.Settings.Count == 3 && both.Settings[players] == 2 && both.Settings[0x00AC8497] == 0x2800 && !NvProfile.Apply(drs,null,NvProfile.Recommended,false).Changed);
+        both = NvProfile.Apply(drs,null,new NvSetting[0],false);
+        Check(both.Settings.Count == 1 && both.Settings[players] == 2);
         var removed = NvProfile.Remove(drs);
         Check(removed.Changed && drs.FindProfile(NvProfileTable.ProfileName) == IntPtr.Zero && drs.FindProfile("NVIDIA title") != IntPtr.Zero);
         Check(!NvProfile.Remove(drs).Changed);
@@ -2740,7 +2881,7 @@ internal static class Checks {
         Check(NvProfile.Remove(drs).Changed && drs.FindProfile("Other tool") != IntPtr.Zero && drs.FindProfile(NvProfileTable.ProfileName) == IntPtr.Zero);
         drs.Admin = false;
         try { NvProfile.Apply(drs,null,NvProfile.Recommended,false); Check(false); } catch (NvException e) { Check(e.NeedsAdmin && !e.Unavailable); }
-        var games = new List<GameEntry> { new GameEntry { path = @"D:\A\Game.exe" }, new GameEntry { path = @"E:\B\game.EXE" }, new GameEntry { path = @"F:\C\Other.exe" } };
+        var games = new List<GameEntry> { new GameEntry { path = @"C:\A\Game.exe" }, new GameEntry { path = @"E:\B\game.EXE" }, new GameEntry { path = @"F:\C\Other.exe" } };
         Check(Shell.NvArguments("apply",games) == "apply --exe \"Game.exe\" --exe \"Other.exe\" --elevate");
         Check(Shell.NvArguments("show",games) == "show" && Shell.NvArguments("remove",games) == "remove --elevate");
         const string recommended = "0x001ABC0F = 0x40000000;0x00AC8497 = 0x00002800";
@@ -2757,7 +2898,7 @@ internal static class Checks {
         var before = NvProfile.Apply(drs,new[]{"game.exe"},new[]{ NvProfileTable.Find("shader-heap"),
             new NvSetting("shader-cache",0x00AC8497,0xFFFFFFFF,false,true,"Driver shader cache without a size limit","test.18") },false);
         Check(before.Settings[0x00AC8497] == 0xFFFFFFFF && drs.Saves == 1);
-        var games = new List<GameEntry> { new GameEntry { path = @"D:\A\Game.exe" } };
+        var games = new List<GameEntry> { new GameEntry { path = @"C:\A\Game.exe" } };
         string old = "game.exe|0x001ABC0F = 0x40000000;0x00AC8497 = 0xFFFFFFFF";
         Check(Shell.NvFingerprint(games) != old && Shell.NvFingerprint(games).EndsWith("0x00AC8497 = 0x00002800"));
         var after = NvProfile.Apply(drs,new[]{"game.exe"},NvProfile.Recommended,false);
@@ -2771,7 +2912,7 @@ internal static class Checks {
     }
     static void NvCheckChecks() {
         Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("nvCheck: " + what); };
-        var games = new List<GameEntry> { new GameEntry { path = @"D:\A\Game.exe" } };
+        var games = new List<GameEntry> { new GameEntry { path = @"C:\A\Game.exe" } };
         string fp = Shell.NvFingerprint(games);
         var exes = new[]{"Game.exe"};
         var heap = NvProfileTable.Find("shader-heap"); var cache = NvProfileTable.Find("shader-cache");
@@ -2904,7 +3045,7 @@ internal static class Checks {
         NvProfile.Apply(alone,null,NvProfile.Recommended,false);
         NvProfile.Show(alone,null);
         need(alone.Global[id] == 0x1000 && NvReport.LineOf(NvProfile.Show(alone,null).Text(),NvReport.GlobalActionWord) == null,"without the order, and by show, the global untouched");
-        var games = new List<GameEntry> { new GameEntry { path = @"D:\A\Game.exe" } };
+        var games = new List<GameEntry> { new GameEntry { path = @"C:\A\Game.exe" } };
         need(Shell.NvArguments("apply",games,false,"10240") == "apply --exe \"Game.exe\" --global-cache 10240 --elevate"
             && Shell.NvArguments("apply",games,true,"10240") == "apply --exe \"Game.exe\" --take --global-cache 10240 --elevate"
             && Shell.NvArguments("global",null,false,"restore=none") == "global --global-cache restore=none --elevate"
@@ -3082,7 +3223,7 @@ internal static class Checks {
                 Check(l.Strings.ContainsKey(key) && l.T(key,"a","b","c").Length > 0);
         }
         var en = new Locale("en");
-        Check(en.Error(new Problem("cacheUnwritable",@"D:\cache","Access is denied.")).Contains(@"D:\cache") && en.Error(new IOException("raw")).Contains("raw"));
+        Check(en.Error(new Problem("cacheUnwritable",@"C:\cache","Access is denied.")).Contains(@"C:\cache") && en.Error(new IOException("raw")).Contains("raw"));
     }
     static void LaunchCommand(string root,string home,Preferences p) {
         var game = new Installation { Image = Path.Combine(root,"bin","sample.exe"), Root = root };
@@ -3169,7 +3310,7 @@ internal static class Checks {
         Check(Precompile.HasRecipes(p.cache) && Precompile.HasRecipes(p.cache,"series-x") && !Precompile.HasRecipes(p.cache,"series-s"));
         var g = GraphicsSettings.Defaults();
         Check(g.MenuFrameRate == "0" && g.Cap == 0);
-        foreach (string ours in new[]{"75","90","120","144"}) { g.MenuFrameRate = ours; Check(g.Cap.ToString() == ours && g.TitleFrameRate == null && g.MenuFrameRate == ours); }
+        foreach (string ours in new[]{"75","80","90","120","144"}) { g.MenuFrameRate = ours; Check(g.Cap.ToString() == ours && g.TitleFrameRate == null && g.MenuFrameRate == ours); }
         g.MenuFrameRate = "0"; Check(g.Cap == 0 && g.MenuFrameRate == "0");
         g.MenuFrameRate = "40"; Check(g.Cap == 30 && g.TitleFrameRate == "40" && g.MenuFrameRate == "40");
         g.MenuFrameRate = null; Check(g.Cap == 30 && g.TitleFrameRate == null && g.MenuFrameRate == null);
@@ -3201,11 +3342,49 @@ internal static class Checks {
         reread = GraphicsSettings.Load(engineHome);
         Check(reread.TextureDetail == 0 && reread.FrameMultiplier == 2 && reread.FrameGenerator == null && reread.Sharpen == 0);
     }
+    static byte[] StandInExe() {
+        var pe = new byte[0x400];
+        pe[0] = (byte)'M'; pe[1] = (byte)'Z';
+        BitConverter.GetBytes((uint)0x80).CopyTo(pe,0x3C);
+        pe[0x80] = (byte)'P'; pe[0x81] = (byte)'E'; pe[0x82] = 0; pe[0x83] = 0;
+        BitConverter.GetBytes((ushort)0x8664).CopyTo(pe,0x84);
+        BitConverter.GetBytes((ushort)1).CopyTo(pe,0x86);
+        BitConverter.GetBytes((ushort)0xF0).CopyTo(pe,0x94);
+        BitConverter.GetBytes((ushort)0x0022).CopyTo(pe,0x96);
+        int o = 0x98;
+        BitConverter.GetBytes((ushort)0x20B).CopyTo(pe,o);
+        pe[o + 2] = 1;
+        BitConverter.GetBytes((uint)0x200).CopyTo(pe,o + 4);
+        BitConverter.GetBytes((uint)0x1000).CopyTo(pe,o + 0x10);
+        BitConverter.GetBytes((uint)0x1000).CopyTo(pe,o + 0x14);
+        BitConverter.GetBytes((ulong)0x140000000).CopyTo(pe,o + 0x18);
+        BitConverter.GetBytes((uint)0x1000).CopyTo(pe,o + 0x20);
+        BitConverter.GetBytes((uint)0x200).CopyTo(pe,o + 0x24);
+        BitConverter.GetBytes((ushort)6).CopyTo(pe,o + 0x28);
+        BitConverter.GetBytes((ushort)6).CopyTo(pe,o + 0x30);
+        BitConverter.GetBytes((uint)0x2000).CopyTo(pe,o + 0x38);
+        BitConverter.GetBytes((uint)0x200).CopyTo(pe,o + 0x3C);
+        BitConverter.GetBytes((ushort)2).CopyTo(pe,o + 0x44);
+        BitConverter.GetBytes((ulong)0x100000).CopyTo(pe,o + 0x48);
+        BitConverter.GetBytes((ulong)0x1000).CopyTo(pe,o + 0x50);
+        BitConverter.GetBytes((ulong)0x100000).CopyTo(pe,o + 0x58);
+        BitConverter.GetBytes((ulong)0x1000).CopyTo(pe,o + 0x60);
+        BitConverter.GetBytes((uint)16).CopyTo(pe,o + 0x6C);
+        int s = 0x188;
+        Encoding.ASCII.GetBytes(".text").CopyTo(pe,s);
+        BitConverter.GetBytes((uint)0x10).CopyTo(pe,s + 8);
+        BitConverter.GetBytes((uint)0x1000).CopyTo(pe,s + 12);
+        BitConverter.GetBytes((uint)0x200).CopyTo(pe,s + 16);
+        BitConverter.GetBytes((uint)0x200).CopyTo(pe,s + 20);
+        BitConverter.GetBytes((uint)0x60000020).CopyTo(pe,s + 36);
+        pe[0x200] = 0xC3;
+        return pe;
+    }
     static void LaunchEngine(string root,string home) {
         string folder = Path.Combine(root,"title"); Directory.CreateDirectory(folder);
         File.WriteAllText(Path.Combine(folder,"MicrosoftGame.config"),
             "<Game><ExecutableList><Executable Name='title.exe' TargetDeviceFamily='Scarlett'/></ExecutableList></Game>");
-        File.WriteAllText(Path.Combine(folder,"title.exe"),"a stand-in, not a title");
+        File.WriteAllBytes(Path.Combine(folder,"title.exe"),StandInExe());
         var game = Installation.Select(folder);
         var p = new Preferences { cache = Path.Combine(root,"cache"), data = Path.Combine(root,"data") };
         var locale = new Locale("en");
@@ -3264,7 +3443,7 @@ internal static class Checks {
         Check(OverlayKey.Read("[overlay]\nkey = \"F11\"\n") == OverlayKey.Insert && OverlayKey.Read("[window]\nkey = \"F12\"\n") == OverlayKey.Insert);
         Check(OverlayKey.Read("[Overlay]\r\nKEY = 'x' \r\nkey = \"f13\" # chosen\r\n") == 0x7C);
         Reject(() => OverlayKey.Save(home,0x1B));
-        Check(Directory.GetFiles(home,".coroq-*").Length == 0);
+        Check(Directory.GetFiles(home,".indica-*").Length == 0);
         GraphicsSettings.Ensure(home,"en");
         string file = GraphicsSettings.PathIn(home);
         var raw = Files.Json.Deserialize<Dictionary<string,object>>(File.ReadAllText(file));
@@ -3565,20 +3744,69 @@ internal static class Checks {
         Console.WriteLine("fgLowBase: with frame generation on, one line when the last measure's base is under 30 or it paused, or without a measure on a card of 8 GB or less;"
             + " none with it off; the words in 7 languages");
     }
+    static void MfgBoxChecks(string home) {
+        string file = GraphicsSettings.PathIn(home); Directory.CreateDirectory(home);
+        Func<object> box = () => { object v; return Files.Json.Deserialize<Dictionary<string,object>>(File.ReadAllText(file)).TryGetValue(MfgUnlocker.Field,out v) ? v : "no key"; };
+        Func<string,object,GraphicsSettings> given = (generation,ticked) => {
+            var fields = new Dictionary<string,object> { {"format",GraphicsSettings.Format}, {"version",1}, {"upscaler","dlss"} };
+            if (generation != null) fields["frame_generation"] = generation;
+            if (ticked != null) fields[MfgUnlocker.Field] = ticked;
+            File.WriteAllText(file,Files.Json.Serialize(fields));
+            return GraphicsSettings.Load(home);
+        };
+        foreach (string generation in new[]{null,"off","2x","8x","dynamic"}) {
+            var g = given(generation,null);
+            Check(!MfgUnlocker.On(g)); g.Save(home,"launcher"); Check(Equals(box(),"no key"));
+        }
+        foreach (string generation in new[]{"3x","4x","5x","6x"}) {
+            var g = given(generation,null);
+            Check(MfgUnlocker.On(g) && Equals(box(),"no key")); g.Save(home,"launcher"); Check(Equals(box(),true));
+            g = GraphicsSettings.Load(home); g.FrameGeneration = "2x"; g.Save(home,"launcher");
+            Check(Equals(box(),true) && MfgUnlocker.On(GraphicsSettings.Load(home)));
+            Check(!MfgUnlocker.On(given(generation,false)) && MfgUnlocker.On(given(generation,true)));
+        }
+        foreach (string generation in new[]{null,"off","2x"}) Check(MfgUnlocker.On(given(generation,true)) && !MfgUnlocker.On(given(generation,false)));
+        var up = given("2x",null); up.FrameGeneration = "4x"; up.Save(home,"launcher");
+        Check(Equals(box(),false) && !MfgUnlocker.On(GraphicsSettings.Load(home)));
+        var block = new Dictionary<string,object> { {"frame_generation","4x"} };
+        Check(!MfgUnlocker.On(GraphicsSettings.Of(block)) && !block.ContainsKey(MfgUnlocker.Field));
+        var at = new DateTime(2026,12,28,20,0,0,DateTimeKind.Utc); string presets = Presets.Folder(home); Directory.CreateDirectory(presets);
+        foreach (var one in new[]{new[]{"Silent","4x",""},new[]{"Null","4x",",\"mfg_unlocker\":null"},new[]{"Ticked","2x",",\"mfg_unlocker\":true"},new[]{"Unticked","4x",",\"mfg_unlocker\":false"}})
+            File.WriteAllText(Path.Combine(presets,one[0] + ".json"),"{\"format\":\"" + Presets.Format + "\",\"version\":1,\"name\":\"" + one[0] + "\",\"settings\":{\"upscaler\":\"dlss\",\"frame_generation\":\"" + one[1] + "\"" + one[2] + "}}");
+        foreach (bool shared in new[]{false,true}) foreach (bool merge in new[]{false,true}) {
+            Func<string,string,object,bool> after = (name,generation,ticked) => {
+                var p = shared ? Presets.Import(File.ReadAllText(Path.Combine(presets,name + ".json"))) : Presets.Find(Presets.List(home),name);
+                p.Merge = merge; given(generation,ticked); Presets.Load(home,p,at);
+                return MfgUnlocker.On(GraphicsSettings.Load(home));
+            };
+            foreach (string name in new[]{"Silent","Null"}) {
+                foreach (string generation in new[]{null,"off","2x"})
+                    Check(!after(name,generation,null) && !after(name,generation,false) && after(name,generation,true) && GraphicsSettings.Load(home).FrameGeneration == "4x");
+                Check(after(name,"4x",null) && !after(name,"4x",false));
+            }
+            foreach (object ticked in new object[]{null,false,true}) Check(after("Ticked","2x",ticked) && !after("Unticked","2x",ticked));
+        }
+        var says = Presets.Find(Presets.List(home),"Ticked"); given("off",null); Presets.Load(home,says,at);
+        var now = GraphicsSettings.Load(home); var listed = new List<GraphicsPreset>{GraphicsPresets.OwnOf(says)};
+        Check(GraphicsPresets.State(now,listed,new PresetPc()).Rows.Count == 0); MfgUnlocker.Set(now,false);
+        Check(GraphicsPresets.State(now,listed,new PresetPc()).Rows.SequenceEqual(new[]{MfgUnlocker.Field}));
+    }
     static void MfgUnlockerChecks(string root) {
         string game = Path.Combine(root,"mfg-game"), file = GraphicsSettings.PathIn(game);
         Func<Dictionary<string,object>> json = () => Files.Json.Deserialize<Dictionary<string,object>>(File.ReadAllText(file));
         var g = GraphicsSettings.Ensure(game,"en");
-        Check(MfgUnlocker.On(g) && MfgUnlocker.ByDefault(g) && !json().ContainsKey("mfg_unlocker"));
+        Check(!MfgUnlocker.On(g) && !json().ContainsKey("mfg_unlocker"));
         MfgUnlocker.Set(g,false); g.Save(game,"launcher");
-        Check(json()["mfg_unlocker"] is bool && !(bool)json()["mfg_unlocker"] && !MfgUnlocker.On(GraphicsSettings.Load(game)) && !MfgUnlocker.ByDefault(GraphicsSettings.Load(game)));
+        Check(json()["mfg_unlocker"] is bool && !(bool)json()["mfg_unlocker"] && !MfgUnlocker.On(GraphicsSettings.Load(game)));
         g = GraphicsSettings.Load(game); MfgUnlocker.Set(g,true); g.Save(game,"launcher");
-        Check(!json().ContainsKey("mfg_unlocker") && MfgUnlocker.On(GraphicsSettings.Load(game)) && MfgUnlocker.ByDefault(GraphicsSettings.Load(game)));
+        Check(Equals(json()["mfg_unlocker"],true) && MfgUnlocker.On(GraphicsSettings.Load(game)));
         var raw = json(); raw["mfg_unlocker"] = null; File.WriteAllText(file,Files.Json.Serialize(raw));
-        Check(MfgUnlocker.On(GraphicsSettings.Load(game)) && MfgUnlocker.ByDefault(GraphicsSettings.Load(game)));
-        Check(MfgUnlocker.DefaultOnLine.StartsWith("MFG Unlocker on by default") && MfgUnlocker.DefaultOnLine.Contains(MfgUnlocker.Field));
+        Check(!MfgUnlocker.On(GraphicsSettings.Load(game)));
+        MfgBoxChecks(Path.Combine(root,"mfg-box"));
+        g = GraphicsSettings.Load(game); MfgUnlocker.Set(g,true); g.Save(game,"launcher");
         var off = GraphicsSettings.Defaults(); MfgUnlocker.Set(off,false);
-        var on = GraphicsSettings.Defaults();
+        var on = GraphicsSettings.Defaults(); MfgUnlocker.Set(on,true);
+        Check(!MfgUnlocker.Effective(GraphicsSettings.Defaults(),null));
         string forced = GameMenu.Tr("fr","menu.status.forced");
         Check(MfgUnlocker.Lock(null,forced) == null && MfgUnlocker.Lock(" ",forced) == null && MfgUnlocker.Lock("0",forced).Contains("COROQ_MFG_UNLOCKER"));
         Check(MfgUnlocker.ForcedOn("0") == false && MfgUnlocker.ForcedOn("OFF") == false && MfgUnlocker.ForcedOn("1") == true && MfgUnlocker.ForcedOn("force") == true && MfgUnlocker.ForcedOn(null) == null);
@@ -3713,9 +3941,9 @@ internal static class Checks {
         Check(new[]{ 40.0, 44.9 }.All(b => ScalingAdvice.FrameGenerationFor(b,45,unlocked.Takes2x) == "2x")
             && new[]{ 30.0, 39.9, 45.0, 144.0 }.All(b => ScalingAdvice.FrameGenerationFor(b,45,unlocked.Takes2x) == "off"));
         var fresh = GraphicsSettings.Ensure(Path.Combine(root,"mfg-fresh"),"en");
-        Check(fresh.FrameGeneration == "off" && MfgUnlocker.ByDefault(fresh) && MfgUnlocker.Config(fresh.FrameGeneration).Contains("\"multiplier\": 2,"));
+        Check(fresh.FrameGeneration == "off" && !MfgUnlocker.On(fresh) && MfgUnlocker.Config(fresh.FrameGeneration).Contains("\"multiplier\": 2,"));
         var freshTuned = GraphicsSettings.Ensure(Path.Combine(root,"mfg-fresh-tuned"),"en",tuned);
-        Check(freshTuned.FrameGeneration == "2x" && MfgUnlocker.ByDefault(freshTuned) && MfgUnlocker.ConfigMultiplier(freshTuned.FrameGeneration) == 2);
+        Check(freshTuned.FrameGeneration == "2x" && !MfgUnlocker.On(freshTuned) && MfgUnlocker.ConfigMultiplier(freshTuned.FrameGeneration) == 2);
         var picked = GraphicsSettings.Defaults(); picked.Recommend(tuned); Check(picked.FrameGeneration == "2x");
         picked.FrameGeneration = "4x"; picked.Recommend(); Check(picked.FrameGeneration == "off");
         var optimized = GraphicsSettings.Defaults(); var optGame = new GameEntry(); var optPrefs = new Preferences();
@@ -3725,7 +3953,7 @@ internal static class Checks {
         foreach (var chosen in new[]{"off","2x","4x"}) {
             var kept = GraphicsSettings.Defaults(); kept.FrameGeneration = chosen;
             MfgUnlocker.Set(kept,false); MfgUnlocker.Set(kept,true);
-            Check(kept.FrameGeneration == chosen && MfgUnlocker.On(kept) && MfgUnlocker.ByDefault(kept));
+            Check(kept.FrameGeneration == chosen && MfgUnlocker.On(kept) && Equals(kept.Field(MfgUnlocker.Field),true));
         }
 
         string e = ((char)27).ToString();
@@ -3735,7 +3963,6 @@ internal static class Checks {
         Check(MfgUnlocker.Said("2026-12-07T10:00:00Z  INFO coroq_engine::ngx: mfg unlocker   loaded: MFG Unlocker 1.7.3") == "loaded");
         Check(MfgUnlocker.Said("settings       mfg unlocker loading") == null && MfgUnlocker.Said("the scene shown: no") == null && MfgUnlocker.Said("") == null);
         Check(MfgUnlocker.Said("scene          shown: the title's first frame of 500 draws or more (frame 412)") == "scene");
-        Check(MfgUnlocker.Said("mfg unlocker   on by default: graphics.json has no \"mfg_unlocker\"") == null);
         var session = new JournalSession();
         session.Push("dlss           available"); Check(!session.MfgAsked && session.SceneAt == null);
         session.Push("mfg unlocker   not loaded (off_by_player): turned off in the settings"); Check(!session.MfgAsked);
@@ -3772,7 +3999,7 @@ internal static class Checks {
         Check(MfgUnlocker.ReportLine("3","entering_world") == "mfg unlocker fallback: turned off for the next session by the launcher (exit 3, entering the world)");
         File.Delete(config);
         MfgUnlocker.Reactivate(game,entry,null);
-        Check(!json().ContainsKey("mfg_unlocker") && entry.mfgFallback == null && File.Exists(config) && MfgUnlocker.Shown(entry,GraphicsSettings.Load(game)) == null);
+        Check(Equals(json()["mfg_unlocker"],true) && entry.mfgFallback == null && File.Exists(config) && MfgUnlocker.Shown(entry,GraphicsSettings.Load(game)) == null);
         Check(GraphicsSettings.Load(game).FrameGeneration == "off" && File.ReadAllText(config).Contains("\"multiplier\": 2,"));
         Check(MfgUnlocker.TurnOff(game,entry,3,"3","entering_world",Path.Combine(root,"no-report.txt"),root,at) && !File.Exists(Path.Combine(root,"no-report.txt")));
         raw = json(); raw["version"] = 99; File.WriteAllText(file,Files.Json.Serialize(raw));
@@ -3912,6 +4139,49 @@ internal static class Checks {
         c.Prefs.Write(c.Home);
         return c;
     }
+    static void MovedWhileRead(string source,string dest) {
+        string one = Path.Combine(source,"one"), beside = Path.GetDirectoryName(source), said = null;
+        Func<string[]> parked = () => Directory.GetDirectories(beside,".indica-*");
+        int tries = Updater.LockedRetries;
+        Exception refused = null;
+        var chosen = new List<bool>();
+        try {
+            var read = KeptVersionChecks.Hold(one,FileShare.Read);
+            Relocation.Move(source,dest,n => {},useNew => { chosen.Add(useNew); new System.Threading.Thread(() => { System.Threading.Thread.Sleep(700); read.Dispose(); }).Start(); },line => said = line);
+            Check(chosen.SequenceEqual(new[]{ true }) && !Directory.Exists(source) && File.ReadAllText(Path.Combine(dest,"one")) == "original" && parked().Length == 0 && said == null);
+            Directory.Move(dest,source);
+
+            Updater.LockedRetries = 6;
+            chosen.Clear();
+            using (KeptVersionChecks.Hold(one,FileShare.Read)) try { Relocation.Move(source,dest,n => {},chosen.Add,line => said = line); } catch (IOException e) { refused = e; }
+            Check(refused != null && Files.Busy(refused) && refused.Message.Contains(one) && chosen.SequenceEqual(new[]{ true, false }) && File.ReadAllText(one) == "original" && !Directory.Exists(dest) && parked().Length == 0 && said == null);
+
+            Updater.LockedRetries = 2;
+            File.WriteAllBytes(Path.Combine(source,"large"),new byte[1 << 25]);
+            for (int attempt = 0; said == null; attempt++) {
+                Check(attempt < 10);
+                FileStream held = null;
+                bool over = false;
+                var watch = new System.Threading.Thread(() => {
+                    while (!System.Threading.Volatile.Read(ref over) && held == null) {
+                        string at = parked().FirstOrDefault();
+                        if (at != null) try { held = new FileStream(Path.Combine(at,"one"),FileMode.Open,FileAccess.Read,FileShare.Read); } catch (IOException) {}
+                    }
+                });
+                chosen.Clear(); refused = null;
+                try { Relocation.Move(source,dest,n => {},useNew => { chosen.Add(useNew); if (useNew) { File.WriteAllText(Path.Combine(source,"later"),"new"); watch.Start(); } },line => said = line); }
+                catch (Exception e) { refused = e; }
+                System.Threading.Volatile.Write(ref over,true); watch.Join();
+                if (held != null) held.Dispose();
+                Check(refused != null);
+                if (said == null) { Check(File.Exists(one) && !Directory.Exists(dest)); File.Delete(Path.Combine(source,"later")); }
+            }
+            string kept = parked().Single();
+            Check(said.Contains(kept) && chosen.SequenceEqual(new[]{ true }) && File.ReadAllText(Path.Combine(kept,"later")) == "new" && File.ReadAllText(Path.Combine(dest,"one")) == "original" && !Directory.Exists(source));
+            Directory.Move(kept,source); Files.RemoveTree(dest);
+        } finally { Updater.LockedRetries = tries; }
+        File.Delete(Path.Combine(source,"large")); File.Delete(Path.Combine(source,"later"));
+    }
     static List<FormerFolders.Outcome> FormerRun(FormerCase c,bool busy,bool sameDisk,long free) {
         return FormerFolders.Run(c.Prefs,c.Home,c.Local,() => busy,(a,b) => sameDisk,p => free,new DateTime(2026,12,9,18,30,0));
     }
@@ -4041,6 +4311,7 @@ internal static class Checks {
         switch (suite) {
             case "diagnostics":
                 DiagnosticChecks.Run(root,home,p);
+                Shell.DriverWorkChecks(root);
                 break;
             case "hardware":
                 HardwareProfiles(home,p);
@@ -4182,6 +4453,7 @@ internal static class Checks {
                     if (useNew) File.WriteAllText(Path.Combine(p.cache,"changed"),"new");
                 }));
                 Check(!Directory.Exists(dest) && File.Exists(Path.Combine(p.cache,"changed")));
+                MovedWhileRead(p.cache,dest);
                 int last = 0; Relocation.Move(p.cache,dest,n => last = n,delegate {});
                 Check(last == 100 && !Directory.Exists(p.cache) && File.ReadAllText(Path.Combine(dest,"one")) == "original"); break;
             case "clear":
@@ -4239,13 +4511,17 @@ internal static class Checks {
             case "recovery":
                 Directory.CreateDirectory(history);
                 var token = Guid.NewGuid().ToString("N");
-                var prefix = Path.Combine(root,".coroq-" + token);
+                var prefix = Path.Combine(root,".indica-" + token);
+                var pending = new Archives.Replacement { token = token, destination = p.data };
+                Check(pending.Previous == prefix + ".previous" && pending.Incoming == prefix + ".incoming");
                 Directory.CreateDirectory(prefix + ".previous");
                 File.WriteAllText(Path.Combine(prefix + ".previous","save"),"last good");
                 Directory.CreateDirectory(prefix + ".incoming");
-                File.WriteAllText(Path.Combine(history,"replacement.json"),Files.Json.Serialize(new Archives.Replacement { token = token, destination = p.data }));
+                File.WriteAllText(Path.Combine(history,"replacement.json"),Files.Json.Serialize(pending));
                 Archives.Recover(p.data,history); Archives.Recover(p.data,history);
-                Check(File.ReadAllText(Path.Combine(p.data,"save")) == "last good" && !Directory.Exists(prefix + ".incoming"));
+                Check(File.ReadAllText(Path.Combine(p.data,"save")) == "last good");
+                Check(!Directory.Exists(prefix + ".incoming") && !Directory.Exists(prefix + ".previous"));
+                Check(!File.Exists(Path.Combine(history,"replacement.json")) && Directory.GetFiles(history,"replacement-*.json").Length == 0);
                 break;
             case "archive":
                 Directory.CreateDirectory(Path.Combine(p.data,"empty")); string save = Path.Combine(p.data,"save");
@@ -4372,6 +4648,15 @@ internal static class Checks {
             case "hdrTone39":
                 Shell.HdrTone39Checks(root);
                 break;
+            case "flowScreen":
+                Shell.FlowScreenChecks(root);
+                break;
+            case "colorFilter":
+                Shell.ColorFilterChecks(root);
+                break;
+            case "hdrLook":
+                Shell.HdrLookChecks(root);
+                break;
             case "toolName38":
                 Shell.ToolName38Checks(root);
                 break;
@@ -4429,6 +4714,12 @@ internal static class Checks {
                 break;
             case "prepNotice":
                 OutdatedNotice(root,"prepNoticeInside");
+                break;
+            case "shaderKeys":
+                OutdatedNotice(root,"shaderKeysInside");
+                break;
+            case "shaderKeysInside":
+                Shell.ShaderKeysChecks(root,home);
                 break;
             case "prepNoticeInside":
                 Shell.PrepNoticeChecks(root,home);
@@ -4554,6 +4845,7 @@ internal static class Checks {
                 KeyLayoutChecks();
                 break;
             case "keyContexts": KeyContextChecks.Run(home); break;
+            case "pcKeys": PcKeysChecks.Run(root,home,p); break;
             case "nativeKeys": NativeKeyChecks.Run(home); break;
             case "nativeOptIn": NativeOptInChecks.Run(home); break;
             case "flightKeys": FlightKeyChecks.Run(home); break;
@@ -4694,6 +4986,9 @@ internal static class Checks {
                 break;
             case "warmProgress":
                 WithDefaultFeature("COROQ_WARMUP_PROGRESS",() => Shell.WarmProgressChecks(home));
+                break;
+            case "warmHeld":
+                Shell.WarmHeldChecks(root,home);
                 break;
             case "prepFinish":
                 OutdatedNotice(root,"prepFinishInside");
@@ -4850,6 +5145,10 @@ internal static class Checks {
             case "modsFirstGuide": Shell.ModsGuideChecks(home); break;
             case "benchRoutes":
                 WithDefaultFeature("COROQ_BENCH_ROUTES",() => Shell.BenchRoutesChecks(home));
+                PlayPackage(root,"benchRouteAskedInside");
+                break;
+            case "benchRouteAskedInside":
+                WithDefaultFeature("COROQ_BENCH_ROUTES",() => Shell.BenchRouteAskedChecks(home));
                 break;
             case "benchWindowZone": WithDefaultFeature("COROQ_BENCH_ZONE_PICKER",() => Shell.BenchWindowZoneChecks(home)); break;
             case "guides":
@@ -4884,16 +5183,30 @@ internal static class Checks {
                 MenuMapChecks.Run();
                 Shell.MenuMapWindowChecks(home);
                 break;
+            case "menuApart":
+                Shell.MenuApartChecks(home);
+                break;
+            case "menuFlow":
+                Shell.MenuFlowChecks(home);
+                break;
             case "settingsPage":
                 Shell.SettingsHelpChecks(home);
                 Shell.SettingsFindChecks(home);
+                break;
+            case "settingsRows":
                 Shell.SettingsBarChecks(root,home);
                 Shell.SettingsHeldChecks(root);
                 Shell.SettingsDevicesChecks(root);
                 Shell.SettingsLimitChecks(home);
                 Shell.SettingsGenerationChecks(home);
+                break;
+            case "settingsStill":
                 Shell.SettingsStillChecks(home);
                 Shell.SettingsKeyChecks(home);
+                break;
+            case "settingsKeys":
+                Shell.SettingsKeyChecks(home);
+                Shell.SettingsPlaceKeptChecks(home);
                 break;
             case "presetProfiles":
                 PresetProfilesChecks.Run(root);
@@ -5153,6 +5466,12 @@ internal static class Checks {
             case "completeWaitInside":
                 Shell.CompleteWaitChecks(root,home);
                 break;
+            case "prepareWait":
+                PlayPackage(root,suite + "Inside");
+                break;
+            case "prepareWaitInside":
+                Shell.PrepareWaitChecks(root,home);
+                break;
             case "staleBenchInside":
                 Shell.StaleBenchChecks(root,home);
                 break;
@@ -5240,6 +5559,8 @@ internal static class Checks {
                 break;
             case "mfgUnlocker":
                 MfgUnlockerChecks(root);
+                MfgReleaseChecks.Run(root);
+                Shell.MfgReleaseWindowChecks(root,home);
                 break;
             case "xefgMfg":
                 XefgMfgChecks.Run(root);
@@ -5257,7 +5578,6 @@ internal static class Checks {
                 break;
             case "xessNoMfg42":
                 Fg42Checks.XessNoMfg();
-                Shell.XessNoMfg42WindowChecks(home);
                 break;
             case "routeGuard42":
                 Fg42Checks.RouteGuard(root);
@@ -5290,7 +5610,7 @@ internal static class Checks {
                 Shell.CardDiag46Checks(home);
                 break;
             case "markersLoss46":
-                Shell.MarkersLoss46Checks(home);
+                Shell.MarkersLoss46Checks(root,home);
                 break;
             case "agentSwitches46":
                 AgentSwitches46Checks.Run(root);
@@ -5387,6 +5707,7 @@ internal static class Checks {
                 break;
             case "windowsEntry":
                 WindowsEntryChecks.Run(root);
+                SetupCopyChecks.Run(Path.Combine(root,"setup-copies"));
                 break;
             case "profileRemoval":
                 ProfileRemovalChecks.Run(Path.Combine(root,"profile-removal"));
@@ -5513,6 +5834,12 @@ internal static class Checks {
             case "emptiedCacheInside":
                 Shell.EmptiedCacheChecks(root,home);
                 break;
+            case "renewedShaders":
+                PlayPackage(Path.Combine(root,"prep"),"renewedShadersInside");
+                break;
+            case "renewedShadersInside":
+                Shell.RenewedShadersChecks(root,home);
+                break;
             case "consoleMomentsInside":
                 Shell.ConsoleMomentsChecks(root,home);
                 break;
@@ -5556,6 +5883,9 @@ internal static class Checks {
                 break;
             case "foreignSaves":
                 LauncherToolsChecks.Foreign(root,home,p);
+                break;
+            case "portable":
+                PortableChecks.Run(root);
                 break;
             case "sessionHistory":
                 LauncherToolsChecks.Sessions(root);
@@ -5604,6 +5934,7 @@ internal static class Checks {
                 break;
             case "settingsRefused":
                 Shell.SettingsRefusedChecks(root);
+                Shell.ChangedOnceChecks(root);
                 break;
             case "languageGames":
                 Shell.LanguageGamesChecks(root);
@@ -5645,6 +5976,7 @@ internal static class Checks {
                 break;
             case "blindVotes": BenchGroupsChecks.Votes(root); break;
             case "benchPacing": BenchPacingChecks.Run(root); break;
+            case "benchState": Shell.BenchStateChecks(root,Path.Combine(root,"home")); break;
             case "benchGroups": BenchGroupsChecks.Groups(root); break;
             case "benchProgress": BenchProgressChecks.Run(root); break;
             case "liveFeed": LiveFeedChecks.Run(root); break;
@@ -5652,9 +5984,13 @@ internal static class Checks {
             case "regionalFormats": RegionalFormatChecks.Run(root); break;
             case "refusedFolder": Shell.RefusedFolderChecks(root,home); break;
             case "prepRoom": Shell.PrepRoomChecks(root,home); break;
+            case "prepFolder": Shell.PrepFolderChecks(root,home); break;
+            case "prepRestarts": Shell.PrepRestartsChecks(root,home); break;
             case "startRefused": StartRefusalChecks.Run(root); break;
             case "linkedProfile": LinkedProfileChecks.Run(root); break;
+            case "profileDir": ProfileDirChecks.Run(root); break;
             case "oldMicrocode": Shell.MicrocodeChecks(home); break;
+            case "stoppedLog": Shell.StoppedLogChecks(root); break;
             case "pageFileDisk": Shell.PageFileDiskChecks(home); break;
             case "compatLayer": CompatLayerChecks.Run(); break;
             case "tempFolder": TempFolderChecks.Run(home); break;
@@ -5664,6 +6000,23 @@ internal static class Checks {
                 Shell.PresetLibraryWindowChecks(home);
                 break;
             case "settingsBackup": SettingsBackupChecks.Run(root); break;
+            case "reliabilityFixture": ReliabilityFixtureChecks.Run(root); break;
+            case "saveSnapshots": SaveSnapshotsChecks.Run(root); break;
+            case "modInventory": ModInventoryChecks.Run(root); break;
+            case "modUpdates": ModUpdateChecks.Run(root); break;
+            case "homesteadPolicy": HomesteadPolicyChecks.Run(root); break;
+            case "qolThemeSeed": QolThemeSeedChecks.Run(root); break;
+            case "profileBundle": ProfileBundleChecks.Run(root); break;
+            case "coroqImport": CoroqImportChecks.Run(root); break;
+            case "autoSaveBackup": AutoSaveBackupChecks.Run(root); break;
+            case "achievementsStore": AchievementsStoreChecks.Run(root); break;
+            case "achievementsUi": Shell.AchievementsUiChecks(home); break;
+            case "achievementsCatalog": AchievementsCatalogChecks.Run(root); break;
+            case "achievementsBridge": AchievementsBridgeChecks.Run(root); break;
+            case "achievementsRc": AchievementsRcChecks.Run(root); break;
+            case "achievementsView": AchievementsViewChecks.Run(root); break;
+            case "qolHealth": QolHealthChecks.Run(root); break;
+            case "qolUpdateUi": QolUpdateUiChecks.Run(root); break;
             case "shaderPrepScreen": Shell.ShaderPrepScreenChecks(home); break;
             case "shaderLeaf": ShaderLeafChecks.Run(root); break;
             case "ultrawideUi": Shell.UltrawideUiChecks(home); break;
@@ -5673,6 +6026,9 @@ internal static class Checks {
                 Shell.QuickPlayWindowChecks(home);
                 break;
             case "headlessPresence": Shell.HeadlessPresenceChecks(home); break;
+            case "achievementsBeta": AchievementsBetaChecks.Run(root,home); break;
+            case "achievementsBetaE2E": AchievementsBetaE2EChecks.Run(root,home); break;
+            case "achievementsDetails": Shell.AchievementsDetailsChecks(root,home); break;
             default: throw new ArgumentException(suite);
         }
     }

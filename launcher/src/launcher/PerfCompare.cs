@@ -21,7 +21,7 @@ internal sealed partial class Shell {
     Button RunPicker(string letter,BenchRecord r,BenchRecord other,List<BenchRecord> done,HashSet<string> varied,Action<BenchRecord> chosen) {
         Button pick = null;
         pick = Picker(letter + "   " + When(r.At),SetupWords(r,varied),delegate {
-            OpenMenu(pick,false,done.Take(RunsToPick).Select(one => new MenuEntry(null,When(one.At),delegate { chosen(one); }) { Line = SetupWords(one,varied), Keys = Rate(one.Fps),
+            OpenMenu(pick,false,done.Take(RunsToPick).Select(one => new MenuEntry(null,When(one.At),delegate { chosen(one); }) { Line = SetupWords(one,varied), Keys = Rate(one.Rendered.Fps),
                 On = SameFolder(one.Folder,r.Folder), Off = SameFolder(one.Folder,other.Folder) ? T("perfOtherSide") : null }).ToArray());
         });
         return pick;
@@ -46,7 +46,7 @@ internal sealed partial class Shell {
             ComparedShots(rest,a,b,RouteFor(b));
         });
     }
-    BenchPacing PacingOf(BenchRecord r) { return !r.Generating ? null : demo ? DemoPacing(r) : BenchPacing.Of(r.Folder); }
+    BenchPacing PacingOf(BenchRecord r) { return !r.Paced ? null : demo ? DemoPacing(r) : BenchPacing.Of(r.Folder); }
 
     FrameworkElement ComparedTable(BenchRecord a,BenchRecord b,BenchPacing[] pace) {
         double side = perfWide ? 190 : 150, noise = NoiseOf(a,b);
@@ -66,8 +66,10 @@ internal sealed partial class Shell {
             still(new object[]{ named(name), one, two, ChangeCell(change,noise,less) },String.Join(Comma,new[]{ name, "A " + one, "B " + two, change.HasValue ? Signed(change.Value) : "" }.Where(s => s.Length > 2)));
         };
         Func<double,string> rate = v => Rate(v);
-        figure(T("perfRendered"),a.Fps,b.Fps,rate,false);
-        if (a.Generating || b.Generating) figure(T("perfDisplayed"),a.Generating ? a.Displayed : a.Fps,b.Generating ? b.Displayed : b.Fps,rate,false);
+        BenchFigures left = a.Rendered, right = b.Rendered;
+        figure(T("perfRendered"),left.Fps,right.Fps,rate,false);
+        if (ShowsFlow(new[]{ a, b })) still(new object[]{ named(T("perfFlowHead")), FlowRate(a.Flow), FlowRate(b.Flow) },T("perfFlowHead") + ", A " + FlowRate(a.Flow) + ", B " + FlowRate(b.Flow));
+        if (a.Generating || b.Generating) figure(T("perfDisplayed"),a.Generating ? a.Displayed : left.Fps,b.Generating ? b.Displayed : right.Fps,rate,false);
         if (pace[0] != null || pace[1] != null) {
             Func<BenchPacing,TextBlock> cell = p => { var t = Words(p == null ? "" : T("percent",p.Percent),13,18,P(p == null || p.Even ? "Ink" : "Amber")); t.FontFamily = Mono; if (p != null) t.ToolTip = PaceTip(p); return t; };
             double? points = !level || pace.Any(p => p == null) || pace[0].Percent == pace[1].Percent ? null : (double?)(pace[1].Percent - pace[0].Percent);
@@ -75,10 +77,10 @@ internal sealed partial class Shell {
             still(new object[]{ named(T("perfPacing")), cell(pace[0]), cell(pace[1]), ChangeCell(points,PaceNoise,false,by) },
                 String.Join(Comma,new[]{ T("perfPacing") }.Concat(pace.Select((p,i) => p == null ? null : (i == 0 ? "A " : "B ") + T("percent",p.Percent))).Concat(new[]{ by }).Where(s => s != null)));
         }
-        figure(T("benchLow1"),a.Low1,b.Low1,rate,false);
-        figure(T("perfLow01Name"),a.Low01,b.Low01,rate,false);
-        if (a.Over100.HasValue && b.Over100.HasValue && a.Over100.Value + b.Over100.Value > 0) still(new object[]{ named(T("perfSlow")), Whole(a.Over100.Value), Whole(b.Over100.Value) },T("perfSlow") + ", A " + a.Over100 + ", B " + b.Over100);
-        figure(T("perfLongestName"),a.Worst,b.Worst,Ms,true);
+        figure(T("benchLow1"),left.Low1,right.Low1,rate,false);
+        figure(T("perfLow01Name"),left.Low01,right.Low01,rate,false);
+        if (left.Over100.HasValue && right.Over100.HasValue && left.Over100.Value + right.Over100.Value > 0) still(new object[]{ named(T("perfSlow")), Whole(left.Over100.Value), Whole(right.Over100.Value) },T("perfSlow") + ", A " + left.Over100 + ", B " + right.Over100);
+        figure(T("perfLongestName"),left.Worst,right.Worst,Ms,true);
 
         var apart = DifferingSettings(a,b);
         bool noted = (a.Note ?? "") != (b.Note ?? "");
@@ -93,17 +95,19 @@ internal sealed partial class Shell {
             if (noted) differs(T("benchRunNote"),a.Note,b.Note);
         }
         var shared = (a.Route ?? Benchmark.BuiltinRoute) != (b.Route ?? Benchmark.BuiltinRoute) ? new List<int>()
-            : Enumerable.Range(0,Math.Min(a.Zones.Length,b.Zones.Length)).Where(i => a.Zones[i].HasValue && b.Zones[i].HasValue).ToList();
+            : Enumerable.Range(0,Math.Min(left.Zones.Length,right.Zones.Length)).Where(i => left.Zones[i].HasValue && right.Zones[i].HasValue).ToList();
         if (shared.Count > (level ? 1 : 0)) {
             level = true;
             table.Group(T("perfByZone"));
             var route = RouteFor(b);
-            foreach (int i in shared) figure(ZoneName(route,i + 1),a.Zones[i],b.Zones[i],rate,false);
+            foreach (int i in shared) figure(ZoneName(route,i + 1),left.Zones[i],right.Zones[i],rate,false);
         }
         var stack = new StackPanel();
+        if (a.Flow.HasValue != b.Flow.HasValue && FlowShown) stack.Children.Add(Warning(T("perfFlowOne",a.Flow.HasValue ? "A" : "B")));
         stack.Children.Add(table.View);
-        if (near || apart.Count == 0) {
-            var foot = Words((apart.Count == 0 ? T("perfNothingDiffers") + (near ? Period : "") : "") + (near ? NoiseWords(noise) : ""),13,20,P("Faint"),400,true); foot.Margin = new Thickness(12,10,0,0);
+        string settings = !BenchHistory.Told(a,b) ? T("perfSettingsUnknown") : apart.Count == 0 ? T("perfNothingDiffers") : null;
+        if (near || settings != null) {
+            var foot = Words((settings ?? "") + (settings != null && near ? Period : "") + (near ? NoiseWords(noise) : ""),13,20,P("Faint"),400,true); foot.Margin = new Thickness(12,10,0,0);
             stack.Children.Add(foot);
         }
         return stack;

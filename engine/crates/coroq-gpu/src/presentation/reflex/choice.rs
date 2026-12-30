@@ -87,9 +87,13 @@ pub(super) struct Plan {
 
 impl Plan {
     pub(super) fn now() -> Plan {
+        #[cfg(test)]
+        if xefg::XELL_SLEEPS_MS_FOR_TEST.load(Relaxed) > 0 {
+            return Plan { mode: Mode::On as u8, limit_us: 0, xell: Role::Drives };
+        }
         let live = xefg::live();
         let makes_frames = xefg::makes_frames() || live && xell_alone();
-        let xess = Xess { live, asked: dlssfg::requested(), makes_frames };
+        let xess = Xess { live, asked: dlssfg::requested_now(), makes_frames };
         let xell = role_beside_the_card(intel(), &xess, sleep_guard::XELL.tripped());
         let mode = resolve_mode(xell);
         let through_streamline = xell != Role::Drives && through_streamline();

@@ -5,6 +5,7 @@ pub(crate) mod batch_take;
 #[cfg(test)]
 mod child;
 mod describe;
+pub(crate) mod ended_by;
 #[cfg(test)]
 mod ending_tests;
 mod fallback;
@@ -31,12 +32,14 @@ use windows_sys::Win32::System::Diagnostics::Debug::EXCEPTION_POINTERS;
 use windows_sys::Win32::System::Threading::GetCurrentThreadId;
 
 pub use describe::locate;
+pub use ended_by::{a_check_failed, is_named as ends_are_named};
+pub use pool_wait::{FRAME_POOL_WAIT, wait_for_frame_pool};
 pub use registry_release::refused_releases;
 pub use script_vm::count_pictures_with;
 pub(crate) use describe::{
     describe_memory, describe_throw, dump_instruction_bytes, format_module_offset, jumped_to_data, module_of,
 };
-pub(crate) use unwind::{AlignedContext, MAX_FRAMES, Stack, diagnostic_bytes, frame_fits};
+pub(crate) use unwind::{AlignedContext, MAX_FRAMES, Stack, diagnostic_bytes, diagnostic_read, frame_fits, frames_while};
 
 const HEAP_CORRUPTION: i32 = 0xC000_0374_u32 as i32;
 pub(crate) const MSVC_THROW_CODE: i32 = 0xE06D_7363_u32 as i32;

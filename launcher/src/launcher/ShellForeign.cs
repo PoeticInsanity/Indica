@@ -13,7 +13,7 @@ namespace Coroq {
 internal sealed partial class Shell {
     List<ForeignSource> foreign;
     int foreignOurs = -1;
-    bool foreignLooking, demoForeign;
+    bool foreignLooking, foreignEverywhere, foreignAgain, demoForeign;
     DateTime foreignAt;
 
     List<ForeignSource> ForeignOffered() {
@@ -22,22 +22,28 @@ internal sealed partial class Shell {
         return foreign.Where(s => s.Offered).ToList();
     }
     List<ForeignSource> DemoForeign() {
-        return new List<ForeignSource> { new ForeignSource { Name = "Portable 0.6.2", Data = @"C:\Users\Player\Desktop\portable-0.6.2\data",
-            Install = @"C:\Users\Player\Desktop\portable-0.6.2", Slots = 4, Fresh = 4, Newest = Demo.Clock.AddDays(-3), Progress = 0.412, Settings = true } };
+        return new List<ForeignSource> { new ForeignSource { Name = "Portable 0.6.2", Data = @"C:\Profile\Player\Desktop\portable-0.6.2\data",
+            Install = @"C:\Profile\Player\Desktop\portable-0.6.2", Slots = 4, Fresh = 4, Newest = Demo.Clock.AddDays(-3), Progress = 0.412, Settings = true } };
     }
 
-    async void LookForForeign(bool force) {
-        if (demo || CliRun != null || !ForeignSaves.Enabled || foreignLooking || (!force && foreign != null)) return;
-        foreignLooking = true; foreignAt = DateTime.UtcNow;
-        List<string> ours; string active, played = current == null ? null : current.path; List<string> games;
+    void ForeignAtStart() {
+        // Option A: no automatic scan of other folders or products at start.
+    }
+    async void LookForForeign(bool everywhere) {
+        if (demo || CliRun != null || !ForeignSaves.Enabled) return;
+        if (foreignLooking) { foreignAgain |= everywhere && !foreignEverywhere; return; }
+        foreignLooking = true; foreignEverywhere = everywhere; foreignAt = DateTime.UtcNow;
+        List<string> ours, games, known; string active, played = current == null ? null : current.path;
         try {
-            ours = ForeignSaves.Ours(prefs,home,history); active = prefs.ActiveData;
+            ours = ForeignSaves.Ours(prefs,home,history); active = prefs.ActiveData; known = ForeignSaves.Kept(PortableMode.Saves().Concat(prefs.foreignFolders ?? new List<string>()));
             games = prefs.library.Where(g => g != null && !String.IsNullOrEmpty(g.path)).Select(g => g.path).ToList();
         } catch (Exception e) { foreignLooking = false; if (e is OutOfMemoryException) throw; return; }
-        List<ForeignSource> found = null; int mine = -1;
+        List<ForeignSource> found = null; List<string> kept = null; int mine = -1;
         try {
             found = await Task.Run(() => {
-                var list = ForeignSaves.Find(ours,active,games,TitleId(played ?? games.FirstOrDefault()));
+                string game = TitleId(played ?? games.FirstOrDefault());
+                var list = everywhere ? ForeignSaves.Find(ours,active,games,known,game) : ForeignSaves.Again(ours,active,known,game);
+                kept = everywhere && games.Count > 0 ? ForeignSaves.Kept(list.Select(s => s.Data).Concat(known)) : null;
                 try { mine = SaveFiles.List(active).Count(s => !s.Damaged); }
                 catch (Exception e) { if (!(e is IOException || e is UnauthorizedAccessException || e is Problem)) throw; }
                 return list;
@@ -45,14 +51,16 @@ internal sealed partial class Shell {
         } catch (Exception e) {
             if (e is OutOfMemoryException) throw;
             if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Saves: the look for the saves of other programs stopped: " + e.GetType().Name);
-            found = new List<ForeignSource>();
+            found = new List<ForeignSource>(); kept = null;
         } finally { foreignLooking = false; }
+        if (kept != null && (prefs.foreignFolders == null || !prefs.foreignFolders.SequenceEqual(kept,Files.Names))) { prefs.foreignFolders = kept; Persist(); }
         bool changed = !SameForeign(foreign,found) || (mine == 0) != (foreignOurs == 0);
         foreign = found; foreignOurs = mine;
         if (Diagnostics.Enabled && found.Count > 0)
             Diagnostics.LauncherLog(home,"Saves: saves of other programs on this PC: " + String.Join("; ",found.Select(s =>
                 Product.Shown(s.Data) + " (" + s.Slots + " saves, " + s.Fresh + " to bring)")));
         if (changed && page == "details" && (detailsTab == "saves" || detailsTab == "overview") && !working && !Locked) RenderPage(false);
+        if (foreignAgain) { foreignAgain = false; LookForForeign(true); }
     }
     void ForeignStale() {
         // Option A: no automatic scan of other folders or products.

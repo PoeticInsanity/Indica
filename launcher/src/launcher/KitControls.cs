@@ -159,6 +159,16 @@ internal sealed class StepControl : ContentControl {
     }
 }
 
+internal sealed class PickButton : RadioButton {
+    internal Action Again;
+    internal void Press() { OnClick(); }
+    protected override void OnClick() {
+        bool picked = IsChecked == true;
+        base.OnClick();
+        if (picked && Again != null) Again();
+    }
+}
+
 internal sealed class SwitchBox : CheckBox {
     internal bool FromUnset { get; private set; }
     protected override void OnToggle() {
@@ -528,7 +538,7 @@ internal sealed partial class Shell {
             Head();
             var line = new DockPanel { MinHeight = 34, Margin = new Thickness(Pad,0,Pad,0) };
             if (end != null) { DockPanel.SetDock(end,Dock.Right); line.Children.Add(end); }
-            line.Children.Add(shell.Words(title,13,18,shell.P("Ink"),600));
+            var name = shell.Words(title,13,18,shell.P("Ink"),600); Kit.TipWhenCut(name); line.Children.Add(name);
             var band = new KitRow { Resting = shell.S("Plain"), Pressable = shell.S("TableRow") };
             band.Host = new Button { Content = line, HorizontalContentAlignment = HorizontalAlignment.Stretch };
             AutomationProperties.SetName(band.Host,title);

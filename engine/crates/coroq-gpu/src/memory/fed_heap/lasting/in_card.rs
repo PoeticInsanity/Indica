@@ -8,31 +8,28 @@ use std::time::Instant;
 
 use super::super::Event;
 use super::super::frame_pages::{LASTING, card_window, mark, read_card};
+use super::super::look_alikes;
+use super::super::touched::LASTING as SHUT;
 use super::{Doubts, Known};
 use crate::diag::turns::Turns;
-
-mod shut;
-
-use shut::SHUT;
 
 const SWITCH: &str = "COROQ_LASTING_IN_CARD";
 const MARK: &str = "lasting-data-copied.txt";
 const WORD: usize = 4;
 const LEFT: u32 = 0x7FA5_5A5A;
 const MOST_SAID: u64 = 16;
-const MOST_CODE: usize = 256 << 20;
 const PARTS: usize = 128;
 static TURNS: Turns = Turns::of(SWITCH);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Asked {
+pub(in super::super) enum Asked {
     No,
     Auto,
     InCard,
     Watched,
 }
 
-fn asked_in(value: Option<&str>) -> Asked {
+pub(in super::super) fn asked_in(value: Option<&str>) -> Asked {
     match value.map(|v| v.trim().to_ascii_lowercase()).as_deref() {
         Some("auto") => Asked::Auto,
         Some("1" | "on" | "true" | "yes") => Asked::InCard,
@@ -73,7 +70,6 @@ struct Pool {
     range: (usize, usize),
     links: usize,
     edges: [(usize, usize); 2],
-    code: usize,
 }
 
 static POOL: OnceLock<Pool> = OnceLock::new();
@@ -87,14 +83,11 @@ const OURS: usize = 4;
 const TOLD: usize = 5;
 const ASTRAY: usize = 6;
 const LOST: usize = 7;
-const ADDRESSES: usize = 8;
-const ADDRESSES_LOOKED: usize = 9;
-const COMPARED: usize = 10;
-const DIFFERING: usize = 11;
-const TOUCHES_SAID: usize = 12;
-const AS_BEFORE: usize = 13;
-const AS_BEFORE_NS: usize = 14;
-const COUNTS_LEN: usize = 15;
+const COMPARED: usize = 8;
+const DIFFERING: usize = 9;
+const AS_BEFORE: usize = 10;
+const AS_BEFORE_NS: usize = 11;
+const COUNTS_LEN: usize = 12;
 static COUNTS: [AtomicU64; COUNTS_LEN] = [const { AtomicU64::new(0) }; COUNTS_LEN];
 
 fn count(at: usize, n: u64) -> u64 {
@@ -146,24 +139,9 @@ impl Pool {
         if self.sent_from_the_edges(|at| LASTING.card_side(at, WORD)) != 0 {
             repair("data were written in the title's own memory");
         }
-        let ([read, written], _) = SHUT.touches();
-        let said = COUNTS[TOUCHES_SAID].swap(read + written, Relaxed);
-        if said == read + written {
-            return;
+        if SHUT.new_touches_said("the title's lasting data", SWITCH) {
+            repair("the title's own memory of them was still used");
         }
-        for touch in (said..(read + written).min(MOST_SAID)).filter_map(|n| SHUT.first(n as usize)) {
-            let code = match touch.code.checked_sub(self.code) {
-                Some(within) if self.code != 0 && within < MOST_CODE => format!("title+{within:#x}"),
-                _ => format!("{:#x}", touch.code),
-            };
-            tracing::warn!(
-                "the title's lasting data: {code} {} {:#x}, in the title's own memory; it was given the card's ({SWITCH}; the \
-                 first {MOST_SAID} are said)",
-                if touch.written { "wrote" } else { "read" },
-                touch.at
-            );
-        }
-        repair("the title's own memory of them was still used");
     }
 
     fn addresses_in_the_next_part(&self) {
@@ -175,7 +153,7 @@ impl Pool {
         let len = size_of_val(&words[..]);
         if let Some(card) = LASTING.card_side(from, len) {
             unsafe { read_card(card, words.as_mut_ptr().cast(), len) };
-            addresses_among(from, words.into_iter());
+            look_alikes::in_what_was_read(from, &words);
         }
     }
 
@@ -197,7 +175,7 @@ impl Pool {
     fn given_back(&self) {
         self.sent_from_the_edges(|at| LASTING.card_side(at, WORD));
         let (from, to) = self.range;
-        SHUT.opened();
+        SHUT.opened(true);
         for (at, end) in self.edges {
             if let Some(card) = LASTING.card_side(at, end - at) {
                 unsafe { read_card(card, at as *mut u8, end - at) };
@@ -265,12 +243,12 @@ pub fn hand_over(title: usize, len: usize, items: &[Items], code: usize) -> bool
     unsafe { std::ptr::copy_nonoverlapping(title as *const u8, card as *mut u8, len) };
     if !crate::tape::replaying() {
         let links = links_of(title, len, items);
-        let Some((from, to)) = SHUT.shut((title, end), card) else {
+        let Some((from, to)) = SHUT.shut((title, end), card, code) else {
             return refused("their pages cannot be shut");
         };
         let edges = [(title, from), (to, end)];
         edges.iter().for_each(|&edge| words(edge).fill(LEFT));
-        let _ = POOL.set(Pool { range: (title, end), links, edges, code });
+        let _ = POOL.set(Pool { range: (title, end), links, edges });
     }
     LASTING.set(title, card, len);
     tracing::info!(
@@ -311,15 +289,8 @@ pub fn item_taken(address: usize) -> usize {
     }
 }
 
-pub fn holds(address: usize) -> bool {
-    LASTING.card_side(address, 1).is_some()
-}
-
-#[inline]
-pub(crate) fn given(address: usize) -> Option<usize> {
-    let title = LASTING.title_side(address)?;
+pub(crate) fn given() {
     count(GIVEN, 1);
-    Some(title)
 }
 
 pub(crate) fn read(card: usize, dst: *mut u8, len: usize) {
@@ -332,11 +303,8 @@ pub(crate) fn told((from, to): (usize, usize), event: Event, beside: impl Fn(usi
     if !LASTING.handed_over() {
         return false;
     }
-    if LASTING.title_side(from).is_some() {
-        return true;
-    }
     if asked() == Asked::Watched {
-        addresses_in(from, to);
+        look_alikes::in_what_is_told((from, to), event);
     }
     let Some((at, end)) = LASTING.part_inside(from, to) else {
         return false;
@@ -384,41 +352,6 @@ fn same(at: usize, card: usize, len: usize) {
     }
 }
 
-fn addresses_in(from: usize, to: usize) {
-    let (from, to) = match super::super::published() {
-        (start, stop) if stop != 0 => (from.max(start).next_multiple_of(WORD), to.min(stop)),
-        _ => (from.next_multiple_of(WORD), to),
-    };
-    let shut = LASTING.part_inside(from, to).unwrap_or((to, to));
-    for (from, to) in [(from, shut.0), (shut.1.next_multiple_of(WORD), to)] {
-        let words = (from..to.saturating_sub(WORD - 1)).step_by(WORD);
-        addresses_among(from, words.map(|at| unsafe { (at as *const u32).read_volatile() }));
-    }
-}
-
-fn addresses_among(from: usize, mut words: impl Iterator<Item = u32>) {
-    let (mut looked, mut found, mut first) = (0, 0, None);
-    let Some(mut low) = words.next() else { return };
-    for (at, high) in (from..).step_by(WORD).zip(words) {
-        looked += WORD as u64;
-        let address = u64::from(high) << 32 | u64::from(low);
-        if LASTING.title_side(address as usize).is_some() {
-            found += 1;
-            first = first.or(Some((at, address)));
-        }
-        low = high;
-    }
-    count(ADDRESSES_LOOKED, looked);
-    if let Some((at, address)) = first
-        && count(ADDRESSES, found) < MOST_SAID
-    {
-        tracing::warn!(
-            "the title's lasting data: {found} addresses of their card's side lie in what the card reads, the first at \
-             {at:#x}: {address:#x}"
-        );
-    }
-}
-
 #[cold]
 pub(crate) fn lost(address: u64, by: &Location<'_>) {
     if count(LOST, 1) < MOST_SAID {
@@ -442,8 +375,7 @@ pub(in super::super) fn line(frames: f64) {
         "the title's lasting data, in the card's own memory, per frame: announced {:.1} times; {:.1} items taken to be written, \
          {:.1} addresses given; read back by the processor {:.2} times ({:.2} KB); our own writes {:.2}; to be none since the \
          start: the title's own memory read {read} times and written {written} ({:.1} ms), words written at its ends {}, \
-         addresses nothing knows {}, addresses in what the card reads {} (of {:.1} MB looked at), bytes the card reads \
-         otherwise {} (of {:.1} MB, in a replay)",
+         addresses nothing knows {}, bytes the card reads otherwise {} (of {:.1} MB, in a replay)",
         each[TOLD],
         each[TAKEN],
         each[GIVEN],
@@ -453,8 +385,6 @@ pub(in super::super) fn line(frames: f64) {
         ns as f64 / 1e6,
         now[ASTRAY],
         now[LOST],
-        now[ADDRESSES],
-        now[ADDRESSES_LOOKED] as f64 / 1e6,
         now[DIFFERING],
         now[COMPARED] as f64 / 1e6,
     );

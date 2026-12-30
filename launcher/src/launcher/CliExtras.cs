@@ -52,7 +52,7 @@ internal static class CliExtras {
             case "crash": return r.Sub == "show" ? CrashShow(r,home,prefs) : CrashList(r,home,prefs);
             case "logs": return Logs(r,home);
             case "saves": return SavesList(r,home,prefs);
-            case "mods": return ModsList(prefs);
+            case "mods": return CliMods.Read(r,home,prefs);
             case "shaders": return ShadersStatus(r,home,prefs);
             case "controls": return ControlsExport(r,home,prefs);
             case "version": return Version(home,prefs);
@@ -282,7 +282,7 @@ internal static class CliExtras {
         PcFacts facts = null;
         try { facts = PcReadiness.Read(hw,folders); } catch (Exception e) { if (!(Diagnostics.Unavailable(e) || e is InvalidOperationException)) throw; }
         string capabilities = Path.Combine(first != null ? CliInfo.TitleHome(home,first) : home,"capabilities.json");
-        var f = ReadyFacts.Read(hw,facts,l,SizeWords,prefs.ActiveCache,capabilities,first == null ? null : first.path);
+        var f = ReadyFacts.Read(hw,facts,l,SizeWords,prefs.ActiveCache,capabilities,first == null ? null : first.path,first == null ? null : first.LastPlayed);
         f.Commit = CommitAdvice.Now(l);
         f.EngineProblem = ReadyChecks.EngineProblem(l);
         f.Antivirus = Shell.DefenderStateProbe != null ? Shell.DefenderStateProbe() : DefenderExclusion.Read();
@@ -442,19 +442,6 @@ internal static class CliExtras {
 
     internal static List<string> ModNames(Preferences prefs) { return prefs.mods ?? new List<string>(); }
     internal static Func<string[]> ModFolders = () => Mods.Folders();
-    static int ModsList(Preferences prefs) {
-        var enabled = ModNames(prefs);
-        var rows = Mods.Rows(enabled,Mods.Scan(ModFolders()));
-        foreach (var row in rows) {
-            bool on = row.Order > 0;
-            Cli.Say("mod",new Dictionary<string,object> { {"name",row.Name}, {"enabled",on}, {"order",on ? (object)row.Order : null}, {"kind","dll"}, {"found",row.File != null},
-                {"legacy",row.File != null && row.File.Legacy} },(on ? "[on]  " : "[off] ") + row.Name + (row.File == null ? "  (file missing)" : ""));
-        }
-        var own = prefs.library.Where(x => x != null && x.ownMods).Select(x => x.Title).ToList();
-        Cli.Say("result",new Dictionary<string,object> { {"schema",Cli.Schema}, {"command","mods"}, {"mods",rows.Count}, {"enabled",rows.Count(x => x.Order > 0)}, {"own_lists",own} },
-            rows.Count + " mod(s), " + rows.Count(x => x.Order > 0) + " on." + (own.Count > 0 ? " Games with their own list: " + String.Join(", ",own) + "." : ""));
-        return Cli.Ok;
-    }
 
     internal static Dictionary<string,object> ShaderJson(Preferences prefs,GameEntry g,int n) {
         return new Dictionary<string,object> { {"number",n}, {"title",g.Title}, {"console",g.console ?? prefs.console ?? "series-x"},

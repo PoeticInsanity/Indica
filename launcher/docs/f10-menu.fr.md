@@ -4,7 +4,7 @@
 
 Changer les paramètres du jeu sans en sortir : ouvrir le menu, trouver une ligne, et savoir quand un changement s'applique.
 
-**Sur cette page :** [Les pages](#les-pages) · [Ouvrir et fermer le menu](#ouvrir-et-fermer-le-menu) · [Se déplacer et changer](#se-déplacer-et-changer) · [Trouver un paramètre](#trouver-un-paramètre) · [Quand un changement s'applique](#quand-un-changement-s-applique) · [Voir le jeu](#voir-le-jeu) · [Relancer ou quitter](#relancer-ou-quitter) · [Langue](#langue)
+**Sur cette page :** [Les pages](#les-pages) · [Succès](#succès) · [Ouvrir et fermer le menu](#ouvrir-et-fermer-le-menu) · [Se déplacer et changer](#se-déplacer-et-changer) · [Trouver un paramètre](#trouver-un-paramètre) · [Quand un changement s'applique](#quand-un-changement-s-applique) · [Voir le jeu](#voir-le-jeu) · [Relancer ou quitter](#relancer-ou-quitter) · [Langue](#langue)
 
 ## Les pages
 
@@ -16,6 +16,7 @@ Changer les paramètres du jeu sans en sortir : ouvrir le menu, trouver une lign
 | [Commandes](f10-controls.fr.md) | Le clavier, la souris, la manette, la direction |
 | [Son](f10-sound.fr.md) | La sortie, le volume, les haut-parleurs, la latence |
 | [Overlay](f10-overlay.fr.md) | Le panneau de performances (F9), ses touches, les alertes |
+| [Succès](#succès) | Quand les succès hors ligne sont activés : progression locale, filtres, 54 succès de base et le trophée de complétion |
 | [Système](f10-system.fr.md) | La langue, la console, les DLC, le processeur, relancer le jeu |
 
 - Pour régler tous les graphismes d'un coup, prenez un **Préréglage** dans Paramètres rapides.
@@ -23,16 +24,23 @@ Changer les paramètres du jeu sans en sortir : ouvrir le menu, trouver une lign
 - Une ligne qui n'a pas de sens sur ce PC n'apparaît pas. Une ligne fixée pour cette partie reste, et dit par quoi : « Imposé par … pour cette partie ; votre choix est gardé. »
 - **Paramètres du jeu**, dans le lanceur, écrit les mêmes fichiers : un changement fait d'un côté apparaît de l'autre. Au premier lancement, le lanceur écrit les [paramètres conseillés](recommendations.fr.md) pour ce PC.
 
+## Succès
+
+L’onglet **Succès** est une page de trophées dédiée au style Purple Haze. Il n’apparaît que lorsque les succès hors ligne sont activés ; les options de désactivation, la synchronisation silencieuse, les notifications de déblocage et le lancement direct `--play` restent inchangés.
+
+- Il affiche le même catalogue, la même progression et le même profil actif que le lanceur via une vue en lecture seule sûre de la passerelle ; le moteur ne l’écrit jamais. La progression est uniquement locale : rien n’est envoyé ni importé, et il n’y a aucun accès réseau.
+- Filtrez les 54 succès de base avec **Tous**, **En cours**, **Débloqués** ou **Verrouillés** ; le trophée de complétion est une section épinglée distincte au-dessus de la liste filtrée et n’est jamais compté parmi les 54. Chaque ligne affiche son nom, sa description complète, son pourcentage et sa barre de progression, avec un statut honnête et les dates locales : les lignes débloquées affichent une date ou **Date de déblocage inconnue** si elle manque, et les lignes verrouillées ou en cours n’affichent pas de date. Les succès masqués restent masqués jusqu’au déblocage ; des données manquantes, invalides ou partielles affichent un état ou un avertissement clair sans jamais inventer de progression ni de date.
+
 ## Ouvrir et fermer le menu
 
 | Depuis | Ouvre et ferme le menu |
 | --- | --- |
 | Clavier | **F10** |
-| Manette | maintenir la touche PS ou Home 0,5 s, ou Affichage + Menu ensemble 1 s |
+| Manette | maintenir la touche PS ou Home 0,5 s, ou Affichage + Menu ensemble 1 s ; l'un peut être pressé avant l'autre |
 
 - La liste des pages est à gauche. Le menu se rouvre sur la dernière page affichée.
 - **Ouvrir F10 à la manette**, dans [Commandes](f10-controls.fr.md), choisit le geste.
-- Tant que le menu est ouvert, le jeu ne reçoit ni touche ni bouton. Le geste de la manette n'arrive jamais au jeu : Affichage ou Menu pressé seul lui arrive 80 ms plus tard.
+- Tant que le menu est ouvert, le jeu ne reçoit ni touche ni bouton. Affichage ou Menu pressé seul arrive au jeu 80 ms plus tard. Pressés au même moment pour ouvrir le menu, aucun des deux ne lui arrive. Si l'un est pressé avant, le jeu ne reçoit que lui, comme un appui.
 - **F9** affiche le panneau de performances. F11 et Alt+Entrée basculent la fenêtre.
 
 ## Se déplacer et changer

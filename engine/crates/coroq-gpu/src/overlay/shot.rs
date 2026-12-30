@@ -522,6 +522,7 @@ fn show(panel: &Panel, dpi: (u32, u32)) {
         super::set_corner(corner);
     }
     super::set_simple_top_center(panel.view == View::Band);
+    super::set_simple_rate(panel.view == View::Rate);
     super::show_corner();
 }
 

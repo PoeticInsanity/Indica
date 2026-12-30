@@ -264,6 +264,7 @@ pub fn install() {
         }
         let _ = unsafe { std::ptr::from_ref(&ON_PROCESS_END).read_volatile() };
         unsafe { SetUnhandledExceptionFilter(Some(crate::crash::unhandled_filter)) };
+        crate::crash::ended_by::install();
         let default = std::panic::take_hook();
         std::panic::set_hook(Box::new(move |info| {
             coroq_base::logging::wait_drained_lockfree(150);
@@ -402,9 +403,25 @@ fn graphics_memory_summary(commit: bool) -> &'static str {
 }
 
 fn stop_with(cause: Cause, code: u32, summary: &str, detail: &str, bytes: u64, commit: bool) -> ! {
+    posted(cause, code, [summary, detail], (bytes, commit), false);
+    end_process_with(cause.exit_code())
+}
+
+pub(crate) fn tell_before_the_end(code: u32, summary: &str, detail: &str) {
+    if !posted(Cause::Crash, code, [summary, detail], (0, false), true) {
+        end_process_with(STOP_EXIT_CODE.load(Ordering::Acquire));
+    }
+    resumed();
+}
+
+#[inline(always)]
+fn posted(cause: Cause, code: u32, [summary, detail]: [&str; 2], (bytes, commit): (u64, bool), keep: bool) -> bool {
     let mut frames = [0u64; BACKTRACE];
     let mut raw = [null_mut::<c_void>(); BACKTRACE];
-    let n = usize::from(unsafe { RtlCaptureStackBackTrace(1, BACKTRACE as u32, raw.as_mut_ptr(), null_mut()) });
+    let mut n = 0;
+    if !keep {
+        n = usize::from(unsafe { RtlCaptureStackBackTrace(1, BACKTRACE as u32, raw.as_mut_ptr(), null_mut()) });
+    }
     for (to, from) in frames.iter_mut().zip(&raw[..n]) {
         *to = *from as u64;
     }
@@ -422,11 +439,10 @@ fn stop_with(cause: Cause, code: u32, summary: &str, detail: &str, bytes: u64, c
         frames: &frames[..n],
         bytes,
         commit,
-        keep: false,
+        keep,
         said: false,
     };
-    post_request(&request);
-    end_process_with(cause.exit_code())
+    post_request(&request)
 }
 
 pub(crate) unsafe fn unhandled(info: *const EXCEPTION_POINTERS) {
@@ -1030,6 +1046,9 @@ fn detail(request: &Request, b: &mut Buffers, file: &mut File) {
         flush(file, b);
         b.stack.walk(*context, request.stack.0, request.stack.1);
         first_is_return = false;
+    } else if request.frames.is_empty() && !request.context.is_null() {
+        b.stack.walk(unsafe { *request.context }, request.stack.0, request.stack.1);
+        first_is_return = false;
     } else {
         b.stack.hold(request.frames);
     }
@@ -1158,7 +1177,7 @@ fn after<'a>(path: &'a str, part: &str) -> Option<&'a [u8]> {
 }
 
 const OWN_FILES: [&str; 5] = [WATCHER_EXE, "SDL3.dll", "msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll"];
-const OWN_FOLDERS: [&str; 5] = ["D3D12", "streamline", "fsr", "mfg-unlocker", "xess"];
+const OWN_FOLDERS: [&str; 6] = ["D3D12", "streamline", "fsr", "mfg-unlocker", "mfg-unlocker-1.8.1", "xess"];
 
 fn ours(rest: &str, program: &str) -> bool {
     let mut parts = rest.split(['\\', '/']);
@@ -2266,7 +2285,7 @@ mod tests {
     #[test]
     fn the_files_shipped_beside_the_engine_are_its_own() {
         const PROGRAM: &str = "coroq-engine.exe";
-        let kind = |name: &str| foreign_kind(&format!(r"D:\Jeux\Coroq\native\{name}"), r"C:\Windows", r"D:\Jeux\Coroq\native\", PROGRAM);
+        let kind = |name: &str| foreign_kind(&format!(r"C:\Jeux\Coroq\native\{name}"), r"C:\Windows", r"C:\Jeux\Coroq\native\", PROGRAM);
         for own in [PROGRAM, "SDL3.dll", "MSVCP140.dll", "VCRUNTIME140.dll", "vcruntime140_1.dll", r"D3D12\D3D12Core.dll"] {
             assert_eq!(kind(own), None, "{own}");
         }

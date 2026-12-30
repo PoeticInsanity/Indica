@@ -9,12 +9,14 @@ use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 
 use serde_json::Value;
 
-use super::super::{applying, get, graphics, keep_choices_for_next_start, load, put, title_menu, world_lod};
+use super::super::{applying, asking, get, graphics, keep_choices_for_next_start, levels, load, put, switches, title_menu, world_lod};
 use super::sync_tests::NO_DEVICE;
-use super::tests::{MANAGER, that_waits};
+use super::tests::{MANAGER, NOWHERE, that_waits};
 use super::*;
 use crate::modules::input::gameinput::leave_menu;
+use coroq_game::hooks::GuestSettingsManager;
 use coroq_game::settings::SETTINGS_BLOCK_LEN;
+use coroq_gpu::presentation::{middle_image, upscale::dlss};
 
 const HOME: &str = "COROQ_TEST_START_HOME";
 const WAITS: &str = "COROQ_TEST_START_WAITS";
@@ -22,6 +24,9 @@ const PICKS: &str = "COROQ_TEST_START_PICKS";
 const LEAVES: &str = "COROQ_TEST_START_LEAVES";
 const LOCKED: &str = "COROQ_TEST_START_LOCKED";
 const TITLE: &str = "COROQ_TEST_START_TITLE";
+const IN_PLAY: &str = "COROQ_TEST_START_IN_PLAY";
+const TOLD: &str = "COROQ_TEST_START_TOLD";
+const NO_RESET: &str = "COROQ_TEST_START_NO_RESET";
 const GAME: &str = "0123456789abcdef";
 const LAUNCHER: &str = r#"{"format":"coroq-graphics","version":1,"language":"fr","upscaler":"fsr","dlss_mode":"performance","frame_rate_cap":40,"display":{"mode":"windowed"},"title_settings":{"motion_blur":"off"}}"#;
 const PANEL: &str = "[overlay]\nopacity = 55\nkey = \"Insert\"\n";
@@ -173,11 +178,81 @@ fn title_plays(steps: &str) -> String {
     format!("title gamma={} hdr_black_level={}", now("gamma"), now("hdr_black_level"))
 }
 
+const BLOCK_AT: usize = 0x100;
+
+static HAS_A_BLOCK: GuestSettingsManager = GuestSettingsManager {
+    apply: NOWHERE,
+    update: NOWHERE,
+    needs_update: NOWHERE,
+    current_at: BLOCK_AT,
+    pending_flag_at: 0x10,
+    restart_flag_at: 0x11,
+    set_slot: 0,
+    world_lod_scale: 0,
+    open_page: 0,
+    saved_in: "",
+    hdr_peak_chosen_at: 0x480,
+};
+
+static SETS: AtomicUsize = AtomicUsize::new(0);
+
+extern "system" fn title_sets(manager: usize, block: usize) -> u8 {
+    SETS.fetch_add(1, Ordering::Relaxed);
+    unsafe { std::ptr::copy_nonoverlapping(block as *const u8, (manager + BLOCK_AT) as *mut u8, SETTINGS_BLOCK_LEN) };
+    1
+}
+
+fn picked_in_play(steps: &str) -> Vec<String> {
+    let functions = [title_sets as *const () as usize];
+    let mut memory = vec![0u128; (BLOCK_AT + SETTINGS_BLOCK_LEN).div_ceil(16)];
+    let manager = memory.as_mut_ptr() as usize;
+    unsafe { (manager as *mut usize).write(functions.as_ptr() as usize) };
+    let block = (manager + BLOCK_AT) as *mut u8;
+    {
+        let mut guard = state();
+        let s = guard.as_mut().unwrap();
+        (s.manager, s.live) = (Some(&HAS_A_BLOCK), true);
+    }
+    if std::env::var_os(NO_RESET).is_none() {
+        dlss::reset_hooked(1);
+        dlss::render_thread_hooked();
+    }
+    let field = |key: &str| {
+        let target = state().as_ref().unwrap().opts.iter().find(|o| o.def.key == key).unwrap().def.target;
+        unsafe { get(block, target) }.unwrap()
+    };
+    let told = |step: &str, key: &str| {
+        let sets = SETS.swap(0, Ordering::Relaxed);
+        format!(
+            "{step}: engine {:?}{}, title {} in {sets} sets",
+            levels::held_level(key),
+            if levels::taken_here() { " taken" } else { "" },
+            field(key)
+        )
+    };
+    let mut said = Vec::new();
+    for step in steps.split(' ') {
+        let (key, value) = step.split_once('=').unwrap();
+        if value == "start" {
+            unsafe { applying(block) };
+        } else {
+            launcher_sets(editor::path(), key, value);
+            graphics::reread(state().as_mut().unwrap(), true);
+            unsafe { asking(manager) };
+        }
+        said.push(told(step, key));
+    }
+    said
+}
+
 #[test]
 #[ignore = "alone in its process: started by the tests of a start"]
 fn a_start() {
     let Some(home) = std::env::var_os(HOME).map(PathBuf::from) else { return };
     graphics::configure_display();
+    if std::env::var_os(TOLD).is_some() {
+        switches::export();
+    }
     load(home.join("settings.ini"));
     fs::write(home.join("loaded"), "").unwrap();
     if let Ok(line) = std::env::var(WAITS) {
@@ -209,6 +284,12 @@ fn a_start() {
     if let Ok(steps) = std::env::var(TITLE) {
         left.push(title_plays(&steps));
         left.push(format!("a world farther than the title's: {}", world_lod::held_farther()));
+    }
+    if let Ok(steps) = std::env::var(IN_PLAY) {
+        left.extend(picked_in_play(&steps));
+    }
+    if std::env::var_os(TOLD).is_some() {
+        left.push(format!("{} steps a second left to the title", middle_image::least_steps()));
     }
     if std::env::var_os(LEAVES).is_some() {
         let mut guard = state();
@@ -254,6 +335,18 @@ fn a_file_that_can_be_written_is_the_one_in_use() {
     let pc = Pc::new();
     has(&pc.played(&[]), &TAKEN);
     assert!(!pc.0.join("data").exists());
+}
+
+#[test]
+fn the_steps_chosen_before_are_left_to_the_title_from_the_start() {
+    let pc = Pc::new();
+    for (chosen, by_hand, left) in [("35", "", 35), ("40", "", 40), ("auto", "", 24), ("35", "20", 24)] {
+        let mut own = fields(&pc.graphics());
+        own["middle_image_steps"] = chosen.into();
+        fs::write(pc.graphics(), own.to_string()).unwrap();
+        let line = format!("{left} steps a second left to the title");
+        has(&pc.played(&[(TOLD, "1"), ("COROQ_MIDDLE_IMAGE_LEAST_STEPS", by_hand)]), &[&line]);
+    }
 }
 
 #[test]
@@ -366,6 +459,54 @@ fn the_switch_gives_the_end_with_the_menu_open_back() {
     let pc = Pc::new();
     pc.played(&[(LEAVES, "1"), ("COROQ_F10_KEEP_AT_END", "0")]);
     assert_eq!(fs::read_to_string(pc.graphics()).unwrap(), LAUNCHER);
+}
+
+#[test]
+fn the_engine_takes_a_level_of_its_own_at_once_and_the_title_is_never_given_it() {
+    const NOTHING_WAITS: (&str, &str) = ("COROQ_HDR_REFRESH", "0");
+    let held_here = [
+        ("reflection_rays", ("low", 0), ("ultra", 3)),
+        ("distant_sun_shadows", ("off", 0), ("high", 2)),
+        ("screen_occlusion", ("low", 0), ("high", 2)),
+        ("water_lighting", ("low", 0), ("high", 2)),
+    ];
+    for (key, low, high) in held_here {
+        let steps = ["start", low.0, high.0, "default"].map(|value| format!("{key}={value}"));
+        let left = "title 0 in 0 sets";
+        has(
+            &Pc::new().played(&[(IN_PLAY, &steps.join(" ")), NOTHING_WAITS]),
+            &[
+                &format!("{}: engine None taken, {left}", steps[0]),
+                &format!("{}: engine Some({}) taken, {left}", steps[1], low.1),
+                &format!("{}: engine Some({}) taken, {left}", steps[2], high.1),
+                &format!("{}: engine None taken, {left}", steps[3]),
+            ],
+        );
+        let said = Pc::new().played(&[(IN_PLAY, &steps.join(" ")), NOTHING_WAITS, (levels::SWITCH, "0")]);
+        has(&said, &[&format!("{}: engine None, {left}", steps[1])]);
+    }
+}
+
+#[test]
+fn a_level_that_needs_the_titles_reset_waits_for_the_next_start_without_it() {
+    let pc = Pc::new();
+    let played = |steps: &str| pc.played(&[(IN_PLAY, steps), ("COROQ_HDR_REFRESH", "0"), (NO_RESET, "1")]);
+    has(&played("water_lighting=start water_lighting=low"), &["water_lighting=low: engine None, title 0 in 0 sets"]);
+    has(&played("water_lighting=start"), &["water_lighting=start: engine Some(0) taken, title 0 in 0 sets"]);
+}
+
+#[test]
+fn the_size_of_the_waters_reflections_changes_at_a_start_alone() {
+    let pc = Pc::new();
+    let key = "full_water_reflections";
+    let played = |then: &str, said: [&str; 2]| {
+        let steps = ["start", then].map(|value| format!("{key}={value}"));
+        let lines: [String; 2] = std::array::from_fn(|i| format!("{}: engine {}, title 0 in 0 sets", steps[i], said[i]));
+        has(&pc.played(&[(IN_PLAY, &steps.join(" ")), ("COROQ_HDR_REFRESH", "0")]), &lines.each_ref().map(String::as_str));
+    };
+    played("on", ["None taken", "None"]);
+    played("off", ["Some(1) taken", "Some(1)"]);
+    played("on", ["Some(0) taken", "Some(0)"]);
 }
 
 fn chosen(pc: &Pc, key: &str) -> Option<String> {

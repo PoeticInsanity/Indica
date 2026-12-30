@@ -88,7 +88,7 @@ fn the_card_waits_for_a_picture_where_it_stood_in_the_last_frame() {
     crate::host::install_warp();
     let host = crate::host::host().expect("the host");
     let pictures = Bench::new(PATIENT);
-    let own = make(&host.device, &host.queues[GRAPHICS], Holder::Nobody, false).expect("a present queue");
+    let own = make(&host.device, &host.queues[GRAPHICS], Holder::Nobody, ShownOn::default()).expect("a present queue");
     assert!(own.first.set(First::start(own, PATIENT)).is_ok());
     let first = own.ahead().expect("made");
     let taken = || [&EXPECTED, &AHEAD, &GONE, &TOO_SOON, &LET_GO].map(|n| n.load(Relaxed));

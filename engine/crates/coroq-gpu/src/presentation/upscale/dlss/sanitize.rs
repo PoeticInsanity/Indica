@@ -15,14 +15,13 @@ use crate::submission::barriers::{
 };
 
 const GROUP: u32 = 8;
-const RING: usize = 4;
+const MOST_COPIES: usize = 4;
 const SETS: u32 = 64;
 const VIEWS: u32 = 4;
 const PASS_VIEWS: u32 = 2;
 const CONSTANT_WORDS: u32 = 3;
 const UNUSED_TURNS: u64 = 600;
-const NON_NEGATIVE: u32 = 1;
-const REST: D3D12_RESOURCE_STATES = D3D12_RESOURCE_STATES(0x40);
+const LIGHT: u32 = 1;
 const LAYOUT_SHADER_RESOURCE: u32 = 6;
 const SYNC_COMPUTE_SHADING: u32 = 0x80;
 
@@ -36,11 +35,12 @@ cbuffer Constants : register(b0)
 Texture2D<float4> source_in : register(t0);
 RWTexture2D<float4> clean_out : register(u0);
 
-float clean(float v, bool non_negative)
+static const float BRIGHTEST = 64512.0;
+
+float clean(float v, float endless)
 {
-    if ((asuint(v) & 0x7f800000u) == 0x7f800000u)
-        return 0.0;
-    return non_negative ? max(v, 0.0) : v;
+    float instead = asuint(v) == 0x7f800000u ? endless : 0.0;
+    return (asuint(v) & 0x7f800000u) == 0x7f800000u ? instead : v;
 }
 
 [numthreads(8, 8, 1)]
@@ -48,10 +48,11 @@ void main(uint3 id : SV_DispatchThreadID)
 {
     if (id.x >= width || id.y >= height)
         return;
-    bool non_negative = (flags & 1u) != 0u;
+    bool light = (flags & 1u) != 0u;
+    float endless = light ? BRIGHTEST : 0.0;
     float4 v = source_in.Load(int3(id.xy, 0));
-    clean_out[id.xy] = float4(clean(v.x, non_negative), clean(v.y, non_negative),
-                              clean(v.z, non_negative), clean(v.w, non_negative));
+    v = float4(clean(v.x, endless), clean(v.y, endless), clean(v.z, endless), clean(v.w, 0.0));
+    clean_out[id.xy] = light ? max(v, 0.0) : v;
 }
 "#;
 
@@ -71,6 +72,24 @@ pub(super) fn enabled() -> bool {
         );
         on
     })
+}
+
+pub(super) fn copies() -> usize {
+    static ASKED: OnceLock<Option<usize>> = OnceLock::new();
+    let asked = *ASKED.get_or_init(|| {
+        let asked = std::env::var("COROQ_UPSCALER_INPUT_COPIES").ok().and_then(|v| v.trim().parse().ok());
+        tracing::info!(
+            asked,
+            "upscaler inputs: one cleaned copy of each, which the card reads before it writes the next picture's; {MOST_COPIES} \
+             where a compute queue works beside the graphics queue (COROQ_UPSCALER_INPUT_COPIES: as many, 1 to {MOST_COPIES})"
+        );
+        asked
+    });
+    copies_for(asked, !(crate::host::compute_queue::enabled() || crate::host::compute_queue::in_use()))
+}
+
+fn copies_for(asked: Option<usize>, in_order: bool) -> usize {
+    asked.unwrap_or(if in_order { 1 } else { MOST_COPIES }).clamp(1, MOST_COPIES)
 }
 
 fn enabled_by(value: Option<&str>) -> bool {
@@ -218,10 +237,10 @@ impl<T: Clone> Pool<T> {
         Self { turn: 0, slots: Vec::new() }
     }
 
-    fn take(&mut self, key: Key, fit: Fit) -> Option<T> {
+    fn take(&mut self, key: Key, fit: Fit, copies: usize) -> Option<T> {
         self.turn += 1;
         let same = |s: &Slot<T>| s.key.kind == key.kind && s.key.format == key.format && fit.takes(s.key.size, key.size);
-        let slot = self.slots.iter_mut().find(|s| same(s))?;
+        let slot = self.slots.iter_mut().find(|s| same(s) && s.textures.len() >= copies)?;
         let texture = slot.textures[slot.next % slot.textures.len()].clone();
         (slot.next, slot.used) = (slot.next.wrapping_add(1), self.turn);
         Some(texture)
@@ -250,21 +269,8 @@ pub(super) fn clear() {
 }
 
 fn make_texture(device: &ID3D12Device, size: [u32; 2], format: DXGI_FORMAT) -> Option<ID3D12Resource> {
-    let desc = D3D12_RESOURCE_DESC {
-        Dimension: D3D12_RESOURCE_DIMENSION_TEXTURE2D,
-        Width: u64::from(size[0]),
-        Height: size[1],
-        DepthOrArraySize: 1,
-        MipLevels: 1,
-        Format: format,
-        SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
-        Flags: D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS,
-        ..Default::default()
-    };
-    let heap = D3D12_HEAP_PROPERTIES { Type: D3D12_HEAP_TYPE_DEFAULT, ..Default::default() };
-    let mut made: Option<ID3D12Resource> = None;
-    let result = unsafe { device.CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &desc, REST, None, &mut made) };
-    if let Err(e) = result {
+    let made = crate::presentation::upscale::own_texture::laid_out_to_read(device, size, format);
+    if let Err(e) = &made {
         static SAID: AtomicBool = AtomicBool::new(false);
         if !SAID.swap(true, Relaxed) {
             tracing::warn!(
@@ -274,11 +280,8 @@ fn make_texture(device: &ID3D12Device, size: [u32; 2], format: DXGI_FORMAT) -> O
                 "DLSS: a cleaned input copy could not be made; that input is read as it is (said once)"
             );
         }
-        return None;
     }
-    let made = made?;
-    crate::memory::host_pools::committed(crate::memory::host_pools::Pool::Sharpen, &heap, &made);
-    Some(made)
+    made.ok()
 }
 
 fn pixels(size: [u32; 2]) -> u64 {
@@ -356,8 +359,9 @@ fn fit_now(asked: Fit, render: [u32; 2]) -> Fit {
 }
 
 fn acquire_output(device: &ID3D12Device, key: Key, fit: Fit) -> Option<ID3D12Resource> {
+    let copies = copies();
     let mut pool = POOL.lock().unwrap_or_else(|e| e.into_inner());
-    let found = pool.take(key, fit);
+    let found = pool.take(key, fit, copies);
     let old = if found.is_some() { pool.unused() } else { pool.of(key.kind) };
     for slot in old.iter().filter(|_| found.is_some()) {
         tracing::info!(
@@ -373,12 +377,12 @@ fn acquire_output(device: &ID3D12Device, key: Key, fit: Fit) -> Option<ID3D12Res
     if found.is_some() {
         return found;
     }
-    let textures = (0..RING).map(|_| make_texture(device, key.size, key.format)).collect::<Option<Vec<_>>>()?;
+    let textures = (0..copies).map(|_| make_texture(device, key.size, key.format)).collect::<Option<Vec<_>>>()?;
     tracing::info!(
         kind = ?key.kind,
         size = format_args!("{}x{}", key.size[0], key.size[1]),
         format = key.format.0,
-        copies = RING,
+        copies,
         "DLSS: cleaned input copies made"
     );
     let first = textures[0].clone();
@@ -421,6 +425,10 @@ fn readable(desc: &D3D12_RESOURCE_DESC) -> Option<(DXGI_FORMAT, [u32; 2])> {
     Some((float_format(desc.Format)?, [desc.Width as u32, desc.Height]))
 }
 
+pub(in crate::presentation::upscale) fn float_view(texture: &ID3D12Resource) -> Option<(DXGI_FORMAT, [u32; 2])> {
+    readable(&unsafe { texture.GetDesc() })
+}
+
 pub(super) fn takes(source: &ID3D12Resource, render: [u32; 2]) -> bool {
     enabled() && !render.contains(&0) && readable(&unsafe { source.GetDesc() }).is_some()
 }
@@ -441,7 +449,7 @@ fn plan<'a>(device: &ID3D12Device, source: &'a ID3D12Resource, kind: Kind, rende
 
 fn words(kind: Kind, render: [u32; 2], source: [u32; 2]) -> [u32; CONSTANT_WORDS as usize] {
     let [width, height] = area(render, source);
-    [width, height, if kind == Kind::Color { NON_NEGATIVE } else { 0 }]
+    [width, height, if kind == Kind::Color { LIGHT } else { 0 }]
 }
 
 fn written(texture: &ID3D12Resource, to_write: bool) -> TextureBarrier {
@@ -660,9 +668,20 @@ pub(super) fn clean_color_on(
     out: &ID3D12Resource,
     render: [u32; 2],
 ) -> impl Sized + use<> {
+    clean_on(l, device, Kind::Color, [source, out], render)
+}
+
+#[cfg(test)]
+fn clean_on(
+    l: &ID3D12GraphicsCommandList,
+    device: &ID3D12Device,
+    kind: Kind,
+    [source, out]: [&ID3D12Resource; 2],
+    render: [u32; 2],
+) -> Pass {
     let pass = make(device).expect("the cleaning pass");
-    let (format, size) = readable(&unsafe { source.GetDesc() }).expect("a colour it takes");
-    let job = Job { source, out: out.clone(), format, words: words(Kind::Color, render, size) };
+    let (format, size) = readable(&unsafe { source.GetDesc() }).expect("an input it takes");
+    let job = Job { source, out: out.clone(), format, words: words(kind, render, size) };
     dispatch(l, device, &pass, &[Some(job), None]);
     pass
 }
@@ -670,6 +689,8 @@ pub(super) fn clean_color_on(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::diag::card_time::costs::errors;
+    use crate::submission::draw::title_for_test::{in_a_process_with, is_the_child};
 
     #[test]
     fn the_cleaning_shader_compiles() {
@@ -688,9 +709,107 @@ mod tests {
     }
 
     #[test]
-    fn the_ring_outlasts_three_frames_in_flight() {
-        const { assert!(RING > 3) };
+    fn an_endless_light_stays_bright_and_an_endless_motion_is_none() {
+        const SIZE: [u32; 2] = [32, 16];
+        const ENDLESS: [u16; 4] = [0x7C00, 0xFC00, 0x7E00, 0x7C00];
+        const FINITE: [u16; 4] = [0xC000, 0x4000, 0x7BFF, 0x3C00];
+        const REST: [u16; 4] = [0x4800, 0x4900, 0x4A00, 0x3C00];
+        let format = DXGI_FORMAT_R16G16B16A16_FLOAT;
+        let mut b = crate::presentation::upscale::rr::bench::Bench::new();
+        let given = b.picture(format, SIZE, |x, y| match (x, y) {
+            (9, 7) => ENDLESS,
+            (10, 7) => FINITE,
+            _ => REST,
+        });
+        let cleaned = [0; 2].map(|_| b.picture(format, SIZE, |_, _| [0u16; 4]));
+        let _passes = [Kind::Color, Kind::Vectors]
+            .iter()
+            .zip(&cleaned)
+            .map(|(&kind, out)| clean_on(&b.list, &b.device, kind, [&given, out], SIZE))
+            .collect::<Vec<_>>();
+        let read = b.read::<[u16; 4]>(&cleaned.iter().collect::<Vec<_>>());
+        let expected = [[[0x7BE0, 0, 0, 0], [0, 0x4000, 0x7BFF, 0x3C00]], [[0; 4], FINITE]];
+        for (picture, [endless, finite]) in read.iter().zip(expected) {
+            let at = (7 * SIZE[0] + 9) as usize;
+            assert_eq!(picture[at - 1..at + 3], [REST, endless, finite, REST]);
+        }
+    }
+
+    #[test]
+    fn one_copy_is_enough_where_the_card_runs_the_lists_in_order() {
+        assert_eq!([true, false].map(|in_order| copies_for(None, in_order)), [1, MOST_COPIES]);
+        for in_order in [true, false] {
+            assert_eq!([0, 1, 3, 4, 9].map(|asked| copies_for(Some(asked), in_order)), [1, 1, 3, 4, 4]);
+        }
+        const { assert!(MOST_COPIES > 3) };
         assert_eq!(VIEWS, 2 * PASS_VIEWS);
+    }
+
+    #[test]
+    fn copies_made_for_one_queue_are_left_when_two_queues_work() {
+        let key = Key { kind: Kind::Color, format: DXGI_FORMAT_R16G16B16A16_FLOAT, size: [2560, 1440] };
+        let mut pool = Pool::new();
+        pool.put(key, vec!["alone"]);
+        assert_eq!([0; 3].map(|_| pool.take(key, Fit::Source, 1)), [Some("alone"); 3]);
+        assert_eq!(pool.take(key, Fit::Source, MOST_COPIES), None);
+        assert_eq!(pool.of(Kind::Color).len(), 1);
+        pool.put(key, vec!["a", "b", "c", "d"]);
+        assert_eq!([0; 5].map(|_| pool.take(key, Fit::Source, 1)), ["b", "c", "d", "a", "b"].map(Some));
+    }
+
+    #[test]
+    fn a_copy_read_and_written_again_gives_each_picture_its_own() {
+        const SIZE: [u32; 2] = [96, 40];
+        const PICTURES: u16 = 6;
+        let format = DXGI_FORMAT_R16G16B16A16_FLOAT;
+        let mut b = crate::presentation::upscale::rr::bench::Bench::new();
+        let texel = |n: u16, x: u32, y: u32, bad: u16| {
+            [0x3C00 + n, 0x4000 + x as u16, 0x4400 + y as u16, if x == y { bad } else { 0x3C00 }]
+        };
+        let given: Vec<_> = (0..PICTURES).map(|n| b.picture(format, SIZE, |x, y| texel(n, x, y, 0x7E00))).collect();
+        let read: Vec<_> = (0..PICTURES).map(|_| b.picture(format, SIZE, |_, _| [0u16; 4])).collect();
+        let copy = b.picture(format, SIZE, |_, _| [0u16; 4]);
+        let _passes: Vec<_> = given
+            .iter()
+            .zip(&read)
+            .flat_map(|(given, read)| [(given, &copy), (&copy, read)])
+            .map(|(from, to)| clean_color_on(&b.list, &b.device, from, to, SIZE))
+            .collect();
+        for (n, picture) in b.read::<[u16; 4]>(&read.iter().collect::<Vec<_>>()).iter().enumerate() {
+            for (i, &found) in picture.iter().enumerate() {
+                let (x, y) = (i as u32 % SIZE[0], i as u32 / SIZE[0]);
+                assert_eq!(found, texel(n as u16, x, y, 0), "picture {n}, {x} {y}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_debug_layer_finds_each_copy_ready_for_the_barriers_put_on_it() {
+        const SIZE: [u32; 2] = [64, 32];
+        if !is_the_child() {
+            let name = "the_debug_layer_finds_each_copy_ready_for_the_barriers_put_on_it";
+            return in_a_process_with(module_path!(), name, true, &[("COROQ_D3D12_DEBUG", "1")]);
+        }
+        crate::host::install_warp();
+        let device = &crate::host::host().expect("a device").device;
+        let Ok(layer) = device.cast::<ID3D12InfoQueue>() else { return println!("no debug layer on this PC") };
+        let copy = || make_texture(device, SIZE, DXGI_FORMAT_R16G16B16A16_FLOAT).expect("a copy");
+        let [given, clean] = [copy(), copy()];
+        let kind = D3D12_COMMAND_LIST_TYPE_DIRECT;
+        unsafe {
+            let kind_of_queue = D3D12_COMMAND_QUEUE_DESC { Type: kind, ..Default::default() };
+            let queue: ID3D12CommandQueue = device.CreateCommandQueue(&kind_of_queue).expect("a queue");
+            let allocator: ID3D12CommandAllocator = device.CreateCommandAllocator(kind).expect("an allocator");
+            let list: ID3D12GraphicsCommandList = device.CreateCommandList(0, kind, &allocator, None).expect("a list");
+            layer.ClearStoredMessages();
+            let _passes = [(); 2].map(|()| clean_color_on(&list, device, &given, &clean, SIZE));
+            list.Close().expect("closed");
+            queue.ExecuteCommandLists(&[Some(list.cast().expect("a list"))]);
+            let fence: ID3D12Fence = device.CreateFence(0, D3D12_FENCE_FLAG_NONE).expect("a fence");
+            queue.Signal(&fence, 1).expect("a signal");
+            fence.SetEventOnCompletion(1, windows::Win32::Foundation::HANDLE::default()).expect("done");
+        }
+        assert_eq!(errors(&layer), [""; 0]);
     }
 
     #[test]
@@ -699,20 +818,20 @@ mod tests {
         let [color, vectors] = [Kind::Color, Kind::Vectors].map(key);
         let mut pool = Pool::new();
         for key in [color, vectors] {
-            assert_eq!(pool.take(key, Fit::Source), None);
+            assert_eq!(pool.take(key, Fit::Source, 4), None);
             pool.put(key, vec![0, 1, 2, 3]);
         }
         for i in 1..2 * UNUSED_TURNS {
-            assert_eq!([color, vectors].map(|key| pool.take(key, Fit::Source)), [Some(i % 4); 2]);
+            assert_eq!([color, vectors].map(|key| pool.take(key, Fit::Source, 4)), [Some(i % 4); 2]);
             assert!(pool.unused().is_empty());
         }
         let mut given_back = || {
-            pool.take(vectors, Fit::Source);
+            pool.take(vectors, Fit::Source, 4);
             pool.unused()
         };
         assert!((1..UNUSED_TURNS).all(|_| given_back().is_empty()));
         assert_eq!(given_back().iter().map(|slot| slot.key.kind).collect::<Vec<_>>(), [Kind::Color]);
-        assert_eq!(pool.take(color, Fit::Source), None);
+        assert_eq!(pool.take(color, Fit::Source, 4), None);
         assert_eq!(pool.of(Kind::Vectors).len(), 1);
     }
 

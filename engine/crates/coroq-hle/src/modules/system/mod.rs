@@ -4,6 +4,7 @@
 pub mod display;
 pub mod kernel;
 pub mod lifecycle;
+pub(crate) mod own_checks;
 pub mod placement;
 pub mod priority;
 pub mod waits;

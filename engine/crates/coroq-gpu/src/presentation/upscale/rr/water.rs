@@ -41,7 +41,7 @@ pub(super) fn on() -> bool {
 }
 
 pub(crate) fn asked() -> bool {
-    !super::idle() && super::expected() && on()
+    super::relied_on() && on()
 }
 
 struct Keeper {
@@ -68,23 +68,7 @@ fn formats(surface: &D3D12_RESOURCE_DESC, depth: &D3D12_RESOURCE_DESC, render: [
 }
 
 fn texture(device: &ID3D12Device, size: [u32; 2]) -> Option<ID3D12Resource> {
-    let desc = D3D12_RESOURCE_DESC {
-        Dimension: D3D12_RESOURCE_DIMENSION_TEXTURE2D,
-        Width: u64::from(size[0]),
-        Height: size[1],
-        DepthOrArraySize: 1,
-        MipLevels: 1,
-        Format: KEPT_FORMAT,
-        SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
-        Flags: D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS,
-        ..Default::default()
-    };
-    let heap = D3D12_HEAP_PROPERTIES { Type: D3D12_HEAP_TYPE_DEFAULT, ..Default::default() };
-    let mut made: Option<ID3D12Resource> = None;
-    unsafe { device.CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &desc, NON_PIXEL_SHADER_RESOURCE, None, &mut made) }.ok()?;
-    let made = made?;
-    crate::memory::host_pools::committed(crate::memory::host_pools::Pool::Sharpen, &heap, &made);
-    Some(made)
+    crate::presentation::upscale::own_texture::laid_out_to_read(device, size, KEPT_FORMAT).ok()
 }
 
 fn target(render: [u32; 2], frame: u64, depth: usize) -> Option<ID3D12Resource> {

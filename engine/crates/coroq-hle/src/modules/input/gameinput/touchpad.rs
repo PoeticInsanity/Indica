@@ -1,9 +1,10 @@
 use std::sync::LazyLock;
-use std::sync::atomic::{AtomicU8, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering::Relaxed};
 use std::time::{Duration, Instant};
 
 use super::playstation::Sony;
 use super::{DOWN, LEFT, RIGHT, UP};
+use crate::settings::profile_text::PadEffectSettings;
 
 pub(super) const DS_WIDTH: u16 = 1920;
 pub(super) const DS_HEIGHT: u16 = 1080;
@@ -79,17 +80,56 @@ pub(super) fn forced() -> Option<TouchpadMode> {
     *FORCED
 }
 
-pub(super) fn choose(mode: TouchpadMode) {
+pub(super) fn choose(mode: TouchpadMode, map: bool) {
     CHOSEN.store(mode as u8, Relaxed);
+    MAP.store(map, Relaxed);
 }
 
 pub(super) fn mode() -> TouchpadMode {
-    forced().unwrap_or(match CHOSEN.load(Relaxed) {
+    let mode = forced().unwrap_or(match CHOSEN.load(Relaxed) {
         0 => TouchpadMode::Off,
         1 => TouchpadMode::MapOnly,
         3 => TouchpadMode::Split,
         _ => TouchpadMode::Full,
-    })
+    });
+    with_map(mode, moves_map())
+}
+
+fn with_map(mode: TouchpadMode, map: bool) -> TouchpadMode {
+    if map && mode == TouchpadMode::Off { TouchpadMode::MapOnly } else { mode }
+}
+
+pub(crate) const MAP_SWITCH: &str = "COROQ_DS_TOUCH_MAP";
+
+static MAP: AtomicBool = AtomicBool::new(false);
+
+pub(super) fn map_forced() -> Option<bool> {
+    static FORCED: LazyLock<Option<bool>> = LazyLock::new(|| {
+        let on = map_word(std::env::var(MAP_SWITCH).ok().as_deref(), forced())?;
+        tracing::info!(on, "the map moved by a PlayStation touchpad ({MAP_SWITCH})");
+        Some(on)
+    });
+    *FORCED
+}
+
+fn map_word(value: Option<&str>, mode: Option<TouchpadMode>) -> Option<bool> {
+    match value.map(|word| word.trim().to_ascii_lowercase()).as_deref() {
+        Some("1" | "on") => Some(true),
+        Some("0" | "off") => Some(false),
+        _ => (mode == Some(TouchpadMode::MapOnly)).then_some(true),
+    }
+}
+
+pub(super) fn moves_map() -> bool {
+    map_forced().unwrap_or_else(|| MAP.load(Relaxed))
+}
+
+pub(super) fn asked_for_map() -> bool {
+    map_forced().unwrap_or_else(|| crate::settings::profile::current().dualsense.touch_map)
+}
+
+pub(super) fn map_waits(settings: &PadEffectSettings, hooked: Option<bool>) -> bool {
+    map_forced().unwrap_or(settings.touch_map) && hooked.is_none()
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -558,6 +598,32 @@ mod tests {
         assert_eq!(parse_mode(Some("OFF")), TouchpadMode::Off);
         assert_eq!(parse_mode(Some("map")), TouchpadMode::MapOnly);
         assert_eq!(parse_mode(Some("Split")), TouchpadMode::Split);
+    }
+
+    #[test]
+    fn the_map_has_its_own_switch_beside_the_swipes() {
+        for mode in [TouchpadMode::MapOnly, TouchpadMode::Full, TouchpadMode::Split] {
+            assert_eq!([true, false].map(|map| with_map(mode, map)), [mode; 2]);
+        }
+        assert_eq!(with_map(TouchpadMode::Off, true), TouchpadMode::MapOnly);
+        assert_eq!(with_map(TouchpadMode::Off, false), TouchpadMode::Off);
+        for (word, mode, on) in [
+            (None, None, None),
+            (Some("what"), Some(TouchpadMode::Full), None),
+            (Some(" On "), None, Some(true)),
+            (Some("0"), Some(TouchpadMode::MapOnly), Some(false)),
+            (None, Some(TouchpadMode::MapOnly), Some(true)),
+        ] {
+            assert_eq!(map_word(word, mode), on, "{word:?} {mode:?}");
+        }
+    }
+
+    #[test]
+    fn a_map_turned_on_without_its_hook_waits_for_the_next_launch() {
+        let set = |touch_map: bool| PadEffectSettings { touch_map, ..PadEffectSettings::default() };
+        let hooks = [None, Some(true), Some(false)];
+        assert_eq!(hooks.map(|hooked| map_waits(&set(true), hooked)), [true, false, false]);
+        assert_eq!(hooks.map(|hooked| map_waits(&set(false), hooked)), [false; 3]);
     }
 
     #[test]

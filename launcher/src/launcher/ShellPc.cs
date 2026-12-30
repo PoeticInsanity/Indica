@@ -16,7 +16,7 @@ internal sealed partial class Shell {
             panel.Children.Add(wait);
             return;
         }
-        Action changed = delegate { if (page == "settings" && section == "pc" && settingsQuery.Length == 0) RefreshSection(); };
+        Action changed = delegate { if (page == "settings" && section == "pc" && settingsQuery.Length == 0) KeepFocus(RefreshSection); };
         WhileShown(panel,delegate { ChecksChanged += changed; },delegate { ChecksChanged -= changed; });
         var checks = ChecksOf(null).Where(c => (c.Group == CheckGroup.Pc || c.Key == "commit") && !RowsBelow.Contains(c.Key)).ToList();
         var asking = Asking(checks);

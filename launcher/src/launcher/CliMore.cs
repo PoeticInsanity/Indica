@@ -37,7 +37,7 @@ internal static partial class Cli {
                 break;
             }
             case "mods":
-                if ((said = r.Sub == "list" ? words(0,0) : words(1,1)) != null) return said;
+                if ((said = r.Sub == "list" || r.Sub == "status" ? words(0,0) : words(1,1)) != null) return said;
                 break;
             case "shaders":
                 if ((said = r.Sub == "clear" ? words(1,1) : words(0,1)) != null) return said;

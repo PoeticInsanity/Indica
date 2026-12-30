@@ -8,6 +8,8 @@ use std::time::Instant;
 static FRAME: AtomicU32 = AtomicU32::new(0);
 static IN_A_REPLAY: AtomicBool = AtomicBool::new(false);
 static TAKEN: Mutex<Vec<&'static str>> = Mutex::new(Vec::new());
+static BY_FRAMES: AtomicBool = AtomicBool::new(false);
+const FRAMES_A_LINE: u32 = 128;
 
 pub struct Turns {
     switch: &'static str,
@@ -28,7 +30,11 @@ pub fn frame() -> u32 {
 }
 
 pub fn next_frame() {
-    FRAME.fetch_add(1, Relaxed);
+    super::card_time::count_written_frame(other_form());
+    let frame = FRAME.fetch_add(1, Relaxed).wrapping_add(1);
+    if BY_FRAMES.load(Relaxed) && frame.is_multiple_of(FRAMES_A_LINE) {
+        tracing::info!("turns: frame {frame} begins at qpc {} (COROQ_TURNS)", super::frame_chain::counter());
+    }
 }
 
 pub(crate) fn of_a_replay(turn: u32) {
@@ -58,6 +64,10 @@ impl Turns {
         Turns { switch, length: OnceLock::new(), said: AtomicU8::new(0) }
     }
 
+    pub fn switch(&self) -> &'static str {
+        self.switch
+    }
+
     pub fn on(&self) -> bool {
         self.on_at(frame())
     }
@@ -80,6 +90,9 @@ impl Turns {
             let length = length_for(self.switch, &std::env::var("COROQ_TURNS").unwrap_or_default());
             if length != Length::Whole {
                 TAKEN.lock().unwrap_or_else(|e| e.into_inner()).push(self.switch);
+            }
+            if let Length::Frames(_) = length {
+                BY_FRAMES.store(true, Relaxed);
             }
             length
         })
@@ -134,6 +147,21 @@ impl Length {
     }
 }
 
+pub(crate) fn other_form() -> bool {
+    static FIRST: OnceLock<Length> = OnceLock::new();
+    let length = *FIRST.get_or_init(|| first_length(&std::env::var("COROQ_TURNS").unwrap_or_default()));
+    length != Length::Whole && other_form_at(length, second(length), frame())
+}
+
+fn first_length(asked: &str) -> Length {
+    let first = asked.split(',').find_map(|one| one.trim().split_once(':'));
+    first.map_or(Length::Whole, |(switch, _)| length_for(switch, asked))
+}
+
+fn other_form_at(length: Length, second: Option<i64>, frame: u32) -> bool {
+    length.turn_at(second, frame).is_some_and(|turn| turn % 2 == 0)
+}
+
 fn length_for(switch: &str, asked: &str) -> Length {
     let of = asked.split(',').filter_map(|one| one.trim().split_once(':')).find(|(of, _)| *of == switch);
     let Some((_, length)) = of else {
@@ -151,7 +179,7 @@ fn length_for(switch: &str, asked: &str) -> Length {
 
 #[cfg(test)]
 mod tests {
-    use super::{Length, Turns, length_for, second};
+    use super::{Length, Turns, first_length, length_for, other_form_at, second};
 
     #[test]
     fn a_switch_takes_turns_only_where_it_is_named() {
@@ -165,6 +193,16 @@ mod tests {
         assert_eq!(length_for("COROQ_ONE", ""), whole);
         let anywhere = ["4w", " 700w", "0w", "w"].map(|length| length_for("COROQ_ONE", &format!("COROQ_ONE:{length}")));
         assert_eq!(anywhere, [Length::Anywhere(4), Length::Anywhere(600), whole, whole]);
+    }
+
+    #[test]
+    fn the_passes_are_told_by_the_turns_of_the_first_switch_named_and_only_in_a_flight() {
+        let asked = ["COROQ_ONE:16f,COROQ_TWO:8f", " COROQ_TWO:7", "COROQ_ONE,COROQ_TWO:4f", "COROQ_ONE", ""];
+        let lengths = [Length::Frames(16), Length::Seconds(7), Length::Frames(4), Length::Whole, Length::Whole];
+        assert_eq!(asked.map(first_length), lengths);
+        let other = |second, frame| other_form_at(Length::Frames(16), second, frame);
+        assert_eq!([0, 15, 16, 31, 32].map(|frame| other(Some(3), frame)), [true, true, false, false, true]);
+        assert!(!other(None, 0) && !other_form_at(Length::Whole, Some(3), 0));
     }
 
     #[test]

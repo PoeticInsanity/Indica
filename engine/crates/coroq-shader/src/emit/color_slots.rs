@@ -8,17 +8,8 @@ const SV_TARGET: u8 = 16;
 pub(crate) const SLOTS: usize = 8;
 
 pub(crate) fn compact_exports() -> bool {
-    #[cfg(test)]
-    if let Some(on) = TEST_COMPACT_EXPORTS.get() {
-        return on;
-    }
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| std::env::var_os("COROQ_COMPACT_EXPORTS").is_none_or(|v| v.to_str().map(str::trim) != Some("0")))
-}
-
-#[cfg(test)]
-thread_local! {
-    pub(crate) static TEST_COMPACT_EXPORTS: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
 }
 
 pub(crate) fn spread(cb_shader_mask: u32) -> bool {

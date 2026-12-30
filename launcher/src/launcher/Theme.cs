@@ -16,7 +16,7 @@ using System.Windows.Media.Imaging;
 using Path = System.Windows.Shapes.Path;
 
 namespace Coroq {
-internal static class FontPlace { internal static bool Temporary; }
+internal static class FontPlace { internal static bool Temporary; internal static Func<string> Local = null; }
 
 internal static class Theme {
     internal static readonly FontFamily Display, Title, Text, Mono, Pixel;
@@ -72,6 +72,7 @@ internal static class Theme {
         return null;
     }
     static string LocalFolder() {
+        if (FontPlace.Local != null) return FontPlace.Local();
         string profile = Environment.GetEnvironmentVariable("COROQ_PROFILE_DIR");
         if (!String.IsNullOrWhiteSpace(profile) && System.IO.Path.IsPathRooted(profile.Trim())) return System.IO.Path.Combine(profile.Trim(),"Local");
         return Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);

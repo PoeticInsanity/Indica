@@ -192,7 +192,7 @@ fn a_row_under_a_test_of_the_slot_tables_stays() {
     let word = s.m.extract(entry, word, 0);
     let stride = s.m.cast(entry, Cast::Bitcast, word, i32t);
     let view = s.heap_handle(entry, k0, false, false, (13, 0x1_0000));
-    let (head, guarded, latch, exit) = [(); 4].map(|_| s.m.new_block());
+    let [head, guarded, latch, exit] = [(); 4].map(|_| s.m.new_block());
     s.m.terminate(entry, Term::Br(head));
     let idx = s.m.phi(head, i32t);
     let constant = s.m.cmp(head, pred::EQ, stride, k0);

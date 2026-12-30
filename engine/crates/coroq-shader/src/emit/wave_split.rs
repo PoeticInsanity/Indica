@@ -19,16 +19,7 @@ thread_local! {
     static CHOSEN: Cell<u8> = const { Cell::new(0) };
 }
 
-#[cfg(test)]
-thread_local! {
-    pub(super) static TEST_GUARD: Cell<Option<bool>> = const { Cell::new(None) };
-}
-
 pub(super) fn guard_on() -> bool {
-    #[cfg(test)]
-    if let Some(on) = TEST_GUARD.get() {
-        return on;
-    }
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| guard_from(std::env::var("COROQ_WAVE_SPLIT_GUARD").ok().as_deref()))
 }

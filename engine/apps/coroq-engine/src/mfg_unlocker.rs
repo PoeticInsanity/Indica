@@ -11,16 +11,123 @@ use coroq_hle::settings::DlssFgAtStart;
 use windows_sys::Win32::System::LibraryLoader::{LOAD_WITH_ALTERED_SEARCH_PATH, LoadLibraryExW};
 
 const FOLDER: &str = "mfg-unlocker";
-const DLL: &str = "MFGUnlocker.dll";
-const SETTINGS: &str = "RTX40MFG-UI.ini";
-const SHA256: &str = "ae31d1d40ad47c017e7a61c94b40ee828475ebc544bf4a84711c70b7fa46db7c";
-const SIZE: u64 = 15_880_704;
-const QUIET: [(&str, &str, u32); 4] = [
+const NOTHING: &str = "nothing";
+const ALONE: u32 = 0;
+const STILL_READ: u32 = 1;
+
+struct Release {
+    version: &'static str,
+    dll: &'static str,
+    size: u64,
+    sha256: &'static str,
+    settings: &'static str,
+    quiet: &'static [(&'static str, &'static str, u32)],
+}
+
+static QUIET: [(&str, &str, u32); 7] = [
     ("Overlay", "ToggleKey", 135),
     ("Overlay", "FirstLaunchMenuShown", 1),
     ("Diagnostics", "Logging", 0),
     ("Compatibility", "GpuNameOverride", 0),
+    ("SceneFeed", "Enabled", 0),
+    ("SceneFeed", "Discovery", 0),
+    ("FromSoftware", "FpsUnlock", 0),
 ];
+
+static OLDER: Release = Release {
+    version: unlocker::RELEASES[0],
+    dll: r"mfg-unlocker\MFGUnlocker.dll",
+    size: 15_880_704,
+    sha256: "ae31d1d40ad47c017e7a61c94b40ee828475ebc544bf4a84711c70b7fa46db7c",
+    settings: "RTX40MFG-UI.ini",
+    quiet: QUIET.split_at(4).0,
+};
+
+static NEWER: Release = Release {
+    version: unlocker::RELEASES[1],
+    dll: r"mfg-unlocker-1.8.1\MFGUnlocker.dll",
+    size: 18_609_664,
+    sha256: "9e2173a119684b0352f3390cd762905239ffcc23ad52b1011949700c5d1e8fa7",
+    settings: r"mfg-unlocker\RTX40MFG-UI.ini",
+    quiet: &QUIET,
+};
+
+#[derive(Default)]
+struct Asked {
+    off: bool,
+    on: bool,
+    force: bool,
+    release: Option<&'static Release>,
+    own: bool,
+}
+
+fn release_by(version: &str) -> Option<&'static Release> {
+    [&OLDER, &NEWER].into_iter().find(|release| release.version == version)
+}
+
+fn asked_by(value: Option<&str>) -> Asked {
+    let mut asked = Asked::default();
+    for word in value.unwrap_or_default().split(',').map(|word| word.trim().to_ascii_lowercase()) {
+        match word.as_str() {
+            "" => {}
+            "1" | "on" | "true" | "yes" => asked.on = true,
+            "0" | "off" | "false" | "no" => asked.off = true,
+            "force" => asked.force = true,
+            other => match release_by(other) {
+                Some(release) => asked.release = Some(release),
+                None => tracing::warn!(
+                    "mfg unlocker: {other} in {} is not 0, 1, force, {} or {}: ignored",
+                    unlocker::SWITCH,
+                    OLDER.version,
+                    NEWER.version
+                ),
+            },
+        }
+    }
+    asked
+}
+
+fn asked_with(value: Option<&str>, release: Option<&str>) -> Asked {
+    let mut asked = asked_by(value);
+    asked.own = asked.release.is_none() && release.is_some_and(|word| word.trim() == unlocker::OWN);
+    asked.release = asked.release.or_else(|| unlocker::release_named(release?).and_then(release_by));
+    asked
+}
+
+fn own_for<'a>(tier: &str, forced: bool, file: Option<&'a Path>) -> Result<&'a Path, &'static str> {
+    if !forced && !matches!(tier, "rtx20" | "rtx30" | "rtx40" | "rtx50") {
+        return Err("for an RTX 20 or newer only");
+    }
+    file.filter(|file| file.is_absolute()).ok_or("not given to the engine")
+}
+
+fn asked() -> Asked {
+    let said = |name: &str| std::env::var(name).ok();
+    asked_with(said(unlocker::SWITCH).as_deref(), said(unlocker::RELEASE_SWITCH).as_deref())
+}
+
+fn release_for(tier: &str, asked: Option<&'static Release>, there: impl Fn(&Release) -> bool) -> &'static Release {
+    asked.unwrap_or(if tier != "rtx40" && there(&NEWER) { &NEWER } else { &OLDER })
+}
+
+fn instead_of(tier: &str, release: &Release, there: impl Fn(&Release) -> bool) -> Option<&'static str> {
+    Some(release_for(tier, None, there).version).filter(|&usual| usual != release.version)
+}
+
+fn usual_on(tier: &str, forced: bool, there: impl Fn(&Release) -> bool) -> &'static str {
+    if tier == "rtx50" && !forced { NOTHING } else { release_for(tier, None, there).version }
+}
+
+fn kept_off_an_rtx_50(own: bool, streamline: bool) -> Option<(&'static str, &'static str)> {
+    match (own, streamline) {
+        (false, _) => Some(("rtx50_native", "an RTX 50 runs multi frame generation natively: nothing to unlock")),
+        (true, true) => Some((
+            "rtx50_streamline",
+            "Streamline presents what DLSS generates in this start (COROQ_FG_STREAMLINE=1), without the player's own file",
+        )),
+        (true, false) => None,
+    }
+}
 
 static STAGE: AtomicU8 = AtomicU8::new(0);
 
@@ -38,8 +145,8 @@ fn load_now() {
     report_section();
     if let Some(o) = unlocker::outcome().filter(|o| o.loaded) {
         println!(
-            "mfg unlocker   loaded before the host device: MFG Unlocker {} (unofficial) on this {} ({}); {}",
-            unlocker::VERSION,
+            "mfg unlocker   loaded before the host device: {} (unofficial) on this {} ({}); {}",
+            unlocker::name(),
             o.tier,
             o.reason_id,
             unlocker::route().map_or_else(|| "no route".to_owned(), |r| r.line())
@@ -53,10 +160,12 @@ fn load_now() {
     };
     if outcome.loaded {
         println!(
-            "mfg unlocker   loaded: MFG Unlocker {} (unofficial) on this {tier}; {}",
-            unlocker::VERSION,
+            "mfg unlocker   loaded: {} (unofficial) on this {tier}; {}",
+            unlocker::name(),
             if outcome.tier == "rtx40" {
                 format!("DLSS frame generation offered up to {}x", unlocker::MOST_GENERATED + 1)
+            } else if unlocker::version() == unlocker::OWN {
+                format!("{} (the multiples offered stay those NVIDIA's library gives)", outcome.reason)
             } else {
                 format!("{} (it lifts nothing on this card)", outcome.reason)
             }
@@ -70,18 +179,19 @@ fn load_now() {
 
 fn decide(tier: &'static str) -> Result<bool, Outcome> {
     let no = |reason_id: &'static str, reason: String| Err(Outcome { loaded: false, reason_id, reason, tier });
-    let asked = std::env::var("COROQ_MFG_UNLOCKER").map(|v| v.trim().to_ascii_lowercase()).unwrap_or_default();
-    match asked.as_str() {
-        "0" | "off" | "false" | "no" => return no("off_by_env", "COROQ_MFG_UNLOCKER=0".into()),
-        "force" => return Ok(true),
-        "" | "1" | "on" | "true" | "yes" => {}
-        other => tracing::warn!("mfg unlocker: COROQ_MFG_UNLOCKER={other} is not 0, 1 or force: ignored"),
+    let asked = asked();
+    if asked.off {
+        return no("off_by_env", "COROQ_MFG_UNLOCKER=0".into());
     }
-    if !unlocker::setting() {
-        return no("off_by_player", "turned off in the launcher (graphics.json mfg_unlocker false)".into());
+    if asked.force {
+        return Ok(true);
     }
-    if unlocker::setting_given().is_none() {
-        println!("mfg unlocker: on by default (unofficial)");
+    if tier == "rtx50" {
+        let streamline = unlocker::route_native() && unlocker::route_taken();
+        return kept_off_an_rtx_50(asked.own, streamline).map_or(Ok(false), |(id, reason)| no(id, reason.into()));
+    }
+    if let Some(reason) = off_by_player(tier, unlocker::setting_given().or(asked.on.then_some(true))) {
+        return no("off_by_player", reason.into());
     }
     match tier {
         "rtx40" if unlocker::route_native() && unlocker::route_taken() => no(
@@ -90,14 +200,7 @@ fn decide(tier: &'static str) -> Result<bool, Outcome> {
              (COROQ_FG_STREAMLINE=1)"
                 .into(),
         ),
-        "rtx40" if native_2x() && !coroq_hle::dlssfg::starts_dlss_beyond(1) => no(
-            "rtx40_native_2x",
-            "the game starts without DLSS frame generation above 2x, which an RTX 40 runs natively: loaded only at a \
-             start with 3x or more (COROQ_MFG_UNLOCKER_NATIVE_2X=1; unset loads it at every start)"
-                .into(),
-        ),
         "rtx40" => Ok(false),
-        "rtx50" => no("rtx50_native", "an RTX 50 runs multi frame generation natively: nothing to unlock".into()),
         "rtx30" | "rtx20" => no(
             if tier == "rtx30" { "rtx30_no_streamline" } else { "rtx20_no_streamline" },
             format!(
@@ -112,73 +215,148 @@ fn decide(tier: &'static str) -> Result<bool, Outcome> {
     }
 }
 
-fn native_2x() -> bool {
-    std::env::var("COROQ_MFG_UNLOCKER_NATIVE_2X").is_ok_and(|v| matches!(v.trim(), "1" | "on" | "true" | "yes"))
+fn off_by_player(tier: &str, given: Option<bool>) -> Option<&'static str> {
+    match (tier, given) {
+        (_, Some(false)) => Some("not ticked in the launcher (graphics.json mfg_unlocker false)"),
+        ("rtx40", None) => Some("not ticked in the launcher (graphics.json has no mfg_unlocker, and none is not ticked)"),
+        _ => None,
+    }
 }
 
 fn load_checked(tier: &'static str, forced_by: Option<&'static str>) -> Outcome {
-    let no = |reason_id: &'static str, reason: String| Outcome { loaded: false, reason_id, reason, tier };
     let Some(home) = std::env::current_exe().ok().and_then(|exe| exe.parent().map(Path::to_path_buf)) else {
-        return no("files_missing", "the engine's own folder is not known".into());
+        let reason = "the engine's own folder is not known".into();
+        return Outcome { loaded: false, reason_id: "files_missing", reason, tier };
     };
-    let dll = home.join(FOLDER).join(DLL);
-    let settings = home.join(SETTINGS);
+    let there = |release: &Release| home.join(release.dll).is_file();
+    let asked = asked();
+    if asked.own {
+        let usual = usual_on(tier, forced_by.is_some(), there);
+        match own_for(tier, forced_by.is_some(), unlocker::own_file()) {
+            Ok(file) => {
+                control_files();
+                capture_lines();
+                return load_own(tier, forced_by, &home, file, usual);
+            }
+            Err(why) if usual == NOTHING => return own_not_loaded(tier, format!("the player's own file is {why}"), usual),
+            Err(why) => println!("mfg unlocker   the player's own file is {why}: MFG Unlocker {usual} is taken"),
+        }
+    }
+    let release = release_for(tier, asked.release, there);
+    let instead = instead_of(tier, release, there);
+    unlocker::set_version(release.version);
+    let outcome = load_release(tier, forced_by, &home, release, instead);
+    if let Some(usual) = instead.filter(|_| !outcome.loaded) {
+        println!(
+            "mfg unlocker   MFG Unlocker {}, chosen instead of {usual}, was not loaded ({})",
+            release.version, outcome.reason_id
+        );
+    }
+    outcome
+}
+
+fn own_not_loaded(tier: &'static str, reason: String, usual: &str) -> Outcome {
+    unlocker::set_version(unlocker::OWN);
+    let outcome = Outcome { loaded: false, reason_id: "own_unread", reason, tier };
+    say_own_not_loaded(&outcome, usual);
+    outcome
+}
+
+fn say_own_not_loaded(outcome: &Outcome, usual: &str) {
+    println!(
+        "mfg unlocker   the player's own file, chosen instead of {usual}, was not loaded ({})",
+        outcome.reason_id
+    );
+}
+
+fn load_own(tier: &'static str, forced_by: Option<&'static str>, home: &Path, file: &Path, usual: &str) -> Outcome {
+    unlocker::set_version(unlocker::OWN);
+    let name = file.file_name().unwrap_or_default().to_string_lossy();
+    let outcome = match std::fs::read(file) {
+        Err(e) => return own_not_loaded(tier, format!("{name}, the player's own file, cannot be read ({e})"), usual),
+        Ok(bytes) => {
+            println!(
+                "mfg unlocker   loading the player's own file (unofficial) on this {tier}{}, chosen instead of {usual}: \
+                 {name}, {} bytes, sha256 {}, not checked by the engine",
+                forced_by.map_or_else(String::new, |by| format!(" ({by})")),
+                bytes.len(),
+                sha256(&bytes).as_deref().unwrap_or("not computed")
+            );
+            drop(bytes);
+            let _shipped_settings = [&OLDER, &NEWER].map(|release| held(&home.join(release.settings), STILL_READ));
+            loaded_from(file, &name, forced_by, tier)
+        }
+    };
+    if !outcome.loaded {
+        say_own_not_loaded(&outcome, usual);
+    }
+    outcome
+}
+
+fn loaded_from(dll: &Path, name: &str, forced_by: Option<&'static str>, tier: &'static str) -> Outcome {
+    STAGE.store(1, Relaxed);
+    let loaded = crate::mods::load_library(dll, |wide| unsafe {
+        LoadLibraryExW(wide, std::ptr::null_mut(), LOAD_WITH_ALTERED_SEARCH_PATH)
+    });
+    drain();
+    let (loaded, reason_id, reason) = match (loaded, forced_by) {
+        (Ok(_), Some(by)) => (true, "forced", format!("{by} on this {tier}")),
+        (Ok(_), None) => (true, "loaded", format!("loaded on this {tier}")),
+        (Err(e), _) => (false, "load_failed", format!("LoadLibrary refused {name}: {e}")),
+    };
+    Outcome { loaded, reason_id, reason, tier }
+}
+
+fn load_release(
+    tier: &'static str,
+    forced_by: Option<&'static str>,
+    home: &Path,
+    release: &Release,
+    instead: Option<&str>,
+) -> Outcome {
+    let no = |reason_id: &'static str, reason: String| Outcome { loaded: false, reason_id, reason, tier };
+    let dll = home.join(release.dll);
     let bytes = match std::fs::read(&dll) {
         Ok(bytes) => bytes,
-        Err(e) => return no("files_missing", format!("{FOLDER}\\{DLL} is not there ({e})")),
+        Err(e) => return no("files_missing", format!("{} is not there ({e})", release.dll)),
     };
     let digest = sha256(&bytes);
-    if bytes.len() as u64 != SIZE || digest.as_deref() != Some(SHA256) {
+    if bytes.len() as u64 != release.size || digest.as_deref() != Some(release.sha256) {
         return no(
             "files_changed",
             format!(
-                "{FOLDER}\\{DLL} is not the {} release's ({} bytes, sha256 {}; expected {SIZE} bytes, {}...)",
-                unlocker::VERSION,
+                "{} is not the {} release's ({} bytes, sha256 {}; expected {} bytes, {}...)",
+                release.dll,
+                release.version,
                 bytes.len(),
                 digest.as_deref().map_or("not computed", |d| &d[..16]),
-                &SHA256[..16]
+                release.size,
+                &release.sha256[..16]
             ),
         );
     }
     drop(bytes);
-    let text = match std::fs::read_to_string(&settings) {
+    let text = match std::fs::read_to_string(home.join(release.settings)) {
         Ok(text) => text,
-        Err(e) => return no("files_missing", format!("{SETTINGS} is not beside the engine ({e})")),
+        Err(e) => return no("files_missing", format!("{} is not there ({e})", release.settings)),
     };
-    let wrong: Vec<String> = QUIET
-        .iter()
-        .filter(|(section, key, value)| ini_value(&text, section, key) != Some(*value))
-        .map(|(section, key, value)| format!("[{section}] {key}={value}"))
-        .collect();
+    let wrong = not_quiet(&text, release.quiet);
     if !wrong.is_empty() {
-        return no("settings_changed", format!("{SETTINGS} beside the engine does not hold {}", wrong.join(", ")));
+        return no("settings_changed", format!("{} does not hold {wrong}", release.settings));
     }
     control_files();
     capture_lines();
     println!(
-        "mfg unlocker   loading MFG Unlocker {} (unofficial) on this {tier}{}: {FOLDER}\\{DLL} (sha256 {}...), \
-         its menu on F24, no log file of its own",
-        unlocker::VERSION,
+        "mfg unlocker   loading MFG Unlocker {} (unofficial) on this {tier}{}{}: {} (sha256 {}...), its menu on F24, no log \
+         file of its own",
+        release.version,
         forced_by.map_or_else(String::new, |by| format!(" ({by})")),
-        &SHA256[..16]
+        instead.map_or_else(String::new, |usual| format!(", chosen instead of {usual}")),
+        release.dll,
+        &release.sha256[..16]
     );
-    STAGE.store(1, Relaxed);
-    let loaded = crate::mods::load_library(&dll, |wide| unsafe {
-        LoadLibraryExW(wide, std::ptr::null_mut(), LOAD_WITH_ALTERED_SEARCH_PATH)
-    });
-    drain();
-    match loaded {
-        Ok(_) => Outcome {
-            loaded: true,
-            reason_id: if forced_by.is_some() { "forced" } else { "loaded" },
-            reason: match forced_by {
-                Some(by) => format!("{by} on this {tier}"),
-                None => format!("loaded on this {tier}"),
-            },
-            tier,
-        },
-        Err(e) => no("load_failed", format!("LoadLibrary refused {FOLDER}\\{DLL}: {e}")),
-    }
+    let _older_settings = (release.settings != OLDER.settings).then(|| held(&home.join(OLDER.settings), ALONE));
+    loaded_from(&dll, release.dll, forced_by, tier)
 }
 
 pub(super) fn before_device() {
@@ -252,7 +430,7 @@ fn native_route(tier: &'static str, start: &Start) -> Option<unlocker::Route> {
 }
 
 fn decide_route() -> unlocker::Route {
-    if streamline_asked_by(std::env::var("COROQ_FG_STREAMLINE").ok().as_deref()) {
+    if streamline_asked_by(std::env::var(unlocker::STREAMLINE_SWITCH).ok().as_deref()) {
         let start = Start::now();
         let route = native_route(unlocker::family_before_device(), &start);
         unlocker::opened_card_let_go();
@@ -274,8 +452,8 @@ fn decide_unlocked_route() -> unlocker::Route {
         sl_result: None,
         step: None,
     };
-    let asked = std::env::var("COROQ_DLSS_FG_RTX2030").map(|v| v.trim().to_ascii_lowercase()).unwrap_or_default();
-    let forced = match asked.as_str() {
+    let word = std::env::var("COROQ_DLSS_FG_RTX2030").map(|v| v.trim().to_ascii_lowercase()).unwrap_or_default();
+    let forced = match word.as_str() {
         "0" | "off" | "false" | "no" => return off("off_by_env", "COROQ_DLSS_FG_RTX2030=0".into(), "not_checked"),
         "force" => true,
         "1" | "on" | "true" | "yes" => false,
@@ -304,7 +482,7 @@ fn decide_unlocked_route() -> unlocker::Route {
             false
         }
     };
-    if std::env::var("COROQ_MFG_UNLOCKER").is_ok_and(|v| matches!(v.trim(), "0" | "off" | "false" | "no")) {
+    if asked().off {
         return off("off_by_env", "COROQ_MFG_UNLOCKER=0".into(), "not_checked");
     }
     if !forced && coroq_hle::settings::frame_warp_at_start() {
@@ -374,7 +552,7 @@ fn decide_unlocked_route() -> unlocker::Route {
             };
         }
     }
-    if !forced && let Some(path) = foreign_ngx_hook() {
+    if !forced && let Some(path) = foreign_ngx_hook().filter(|path| !picked_itself(path)) {
         return off(
             "third_party_ngx",
             format!(
@@ -412,8 +590,8 @@ fn decide_unlocked_route() -> unlocker::Route {
         state: RouteState::Taken,
         reason_id: if forced { "forced" } else { "on" },
         reason: format!(
-            "MFG Unlocker {} loaded before the host device{}; Streamline starts with it",
-            unlocker::VERSION,
+            "{} loaded before the host device{}; Streamline starts with it",
+            unlocker::name(),
             if forced { " (COROQ_DLSS_FG_RTX2030=force)" } else { "" }
         ),
         tier,
@@ -469,6 +647,10 @@ fn foreign_ngx_hook() -> Option<PathBuf> {
     let path = PathBuf::from(String::from_utf16_lossy(&buffer[..length]));
     let folder = std::env::current_exe().ok()?.parent()?.to_path_buf();
     in_folder(&path, &folder).then_some(path)
+}
+
+fn picked_itself(module: &Path) -> bool {
+    asked().own && unlocker::own_file().is_some_and(|own| own.as_os_str().eq_ignore_ascii_case(module.as_os_str()))
 }
 
 fn in_folder(module: &Path, folder: &Path) -> bool {
@@ -531,6 +713,24 @@ fn control_files() {
     }
 }
 
+fn not_quiet(text: &str, quiet: &[(&str, &str, u32)]) -> String {
+    let wrong = quiet.iter().filter(|(section, key, value)| ini_value(text, section, key) != Some(*value));
+    wrong.map(|(section, key, value)| format!("[{section}] {key}={value}")).collect::<Vec<_>>().join(", ")
+}
+
+fn held(file: &Path, shared: u32) -> Option<std::fs::File> {
+    use std::os::windows::fs::OpenOptionsExt;
+    let wait = std::time::Duration::from_millis(50);
+    let open = || std::fs::OpenOptions::new().read(true).share_mode(shared).open(file);
+    (0..20).find_map(|_| match open() {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+            std::thread::sleep(wait);
+            None
+        }
+        found => Some(found.ok()),
+    })?
+}
+
 fn ini_value(text: &str, section: &str, key: &str) -> Option<u32> {
     let mut inside = false;
     for line in text.lines().map(str::trim) {
@@ -561,7 +761,7 @@ fn sha256(bytes: &[u8]) -> Option<String> {
 
 fn report() -> String {
     match STAGE.load(Relaxed) {
-        1 => format!("loading MFG Unlocker {} (its DllMain had not returned)", unlocker::VERSION),
+        1 => format!("loading {} (its DllMain had not returned)", unlocker::name()),
         _ => unlocker::report_line(),
     }
 }
@@ -650,6 +850,185 @@ fn drain() {
             MOST_LINES => tracing::info!("MFG Unlocker: {MOST_LINES} lines copied; its next ones are not"),
             _ => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod release_tests {
+    use super::{
+        ALONE, NEWER, OLDER, Release, STILL_READ, asked_by, asked_with, held, instead_of, kept_off_an_rtx_50, not_quiet,
+        off_by_player, own_for, release_for, usual_on,
+    };
+    use std::path::Path;
+
+    const CARDS: [&str; 7] = ["rtx20", "rtx30", "rtx40", "rtx50", "nvidia", "amd", "unknown"];
+
+    #[test]
+    fn an_rtx_40_keeps_the_older_release_until_the_newer_one_is_asked_for() {
+        let there = |_: &Release| true;
+        let taken = |asked: Option<&str>| CARDS.map(|tier| release_for(tier, asked_by(asked).release, there).version);
+        for same in [None, Some(""), Some("1"), Some("force"), Some("1.9")] {
+            assert_eq!(taken(same), ["1.8.1", "1.8.1", "1.7.3", "1.8.1", "1.8.1", "1.8.1", "1.8.1"], "{same:?}");
+        }
+        for release in ["1.7.3", "1.8.1"] {
+            assert_eq!(taken(Some(release)), [release; 7]);
+            assert_eq!(taken(Some(&format!(" Force, {release} "))), [release; 7]);
+        }
+    }
+
+    #[test]
+    fn an_rtx_40_loads_it_only_where_its_box_is_ticked() {
+        let kept_off = |given| CARDS.map(|tier| off_by_player(tier, given).is_some());
+        assert_eq!(kept_off(Some(true)), [false; 7]);
+        assert_eq!(kept_off(Some(false)), [true; 7]);
+        assert_eq!(kept_off(None), CARDS.map(|tier| tier == "rtx40"));
+        for (value, on) in [(None, false), (Some(""), false), (Some("1.7.3"), false), (Some("1"), true), (Some("on, 1.8.1"), true)] {
+            assert_eq!(asked_by(value).on, on, "{value:?}");
+        }
+    }
+
+    #[test]
+    fn a_package_without_the_newer_release_goes_on_with_the_older_one() {
+        let older_only = |release: &Release| release.version == OLDER.version;
+        assert_eq!(CARDS.map(|tier| release_for(tier, None, older_only).version), [OLDER.version; 7]);
+        assert_eq!(release_for("rtx30", Some(&NEWER), older_only).version, NEWER.version);
+    }
+
+    #[test]
+    fn a_release_that_is_named_does_not_load_it_where_it_has_nothing_to_do() {
+        let words = |value: &str| {
+            let asked = asked_by(Some(value));
+            (asked.off, asked.force, asked.release.map(|release| release.version))
+        };
+        assert_eq!(words("1.7.3"), (false, false, Some("1.7.3")));
+        assert_eq!(words("force,1.7.3"), (false, true, Some("1.7.3")));
+        assert_eq!(words("OFF"), (true, false, None));
+        assert_eq!(words("0"), (true, false, None));
+        assert_eq!(words("force"), (false, true, None));
+        assert_eq!(words("yes"), (false, false, None));
+    }
+
+    #[test]
+    fn the_release_of_the_settings_is_taken_unless_the_variable_names_one() {
+        let taken = |value: Option<&str>, release: Option<&str>| {
+            let asked = asked_with(value, release);
+            (asked.off, asked.force, asked.release.map(|release| release.version))
+        };
+        for release in ["1.7.3", "1.8.1"] {
+            for value in [None, Some(""), Some("1")] {
+                assert_eq!(taken(value, Some(release)), (false, false, Some(release)), "{value:?}");
+            }
+            assert_eq!(taken(Some("force"), Some(release)), (false, true, Some(release)));
+            assert_eq!(taken(Some("0"), Some(release)), (true, false, Some(release)));
+            assert_eq!(taken(Some(release), Some("1.7.3")).2, Some(release));
+            assert_eq!(taken(Some(release), Some("1.8.1")).2, Some(release));
+        }
+        for unknown in [None, Some(""), Some("auto"), Some("1"), Some("1.9.0"), Some("own")] {
+            assert_eq!(taken(None, unknown), (false, false, None), "{unknown:?}");
+        }
+    }
+
+    #[test]
+    fn the_players_own_file_is_taken_on_every_rtx_card_unless_a_release_is_named_by_hand() {
+        let own = |value: Option<&str>, picked: Option<&str>| asked_with(value, picked).own;
+        assert!(own(None, Some("own")) && own(Some("1"), Some(" own ")) && own(Some("force"), Some("own")));
+        assert!(!own(Some("1.8.1"), Some("own")) && !own(Some("own"), None));
+        for picked in [None, Some("auto"), Some("1.7.3"), Some("1.8.1")] {
+            assert!(!own(None, picked), "{picked:?}");
+        }
+        let file = Some(Path::new(r"C:\mine\version.dll"));
+        assert_eq!(CARDS.map(|tier| own_for(tier, false, file).is_ok()), [true, true, true, true, false, false, false]);
+        assert!(CARDS.iter().all(|tier| own_for(tier, true, file) == Ok(file.unwrap())));
+        for missing in [None, Some(Path::new("")), Some(Path::new("version.dll"))] {
+            assert!(CARDS.iter().all(|tier| own_for(tier, false, missing).is_err()), "{missing:?}");
+        }
+    }
+
+    #[test]
+    fn an_rtx_50_loads_the_players_own_file_and_nothing_else() {
+        assert_eq!(kept_off_an_rtx_50(true, false), None);
+        assert_eq!(kept_off_an_rtx_50(false, false).unwrap().0, "rtx50_native");
+        assert_eq!(kept_off_an_rtx_50(false, true).unwrap().0, "rtx50_native");
+        assert_eq!(kept_off_an_rtx_50(true, true).unwrap().0, "rtx50_streamline");
+        let there = |_: &Release| true;
+        assert_eq!(CARDS.map(|tier| usual_on(tier, false, there)), ["1.8.1", "1.8.1", "1.7.3", "nothing", "1.8.1", "1.8.1", "1.8.1"]);
+        assert_eq!(usual_on("rtx50", true, there), "1.8.1");
+        let gone = super::own_not_loaded("rtx50", "the player's own file is not given to the engine".into(), "nothing");
+        assert_eq!((gone.loaded, gone.reason_id, gone.tier), (false, "own_unread", "rtx50"));
+    }
+
+    #[test]
+    fn a_file_that_is_not_a_library_is_refused_and_named_without_its_folder() {
+        let folder = std::env::temp_dir().join(format!("coroq-unlocker-own-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let file = folder.join("not-a-library.dll");
+        let missing = super::load_own("rtx30", None, &folder, &file, "1.8.1");
+        assert_eq!((missing.loaded, missing.reason_id), (false, "own_unread"));
+        std::fs::write(&file, "not a library").unwrap();
+        let refused = super::load_own("rtx30", None, &folder, &file, "1.8.1");
+        assert_eq!((refused.loaded, refused.reason_id), (false, "load_failed"));
+        let own = folder.file_name().unwrap().to_string_lossy().into_owned();
+        assert!([&missing, &refused].iter().all(|outcome| outcome.reason.contains("not-a-library.dll") && !outcome.reason.contains(&own)));
+        std::fs::remove_file(&file).unwrap();
+        std::fs::remove_dir(&folder).unwrap();
+    }
+
+    #[test]
+    fn a_release_is_chosen_only_where_it_is_not_the_usual_one() {
+        let there = |_: &Release| true;
+        let instead = |release: &Release| CARDS.map(|tier| instead_of(tier, release, there));
+        assert_eq!(instead(&OLDER), CARDS.map(|tier| (tier != "rtx40").then_some(NEWER.version)));
+        assert_eq!(instead(&NEWER), CARDS.map(|tier| (tier == "rtx40").then_some(OLDER.version)));
+        let older_only = |release: &Release| release.version == OLDER.version;
+        assert_eq!(instead_of("rtx30", &OLDER, older_only), None);
+        assert_eq!(instead_of("rtx30", &NEWER, older_only), Some(OLDER.version));
+    }
+
+    #[test]
+    fn its_menu_its_log_and_what_it_adds_to_a_program_stay_off() {
+        for release in [&OLDER, &NEWER] {
+            let text: String = release
+                .quiet
+                .iter()
+                .map(|(section, key, value)| format!("; {key}\r\n[{section}]\r\n{key}={value}\r\n"))
+                .collect();
+            assert_eq!(not_quiet(&text, release.quiet), "");
+            for (section, key, value) in release.quiet {
+                let named = format!("[{section}] {key}={value}");
+                for other in [format!("{key}=7\r\n"), format!("{key}=on\r\n"), format!("{key}=\r\n"), String::new()] {
+                    let text = text.replace(&format!("{key}={value}\r\n"), &other);
+                    assert_eq!(not_quiet(&text, release.quiet), named, "{other}");
+                }
+            }
+        }
+        assert_eq!((OLDER.quiet.len(), NEWER.quiet.len()), (4, 7));
+    }
+
+    #[test]
+    fn the_settings_files_that_ship_are_the_ones_each_release_needs() {
+        let native = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../bin/native");
+        for release in [&OLDER, &NEWER] {
+            let text = std::fs::read_to_string(native.join(release.settings)).expect(release.settings);
+            assert_eq!(not_quiet(&text, release.quiet), "", "{}", release.settings);
+        }
+    }
+
+    #[test]
+    fn the_settings_that_ship_cannot_be_changed_or_taken_while_they_are_held() {
+        let file = std::env::temp_dir().join(format!("coroq-unlocker-held-{}.ini", std::process::id()));
+        assert!(held(&file, ALONE).is_none());
+        let text = "[Diagnostics]\r\nLogging=0\r\n";
+        std::fs::write(&file, text).unwrap();
+        for (shared, readable) in [(ALONE, false), (STILL_READ, true)] {
+            let kept = held(&file, shared);
+            assert!(kept.is_some());
+            assert_eq!(std::fs::read(&file).is_ok(), readable);
+            assert!(std::fs::write(&file, "").is_err() && std::fs::remove_file(&file).is_err());
+            assert!(std::fs::rename(&file, file.with_extension("taken")).is_err());
+            drop(kept);
+            assert_eq!(std::fs::read_to_string(&file).unwrap(), text);
+        }
+        std::fs::remove_file(&file).unwrap();
     }
 }
 

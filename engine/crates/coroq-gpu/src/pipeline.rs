@@ -1006,12 +1006,14 @@ pub(crate) mod driver_cache;
 pub(crate) use driver_cache::second as driver_cache_second;
 mod effect_forms;
 pub(crate) use effect_forms::with_effects;
+pub(crate) mod generation;
 mod guard;
 pub(crate) use guard::{AmdArch, amd_arch, is_rdna3, is_rdna4};
 pub(crate) mod host;
 mod make;
 mod pressure;
 pub(crate) use pressure::page_file_growth_mb;
+pub mod relief;
 pub(crate) use make::zones;
 mod shared_state;
 pub use make::skip;
@@ -1055,6 +1057,10 @@ pub fn stacks_at_stall(walk: fn() -> String) {
 pub fn use_pipeline_cache(dir: std::path::PathBuf) {
     containers::resolve_once();
     blobs::use_pipeline_cache(dir);
+}
+
+pub(crate) fn settle_the_generation() {
+    generation::kept();
 }
 
 pub fn use_shared_store(dir: std::path::PathBuf) {

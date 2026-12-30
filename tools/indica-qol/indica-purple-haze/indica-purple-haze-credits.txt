@@ -1,0 +1,34 @@
+Indica Purple Haze — Kerosene theme for Indica
+=============================================
+
+Theme: Indica Purple Haze (indica-purple-haze.ini)
+Designed for: Kerosene 0.14.1-alpha as bundled with Indica 0.4.0
+
+Credits and provenance
+----------------------
+- Kerosene is Copyright (c) 2026 ACDevkit and the Kerosene contributors (MIT License):
+  https://github.com/ACDevkit/Kerosene and https://kerosene.gg.
+  The Kerosene theme engine, stock KEROSENE logo and menu banner, kerosene.gg site label, version
+  label, README.txt, keys.json, example themes and all Kerosene license/notice files remain
+  Kerosene's and are shipped unchanged.
+- Indica Purple Haze is Copyright (C) 2026 the Indica contributors and is distributed under
+  GPL-3.0-or-later as part of Indica.
+  Palette and structure are adapted from the prior Vodka Indica Kerosene theme (indica.ini,
+  1,970 bytes, SHA-256 fcf3cecb9a65f63b12844d32b4714a475b1fe8e62d49232165e11c0f35de0762).
+  The Indica leaf artwork (indica-logo.png, 56,998 bytes, SHA-256
+  e846a0eecc0078c395d2835f101261d319647d150cca4d8e55437a6abec12ba7) is reused unchanged.
+- No affiliation with or endorsement by the Kerosene authors is claimed.
+
+Branding and usage
+------------------
+This theme keeps the stock KEROSENE logo, the kerosene.gg site label and the Kerosene version
+visible (show_site=1, show_version=1). The Indica leaf artwork is used only as small banner
+particles (particles=image, particle_area=banner), not as a replacement for the Kerosene logo.
+
+Kerosene does not auto-select a theme. To use it, open the Kerosene menu and choose
+Settings > Appearance > Theme > Indica Purple Haze. Existing user themes, the prior indica.ini
+theme (if present), Workshop themes and Kerosene settings.ini are left untouched; Indica never
+overwrites or silently rewrites a theme or Kerosene preference file.
+
+Kerosene's own themes/README.txt lists every supported theme key. Keep the F4 menu key and the
+bundled Kerosene settings seed (menu_key=F4 only; update, Workshop and network checks off).
